@@ -17,7 +17,8 @@ until psql -d postgres -Atc 'SELECT 1' >/dev/null 2>&1; do
   sleep 1
 done
 
-psql -v ON_ERROR_STOP=1 -v app_password="$app_password" -v n8n_password="$n8n_password" \n  -d postgres -f /ops/bootstrap.sql
+psql -v ON_ERROR_STOP=1 -v app_password="$app_password" -v n8n_password="$n8n_password" \
+  -d postgres -f /ops/bootstrap.sql
 for db in business_agent business_agent_test; do
   # pgvector is not a trusted extension: creating it needs the superuser.
   psql -v ON_ERROR_STOP=1 -d "$db" -c 'CREATE EXTENSION IF NOT EXISTS vector;'
