@@ -122,3 +122,13 @@ id = "mocks-independent"
 name = "Backend and mock systems must not import each other"
 type = "independence"
 modules = ["app", "mock_systems"]
+
+[[tool.importlinter.contracts]]
+id = "connectors-cli-only"
+name = "Until milestone 3 no other module uses app.connectors (decision 0019)"
+type = "forbidden"
+source_modules = [
+    "app.main", "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
+    "app.knowledge", "app.benchmark", "app.audit", "app.auth",
+]
+forbidden_modules = ["app.connectors"]
