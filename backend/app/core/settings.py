@@ -1,0 +1,47 @@
+"""Settings from environment variables; secrets are read from files in the secrets directory."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class SecretNotFoundError(RuntimeError):
+    """An expected secret file is missing or empty."""
+
+
+class Settings(BaseSettings):
+    """Backend configuration. Field names match the environment variables (case-insensitive)."""
+
+    model_config = SettingsConfigDict(extra="ignore", frozen=True)
+
+    app_env: Literal["local", "test", "production"] = "local"
+    app_public_origin: str = "https://localhost:8443"
+    app_secrets_dir: Path = Path("/run/secrets")
+    db_host: str = "postgres"
+    db_port: int = 5432
+    db_name: str = "business_agent"
+    db_user: str = "app"
+    session_idle_minutes: int = 30
+    session_absolute_hours: int = 8
+    pre_auth_minutes: int = 10
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+
+    def read_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<app_secrets_dir>/<name>`."""
+        path = self.app_secrets_dir / name
+        try:
+            value = path.read_text(encoding="utf-8").strip()
+        except FileNotFoundError as exc:
+            raise SecretNotFoundError(name) from exc
+        if not value:
+            raise SecretNotFoundError(name)
+        return SecretStr(value)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
