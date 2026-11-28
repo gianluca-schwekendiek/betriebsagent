@@ -1,0 +1,126 @@
+{
+  "id": "MockTicWrite0001",
+  "name": "mock-tickets: write",
+  "nodes": [
+    {
+      "id": "mock-tickets-write-01", "name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2.2,
+      "position": [0, 0], "webhookId": "mock-tickets-write",
+      "parameters": { "httpMethod": "POST", "path": "mock-tickets/write", "authentication": "headerAuth", "responseMode": "responseNode", "options": {} },
+      "credentials": { "httpHeaderAuth": { "id": "PipelineToken001", "name": "pipeline-token" } }
+    },
+    {
+      "id": "mock-tickets-write-02", "name": "Route", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [240, 0],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "ticket.create", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'create' && typeof $json.body.params?.subject === 'string' }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+          { "renameOutput": true, "outputKey": "ticket.comment", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c2", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'comment' && typeof $json.body.params?.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+          { "renameOutput": true, "outputKey": "ticket.update", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c3", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'update' && typeof $json.body.params?.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "mock-tickets-write-03", "name": "HTTP Create Ticket", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, -240], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST", "url": "http://mocks:8100/tickets",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "contentType": "json", "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.body.params.subject, body: $json.body.params.description, topic: $json.body.params.category, priority: $json.body.params.urgency, contact_no: $json.body.params.contact_id }) }}",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
+    },
+    {
+      "id": "mock-tickets-write-04", "name": "HTTP Comment Ticket", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, -80], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST", "url": "=http://mocks:8100/tickets/{{ $json.body.params.id }}/comments",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "contentType": "json", "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ author: 'business-agent', body: $json.body.params.text }) }}",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
+    },
+    {
+      "id": "mock-tickets-write-05", "name": "HTTP Update Ticket", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, 80], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "PATCH", "url": "=http://mocks:8100/tickets/{{ $json.body.params.id }}",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "contentType": "json", "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ state: $json.body.params.status, assignee: $json.body.params.assignee }) }}",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
+    },
+    {
+      "id": "mock-tickets-write-06", "name": "Result", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [720, -80],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "ok", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "r1", "leftValue": "={{ $json.statusCode === 200 || $json.statusCode === 201 }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "mock-tickets-write-07", "name": "Map Ticket", "type": "n8n-nodes-base.set", "typeVersion": 3.5,
+      "position": [960, -160],
+      "parameters": {
+        "mode": "raw", "includeOtherFields": false, "options": {},
+        "jsonOutput": "={{ { items: [$json.body].map(t => ({ source_system: 'mock-tickets', external_id: t.ticket_no, synced_at: $now.toUTC().toISO(), subject: t.title, description: t.body, category: t.topic, urgency: t.priority, status: t.state, contact_id: t.contact_no, assignee: t.assignee, comments: t.comments.map(c => ({ author: c.author, text: c.body, created_at: c.created_at })) })) } }}"
+      }
+    },
+    {
+      "id": "mock-tickets-write-08", "name": "Respond", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [1200, -160],
+      "parameters": { "respondWith": "json", "responseBody": "={{ $json }}", "options": { "responseCode": 200 } }
+    },
+    {
+      "id": "mock-tickets-write-09", "name": "Respond Error", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [960, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: $json.statusCode === 404 ? 'not_found' : $json.statusCode === 422 ? 'invalid_request' : 'upstream_error' } }}",
+        "options": { "responseCode": "={{ $json.statusCode === 404 ? 404 : $json.statusCode === 422 ? 400 : 502 }}" }
+      }
+    },
+    {
+      "id": "mock-tickets-write-10", "name": "Respond Invalid", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [480, 240],
+      "parameters": { "respondWith": "json", "responseBody": "={{ { error: 'invalid_request' } }}", "options": { "responseCode": 400 } }
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
+    "Route": { "main": [
+      [{ "node": "HTTP Create Ticket", "type": "main", "index": 0 }],
+      [{ "node": "HTTP Comment Ticket", "type": "main", "index": 0 }],
+      [{ "node": "HTTP Update Ticket", "type": "main", "index": 0 }],
+      [{ "node": "Respond Invalid", "type": "main", "index": 0 }]
+    ] },
+    "HTTP Create Ticket": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
+    "HTTP Comment Ticket": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
+    "HTTP Update Ticket": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
+    "Result": { "main": [
+      [{ "node": "Map Ticket", "type": "main", "index": 0 }],
+      [{ "node": "Respond Error", "type": "main", "index": 0 }]
+    ] },
+    "Map Ticket": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}
