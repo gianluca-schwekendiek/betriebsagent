@@ -11,4 +11,4 @@ Ein FastAPI-Dienst mit vier Mock-Systemen und ausschließlich fiktiven Daten. Er
 
 - Listen kommen als `{"items": […]}`, Beträge als String.
 - Die Feldnamen sind absichtlich nicht kanonisch. Die Übersetzung ist Aufgabe der n8n-Pipelines.
-- `seed-mocks` setzt die Datenbank `mocks` bei jedem `docker compose up` auf `data/seed/*.csv` zurück. Eigene Änderungen gehen dabei verloren.
+- `seed-mocks` setzt die Datenbank `mocks` bei jedem `docker compose up` und jedem `docker compose run --rm e2e` auf `data/seed/*.csv` zurück. Eigene Änderungen gehen dabei verloren.
