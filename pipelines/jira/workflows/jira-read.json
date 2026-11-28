@@ -1,0 +1,123 @@
+{
+  "id": "JiraRead00000001",
+  "name": "jira: read",
+  "nodes": [
+    {
+      "id": "jira-read-01", "name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2.2,
+      "position": [0, 0], "webhookId": "jira-read",
+      "parameters": { "httpMethod": "POST", "path": "jira/read", "authentication": "headerAuth", "responseMode": "responseNode", "options": {} },
+      "credentials": { "httpHeaderAuth": { "id": "PipelineToken001", "name": "pipeline-token" } }
+    },
+    {
+      "id": "jira-read-02", "name": "Route", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [240, 0],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "ticket.get", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "jira-read-03", "name": "HTTP Get Issue", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, -80], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET", "url": "=https://jira-site.invalid/rest/api/2/issue/{{ $json.body.params.id }}?fields=summary,description,labels,priority,status,assignee",
+        "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
+      },
+      "credentials": { "jiraSoftwareCloudApi": { "id": "JiraCredential01", "name": "jira" } }
+    },
+    {
+      "id": "jira-read-04", "name": "Result", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [720, -80],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "ok", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "r1", "leftValue": "={{ $json.statusCode === 200 && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.key) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "jira-read-05", "name": "HTTP Get Comments", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [960, -160], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET", "url": "=https://jira-site.invalid/rest/api/2/issue/{{ $json.body.key }}/comment?orderBy=-created&maxResults=100",
+        "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
+      },
+      "credentials": { "jiraSoftwareCloudApi": { "id": "JiraCredential01", "name": "jira" } }
+    },
+    {
+      "id": "jira-read-06", "name": "Comments Result", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [1200, -160],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "ok", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "r2", "leftValue": "={{ $json.statusCode === 200 }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "jira-read-07", "name": "Map Ticket", "type": "n8n-nodes-base.set", "typeVersion": 3.5,
+      "position": [1440, -240],
+      "parameters": {
+        "mode": "raw", "includeOtherFields": false, "options": {},
+        "jsonOutput": "={{ { items: [$('HTTP Get Issue').first().json.body].map(i => ({ source_system: 'jira', external_id: i.key, synced_at: $now.toUTC().toISO(), subject: i.fields.summary, description: i.fields.description ?? '', category: (i.fields.labels.find(l => l.startsWith('category-')) ?? '').slice(9) || null, urgency: i.fields.priority ? ({ Highest: 'high', High: 'high', Medium: 'normal', Low: 'low', Lowest: 'low' })[i.fields.priority.name] : 'normal', status: ({ 'new': 'open', indeterminate: 'in_progress', done: 'closed' })[i.fields.status.statusCategory.key], contact_id: (i.fields.labels.find(l => l.startsWith('contact-')) ?? '').slice(8) || null, assignee: i.fields.assignee?.accountId ?? null, comments: $json.body.comments.slice().reverse().map(c => ({ author: c.author?.accountId ?? 'unknown', text: c.body, created_at: DateTime.fromISO(c.created).toUTC().toISO() })) })) } }}"
+      }
+    },
+    {
+      "id": "jira-read-08", "name": "Respond", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [1680, -240],
+      "parameters": { "respondWith": "json", "responseBody": "={{ $json }}", "options": { "responseCode": 200 } }
+    },
+    {
+      "id": "jira-read-09", "name": "Respond Error", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [960, 40],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: [200, 404].includes($json.statusCode) ? 'not_found' : $json.statusCode === 400 ? 'invalid_request' : 'upstream_error' } }}",
+        "options": { "responseCode": "={{ [200, 404].includes($json.statusCode) ? 404 : $json.statusCode === 400 ? 400 : 502 }}" }
+      }
+    },
+    {
+      "id": "jira-read-10", "name": "Respond Upstream Error", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [1440, -40],
+      "parameters": { "respondWith": "json", "responseBody": "={{ { error: 'upstream_error' } }}", "options": { "responseCode": 502 } }
+    },
+    {
+      "id": "jira-read-11", "name": "Respond Invalid", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [480, 160],
+      "parameters": { "respondWith": "json", "responseBody": "={{ { error: 'invalid_request' } }}", "options": { "responseCode": 400 } }
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
+    "Route": { "main": [
+      [{ "node": "HTTP Get Issue", "type": "main", "index": 0 }],
+      [{ "node": "Respond Invalid", "type": "main", "index": 0 }]
+    ] },
+    "HTTP Get Issue": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
+    "Result": { "main": [
+      [{ "node": "HTTP Get Comments", "type": "main", "index": 0 }],
+      [{ "node": "Respond Error", "type": "main", "index": 0 }]
+    ] },
+    "HTTP Get Comments": { "main": [[{ "node": "Comments Result", "type": "main", "index": 0 }]] },
+    "Comments Result": { "main": [
+      [{ "node": "Map Ticket", "type": "main", "index": 0 }],
+      [{ "node": "Respond Upstream Error", "type": "main", "index": 0 }]
+    ] },
+    "Map Ticket": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}
