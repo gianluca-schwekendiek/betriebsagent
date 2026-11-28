@@ -6,7 +6,7 @@ Datum: 28.11.2026 · Status: angenommen · Meilenstein 2
 
 **Entscheidung:**
 - n8n 2.49.8 mit eigener Datenbank und Rolle `n8n`.
-- Ein Einmal-Dienst `n8n-import` importiert vor jedem Start Credentials und Workflows mit festen IDs und publiziert sie.
+- Ein Einmal-Dienst `n8n-import` importiert bei jedem Start die Credentials mit festen IDs. Workflows importiert und publiziert er nur, wenn sie vom Stand in n8n abweichen (Entscheidung 0017).
 - Editor unter `https://n8n.localhost:8443`; Webhook- und Form-Pfade sind in Caddy gesperrt.
 - Nodes per Whitelist (`NODES_INCLUDE`): kein Code-Node, keine KI-Nodes.
 - Kein Task-Runner-Sidecar, solange kein Code-Node erlaubt ist.

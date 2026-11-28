@@ -1,6 +1,8 @@
 #!/bin/sh
-# One-shot before n8n main starts: import credentials and workflows from the repo, then publish
-# the workflows. Credentials and workflows carry fixed IDs, so every run overwrites the same rows.
+# One-shot on every start: import the credentials, then import and publish the workflows from the
+# repo that differ from n8n. n8n may already be running, and importing deactivates a workflow
+# until it is published again, so unchanged workflows are left alone. Fixed IDs: a run overwrites
+# the same rows.
 # Secret values exist only in a temporary file inside this container.
 set -eu
 umask 077
@@ -18,12 +20,20 @@ cat >"$tmp/credentials.json" <<JSON
 JSON
 n8n import:credentials --input="$tmp/credentials.json"
 
-for dir in /pipelines/*/workflows; do
-  [ -d "$dir" ] || continue
-  n8n import:workflow --separate --input="$dir"
-  for file in "$dir"/*.json; do
-    id=$(node -e 'process.stdout.write(require(process.argv[1]).id)' "$file")
+mkdir "$tmp/current" "$tmp/changed"
+# Without an export (for example on the first start) every workflow counts as changed.
+n8n export:workflow --all --separate --output="$tmp/current/" || echo "no workflow export"
+ids=$(node /ops/changed-workflows.js /pipelines "$tmp/current" "$tmp/changed")
+if [ -z "$ids" ]; then
+  echo "workflows unchanged"
+else
+  n8n import:workflow --separate --input="$tmp/changed"
+  for id in $ids; do
     n8n publish:workflow --id="$id"
   done
-done
+  # A running n8n applies published changes every 15 seconds (default): wait until it has.
+  if node -e 'fetch("http://n8n:5678/healthz").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; then
+    sleep 20
+  fi
+fi
 echo "n8n import done"

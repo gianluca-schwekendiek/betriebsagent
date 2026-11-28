@@ -10,7 +10,7 @@ Datum: 28.11.2026 · Status: angenommen · Meilenstein 2
 - Zuordnung nur mit Set-Nodes. Beträge und Mengen sind Strings; n8n rechnet nicht mit Beträgen.
 - IDs werden vor dem Einsetzen in eine URL gegen ein festes Muster geprüft. HTTP-Nodes folgen keinen Weiterleitungen und wiederholen nichts.
 - Das Credential `mock-token` ist in n8n auf den Host `mocks` beschränkt.
-- Das Repo ist die Quelle; der Import überschreibt Änderungen aus dem Editor.
+- Das Repo ist die Quelle. Der Import vergleicht es mit dem Stand in n8n, importiert nur abweichende Workflows und überschreibt dabei Änderungen aus dem Editor. Grund: Ein Import deaktiviert den Workflow, und ein laufendes n8n übernimmt die erneute Veröffentlichung erst nach bis zu 15 Sekunden.
 
 **Alternativen:** ein Workflow je Operation; Antwort immer 200 mit Fehler im Body; Abbruch des Workflows bei Fehlern (immer 500).
 

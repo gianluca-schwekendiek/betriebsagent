@@ -37,5 +37,5 @@ Alle haben `source_system`, `external_id` und `synced_at` (UTC, ISO 8601). Betr�
 - Keine Modellaufrufe, keine Geschäftsregeln, kein Code-Node. Erlaubt sind nur Formatprüfung und Feldzuordnung.
 - IDs müssen `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` entsprechen, bevor sie in eine URL kommen.
 - HTTP-Nodes folgen keinen Weiterleitungen und wiederholen nichts.
-- **Quelle ist das Repo.** Jeder `docker compose up` importiert die Workflows neu und überschreibt Änderungen aus dem Editor. Was bleiben soll, dort exportieren und hier einchecken.
-- Läuft n8n schon, werden neue Workflows erst kurz nach dem Import aktiv.
+- **Quelle ist das Repo.** Jeder `docker compose up` und jeder `docker compose run --rm e2e` vergleicht die Workflows mit n8n, importiert nur abweichende und überschreibt dabei Änderungen aus dem Editor. Was bleiben soll, dort exportieren und hier einchecken.
+- Unveränderte Workflows laufen beim Import weiter. Läuft n8n schon, kann ein geänderter Workflow etwa 15 Sekunden lang 404 liefern. Der Importjob wartet das ab.
