@@ -15,7 +15,7 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PYTHON_DOWNLOADS=0 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH=/opt/venv/bin:$PATH \
-    PYTHONPATH=/srv/backend
+    PYTHONPATH=/srv/backend:/srv/mocks
 COPY --from=uv /uv /uvx /bin/
 WORKDIR /srv
 
@@ -32,6 +32,8 @@ RUN groupadd --system --gid 10001 app \
 COPY --from=deps /opt/venv /opt/venv
 COPY --chown=app:app pyproject.toml ./
 COPY --chown=app:app backend ./backend
+COPY --chown=app:app mocks ./mocks
+COPY --chown=app:app data/seed ./data/seed
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", "--proxy-headers"]

@@ -1,0 +1,13 @@
+ticket_no,title,body,topic,priority,state,contact_no,assignee,created_at,updated_at
+T-5001,Lieferung unvollständig,Von 20 Packungen Kopierpapier kamen nur 18 an.,delivery,high,closed,K-1001,support-1,2026-09-07T08:15:00+00:00,2026-09-08T10:00:00+00:00
+T-5002,Rechnung nicht erhalten,Bitte senden Sie die Rechnung für September erneut.,billing,normal,closed,K-1002,support-2,2026-10-01T09:30:00+00:00,2026-10-01T13:00:00+00:00
+T-5003,Toner wird nicht erkannt,Der Drucker LD200 meldet nach dem Wechsel einen unbekannten Toner.,technical,high,closed,K-1003,support-1,2026-10-06T07:45:00+00:00,2026-10-07T15:20:00+00:00
+T-5004,Lieferzeit Ordner,Wann sind die breiten Ordner wieder lieferbar?,product,normal,open,K-1004,,2026-11-03T11:00:00+00:00,2026-11-03T11:00:00+00:00
+T-5005,Neue Lieferadresse,Bitte liefern Sie künftig an den Hintereingang.,account,low,closed,K-1005,support-2,2026-10-14T12:10:00+00:00,2026-10-15T08:00:00+00:00
+T-5006,Falscher Artikel geliefert,Statt Versandkarton M kam Versandkarton L.,delivery,high,in_progress,K-1006,support-1,2026-11-10T06:55:00+00:00,2026-11-11T09:40:00+00:00
+T-5007,Monitor flackert,Ein Monitor flackert nach etwa einer Stunde Betrieb.,technical,normal,waiting,K-1007,support-2,2026-11-12T14:25:00+00:00,2026-11-13T10:05:00+00:00
+T-5008,Mengenrabatt Etiketten,Gibt es ab 50 Rollen Etiketten einen Rabatt?,product,low,open,K-1008,,2026-11-16T10:35:00+00:00,2026-11-16T10:35:00+00:00
+T-5009,Rechnungsadresse ändern,Bitte ändern Sie die Rechnungsadresse ab Dezember.,billing,normal,open,K-1009,,2026-11-18T08:05:00+00:00,2026-11-18T08:05:00+00:00
+T-5010,Rückgabe Schreibtischlampe,Wir möchten zwei unbenutzte Lampen zurückgeben.,delivery,normal,in_progress,K-1010,support-1,2026-11-19T13:50:00+00:00,2026-11-20T09:15:00+00:00
+T-5011,Allgemeine Anfrage,Welche Zahlungsarten bieten Sie an?,billing,low,open,,,2026-11-23T15:30:00+00:00,2026-11-23T15:30:00+00:00
+T-5012,Tastatur defekt,Bei einer neuen Tastatur klemmt die Eingabetaste.,technical,normal,open,K-1001,,2026-11-25T07:20:00+00:00,2026-11-25T07:20:00+00:00

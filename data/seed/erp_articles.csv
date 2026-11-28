@@ -1,0 +1,21 @@
+sku,title,unit,sales_price,stock_qty
+A-3001,Kopierpapier A4 500 Blatt,PACK,4.90,1200
+A-3002,Kopierpapier A3 500 Blatt,PACK,9.80,300
+A-3003,Recyclingpapier A4 500 Blatt,PACK,5.20,800
+A-3004,Briefumschlag DIN lang 100 Stück,PACK,3.40,650
+A-3005,Versandkarton S,STK,0.85,2000
+A-3006,Versandkarton M,STK,1.20,1500
+A-3007,Versandkarton L,STK,1.75,900
+A-3008,Luftpolsterfolie 50 m,ROL,12.50,140
+A-3009,Packband transparent,ROL,1.60,700
+A-3010,Etiketten 1000 Stück,ROL,8.90,220
+A-3011,Toner schwarz T100,STK,59.00,45
+A-3012,Toner farbig T100C,STK,79.00,30
+A-3013,Laserdrucker LD200,STK,249.00,12
+A-3014,Monitor 27 Zoll,STK,219.00,18
+A-3015,Tastatur kabelgebunden,STK,24.90,80
+A-3016,Maus kabelgebunden,STK,14.90,95
+A-3017,Schreibtischlampe LED,STK,39.90,40
+A-3018,Kugelschreiber blau 50 Stück,PACK,12.00,160
+A-3019,Notizbuch A5,STK,3.90,500
+A-3020,Ordner A4 breit,STK,2.30,0

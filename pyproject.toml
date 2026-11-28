@@ -33,7 +33,7 @@ package = false
 [tool.ruff]
 target-version = "py314"
 line-length = 100
-src = ["backend"]
+src = ["backend", "mocks"]
 extend-exclude = ["*.md", "web"]
 
 [tool.ruff.format]
@@ -53,7 +53,7 @@ ignore = ["PLR0913"]
 ban-relative-imports = "all"
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "migrations"]
+known-first-party = ["app", "migrations", "mock_systems"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -61,9 +61,9 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined", "deprecated"]
 plugins = ["pydantic.mypy"]
-mypy_path = "backend"
+mypy_path = "backend:mocks"
 explicit_package_bases = true
-files = ["backend/app", "backend/migrations", "backend/tests", "ops/secretgen"]
+files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/secretgen"]
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -73,7 +73,7 @@ warn_required_dynamic_aliases = true
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["backend/tests/unit", "backend/tests/integration"]
-pythonpath = ["backend"]
+pythonpath = ["backend", "mocks"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
 
 [tool.alembic]
@@ -94,7 +94,7 @@ module = "ruff"
 options = "format REVISION_SCRIPT_FILENAME"
 
 [tool.importlinter]
-root_package = "app"
+root_packages = ["app", "mock_systems"]
 
 [[tool.importlinter.contracts]]
 id = "module-interfaces"
@@ -116,3 +116,9 @@ forbidden_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
 ]
+
+[[tool.importlinter.contracts]]
+id = "mocks-independent"
+name = "Backend and mock systems must not import each other"
+type = "independence"
+modules = ["app", "mock_systems"]

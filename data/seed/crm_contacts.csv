@@ -1,0 +1,16 @@
+contact_no,record_type,company_name,street,postal_code,city,country_code,tax_id,email,phone
+K-1001,customer,Musterbau Ahornweg GmbH,Ahornweg 1,00001,Musterstadt,DE,DE000001001,k1001@kunden.beispiel.test,+49 30 00001001
+K-1002,customer,Praxis am Beispielplatz,Beispielplatz 2,00001,Musterstadt,DE,,k1002@kunden.beispiel.test,+49 30 00001002
+K-1003,customer,Kanzlei Testallee,Testallee 3,00002,Beispielhausen,DE,DE000001003,k1003@kunden.beispiel.test,+49 30 00001003
+K-1004,customer,Café Probierstube,Probeweg 4,00002,Beispielhausen,DE,,k1004@kunden.beispiel.test,+49 30 00001004
+K-1005,customer,Musterschule Nord,Schulstraße 5,00003,Testdorf,DE,,k1005@kunden.beispiel.test,+49 30 00001005
+K-1006,customer,Beispiel Logistik GmbH,Hafenstraße 6,00003,Testdorf,DE,DE000001006,k1006@kunden.beispiel.test,+49 30 00001006
+K-1007,customer,Testlabor Süd GmbH,Laborring 7,00004,Probeheim,DE,DE000001007,k1007@kunden.beispiel.test,+49 30 00001007
+K-1008,customer,Gärtnerei Mustergrün,Gartenweg 8,00004,Probeheim,DE,DE000001008,k1008@kunden.beispiel.test,+49 30 00001008
+K-1009,customer,Hotel Beispielblick,Seestraße 9,00005,Musterau,DE,DE000001009,k1009@kunden.beispiel.test,+49 30 00001009
+K-1010,customer,Verein Probe e. V.,Vereinsweg 10,00005,Musterau,DE,,k1010@kunden.beispiel.test,+49 30 00001010
+L-2001,supplier,Papierwerk Musterwald GmbH,Waldstraße 11,00006,Beispieltal,DE,DE000002001,l2001@lieferanten.beispiel.test,+49 30 00002001
+L-2002,supplier,Bürotechnik Probehain GmbH,Hainweg 12,00006,Beispieltal,DE,DE000002002,l2002@lieferanten.beispiel.test,+49 30 00002002
+L-2003,supplier,Verpackung Testsee KG,Seeweg 13,00007,Testsee,DE,DE000002003,l2003@lieferanten.beispiel.test,+49 30 00002003
+L-2004,supplier,Druckhaus Mustertal GmbH,Talstraße 14,00007,Testsee,DE,DE000002004,l2004@lieferanten.beispiel.test,+49 30 00002004
+L-2005,supplier,Elektro Beispielstein GmbH,Steinweg 15,00008,Probeburg,DE,DE000002005,l2005@lieferanten.beispiel.test,+49 30 00002005
