@@ -52,6 +52,7 @@ Weitere Regeln:
 ## Architektur
 
 Modularer Monolith. Backend-Module unter `backend/app/`: `api`, `channels`, `agent`, `workflows`, `approvals`, `knowledge`, `connectors`, `benchmark`, `audit`, `auth`. Die Web-Oberfläche liegt in `web/`.
+Gemeinsame Infrastruktur ohne Tabellen und ohne Fachlogik liegt in `backend/app/core` (Settings, Datenbank, Logging); `core` importiert keine Module.
 
 Diese Regeln gelten ohne Ausnahme; eine Abweichung braucht meine Entscheidung:
 
@@ -96,7 +97,23 @@ Exakte Versionen stehen im Lockfile. Ausgangsstand: `docs/START.md`.
 
 ## Befehle
 
-Wird in Meilenstein 1 ergänzt: Start der Umgebung, Tests, Lint, Typprüfung, Migrationen, Seed.
+Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle laufen in PowerShell im Projektordner.
+
+| Zweck | Befehl |
+| --- | --- |
+| Einmalig nach dem Klonen: Git-Hooks aktivieren | `git config core.hooksPath .githooks` |
+| Umgebung bauen und starten (inkl. Migrationen und Seed der Testnutzer) | `docker compose up -d --wait --build` |
+| Umgebung stoppen | `docker compose down` |
+| Alles zurücksetzen (löscht lokale Daten und Geheimnisse) | `docker compose --profile tools down -v` |
+| Alle Prüfungen: Lint, Typprüfung, Unit- und Integrationstests | `docker compose run --rm dev check` |
+| Einzeln: Lint, Formatieren, Typprüfung, Tests | `docker compose run --rm dev lint` · `… dev format` · `… dev typecheck` · `… dev test` |
+| End-to-End-Test über Caddy (Umgebung muss laufen) | `docker compose run --rm e2e` |
+| Migrationen anwenden | `docker compose run --rm dev migrate` |
+| Neue Migration erzeugen | `docker compose run --rm dev revision "<titel>"` |
+| Seed der Testnutzer | läuft automatisch beim Start (Dienst `seed-test-users`) |
+| Zugangsdaten der Testnutzer (nur für Menschen) | `docker compose run --rm dev test-logins` |
+| Lockfiles aktualisieren | `docker compose run --rm dev lock` |
+| Web-UI | https://localhost:8443 |
 
 ## Tests und Abnahme
 
