@@ -1,0 +1,5 @@
+#!/bin/sh
+# Rejects commit messages with AI attribution (CLAUDE.md, section "Git").
+# Git for Windows runs this with its bundled sh.exe; hooks run in the work tree root.
+set -eu
+exec sh ./ops/git/check-commit-message.sh "$1"
