@@ -286,6 +286,8 @@ services:
         condition: service_healthy
       n8n:
         condition: service_healthy
+      mocks:
+        condition: service_healthy
 
 volumes:
   secrets:
