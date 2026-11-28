@@ -20,6 +20,16 @@ cat >"$tmp/credentials.json" <<JSON
 JSON
 n8n import:credentials --input="$tmp/credentials.json"
 
+if [ -n "${JIRA_SITE_URL:-}" ]; then
+  # Encrypted export (no --decrypted): only the IDs are used.
+  n8n export:credentials --all --output="$tmp/existing.json"
+  node /ops/jira-placeholder.js "$tmp/existing.json" "$tmp/jira.json"
+  if [ -f "$tmp/jira.json" ]; then
+    n8n import:credentials --input="$tmp/jira.json"
+    echo "jira credential placeholder created"
+  fi
+fi
+
 mkdir "$tmp/current" "$tmp/changed"
 # Without an export (for example on the first start) every workflow counts as changed.
 n8n export:workflow --all --separate --output="$tmp/current/" || echo "no workflow export"

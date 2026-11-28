@@ -188,7 +188,10 @@ services:
     image: *n8n-image
     user: "1000:1000"
     entrypoint: ["sh", "/ops/import.sh"]
-    environment: *n8n-env
+    environment:
+      <<: *n8n-env
+      # Optional (.env): without it, the Jira pipelines are not imported.
+      JIRA_SITE_URL: ${JIRA_SITE_URL:-}
     volumes:
       - n8n_data:/home/node/.n8n
       - ./pipelines:/pipelines:ro
