@@ -1,0 +1,28 @@
+{
+	# Admin API only inside the container (health check).
+	admin 127.0.0.1:2019
+	# Never try to install the local CA into the container trust store.
+	skip_install_trust
+}
+
+# Locally https://localhost:8443 with Caddy's internal CA; in production the real domain (M9).
+{$SITE_ADDRESS:localhost:8443} {
+	encode zstd gzip
+
+	handle /api/* {
+		header Cache-Control "no-store"
+		reverse_proxy api:8000
+	}
+
+	handle {
+		header {
+			Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "same-origin"
+			X-Frame-Options "DENY"
+		}
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}

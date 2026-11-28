@@ -1,0 +1,105 @@
+"""Real path: browser-like HTTPS through Caddy to the API, including TOTP setup."""
+
+import os
+import secrets
+import ssl
+import subprocess
+import sys
+import time
+import uuid
+from collections.abc import Iterator
+
+import httpx2
+import pyotp
+import pytest
+
+BASE_URL = os.environ.get("E2E_BASE_URL", "https://localhost:8443")
+CA_FILE = os.environ.get("E2E_CA_FILE", "")
+
+
+def _cli(*args: str, stdin: str | None = None) -> None:
+    subprocess.run(
+        [sys.executable, "-m", "app.auth.cli", *args],
+        input=stdin,
+        text=True,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _client() -> httpx2.Client:
+    return httpx2.Client(
+        base_url=BASE_URL,
+        verify=ssl.create_default_context(cafile=CA_FILE),
+        headers={"Origin": BASE_URL},
+    )
+
+
+def _csrf(http: httpx2.Client) -> dict[str, str]:
+    return {"X-CSRF-Token": http.get("/api/auth/session").json()["csrf_token"]}
+
+
+@pytest.fixture
+def e2e_user() -> Iterator[tuple[str, str]]:
+    email = f"e2e-{uuid.uuid4().hex[:12]}@beispiel.test"
+    password = secrets.token_urlsafe(18)
+    _cli(
+        "create-user",
+        "--email",
+        email,
+        "--name",
+        "E2E-Testnutzer",
+        "--role",
+        "employee",
+        "--area",
+        "support",
+        "--password-stdin",
+        stdin=password,
+    )
+    yield email, password
+    _cli("delete-person", "--email", email, "--yes")
+
+
+def test_web_ui_is_served_with_spa_fallback_and_csp() -> None:
+    with _client() as http:
+        index = http.get("/")
+        assert index.status_code == 200
+        assert '<div id="root">' in index.text
+        assert "default-src 'self'" in index.headers["content-security-policy"]
+        assert '<div id="root">' in http.get("/login/setup").text
+
+
+def test_login_with_totp_and_recovery_code(e2e_user: tuple[str, str]) -> None:
+    email, password = e2e_user
+    credentials = {"email": email, "password": password}
+    with _client() as http:
+        login = http.post("/api/auth/login", json=credentials)
+        assert login.json() == {"stage": "totp_setup_required"}
+        csrf = _csrf(http)
+        secret = http.post("/api/auth/totp/setup", headers=csrf).json()["secret"]
+        confirm = http.post(
+            "/api/auth/totp/confirm", json={"code": pyotp.TOTP(secret).now()}, headers=csrf
+        )
+        assert confirm.status_code == 200
+        codes = confirm.json()["recovery_codes"]
+
+        session = http.get("/api/auth/session").json()
+        assert session["stage"] == "authenticated"
+        assert session["user"]["roles"] == ["employee"]
+
+        logout = http.post("/api/auth/logout", headers={"X-CSRF-Token": session["csrf_token"]})
+        assert logout.status_code == 204
+        http.post("/api/auth/login", json=credentials)
+        ok = http.post(
+            "/api/auth/totp/verify", json={"recovery_code": codes[0]}, headers=_csrf(http)
+        )
+        assert ok.json() == {"stage": "authenticated"}
+
+        http.post("/api/auth/logout", headers=_csrf(http))
+        http.post("/api/auth/login", json=credentials)
+        csrf = _csrf(http)
+        reused = http.post("/api/auth/totp/verify", json={"recovery_code": codes[0]}, headers=csrf)
+        assert reused.status_code == 401
+        next_code = pyotp.TOTP(secret).at(time.time() + 30)
+        verified = http.post("/api/auth/totp/verify", json={"code": next_code}, headers=csrf)
+        assert verified.status_code == 200

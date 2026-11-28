@@ -1,0 +1,63 @@
+#!/bin/sh
+# Tasks inside the dev container. Usage: docker compose run --rm dev <task>
+set -eu
+cd /srv
+
+py_sync() { uv sync --locked --quiet; }
+
+web_sync() {
+  # node_modules lives in a named volume (Linux binaries, fast); reinstall when the lockfile changes.
+  want=$(sha256sum web/package-lock.json | cut -d ' ' -f 1)
+  marker=web/node_modules/.lock-sha256
+  if [ "$(cat "$marker" 2>/dev/null || true)" != "$want" ]; then
+    (cd web && npm install --no-save --ignore-scripts --no-audit --no-fund)
+    printf '%s\n' "$want" > "$marker"
+  fi
+}
+
+lint() {
+  py_sync
+  ruff check .
+  ruff format --check .
+  lint-imports
+  sh ops/git/test-check-commit-message.sh
+  web_sync
+  (cd web && npm run lint)
+}
+
+typecheck() {
+  py_sync
+  mypy
+  web_sync
+  (cd web && npm run typecheck)
+}
+
+tests() {
+  py_sync
+  pytest
+  web_sync
+  (cd web && npm test)
+}
+
+task=${1:-help}
+[ "$#" -gt 0 ] && shift
+case "$task" in
+  lint) lint ;;
+  format) py_sync; ruff format .; ruff check --fix . ;;
+  typecheck) typecheck ;;
+  test) tests ;;
+  check) lint; typecheck; tests ;;
+  migrate) py_sync; alembic -c pyproject.toml upgrade head ;;
+  revision) py_sync; alembic -c pyproject.toml revision --autogenerate -m "$*" ;;
+  e2e) py_sync; pytest backend/tests/e2e ;;
+  lock) uv lock; (cd web && npm install --package-lock-only --ignore-scripts --no-audit --no-fund) ;;
+  test-logins) py_sync; python -m app.auth.cli test-logins ;;
+  shell) exec sh ;;
+  help)
+    echo "tasks: lint | format | typecheck | test | check | migrate | revision <title> | e2e | lock | test-logins | shell"
+    ;;
+  *)
+    echo "unknown task: $task" >&2
+    exit 2
+    ;;
+esac
