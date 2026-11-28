@@ -9,8 +9,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 token=$(cat /run/secrets/n8n_webhook_token)
+mock_token=$(cat /run/secrets/mocks_api_token)
 cat >"$tmp/credentials.json" <<JSON
-[{"id":"PipelineToken001","name":"pipeline-token","type":"httpHeaderAuth","data":{"name":"X-Pipeline-Token","value":"$token"}}]
+[
+  {"id":"PipelineToken001","name":"pipeline-token","type":"httpHeaderAuth","data":{"name":"X-Pipeline-Token","value":"$token"}},
+  {"id":"MockToken0000001","name":"mock-token","type":"httpHeaderAuth","data":{"name":"X-Mock-Token","value":"$mock_token","allowedHttpRequestDomains":"domains","allowedDomains":"mocks"}}
+]
 JSON
 n8n import:credentials --input="$tmp/credentials.json"
 
