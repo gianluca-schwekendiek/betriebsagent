@@ -26,3 +26,16 @@
 		file_server
 	}
 }
+
+# n8n editor, local only (Caddy listens on 127.0.0.1). Webhooks are internal: the API calls
+# http://n8n:5678 directly, so every webhook and form path is closed here.
+{$N8N_SITE_ADDRESS:n8n.localhost:8443} {
+	encode zstd gzip
+	@internal path /webhook/* /webhook-test/* /webhook-waiting/* /form/* /form-test/* /form-waiting/*
+	respond @internal 404
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+	}
+	reverse_proxy n8n:5678
+}
