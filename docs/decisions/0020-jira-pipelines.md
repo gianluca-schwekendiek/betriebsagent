@@ -1,0 +1,16 @@
+# 0020 Jira-Pipelines
+
+Datum: 29.11.2026 · Status: angenommen · Meilenstein 2
+
+**Kontext:** Jira Cloud ist das erste echte Fremdsystem. Der Jira-Node von n8n liefert im Fehlerfall keinen Statuscode, braucht interne IDs, kann keine Zuweisung aufheben und sendet nach einem Statuswechsel eine zweite Schreibanfrage.
+
+**Entscheidung:**
+- HTTP-Nodes mit dem Credential-Typ des Jira-Nodes (`jiraSoftwareCloudApi`). Gelesen wird über v2, geschrieben über v3.
+- Die Site kommt beim Import aus `JIRA_SITE_URL`. Ohne die Variable gibt es keine Jira-Pipelines, zum Beispiel in der CI.
+- Das Credential `jira` wird nur angelegt, wenn es fehlt, und ist auf den Host der Site beschränkt. Den Token trägt ein Mensch im Editor ein.
+- Nur Projekt `TEST`: Geprüft werden der angefragte und der zurückgegebene Key, vor Änderungen an bestehenden Vorgängen mit einer eigenen Abfrage.
+- Ein `update` ändert entweder den Status oder die Zuweisung. Nach einer erfolgreichen Schreibaktion führt ein Lesefehler immer zu 502.
+
+**Alternativen:** Jira-Node; Site-URL im Repo.
+
+**Folgen:** Jira wird nur von Hand abgenommen, die CI prüft nur Aufbau und Import. Projekt und Vorgangstyp stehen fest in den Workflows. Für den Betrieb ist ein eigenes Dienstkonto nötig, das nur auf das Projekt zugreifen darf.
