@@ -1,0 +1,461 @@
+"""Authentication logic of the auth module. Other modules use it via app.auth.interface only."""
+
+import asyncio
+import hashlib
+import logging
+import secrets
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Final
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import passwords, totp
+from app.auth.crypto import SecretBox
+from app.auth.models import Area, RecoveryCode, Role, User, UserArea, UserRole, UserSession
+from app.auth.types import (
+    AREA_FINANCE,
+    AREA_SUPPORT,
+    ROLE_ACCOUNTING,
+    ROLE_EMPLOYEE,
+    ROLE_MANAGEMENT,
+    InvalidCredentialsError,
+    InvalidSecondFactorError,
+    NewSession,
+    SessionInfo,
+    SessionStageError,
+    Stage,
+    TotpEnabled,
+    TotpSetup,
+    UnknownReferenceError,
+    UserExistsError,
+    UserInfo,
+)
+from app.core.db import Database
+from app.core.settings import Settings
+
+log = logging.getLogger("app.auth")
+
+_TOUCH_INTERVAL: Final = timedelta(minutes=1)
+_MAX_FACTOR_ATTEMPTS: Final = 5
+_HASH_CONCURRENCY: Final = 4  # Argon2 uses 64 MiB per hash; cap parallel hashing (RAM, CPU)
+
+# Test users for local development only (fictitious, reserved TLD .test).
+TEST_USERS: Final[tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...]] = (
+    (
+        "leitung@beispiel.test",
+        "Testnutzer Leitung",
+        (ROLE_MANAGEMENT,),
+        (AREA_SUPPORT, AREA_FINANCE),
+    ),
+    ("buchhaltung@beispiel.test", "Testnutzer Buchhaltung", (ROLE_ACCOUNTING,), (AREA_FINANCE,)),
+    ("mitarbeiter@beispiel.test", "Testnutzer Mitarbeiter", (ROLE_EMPLOYEE,), (AREA_SUPPORT,)),
+)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _sha256(value: str) -> bytes:
+    return hashlib.sha256(value.encode("utf-8")).digest()
+
+
+def _totp_aad(user_id: uuid.UUID) -> bytes:
+    return b"totp:" + user_id.bytes
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _session_info(row: UserSession) -> SessionInfo:
+    stage: Stage
+    if row.stage == "authenticated":
+        stage = "authenticated"
+    elif row.stage == "totp_required":
+        stage = "totp_required"
+    else:
+        stage = "totp_setup_required"
+    return SessionInfo(id=row.id, user_id=row.user_id, stage=stage, csrf_token=row.csrf_token)
+
+
+class AuthService:
+    """Facade used by the API, the CLI and (later) other modules via app.auth.interface."""
+
+    def __init__(self, db: Database, settings: Settings) -> None:
+        self._db = db
+        self._settings = settings
+        self._box = SecretBox(settings.read_secret("totp_encryption_key").get_secret_value())
+        self._hash_slots = asyncio.Semaphore(_HASH_CONCURRENCY)
+
+    async def _hash_work[**P, T](self, fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+        """Run Argon2 work in a thread, at most _HASH_CONCURRENCY at a time."""
+        async with self._hash_slots:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+
+    def _is_locked(self, user: User, now: datetime) -> bool:
+        return user.locked_until is not None and user.locked_until > now
+
+    # ----- password login -------------------------------------------------------------
+
+    async def authenticate(self, email: str, password: str) -> NewSession:
+        """Check the password and open a pre-auth session for the second factor."""
+        now = _now()
+        outcome: NewSession | None = None
+        async with self._db.transaction() as s:
+            await s.execute(delete(UserSession).where(UserSession.absolute_expires_at < now))
+            user = await s.scalar(
+                select(User).where(User.email == normalize_email(email)).with_for_update()
+            )
+            if user is None or not user.is_active or self._is_locked(user, now):
+                await self._hash_work(passwords.spend_verification_time, password)
+            else:
+                valid, new_hash = await self._hash_work(
+                    passwords.verify_password, password, user.password_hash
+                )
+                if valid:
+                    # failed_factor_count is reset only after a successful second factor.
+                    user.failed_login_count = 0
+                    if new_hash is not None:
+                        user.password_hash = new_hash
+                    stage: Stage = (
+                        "totp_required"
+                        if user.totp_secret_enc is not None
+                        else "totp_setup_required"
+                    )
+                    outcome = self._new_session(s, user.id, stage, now)
+                else:
+                    user.failed_login_count += 1
+                    if user.failed_login_count >= self._settings.login_max_failures:
+                        user.locked_until = now + timedelta(
+                            minutes=self._settings.login_lock_minutes
+                        )
+                        user.failed_login_count = 0
+                        log.warning("auth.account_locked user_id=%s", user.id)
+        if outcome is None:
+            raise InvalidCredentialsError
+        return outcome
+
+    # ----- sessions -------------------------------------------------------------------
+
+    def _new_session(
+        self, s: AsyncSession, user_id: uuid.UUID, stage: Stage, now: datetime
+    ) -> NewSession:
+        token = secrets.token_urlsafe(32)
+        if stage == "authenticated":
+            idle = now + timedelta(minutes=self._settings.session_idle_minutes)
+            absolute = now + timedelta(hours=self._settings.session_absolute_hours)
+        else:
+            idle = absolute = now + timedelta(minutes=self._settings.pre_auth_minutes)
+        row = UserSession(
+            id=uuid.uuid4(),
+            token_hash=_sha256(token),
+            user_id=user_id,
+            stage=stage,
+            csrf_token=secrets.token_urlsafe(32),
+            totp_attempts=0,
+            last_seen_at=now,
+            idle_expires_at=idle,
+            absolute_expires_at=absolute,
+        )
+        s.add(row)
+        return NewSession(token=token, session=_session_info(row))
+
+    async def get_session(self, token: str) -> SessionInfo | None:
+        now = _now()
+        async with self._db.transaction() as s:
+            row = await s.scalar(
+                select(UserSession).where(UserSession.token_hash == _sha256(token))
+            )
+            if row is None:
+                return None
+            if row.idle_expires_at <= now or row.absolute_expires_at <= now:
+                await s.delete(row)
+                return None
+            if row.stage == "authenticated" and now - row.last_seen_at >= _TOUCH_INTERVAL:
+                row.last_seen_at = now
+                row.idle_expires_at = min(
+                    now + timedelta(minutes=self._settings.session_idle_minutes),
+                    row.absolute_expires_at,
+                )
+            return _session_info(row)
+
+    async def end_session(self, token: str) -> None:
+        async with self._db.transaction() as s:
+            await s.execute(delete(UserSession).where(UserSession.token_hash == _sha256(token)))
+
+    async def _session_in_stage(
+        self, s: AsyncSession, session_id: uuid.UUID, stage: Stage
+    ) -> UserSession:
+        row = await s.get(UserSession, session_id, with_for_update=True)
+        if row is None or row.stage != stage or row.absolute_expires_at <= _now():
+            raise SessionStageError
+        return row
+
+    async def _count_failed_factor(self, s: AsyncSession, row: UserSession, user: User) -> None:
+        """Count per session and per account; the account counter survives new logins."""
+        row.totp_attempts += 1
+        user.failed_factor_count += 1
+        if user.failed_factor_count >= self._settings.login_max_failures:
+            user.failed_factor_count = 0
+            user.locked_until = _now() + timedelta(minutes=self._settings.login_lock_minutes)
+            await s.execute(
+                delete(UserSession).where(
+                    UserSession.user_id == user.id, UserSession.stage != "authenticated"
+                )
+            )
+            log.warning("auth.second_factor_locked user_id=%s", user.id)
+        elif row.totp_attempts >= _MAX_FACTOR_ATTEMPTS:
+            await s.delete(row)
+
+    # ----- second factor --------------------------------------------------------------
+
+    async def begin_totp_setup(self, session_id: uuid.UUID) -> TotpSetup:
+        async with self._db.transaction() as s:
+            row = await self._session_in_stage(s, session_id, "totp_setup_required")
+            user = await s.get_one(User, row.user_id, with_for_update=True)
+            secret = totp.new_secret()
+            user.totp_pending_secret_enc = self._box.encrypt(secret.encode(), _totp_aad(user.id))
+            uri = totp.provisioning_uri(secret, user.email)
+            return TotpSetup(
+                otpauth_uri=uri, secret=secret, qr_svg_data_uri=totp.qr_svg_data_uri(uri)
+            )
+
+    async def confirm_totp_setup(self, session_id: uuid.UUID, code: str) -> TotpEnabled:
+        now = _now()
+        outcome: TotpEnabled | None = None
+        async with self._db.transaction() as s:
+            row = await self._session_in_stage(s, session_id, "totp_setup_required")
+            user = await s.get_one(User, row.user_id, with_for_update=True)
+            if user.totp_pending_secret_enc is None or self._is_locked(user, now):
+                raise SessionStageError
+            secret = self._box.decrypt(user.totp_pending_secret_enc, _totp_aad(user.id)).decode()
+            timecode = totp.verify_code(secret, code, None)
+            if timecode is None:
+                await self._count_failed_factor(s, row, user)
+            else:
+                user.totp_secret_enc = user.totp_pending_secret_enc
+                user.totp_pending_secret_enc = None
+                user.totp_enabled_at = now
+                user.totp_last_timecode = timecode
+                user.failed_factor_count = 0
+                await s.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
+                codes = totp.new_recovery_codes()
+                s.add_all(
+                    RecoveryCode(
+                        user_id=user.id, code_hash=_sha256(totp.normalize_recovery_code(c))
+                    )
+                    for c in codes
+                )
+                await s.delete(row)
+                new = self._new_session(s, user.id, "authenticated", now)
+                outcome = TotpEnabled(new_session=new, recovery_codes=tuple(codes))
+        if outcome is None:
+            raise InvalidSecondFactorError
+        return outcome
+
+    async def verify_second_factor(
+        self, session_id: uuid.UUID, *, code: str | None = None, recovery_code: str | None = None
+    ) -> NewSession:
+        now = _now()
+        outcome: NewSession | None = None
+        async with self._db.transaction() as s:
+            row = await self._session_in_stage(s, session_id, "totp_required")
+            user = await s.get_one(User, row.user_id, with_for_update=True)
+            if self._is_locked(user, now):
+                raise SessionStageError
+            accepted = False
+            if code is not None and user.totp_secret_enc is not None:
+                secret = self._box.decrypt(user.totp_secret_enc, _totp_aad(user.id)).decode()
+                timecode = totp.verify_code(secret, code, user.totp_last_timecode)
+                if timecode is not None:
+                    user.totp_last_timecode = timecode
+                    accepted = True
+            elif recovery_code is not None:
+                stored = await s.scalar(
+                    select(RecoveryCode)
+                    .where(
+                        RecoveryCode.user_id == user.id,
+                        RecoveryCode.code_hash
+                        == _sha256(totp.normalize_recovery_code(recovery_code)),
+                        RecoveryCode.used_at.is_(None),
+                    )
+                    .with_for_update()
+                )
+                if stored is not None:
+                    stored.used_at = now
+                    accepted = True
+            if accepted:
+                user.failed_factor_count = 0
+                await s.delete(row)
+                outcome = self._new_session(s, user.id, "authenticated", now)
+            else:
+                await self._count_failed_factor(s, row, user)
+        if outcome is None:
+            raise InvalidSecondFactorError
+        return outcome
+
+    # ----- users, roles, areas --------------------------------------------------------
+
+    async def get_user_info(self, user_id: uuid.UUID) -> UserInfo | None:
+        async with self._db.transaction() as s:
+            user = await s.get(User, user_id)
+            if user is None or not user.is_active:
+                return None
+            roles = await s.scalars(
+                select(UserRole.role_code)
+                .where(UserRole.user_id == user_id)
+                .order_by(UserRole.role_code)
+            )
+            areas = await s.scalars(
+                select(UserArea.area_code)
+                .where(UserArea.user_id == user_id)
+                .order_by(UserArea.area_code)
+            )
+            return UserInfo(
+                id=user.id,
+                email=user.email,
+                display_name=user.display_name,
+                roles=tuple(roles),
+                areas=tuple(areas),
+            )
+
+    async def create_user(
+        self,
+        email: str,
+        display_name: str,
+        password: str,
+        roles: tuple[str, ...],
+        areas: tuple[str, ...],
+    ) -> uuid.UUID:
+        password_hash = await self._hash_work(passwords.hash_password, password)
+        async with self._db.transaction() as s:
+            normalized = normalize_email(email)
+            if await s.scalar(select(User.id).where(User.email == normalized)) is not None:
+                raise UserExistsError(normalized)
+            known_roles = set(await s.scalars(select(Role.code)))
+            known_areas = set(await s.scalars(select(Area.code)))
+            unknown = (set(roles) - known_roles) | (set(areas) - known_areas)
+            if unknown:
+                raise UnknownReferenceError(", ".join(sorted(unknown)))
+            user = User(email=normalized, display_name=display_name, password_hash=password_hash)
+            s.add(user)
+            await s.flush()
+            s.add_all(UserRole(user_id=user.id, role_code=r) for r in roles)
+            s.add_all(UserArea(user_id=user.id, area_code=a) for a in areas)
+            return user.id
+
+    async def set_password(self, email: str, password: str) -> bool:
+        password_hash = await self._hash_work(passwords.hash_password, password)
+        async with self._db.transaction() as s:
+            user = await s.scalar(select(User).where(User.email == normalize_email(email)))
+            if user is None:
+                return False
+            user.password_hash = password_hash
+            user.failed_login_count = 0
+            user.failed_factor_count = 0
+            user.locked_until = None
+            await s.execute(delete(UserSession).where(UserSession.user_id == user.id))
+            return True
+
+    async def reset_second_factor(self, email: str) -> bool:
+        async with self._db.transaction() as s:
+            user = await s.scalar(select(User).where(User.email == normalize_email(email)))
+            if user is None:
+                return False
+            user.totp_secret_enc = None
+            user.totp_pending_secret_enc = None
+            user.totp_enabled_at = None
+            user.totp_last_timecode = None
+            user.failed_factor_count = 0
+            await s.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
+            await s.execute(delete(UserSession).where(UserSession.user_id == user.id))
+            return True
+
+    async def seed_test_users(self, password: str) -> list[str]:
+        """Create the fictitious local test users if missing (never in production)."""
+        if self._settings.app_env == "production":
+            msg = "seeding test users is disabled in production"
+            raise RuntimeError(msg)
+        created: list[str] = []
+        for email, name, roles, areas in TEST_USERS:
+            try:
+                await self.create_user(email, name, password, roles, areas)
+            except UserExistsError:
+                continue
+            created.append(email)
+        return created
+
+    # ----- data subject rights (export and erasure per person) ------------------------
+
+    async def export_person(self, email: str) -> dict[str, object] | None:
+        """All personal data held by the auth module, without secrets and hashes."""
+        async with self._db.transaction() as s:
+            user = await s.scalar(select(User).where(User.email == normalize_email(email)))
+            if user is None:
+                return None
+            roles = list(
+                await s.scalars(select(UserRole.role_code).where(UserRole.user_id == user.id))
+            )
+            areas = list(
+                await s.scalars(select(UserArea.area_code).where(UserArea.user_id == user.id))
+            )
+            sessions = await s.scalars(select(UserSession).where(UserSession.user_id == user.id))
+            codes = list(
+                await s.scalars(select(RecoveryCode).where(RecoveryCode.user_id == user.id))
+            )
+            return {
+                "module": "auth",
+                "user": {
+                    "id": str(user.id),
+                    "email": user.email,
+                    "display_name": user.display_name,
+                    "is_active": user.is_active,
+                    "created_at": user.created_at.isoformat(),
+                    "updated_at": user.updated_at.isoformat(),
+                    "failed_login_count": user.failed_login_count,
+                    "failed_factor_count": user.failed_factor_count,
+                    "locked_until": _iso(user.locked_until),
+                    "second_factor_enabled_at": _iso(user.totp_enabled_at),
+                },
+                "roles": roles,
+                "areas": areas,
+                "recovery_codes": {
+                    "unused": sum(1 for c in codes if c.used_at is None),
+                    "used_at": [_iso(c.used_at) for c in codes if c.used_at is not None],
+                },
+                "sessions": [
+                    {
+                        "stage": row.stage,
+                        "created_at": row.created_at.isoformat(),
+                        "last_seen_at": row.last_seen_at.isoformat(),
+                        "idle_expires_at": row.idle_expires_at.isoformat(),
+                        "absolute_expires_at": row.absolute_expires_at.isoformat(),
+                    }
+                    for row in sessions
+                ],
+            }
+
+    async def delete_person(self, email: str) -> bool:
+        """Delete the user; sessions, recovery codes and assignments go via ON DELETE CASCADE."""
+        async with self._db.transaction() as s:
+            deleted = await s.scalars(
+                delete(User).where(User.email == normalize_email(email)).returning(User.id)
+            )
+            return len(deleted.all()) > 0
+
+    async def purge_expired_sessions(self) -> int:
+        async with self._db.transaction() as s:
+            deleted = await s.scalars(
+                delete(UserSession)
+                .where(UserSession.absolute_expires_at < _now())
+                .returning(UserSession.id)
+            )
+            return len(deleted.all())
