@@ -1,0 +1,62 @@
+"""Integration tests against the Postgres test database (business_agent_test)."""
+
+import os
+from collections.abc import AsyncIterator
+
+import httpx2
+import pytest
+from alembic import command
+from sqlalchemy import text
+
+from app.api.interface import create_app
+from app.auth.service import AuthService
+from app.core.db import Database, database_url
+from app.core.settings import Settings
+from tests.integration.helpers import ORIGIN, alembic_config
+
+
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    return Settings(
+        app_env="test",
+        app_public_origin=ORIGIN,
+        db_name=os.environ.get("DB_NAME_TEST", "business_agent_test"),
+    )
+
+
+@pytest.fixture(scope="session")
+def migrated(settings: Settings) -> Settings:
+    cfg = alembic_config(settings)
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    return settings
+
+
+@pytest.fixture
+async def database(migrated: Settings) -> AsyncIterator[Database]:
+    db = Database(database_url(migrated))
+    async with db.transaction() as s:
+        await s.execute(
+            text(
+                "TRUNCATE auth.sessions, auth.recovery_codes, auth.user_roles,"
+                " auth.user_areas, auth.users"
+            )
+        )
+    yield db
+    await db.dispose()
+
+
+@pytest.fixture
+def service(database: Database, migrated: Settings) -> AuthService:
+    return AuthService(database, migrated)
+
+
+@pytest.fixture
+async def client(migrated: Settings, database: Database) -> AsyncIterator[httpx2.AsyncClient]:
+    app = create_app(settings=migrated, database=database)
+    async with app.router.lifespan_context(app):
+        transport = httpx2.ASGITransport(app=app)
+        async with httpx2.AsyncClient(
+            transport=transport, base_url=ORIGIN, headers={"Origin": ORIGIN}
+        ) as http:
+            yield http

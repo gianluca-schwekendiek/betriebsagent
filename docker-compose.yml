@@ -1,0 +1,195 @@
+name: business-agent
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-local}
+  APP_PUBLIC_ORIGIN: https://localhost:8443
+  APP_SECRETS_DIR: /run/secrets
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: business_agent
+  DB_USER: app
+
+x-api-build: &api-build
+  context: .
+  dockerfile: backend/Dockerfile
+  target: runtime
+
+x-dev-build: &dev-build
+  context: .
+  dockerfile: backend/Dockerfile
+  target: dev
+
+services:
+  init-secrets:
+    image: business-agent/api:local
+    build: *api-build
+    user: "0:0"
+    command: ["python", "/ops/init_secrets.py", "/run/secrets"]
+    volumes:
+      - secrets:/run/secrets
+      - ./ops/secretgen:/ops:ro
+    restart: "no"
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      # From PG 18 on, the image volume is /var/lib/postgresql (not .../data).
+      - pgdata:/var/lib/postgresql
+      - secrets:/run/secrets:ro
+    depends_on:
+      init-secrets:
+        condition: service_completed_successfully
+    healthcheck:
+      # TCP, not the Unix socket: the temporary init server only listens on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  db-bootstrap:
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+    entrypoint: ["sh", "/ops/bootstrap.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      SECRETS_DIR: /run/secrets
+    volumes:
+      - ./ops/postgres:/ops:ro
+      - secrets:/run/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  migrate:
+    image: business-agent/api:local
+    build: *api-build
+    command: ["alembic", "-c", "pyproject.toml", "upgrade", "head"]
+    environment: *backend-env
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
+  seed-test-users:
+    image: business-agent/api:local
+    build: *api-build
+    command: ["python", "-m", "app.auth.cli", "seed-test-users"]
+    environment: *backend-env
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    image: business-agent/api:local
+    build: *api-build
+    environment:
+      <<: *backend-env
+      # The API port is not published; only Caddy inside the compose network reaches it.
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      seed-test-users:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=3).status == 200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /srv/backend/app
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./uv.lock
+
+  caddy:
+    image: business-agent/caddy:local
+    build:
+      context: .
+      dockerfile: ops/caddy/Dockerfile
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  dev:
+    image: business-agent/dev:local
+    build: *dev-build
+    profiles: ["tools"]
+    working_dir: /srv
+    entrypoint: ["sh", "/srv/ops/dev/tasks.sh"]
+    command: ["help"]
+    environment:
+      <<: *backend-env
+      DB_NAME_TEST: business_agent_test
+    volumes:
+      - .:/srv
+      - web_node_modules:/srv/web/node_modules
+      - uv_cache:/root/.cache/uv
+      - npm_cache:/root/.npm
+      - secrets:/run/secrets:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+
+  e2e:
+    image: business-agent/dev:local
+    build: *dev-build
+    profiles: ["tools"]
+    # Shares Caddy's network namespace: https://localhost:8443 behaves like in the browser.
+    network_mode: "service:caddy"
+    working_dir: /srv
+    entrypoint: ["sh", "/srv/ops/dev/tasks.sh"]
+    command: ["e2e"]
+    environment:
+      <<: *backend-env
+      E2E_BASE_URL: https://localhost:8443
+      E2E_CA_FILE: /caddy-data/caddy/pki/authorities/local/root.crt
+    volumes:
+      - .:/srv
+      - uv_cache:/root/.cache/uv
+      - secrets:/run/secrets:ro
+      - caddy_data:/caddy-data:ro
+    depends_on:
+      caddy:
+        condition: service_healthy
+
+volumes:
+  secrets:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  uv_cache:
+  npm_cache:
+  web_node_modules:

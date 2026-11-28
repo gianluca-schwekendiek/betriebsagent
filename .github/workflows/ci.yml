@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  attribution:
+    name: No AI attribution
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Self-test of the message check
+        run: sh ops/git/test-check-commit-message.sh
+      - name: Check commits
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            sh ops/git/check-commit-range.sh "$PR_BASE" "$PR_HEAD"
+          else
+            sh ops/git/check-commit-range.sh "$PUSH_BEFORE" "$PUSH_AFTER"
+          fi
+      - name: Check pull request title and body
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | sh ops/git/check-commit-message.sh - raw
+      - name: No secret files tracked
+        run: |
+          if git ls-files | grep -E '(^|/)(\.env(\.[^/]*)?|secrets/)' | grep -v -E '(^|/)\.env\.example$'; then
+            echo "secret file tracked" >&2
+            exit 1
+          fi
+
+  checks:
+    name: Lint, type check, tests, images
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tool versions
+        run: docker version && docker compose version
+      - name: Build images
+        run: docker compose --profile tools build
+      - name: Lint, type check, unit and integration tests
+        run: docker compose run --rm dev check
+      - name: Start the stack
+        run: docker compose up -d --wait --wait-timeout 300
+      - name: End-to-end test through Caddy
+        run: docker compose run --rm e2e
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Clean up
+        if: always()
+        run: docker compose --profile tools down -v

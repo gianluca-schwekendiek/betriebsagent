@@ -1,0 +1,24 @@
+#!/bin/sh
+# Idempotent database bootstrap with the superuser; runs on every "docker compose up".
+set -eu
+PGPASSWORD=$(cat "$SECRETS_DIR/postgres_password")
+export PGPASSWORD
+app_password=$(cat "$SECRETS_DIR/app_db_password")
+
+# Wait for TCP connections (the health check may turn green early on a fresh volume).
+i=0
+until psql -d postgres -Atc 'SELECT 1' >/dev/null 2>&1; do
+  i=$((i + 1))
+  if [ "$i" -ge 30 ]; then
+    echo "postgres not reachable" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+psql -v ON_ERROR_STOP=1 -v app_password="$app_password" -d postgres -f /ops/bootstrap.sql
+for db in business_agent business_agent_test; do
+  # pgvector is not a trusted extension: creating it needs the superuser.
+  psql -v ON_ERROR_STOP=1 -d "$db" -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+done
+echo "database bootstrap done"
