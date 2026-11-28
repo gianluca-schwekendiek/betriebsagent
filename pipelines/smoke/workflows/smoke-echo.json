@@ -1,0 +1,41 @@
+{
+  "id": "SmokeEcho0000001",
+  "name": "smoke: echo",
+  "nodes": [
+    {
+      "id": "0b9f6c2e-5d1a-4c3e-9a10-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "0b9f6c2e-5d1a-4c3e-9a10-0000000000a1",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "smoke/echo",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": { "id": "PipelineToken001", "name": "pipeline-token" }
+      }
+    },
+    {
+      "id": "0b9f6c2e-5d1a-4c3e-9a10-000000000002",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [240, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"echo\": $json.body } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

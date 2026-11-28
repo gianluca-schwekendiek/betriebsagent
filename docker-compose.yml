@@ -19,6 +19,34 @@ x-dev-build: &dev-build
   dockerfile: backend/Dockerfile
   target: dev
 
+x-n8n-image: &n8n-image n8nio/n8n:2.49.8@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33
+
+x-n8n-env: &n8n-env
+  DB_TYPE: postgresdb
+  DB_POSTGRESDB_HOST: postgres
+  DB_POSTGRESDB_PORT: "5432"
+  DB_POSTGRESDB_DATABASE: n8n
+  DB_POSTGRESDB_USER: n8n
+  DB_POSTGRESDB_PASSWORD_FILE: /run/secrets/n8n_db_password
+  N8N_ENCRYPTION_KEY_FILE: /run/secrets/n8n_encryption_key
+  N8N_HOST: n8n.localhost
+  N8N_PORT: "5678"
+  N8N_PROTOCOL: https
+  N8N_EDITOR_BASE_URL: https://n8n.localhost:8443/
+  N8N_WEBHOOK_URL: https://n8n.localhost:8443/
+  N8N_PROXY_HOPS: "1"
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+  N8N_PERSONALIZATION_ENABLED: "false"
+  N8N_TEMPLATES_ENABLED: "false"
+  N8N_HIRING_BANNER_ENABLED: "false"
+  N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+  N8N_COMMUNITY_PACKAGES_ENABLED: "false"
+  # Whitelist: no code node, no AI/LLM nodes (pipelines contain no model calls, CLAUDE.md).
+  NODES_INCLUDE: '["n8n-nodes-base.webhook","n8n-nodes-base.respondToWebhook","n8n-nodes-base.httpRequest","n8n-nodes-base.jira","n8n-nodes-base.set","n8n-nodes-base.switch","n8n-nodes-base.if","n8n-nodes-base.noOp","n8n-nodes-base.merge"]'
+  GENERIC_TIMEZONE: Europe/Berlin
+  TZ: Europe/Berlin
+
 services:
   init-secrets:
     image: business-agent/api:local
@@ -123,6 +151,43 @@ services:
         - action: rebuild
           path: ./uv.lock
 
+  n8n-import:
+    image: *n8n-image
+    user: "1000:1000"
+    entrypoint: ["sh", "/ops/import.sh"]
+    environment: *n8n-env
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./pipelines:/pipelines:ro
+      - ./ops/n8n:/ops:ro
+      - secrets:/run/secrets:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
+  n8n:
+    image: *n8n-image
+    environment: *n8n-env
+    # No published port: the editor goes through Caddy, webhooks stay inside the compose network.
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - secrets:/run/secrets:ro
+    depends_on:
+      n8n-import:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    restart: unless-stopped
+
   caddy:
     image: business-agent/caddy:local
     build:
@@ -175,6 +240,8 @@ services:
     environment:
       <<: *backend-env
       E2E_BASE_URL: https://localhost:8443
+      E2E_N8N_URL: https://n8n.localhost:8443
+      E2E_N8N_INTERNAL_URL: http://n8n:5678
       E2E_CA_FILE: /caddy-data/caddy/pki/authorities/local/root.crt
     volumes:
       - .:/srv
@@ -183,6 +250,8 @@ services:
       - caddy_data:/caddy-data:ro
     depends_on:
       caddy:
+        condition: service_healthy
+      n8n:
         condition: service_healthy
 
 volumes:
@@ -193,3 +262,4 @@ volumes:
   uv_cache:
   npm_cache:
   web_node_modules:
+  n8n_data:
