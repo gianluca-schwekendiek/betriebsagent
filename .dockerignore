@@ -1,0 +1,15 @@
+.git
+.github
+.githooks
+.claude
+.venv
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+web/node_modules
+web/dist
+**/.env
+**/.env.*
+**/secrets
+docs

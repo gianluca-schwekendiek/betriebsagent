@@ -1,0 +1,118 @@
+[project]
+name = "business-agent"
+version = "0.1.0"
+description = "AI agent for business workflows with human approval (prototype, phase 1)"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "alembic==1.20.1",
+    "cryptography==50.0.2",
+    "fastapi==0.165.0",
+    "psycopg[binary]==3.3.9",
+    "pwdlib[argon2]==0.4.2",
+    "pydantic-settings==2.16.3",
+    "pyotp==2.12.2",
+    "segno==1.6.6",
+    "sqlalchemy[asyncio]==2.1.9",
+    "uvicorn==0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2==2.16.2",
+    "import-linter==2.17",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.uv]
+required-version = "==0.13.10"
+package = false
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["backend"]
+extend-exclude = ["*.md", "web"]
+
+[tool.ruff.format]
+line-ending = "lf"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "DTZ", "T20", "PT", "RET", "SIM",
+    "TID", "ARG", "PTH", "RUF", "S", "ASYNC", "FAST", "PL",
+]
+ignore = ["PLR0913"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/**" = ["S101", "S105", "S106", "S603", "PLR2004"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "migrations"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined", "deprecated"]
+plugins = ["pydantic.mypy"]
+mypy_path = "backend"
+explicit_package_bases = true
+files = ["backend/app", "backend/migrations", "backend/tests", "ops/secretgen"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["backend/tests/unit", "backend/tests/integration"]
+pythonpath = ["backend"]
+addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
+
+[tool.alembic]
+script_location = "%(here)s/backend/migrations"
+file_template = "r%%(year)d%%(month).2d%%(day).2d_%%(rev)s_%%(slug)s"
+prepend_sys_path = ["backend"]
+
+[[tool.alembic.post_write_hooks]]
+name = "ruff_fix"
+type = "module"
+module = "ruff"
+options = "check --fix REVISION_SCRIPT_FILENAME"
+
+[[tool.alembic.post_write_hooks]]
+name = "ruff_format"
+type = "module"
+module = "ruff"
+options = "format REVISION_SCRIPT_FILENAME"
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+id = "module-interfaces"
+name = "Cross-module imports only via <module>.interface"
+type = "protected"
+protected_modules = [
+    "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
+    "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
+]
+allowed_importers = []
+ignore_imports = ["app.** -> app.*.interface"]
+
+[[tool.importlinter.contracts]]
+id = "core-independent"
+name = "app.core must not import business modules"
+type = "forbidden"
+source_modules = ["app.core"]
+forbidden_modules = [
+    "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
+    "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
+]
