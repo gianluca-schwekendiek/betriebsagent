@@ -151,6 +151,39 @@ services:
         - action: rebuild
           path: ./uv.lock
 
+  seed-mocks:
+    image: business-agent/api:local
+    build: *api-build
+    command: ["python", "-m", "mock_systems.seed"]
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
+  mocks:
+    image: business-agent/api:local
+    build: *api-build
+    # No published port: only reachable inside the compose network.
+    command: ["uvicorn", "--factory", "mock_systems.main:create_app", "--host", "0.0.0.0", "--port", "8100", "--loop", "asyncio"]
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      seed-mocks:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/health/ready', timeout=3).status == 200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   n8n-import:
     image: *n8n-image
     user: "1000:1000"
