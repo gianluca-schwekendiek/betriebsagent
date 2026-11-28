@@ -41,6 +41,9 @@ SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
     "n8n_encryption_key": (_token, N8N_UID, N8N_UID),
     # The API sends it; n8n-import stores it as the credential of the webhook header auth.
     "n8n_webhook_token": (_token, APP_UID, N8N_UID),
+    "mocks_db_password": (_token, APP_UID, APP_UID),
+    # The mock service checks it; n8n-import stores it as a credential (step 3).
+    "mocks_api_token": (_token, APP_UID, N8N_UID),
 }
 
 

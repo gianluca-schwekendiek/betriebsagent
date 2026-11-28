@@ -5,6 +5,7 @@ PGPASSWORD=$(cat "$SECRETS_DIR/postgres_password")
 export PGPASSWORD
 app_password=$(cat "$SECRETS_DIR/app_db_password")
 n8n_password=$(cat "$SECRETS_DIR/n8n_db_password")
+mocks_password=$(cat "$SECRETS_DIR/mocks_db_password")
 
 # Wait for TCP connections (the health check may turn green early on a fresh volume).
 i=0
@@ -18,7 +19,7 @@ until psql -d postgres -Atc 'SELECT 1' >/dev/null 2>&1; do
 done
 
 psql -v ON_ERROR_STOP=1 -v app_password="$app_password" -v n8n_password="$n8n_password" \
-  -d postgres -f /ops/bootstrap.sql
+  -v mocks_password="$mocks_password" -d postgres -f /ops/bootstrap.sql
 for db in business_agent business_agent_test; do
   # pgvector is not a trusted extension: creating it needs the superuser.
   psql -v ON_ERROR_STOP=1 -d "$db" -c 'CREATE EXTENSION IF NOT EXISTS vector;'
