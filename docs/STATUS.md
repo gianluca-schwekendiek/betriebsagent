@@ -1,13 +1,13 @@
 # Stand des Projekts
 
-Stand: 28.11.2026 · Phase 1 · Branch `m1-foundation`
+Stand: 28.11.2026 · Phase 1 · Branch `m2-mocks-pipelines`
 
 ## Meilensteine
 
 | Nr. | Meilenstein | Status | Nachweis |
 | --- | --- | --- | --- |
-| 1 | Fundament | abgeschlossen; PR #1 wartet auf Merge | siehe „Nachweis Meilenstein 1“ |
-| 2 | Mock-Systeme und Pipelines | offen | – |
+| 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
+| 2 | Mock-Systeme und Pipelines | in Arbeit (Design freigegeben) | – |
 | 3 | Agent-Core und Freigaben | offen | – |
 | 4 | Wissen | offen | – |
 | 5 | Ticket-Triage | offen | – |
