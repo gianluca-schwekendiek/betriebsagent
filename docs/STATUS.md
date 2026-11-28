@@ -6,7 +6,7 @@ Stand: 28.11.2026 · Phase 1 · Branch `m1-foundation`
 
 | Nr. | Meilenstein | Status | Nachweis |
 | --- | --- | --- | --- |
-| 1 | Fundament | lokal abgenommen, PR offen | siehe „Nachweis Meilenstein 1“ |
+| 1 | Fundament | abgeschlossen; PR #1 wartet auf Merge | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | offen | – |
 | 3 | Agent-Core und Freigaben | offen | – |
 | 4 | Wissen | offen | – |
@@ -28,7 +28,7 @@ Abnahmekriterium laut Plan: Ein Befehl startet alles, die Anmeldung funktioniert
 | Grenzregel greift | temporärer Import `app.api.state -> app.auth.service`, dann `docker compose run --rm dev lint` | Contract „Cross-module imports only via <module>.interface“ BROKEN; danach zurückgenommen |
 | commit-msg-Hook | `git hook run commit-msg` mit Attribution bzw. ohne | Exit 1 bzw. Exit 0 |
 
-Noch offen für die Abnahme: CI-Lauf auf GitHub nach dem Push.
+| CI auf GitHub | Push und PR #1 | „Lint, type check, tests, images“ pass (2:24 Min.), „No AI attribution“ pass für Push und PR |
 
 ## Offene Punkte
 
