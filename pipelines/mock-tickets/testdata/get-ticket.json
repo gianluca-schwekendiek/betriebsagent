@@ -1,0 +1,10 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "get", "params": { "id": "T-5011" } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "mock-tickets", "external_id": "T-5011", "subject": "Allgemeine Anfrage",
+    "description": "Welche Zahlungsarten bieten Sie an?", "category": "billing", "urgency": "low", "status": "open",
+    "contact_id": null, "assignee": null, "comments": []
+  }] }
+}

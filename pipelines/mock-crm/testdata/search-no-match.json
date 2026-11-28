@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "contact", "op": "search", "params": { "query": "a&limit=100" } },
+  "status": 200,
+  "response": { "items": [] }
+}

@@ -1,0 +1,41 @@
+# Pipelines
+
+Je Programm ein Ordner: `workflows/` (n8n-JSON), `mapping.md` (Feldzuordnung), `testdata/` (Anfragen mit erwarteter Antwort), `README.md` (Steckbrief). `smoke/` prüft nur die Technik.
+
+## Vertrag
+
+`POST http://n8n:5678/webhook/<programm>/<read|write>` mit Header `X-Pipeline-Token`, nur im Compose-Netz:
+
+```json
+{"object": "contact", "op": "get", "params": {"id": "K-1001"}}
+```
+
+| Status | Body | Bedeutung |
+| --- | --- | --- |
+| 200 | `{"items": [ … ]}` | kanonische Objekte, auch bei `get` und beim Schreiben als Liste |
+| 400 | `{"error": "invalid_request"}` | Operation oder Parameter ungültig |
+| 404 | `{"error": "not_found"}` | Objekt existiert nicht. Ein 404 ohne diesen Code heißt: Webhook nicht registriert. |
+| 502 | `{"error": "upstream_error"}` | Fremdsystem nicht erreichbar oder unerwartete Antwort. Beim Schreiben ist offen, ob die Aktion ausgeführt wurde. |
+
+Ein fehlendes oder falsches Token liefert 401 oder 403, ein Fehler im Workflow selbst 500.
+
+## Kanonische Objekte
+
+Alle haben `source_system`, `external_id` und `synced_at` (UTC, ISO 8601). Beträge und Mengen sind Strings, fehlende Werte `null`.
+
+| Objekt | Felder |
+| --- | --- |
+| `contact` | `name`, `type` (`customer`, `supplier`), `address` (`street`, `postal_code`, `city`, `country`), `vat_id` |
+| `article` | `number`, `name`, `unit`, `price`, `currency`, `stock` |
+| `document` | `type`, `number`, `status`, `partner_id`, `reference`, `date`, `due_date`, `currency`, `net_total`, `tax_total`, `gross_total`, `file`, `lines` (`position`, `article_number`, `description`, `quantity`, `unit_price`, `tax_rate`) |
+| `ticket` | `subject`, `description`, `category`, `urgency` (`low`, `normal`, `high`), `status` (`open`, `in_progress`, `waiting`, `closed`), `contact_id`, `assignee`, `comments` (`author`, `text`, `created_at`) |
+
+`task` und `appointment` haben noch keine Pipeline.
+
+## Regeln
+
+- Keine Modellaufrufe, keine Geschäftsregeln, kein Code-Node. Erlaubt sind nur Formatprüfung und Feldzuordnung.
+- IDs müssen `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` entsprechen, bevor sie in eine URL kommen.
+- HTTP-Nodes folgen keinen Weiterleitungen und wiederholen nichts.
+- **Quelle ist das Repo.** Jeder `docker compose up` importiert die Workflows neu und überschreibt Änderungen aus dem Editor. Was bleiben soll, dort exportieren und hier einchecken.
+- Läuft n8n schon, werden neue Workflows erst kurz nach dem Import aktiv.

@@ -1,0 +1,12 @@
+# Feldzuordnung mock-accounting
+
+| Kanonisch (`document`) | Mock-Buchhaltung |
+| --- | --- |
+| `external_id`, `number` | `doc_id`, `doc_number` |
+| `type`, `status` | `doc_type`, `posting_state` |
+| `partner_id`, `reference` | `partner_no`, `po_number` |
+| `date`, `due_date`, `currency` | `doc_date`, `due_date`, `currency` |
+| `net_total`, `tax_total`, `gross_total` | gleiche Namen |
+| `lines[].position`, `.description` | `line_no`, `line_text` |
+| `lines[].quantity`, `.unit_price`, `.tax_rate` | `quantity` als String, `unit_price`, `tax_rate` |
+| `file`, `lines[].article_number` | `null` (nicht vorhanden) |
