@@ -15,7 +15,7 @@ Jede Code- oder Entwicklungsaufgabe läuft in zwei Stufen. Dazwischen liegt imme
 **Stufe A: Vorschlag.** Keine Datei schreiben oder ändern, nichts installieren, kein Commit; nur lesende Befehle. Der Vorschlag enthält:
 
 1. Warum: Zweck, betroffene Stellen, Auswirkung.
-2. Konkreten Code: neue Dateien vollständig, Änderungen an bestehendem Code als Diff.
+2. Was sich ändert, kurz in Worten; Code und Diffs nur auf Wunsch. Bei Varianten nur die Unterschiede, kurz und prägnant.
 3. Bei Architektur- und Designentscheidungen 2–3 Varianten mit Trade-offs und einer Empfehlung.
 4. Edge Cases, Seiteneffekte und offene Annahmen als Liste.
 5. Tests, die die Änderung absichern.
