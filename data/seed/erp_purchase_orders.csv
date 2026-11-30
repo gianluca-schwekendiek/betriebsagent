@@ -1,0 +1,9 @@
+po_number,supplier_no,order_date,order_state,currency
+PO-4001,L-2001,2026-09-01,received,EUR
+PO-4002,L-2003,2026-09-10,received,EUR
+PO-4003,L-2005,2026-09-18,received,EUR
+PO-4004,L-2002,2026-10-02,received,EUR
+PO-4005,L-2004,2026-10-12,received,EUR
+PO-4006,L-2001,2026-10-20,received,EUR
+PO-4007,L-2003,2026-11-05,open,EUR
+PO-4008,L-2002,2026-11-16,open,EUR

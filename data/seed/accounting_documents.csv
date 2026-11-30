@@ -1,0 +1,7 @@
+doc_id,doc_type,doc_number,partner_no,po_number,doc_date,due_date,net_total,tax_total,gross_total,currency,posting_state
+D-6001,incoming_invoice,RE-2001-0901,L-2001,PO-4001,2026-09-04,2026-10-04,2230.00,423.70,2653.70,EUR,paid
+D-6002,incoming_invoice,RE-2003-0912,L-2003,PO-4002,2026-09-12,2026-10-12,800.00,152.00,952.00,EUR,paid
+D-6003,incoming_invoice,RE-2005-0921,L-2005,PO-4003,2026-09-21,2026-10-21,1600.00,304.00,1904.00,EUR,paid
+D-6004,incoming_invoice,RE-2002-1005,L-2002,PO-4004,2026-10-05,2026-11-04,1660.00,315.40,1975.40,EUR,paid
+D-6005,incoming_invoice,RE-2004-1015,L-2004,PO-4005,2026-10-15,2026-11-14,520.00,98.80,618.80,EUR,posted
+D-6006,incoming_invoice,RE-2001-1023,L-2001,PO-4006,2026-10-23,2026-11-22,650.00,123.50,773.50,EUR,posted

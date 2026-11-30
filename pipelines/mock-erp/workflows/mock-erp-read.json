@@ -1,0 +1,118 @@
+{
+  "id": "MockErpRead00001",
+  "name": "mock-erp: read",
+  "nodes": [
+    {
+      "id": "mock-erp-read-01", "name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2.2,
+      "position": [0, 0], "webhookId": "mock-erp-read",
+      "parameters": { "httpMethod": "POST", "path": "mock-erp/read", "authentication": "headerAuth", "responseMode": "responseNode", "options": {} },
+      "credentials": { "httpHeaderAuth": { "id": "PipelineToken001", "name": "pipeline-token" } }
+    },
+    {
+      "id": "mock-erp-read-02", "name": "Route", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [240, 0],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "article.get", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'article' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+          { "renameOutput": true, "outputKey": "document.get", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c2", "leftValue": "={{ $json.body.object === 'document' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "mock-erp-read-03", "name": "HTTP Get Article", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, -160], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET", "url": "=http://mocks:8100/erp/articles/{{ $json.body.params.id }}",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
+    },
+    {
+      "id": "mock-erp-read-04", "name": "HTTP Get Purchase Order", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, 0], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET", "url": "=http://mocks:8100/erp/purchase-orders/{{ $json.body.params.id }}",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
+    },
+    {
+      "id": "mock-erp-read-05", "name": "Result", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [720, -80],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "article", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "r1", "leftValue": "={{ $json.statusCode === 200 && $('Webhook').first().json.body.object === 'article' }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+          { "renameOutput": true, "outputKey": "document", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "r2", "leftValue": "={{ $json.statusCode === 200 && $('Webhook').first().json.body.object === 'document' }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "mock-erp-read-06", "name": "Map Article", "type": "n8n-nodes-base.set", "typeVersion": 3.5,
+      "position": [960, -240],
+      "parameters": {
+        "mode": "raw", "includeOtherFields": false, "options": {},
+        "jsonOutput": "={{ { items: [$json.body].map(a => ({ source_system: 'mock-erp', external_id: a.sku, synced_at: $now.toUTC().toISO(), number: a.sku, name: a.title, unit: a.unit, price: a.sales_price, currency: 'EUR', stock: String(a.stock_qty) })) } }}"
+      }
+    },
+    {
+      "id": "mock-erp-read-07", "name": "Map Purchase Order", "type": "n8n-nodes-base.set", "typeVersion": 3.5,
+      "position": [960, -80],
+      "parameters": {
+        "mode": "raw", "includeOtherFields": false, "options": {},
+        "jsonOutput": "={{ { items: [$json.body].map(d => ({ source_system: 'mock-erp', external_id: d.po_number, synced_at: $now.toUTC().toISO(), type: 'purchase_order', number: d.po_number, status: d.order_state, partner_id: d.supplier_no, reference: null, date: d.order_date, due_date: null, currency: d.currency, net_total: null, tax_total: null, gross_total: null, file: null, lines: d.lines.map(l => ({ position: l.line_no, article_number: l.sku, description: null, quantity: String(l.quantity), unit_price: l.purchase_price, tax_rate: null })) })) } }}"
+      }
+    },
+    {
+      "id": "mock-erp-read-08", "name": "Respond", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [1200, -160],
+      "parameters": { "respondWith": "json", "responseBody": "={{ $json }}", "options": { "responseCode": 200 } }
+    },
+    {
+      "id": "mock-erp-read-09", "name": "Respond Error", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [960, 80],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: $json.statusCode === 404 ? 'not_found' : $json.statusCode === 422 ? 'invalid_request' : 'upstream_error' } }}",
+        "options": { "responseCode": "={{ $json.statusCode === 404 ? 404 : $json.statusCode === 422 ? 400 : 502 }}" }
+      }
+    },
+    {
+      "id": "mock-erp-read-10", "name": "Respond Invalid", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [480, 160],
+      "parameters": { "respondWith": "json", "responseBody": "={{ { error: 'invalid_request' } }}", "options": { "responseCode": 400 } }
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
+    "Route": { "main": [
+      [{ "node": "HTTP Get Article", "type": "main", "index": 0 }],
+      [{ "node": "HTTP Get Purchase Order", "type": "main", "index": 0 }],
+      [{ "node": "Respond Invalid", "type": "main", "index": 0 }]
+    ] },
+    "HTTP Get Article": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
+    "HTTP Get Purchase Order": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
+    "Result": { "main": [
+      [{ "node": "Map Article", "type": "main", "index": 0 }],
+      [{ "node": "Map Purchase Order", "type": "main", "index": 0 }],
+      [{ "node": "Respond Error", "type": "main", "index": 0 }]
+    ] },
+    "Map Article": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] },
+    "Map Purchase Order": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

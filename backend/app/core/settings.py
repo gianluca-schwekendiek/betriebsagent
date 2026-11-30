@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     pre_auth_minutes: int = 10
     login_max_failures: int = 5
     login_lock_minutes: int = 15
+    n8n_base_url: str = "http://n8n:5678"
+    connector_timeout_seconds: float = 30.0
 
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""

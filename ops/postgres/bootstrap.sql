@@ -1,4 +1,4 @@
--- Roles and databases; safe to run repeatedly. M2 adds n8n, M3 the DBOS system database.
+-- Roles and databases; safe to run repeatedly. M3 adds the DBOS system database.
 SELECT 'CREATE ROLE app LOGIN'
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app')\gexec
 
@@ -9,3 +9,24 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'business_agent')\gexe
 
 SELECT 'CREATE DATABASE business_agent_test OWNER app'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'business_agent_test')\gexec
+
+-- n8n: own role and database; n8n creates its tables in the public schema of its own database.
+SELECT 'CREATE ROLE n8n LOGIN'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'n8n')\gexec
+
+ALTER ROLE n8n WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'n8n_password';
+
+SELECT 'CREATE DATABASE n8n OWNER n8n'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'n8n')\gexec
+
+-- Mock systems: own role, one database for the running service and one for tests.
+SELECT 'CREATE ROLE mocks LOGIN'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mocks')\gexec
+
+ALTER ROLE mocks WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'mocks_password';
+
+SELECT 'CREATE DATABASE mocks OWNER mocks'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mocks')\gexec
+
+SELECT 'CREATE DATABASE mocks_test OWNER mocks'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mocks_test')\gexec

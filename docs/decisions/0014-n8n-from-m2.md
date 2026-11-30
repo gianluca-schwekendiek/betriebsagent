@@ -9,3 +9,5 @@ Datum: 28.11.2026 · Status: angenommen · Meilenstein 1
 **Alternativen:** n8n-Container schon in M1, noch ohne Pipelines.
 
 **Folgen:** Für M2 vorgemerkt: eigene Datenbank und Rolle, Task-Runner als Sidecar (`n8nio/runners` in gleicher Version), Subdomain statt Unterpfad, `N8N_WEBHOOK_URL` statt `WEBHOOK_URL`.
+
+Ergänzt durch 0018: Der Task-Runner-Sidecar entfällt, solange kein Code-Node erlaubt ist.

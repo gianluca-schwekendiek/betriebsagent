@@ -1,0 +1,6 @@
+{
+  "pipeline": "write",
+  "request": { "object": "ticket", "op": "update", "params": { "id": "SCRUM-1", "status": "closed", "assignee": null } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}

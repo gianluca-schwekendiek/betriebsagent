@@ -1,0 +1,9 @@
+{
+  "pipeline": "read",
+  "request": { "object": "article", "op": "get", "params": { "id": "A-3020" } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "mock-erp", "external_id": "A-3020", "number": "A-3020", "name": "Ordner A4 breit",
+    "unit": "STK", "price": "2.30", "currency": "EUR", "stock": "0"
+  }] }
+}

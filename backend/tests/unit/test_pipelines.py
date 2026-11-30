@@ -1,0 +1,95 @@
+"""Static rules for the n8n workflows in the repo (no n8n needed)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
+WORKFLOWS = sorted(PIPELINES.glob("*/workflows/*.json"))
+MOCK_WORKFLOWS = [path for path in WORKFLOWS if path.parts[-3].startswith("mock-")]
+ALLOWED_NODES = {
+    f"n8n-nodes-base.{name}"
+    for name in ("webhook", "respondToWebhook", "httpRequest", "jira", "set", "switch", "if")
+}
+ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id)"
+
+
+def _load(path: Path) -> dict[str, Any]:
+    workflow: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return workflow
+
+
+def _nodes(workflow: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    return [node for node in workflow["nodes"] if node["type"] == f"n8n-nodes-base.{kind}"]
+
+
+def test_all_mock_pipelines_exist() -> None:
+    assert [path.stem for path in MOCK_WORKFLOWS] == [
+        "mock-accounting-read",
+        "mock-crm-read",
+        "mock-erp-read",
+        "mock-tickets-read",
+        "mock-tickets-write",
+    ]
+
+
+def test_workflow_ids_are_unique() -> None:
+    ids = [_load(path)["id"] for path in WORKFLOWS]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.stem)
+def test_nodes_auth_and_connections(path: Path) -> None:
+    workflow = _load(path)
+    assert {node["type"] for node in workflow["nodes"]} <= ALLOWED_NODES
+    (webhook,) = _nodes(workflow, "webhook")
+    assert webhook["parameters"]["authentication"] == "headerAuth"
+    assert webhook["credentials"]["httpHeaderAuth"]["id"] == "PipelineToken001"
+    names = {node["name"] for node in workflow["nodes"]}
+    targets = {
+        target["node"]
+        for outputs in workflow["connections"].values()
+        for output in outputs["main"]
+        for target in output
+    }
+    assert set(workflow["connections"]) <= names
+    assert targets == names - {webhook["name"]}
+
+
+@pytest.mark.parametrize("path", MOCK_WORKFLOWS, ids=lambda path: path.stem)
+def test_mock_pipeline_requests(path: Path) -> None:
+    workflow = _load(path)
+    program = path.parts[-3]
+    (webhook,) = _nodes(workflow, "webhook")
+    direction = path.stem.removeprefix(f"{program}-")
+    assert webhook["parameters"]["path"] == f"{program}/{direction}"
+    for node in _nodes(workflow, "httpRequest"):
+        parameters = node["parameters"]
+        assert parameters["url"].removeprefix("=").startswith("http://mocks:8100/")
+        assert direction == "write" or parameters["method"] == "GET"
+        assert parameters["options"]["redirect"]["redirect"]["followRedirects"] is False
+        assert not node.get("retryOnFail", False)
+        assert node["credentials"]["httpHeaderAuth"]["id"] == "MockToken0000001"
+
+
+@pytest.mark.parametrize("path", MOCK_WORKFLOWS, ids=lambda path: path.stem)
+def test_ids_are_checked_before_they_reach_a_url(path: Path) -> None:
+    workflow = _load(path)
+    (route,) = [node for node in workflow["nodes"] if node["name"] == "Route"]
+    outputs = workflow["connections"]["Route"]["main"]
+    http = {node["name"]: node for node in _nodes(workflow, "httpRequest")}
+    for rule, output in zip(route["parameters"]["rules"]["values"], outputs, strict=False):
+        (target,) = output
+        if "params.id" in http[target["node"]]["parameters"]["url"]:
+            (condition,) = rule["conditions"]["conditions"]
+            assert ID_CHECK in condition["leftValue"]
+
+
+@pytest.mark.parametrize("program", sorted({path.parts[-3] for path in MOCK_WORKFLOWS}))
+def test_each_program_is_documented(program: str) -> None:
+    folder = PIPELINES / program
+    assert (folder / "README.md").is_file()
+    assert (folder / "mapping.md").is_file()
+    assert list((folder / "testdata").glob("*.json"))

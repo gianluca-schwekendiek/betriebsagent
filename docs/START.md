@@ -120,7 +120,7 @@ Abgefragt am 25.11.2026 bei PyPI, npm und Docker Hub. Der Stand ist ein Ausgangs
 | typescript | 7.0.2 | Festgelegt |
 | vite | 8.3.8 | Festgelegt |
 | @vitejs/plugin-react | 6.3.0 | Kommt mit Vite und React |
-| n8n | 2.49.6 | Festgelegt |
+| n8n | 2.49.8 | Festgelegt; am 28.11.2026 aktualisiert |
 | tailwindcss | 4.3.5 | Kandidat |
 | @tanstack/react-query | 5.108.4 | Kandidat |
 | react-router | 8.5.3 | Kandidat |

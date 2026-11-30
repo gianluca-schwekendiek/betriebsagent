@@ -1,0 +1,182 @@
+"""SystemConnector implementation that calls the n8n pipelines (contract: pipelines/README.md).
+
+Reads are retried once if no connection could be established. Writes are never retried.
+"""
+
+import logging
+from collections.abc import Mapping, Sequence
+from http import HTTPStatus
+from typing import Any, Literal
+
+import httpx2
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from app.connectors.canonical import (
+    Article,
+    CanonicalBase,
+    Contact,
+    Document,
+    Ticket,
+    TicketDraft,
+    TicketUpdate,
+)
+from app.connectors.errors import (
+    InvalidRequestError,
+    NotFoundError,
+    PipelineError,
+    WriteOutcomeUnknownError,
+)
+from app.connectors.systems import SourceSystem
+
+log = logging.getLogger("app.connectors")
+
+Direction = Literal["read", "write"]
+
+# Raised before anything was sent.
+_CONNECT_ERRORS = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
+
+
+class _Envelope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[dict[str, Any]]
+
+
+def _failure(direction: Direction, message: str) -> PipelineError:
+    if direction == "write":
+        return WriteOutcomeUnknownError(message)
+    return PipelineError(message)
+
+
+def _error_code(response: httpx2.Response) -> object:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("error") if isinstance(body, dict) else None
+
+
+def _check_status(response: httpx2.Response, direction: Direction, target: str) -> None:
+    status = response.status_code
+    if status == HTTPStatus.OK:
+        return
+    code = _error_code(response)
+    if status == HTTPStatus.NOT_FOUND and code == "not_found":
+        raise NotFoundError(target)
+    if status == HTTPStatus.BAD_REQUEST and code == "invalid_request":
+        raise InvalidRequestError(target)
+    message = f"{target}: HTTP {status}"
+    if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+        raise _failure(direction, message)
+    # For example a wrong token, or a 404 without error code: the webhook is not registered.
+    raise PipelineError(message)
+
+
+def _single[T: CanonicalBase](items: Sequence[T], direction: Direction) -> T:
+    if len(items) != 1:
+        raise _failure(direction, f"expected one object, got {len(items)}")
+    return items[0]
+
+
+class N8nConnector:
+    """Expects a client with base URL, pipeline token and timeouts (see `open_connector`)."""
+
+    def __init__(self, http: httpx2.AsyncClient) -> None:
+        self._http = http
+
+    async def get_contact(self, system: SourceSystem, external_id: str) -> Contact:
+        return await self._get(Contact, system, external_id)
+
+    async def search_contacts(
+        self, system: SourceSystem, query: str, limit: int = 10
+    ) -> list[Contact]:
+        params = {"query": query, "limit": limit}
+        return await self._call("read", Contact, system, "search", params)
+
+    async def get_article(self, system: SourceSystem, external_id: str) -> Article:
+        return await self._get(Article, system, external_id)
+
+    async def get_document(self, system: SourceSystem, external_id: str) -> Document:
+        return await self._get(Document, system, external_id)
+
+    async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket:
+        return await self._get(Ticket, system, external_id)
+
+    async def create_ticket(self, system: SourceSystem, draft: TicketDraft) -> Ticket:
+        return await self._write_ticket(system, "create", None, draft.model_dump(mode="json"))
+
+    async def comment_ticket(self, system: SourceSystem, external_id: str, text: str) -> Ticket:
+        return await self._write_ticket(system, "comment", external_id, {"text": text})
+
+    async def update_ticket(
+        self, system: SourceSystem, external_id: str, change: TicketUpdate
+    ) -> Ticket:
+        fields = change.model_dump(mode="json", exclude_unset=True)
+        return await self._write_ticket(system, "update", external_id, fields)
+
+    async def _get[T: CanonicalBase](
+        self, model: type[T], system: SourceSystem, external_id: str
+    ) -> T:
+        items = await self._call("read", model, system, "get", {"id": external_id})
+        return _single(items, "read")
+
+    async def _write_ticket(
+        self, system: SourceSystem, op: str, external_id: str | None, fields: Mapping[str, Any]
+    ) -> Ticket:
+        """Every write leaves exactly one log line, without content."""
+        params = dict(fields) if external_id is None else {**fields, "id": external_id}
+        ticket_id, outcome = external_id, "aborted"
+        try:
+            ticket = _single(await self._call("write", Ticket, system, op, params), "write")
+            ticket_id, outcome = ticket.external_id, "ok"
+        except Exception as exc:
+            outcome = type(exc).__name__
+            raise
+        finally:
+            # %r keeps line breaks in IDs from forging log lines.
+            log.info(
+                "connector write system=%s op=%s external_id=%r outcome=%s",
+                system,
+                op,
+                ticket_id,
+                outcome,
+            )
+        return ticket
+
+    async def _call[T: CanonicalBase](
+        self,
+        direction: Direction,
+        model: type[T],
+        system: SourceSystem,
+        op: str,
+        params: Mapping[str, Any],
+    ) -> list[T]:
+        target = f"{system}/{direction} {model.object_name}.{op}"
+        body = {"object": model.object_name, "op": op, "params": params}
+        response = await self._post(f"/webhook/{system}/{direction}", body, direction, target)
+        _check_status(response, direction, target)
+        try:
+            envelope = _Envelope.model_validate_json(response.content)
+            items = [model.model_validate(item) for item in envelope.items]
+        except ValidationError:
+            # The validation error contains response data, so it must not be chained.
+            raise _failure(direction, f"{target}: invalid response") from None
+        if any(item.source_system != system for item in items):
+            raise _failure(direction, f"{target}: wrong source system")
+        return items
+
+    async def _post(
+        self, path: str, body: Mapping[str, Any], direction: Direction, target: str
+    ) -> httpx2.Response:
+        try:
+            try:
+                return await self._http.post(path, json=body)
+            except _CONNECT_ERRORS:
+                if direction == "write":
+                    raise
+                return await self._http.post(path, json=body)
+        except _CONNECT_ERRORS as exc:
+            message = f"{target}: n8n not reachable ({type(exc).__name__})"
+            raise PipelineError(message) from None
+        except httpx2.RequestError as exc:
+            raise _failure(direction, f"{target}: {type(exc).__name__}") from None

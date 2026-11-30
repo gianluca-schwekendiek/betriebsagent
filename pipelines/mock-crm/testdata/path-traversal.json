@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "contact", "op": "get", "params": { "id": "../../tickets/T-5001" } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}

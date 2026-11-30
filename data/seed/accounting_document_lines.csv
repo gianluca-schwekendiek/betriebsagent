@@ -1,0 +1,10 @@
+doc_id,line_no,line_text,quantity,unit_price,tax_rate
+D-6001,1,Kopierpapier A4 500 Blatt,500,3.10,19.00
+D-6001,2,Recyclingpapier A4 500 Blatt,200,3.40,19.00
+D-6002,1,Versandkarton S,1000,0.45,19.00
+D-6002,2,Versandkarton M,500,0.70,19.00
+D-6003,1,Monitor 27 Zoll,10,160.00,19.00
+D-6004,1,Laserdrucker LD200,5,180.00,19.00
+D-6004,2,Toner schwarz T100,20,38.00,19.00
+D-6005,1,Etiketten 1000 Stück,100,5.20,19.00
+D-6006,1,Kopierpapier A3 500 Blatt,100,6.50,19.00

@@ -1,7 +1,9 @@
 """Create missing local secrets as files (once per volume). Prints names only, never values.
 
-Each file is owned by the only service user that needs it and has mode 0400:
-postgres (uid 999) reads the superuser password, the app user (uid 10001) the rest.
+Each file is owned by the service user that needs it and has mode 0400; a secret shared by two
+services is additionally group-readable (0440) for the second service's group:
+postgres (uid 999) reads the superuser password, n8n (uid 1000) its database password and
+encryption key, the app user (uid 10001) the rest.
 Root-run tools (db-bootstrap, dev, e2e) can read all of them.
 """
 
@@ -14,6 +16,7 @@ from pathlib import Path
 
 POSTGRES_UID = 999  # user "postgres" in the official postgres/pgvector images
 APP_UID = 10001  # user "app" in backend/Dockerfile
+N8N_UID = 1000  # user "node" in the n8nio/n8n image
 
 
 def _token() -> str:
@@ -28,17 +31,25 @@ def _password() -> str:
     return secrets.token_urlsafe(18)
 
 
-SECRETS: dict[str, tuple[Callable[[], str], int]] = {
-    "postgres_password": (_token, POSTGRES_UID),
-    "app_db_password": (_token, APP_UID),
-    "totp_encryption_key": (_aes_key, APP_UID),
-    "seed_user_password": (_password, APP_UID),
+# name -> (generator, owner uid, group gid)
+SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
+    "postgres_password": (_token, POSTGRES_UID, POSTGRES_UID),
+    "app_db_password": (_token, APP_UID, APP_UID),
+    "totp_encryption_key": (_aes_key, APP_UID, APP_UID),
+    "seed_user_password": (_password, APP_UID, APP_UID),
+    "n8n_db_password": (_token, N8N_UID, N8N_UID),
+    "n8n_encryption_key": (_token, N8N_UID, N8N_UID),
+    # The API sends it; n8n-import stores it as the credential of the webhook header auth.
+    "n8n_webhook_token": (_token, APP_UID, N8N_UID),
+    "mocks_db_password": (_token, APP_UID, APP_UID),
+    # The mock service checks it; n8n-import stores it as a credential (step 3).
+    "mocks_api_token": (_token, APP_UID, N8N_UID),
 }
 
 
 def main(target: Path) -> int:
     target.mkdir(parents=True, exist_ok=True)
-    for name, (generate, owner) in SECRETS.items():
+    for name, (generate, owner, group) in SECRETS.items():
         path = target / name
         if not (path.exists() and path.read_text(encoding="utf-8").strip()):
             tmp = path.with_name(f".{name}.tmp")
@@ -46,8 +57,8 @@ def main(target: Path) -> int:
             tmp.replace(path)
             sys.stdout.write(f"created secret: {name}\n")
         # Enforce owner and mode on every run (idempotent).
-        os.chown(path, owner, owner)
-        path.chmod(0o400)
+        os.chown(path, owner, group)
+        path.chmod(0o400 if owner == group else 0o440)
     return 0
 
 
