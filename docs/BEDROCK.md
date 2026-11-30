@@ -128,7 +128,25 @@ Wähle **Users** → `bedrock-test` → **Security Credentials** → **Assign MF
 1. Melde dich als Nutzer `bedrock-test` an und öffne die [Bedrock-Konsole](https://console.aws.amazon.com/bedrock).
 2. Stelle zuerst die Region `eu-central-1` (Frankfurt) ein. Der Schlüssel gilt nur in der Region, in der er erzeugt wurde.
 3. Wähle **API keys** → **Short-term API keys** → **Generate short-term API keys** ([Anleitung](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-generate.html)). Der Schlüssel gilt höchstens 12 Stunden und nur bis zum Ende der Konsolensitzung.
-4. Gib den Schlüssel in einem eigenen PowerShell-Fenster verdeckt ein, nicht in Claude Code. **Den Befehl dafür gibt es noch nicht.** Er entsteht in Meilenstein 3 und wird dann hier ergänzt.
+4. Öffne ein **eigenes PowerShell-Fenster** im Projektordner, nicht Claude Code. Starte dort die verdeckte Eingabe, füge den Schlüssel ein und drücke Enter. Beim Einfügen ist nichts zu sehen:
+
+   ```powershell
+   docker compose run --rm bedrock-key
+   ```
+
+   Der Schlüssel liegt danach im Docker-Volume `bedrock_secrets`. Von den laufenden Diensten bindet nur `api` es ein, und zwar nur lesend.
+5. Prüfe den Zugang. Der Befehl ruft kein Modell auf. Er zeigt Region, Zielregionen des Profils und, falls lesbar, die Datenaufbewahrung, aber nie den Schlüssel:
+
+   ```powershell
+   docker compose exec api python -m app.agent.cli bedrock-check
+   ```
+
+   Nur bei `result: all destinations are in the EU` geht es weiter, und auch dann erst nach deiner Freigabe für den ersten Modellaufruf. Bei jedem anderen Ergebnis: anhalten und die Ursache klären.
+6. Lösche den Schlüssel nach dem Test und melde dich in der AWS-Konsole ab:
+
+   ```powershell
+   docker compose run --rm bedrock-key delete
+   ```
 
 Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeldet, wird später entschieden.
 
