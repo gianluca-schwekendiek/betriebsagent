@@ -213,3 +213,29 @@ def test_metadata_pipeline_only_reads_settings_of_the_space() -> None:
 
 def test_connector_cannot_call_the_metadata_pipeline() -> None:
     assert get_args(Direction) == ("read", "write")
+
+
+def _parameter(workflow: dict[str, Any], node_name: str, name: str) -> str:
+    (node,) = [node for node in workflow["nodes"] if node["name"] == node_name]
+    return str(node["parameters"][name])
+
+
+def test_writes_use_ids_for_type_priority_and_status() -> None:
+    write = _load(WRITE)
+    create = _parameter(write, "HTTP Create Issue", "jsonBody")
+    assert "issuetype: { id: '10003' }" in create
+    assert "priority: { id: ({ low: '4', normal: '3', high: '2' })[" in create
+    target = "t.to.id === ({ open: '10000', in_progress: '10001', closed: '10003' })["
+    (found,) = _rules(write, "Transition Found")
+    assert target in found
+    assert found.endswith(".length === 1 }}")
+    assert target in _parameter(write, "HTTP Transition", "jsonBody")
+
+
+@pytest.mark.parametrize("path", [READ, WRITE], ids=lambda path: path.stem)
+def test_priorities_are_read_by_id_and_statuses_by_category(path: Path) -> None:
+    mapping = _parameter(_load(path), "Map Ticket", "jsonOutput")
+    ids = "({ '1': 'high', '2': 'high', '3': 'normal', '4': 'low', '5': 'low' })"
+    assert f"{ids}[i.fields.priority.id]" in mapping
+    categories = "({ 'new': 'open', indeterminate: 'in_progress', done: 'closed' })"
+    assert f"{categories}[i.fields.status.statusCategory.key]" in mapping

@@ -1,6 +1,6 @@
 # jira
 
-Jira Cloud, nur der Bereich „Softtesting“ (Key `SCRUM`, in der API `project`) mit Testdaten. Im Workflow steht der Vorgangstyp `Aufgabe`. Ob Jira ihn annimmt, ist noch nicht geprüft. Bis dahin nichts anlegen.
+Jira Cloud, nur der Bereich „Softtesting“ (Key `SCRUM`, in der API `project`) mit Testdaten. Neue Vorgänge haben den Typ `Task` (ID `10003`).
 
 | Pipeline | Objekt und Operation | Parameter |
 | --- | --- | --- |
@@ -12,7 +12,8 @@ Jira Cloud, nur der Bereich „Softtesting“ (Key `SCRUM`, in der API `project`
 | `jira/meta` | `metadata.issue_type` | `id` (`SCRUM-<Nummer>`) |
 | `jira/meta` | `metadata.fields` | `id` (Typ-ID) |
 
-- Ein Statuswechsel klappt nur, wenn genau ein Übergang zur passenden Statuskategorie führt. Sonst kommt `invalid_request`.
+- Ein Statuswechsel klappt nur, wenn genau ein Übergang zum festgelegten Status führt (siehe `mapping.md`). Sonst kommt `invalid_request`. Nach „In Überprüfung“ wechselt die Pipeline nicht.
+- Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows. Nach Änderungen in Jira mit `jira/meta` prüfen und bei Bedarf anpassen.
 - 502 nach einer Schreibaktion heißt: In Jira nachsehen, nicht wiederholen.
 - Ein abgelaufener oder falscher Token kann auch als `not_found` erscheinen, weil Jira Vorgänge ohne Leserecht mit 404 meldet.
 - Höchstens die neuesten 100 Kommentare werden gelesen.

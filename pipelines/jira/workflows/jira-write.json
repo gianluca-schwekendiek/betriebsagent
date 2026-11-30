@@ -37,7 +37,7 @@
         "method": "POST", "url": "https://jira-site.invalid/rest/api/3/issue",
         "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
         "sendBody": true, "contentType": "json", "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ fields: { project: { key: 'SCRUM' }, issuetype: { name: 'Aufgabe' }, summary: $json.body.params.subject, description: { type: 'doc', version: 1, content: ($json.body.params.description ?? '').split('\\n').map(line => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) }, priority: { name: ({ low: 'Low', normal: 'Medium', high: 'High' })[$json.body.params.urgency ?? 'normal'] }, labels: ['category-' + ($json.body.params.category ?? 'general')].concat($json.body.params.contact_id ? ['contact-' + $json.body.params.contact_id] : []) } }) }}",
+        "jsonBody": "={{ JSON.stringify({ fields: { project: { key: 'SCRUM' }, issuetype: { id: '10003' }, summary: $json.body.params.subject, description: { type: 'doc', version: 1, content: ($json.body.params.description ?? '').split('\\n').map(line => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) }, priority: { id: ({ low: '4', normal: '3', high: '2' })[$json.body.params.urgency ?? 'normal'] }, labels: ['category-' + ($json.body.params.category ?? 'general')].concat($json.body.params.contact_id ? ['contact-' + $json.body.params.contact_id] : []) } }) }}",
         "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
       },
       "credentials": { "jiraSoftwareCloudApi": { "id": "JiraCredential01", "name": "jira" } }
@@ -113,7 +113,7 @@
         "rules": { "values": [
           { "renameOutput": true, "outputKey": "exactly one", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "t1", "leftValue": "={{ $json.statusCode === 200 && $json.body.transitions.filter(t => t.to.statusCategory.key === ({ open: 'new', in_progress: 'indeterminate', closed: 'done' })[$('Webhook').first().json.body.params.status]).length === 1 }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+            "conditions": [{ "id": "t1", "leftValue": "={{ $json.statusCode === 200 && $json.body.transitions.filter(t => t.to.id === ({ open: '10000', in_progress: '10001', closed: '10003' })[$('Webhook').first().json.body.params.status]).length === 1 }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
         ] },
         "options": { "fallbackOutput": "extra" }
       }
@@ -125,7 +125,7 @@
         "method": "POST", "url": "=https://jira-site.invalid/rest/api/3/issue/{{ $('HTTP Check Issue').first().json.body.key }}/transitions",
         "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
         "sendBody": true, "contentType": "json", "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ transition: { id: $json.body.transitions.find(t => t.to.statusCategory.key === ({ open: 'new', in_progress: 'indeterminate', closed: 'done' })[$('Webhook').first().json.body.params.status]).id } }) }}",
+        "jsonBody": "={{ JSON.stringify({ transition: { id: $json.body.transitions.find(t => t.to.id === ({ open: '10000', in_progress: '10001', closed: '10003' })[$('Webhook').first().json.body.params.status]).id } }) }}",
         "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
       },
       "credentials": { "jiraSoftwareCloudApi": { "id": "JiraCredential01", "name": "jira" } }
@@ -194,7 +194,7 @@
       "position": [2880, -400],
       "parameters": {
         "mode": "raw", "includeOtherFields": false, "options": {},
-        "jsonOutput": "={{ { items: [$('HTTP Get Issue').first().json.body].map(i => ({ source_system: 'jira', external_id: i.key, synced_at: $now.toUTC().toISO(), subject: i.fields.summary, description: i.fields.description ?? '', category: (i.fields.labels.find(l => l.startsWith('category-')) ?? '').slice(9) || null, urgency: i.fields.priority ? ({ Highest: 'high', High: 'high', Medium: 'normal', Low: 'low', Lowest: 'low' })[i.fields.priority.name] : 'normal', status: ({ 'new': 'open', indeterminate: 'in_progress', done: 'closed' })[i.fields.status.statusCategory.key], contact_id: (i.fields.labels.find(l => l.startsWith('contact-')) ?? '').slice(8) || null, assignee: i.fields.assignee?.accountId ?? null, comments: $json.body.comments.slice().reverse().map(c => ({ author: c.author?.accountId ?? 'unknown', text: c.body, created_at: DateTime.fromISO(c.created).toUTC().toISO() })) })) } }}"
+        "jsonOutput": "={{ { items: [$('HTTP Get Issue').first().json.body].map(i => ({ source_system: 'jira', external_id: i.key, synced_at: $now.toUTC().toISO(), subject: i.fields.summary, description: i.fields.description ?? '', category: (i.fields.labels.find(l => l.startsWith('category-')) ?? '').slice(9) || null, urgency: i.fields.priority ? ({ '1': 'high', '2': 'high', '3': 'normal', '4': 'low', '5': 'low' })[i.fields.priority.id] : 'normal', status: ({ 'new': 'open', indeterminate: 'in_progress', done: 'closed' })[i.fields.status.statusCategory.key], contact_id: (i.fields.labels.find(l => l.startsWith('contact-')) ?? '').slice(8) || null, assignee: i.fields.assignee?.accountId ?? null, comments: $json.body.comments.slice().reverse().map(c => ({ author: c.author?.accountId ?? 'unknown', text: c.body, created_at: DateTime.fromISO(c.created).toUTC().toISO() })) })) } }}"
       }
     },
     {
