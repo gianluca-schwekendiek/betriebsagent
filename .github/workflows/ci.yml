@@ -68,6 +68,21 @@ jobs:
         run: docker compose up -d --wait --wait-timeout 300
       - name: End-to-end test through Caddy
         run: docker compose run --rm e2e
+      - name: Restart test (an approval survives two hard restarts)
+        # Always --no-deps: otherwise, Compose resets the mock data.
+        run: |
+          run=$(openssl rand -hex 16)
+          phase() { docker compose run --rm --no-deps -e E2E_RUN_ID="$run" e2e "restart-$1"; }
+          phase prepare
+          docker compose kill api
+          docker compose up -d --wait --no-deps api
+          phase pending
+          docker compose stop n8n
+          phase approve
+          docker compose kill api
+          docker compose up -d --wait --no-deps api
+          docker compose up -d --wait --no-deps n8n
+          phase verify
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color
