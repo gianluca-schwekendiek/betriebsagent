@@ -17,7 +17,7 @@ from pydantic_ai.exceptions import (
     UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
-from pydantic_ai.messages import ModelMessage, ModelResponse
+from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
@@ -203,6 +203,7 @@ async def create_ticket(
 
 
 READ_TOOLS: Final = (get_ticket, get_contact, search_contacts)
+_READ_TOOL_NAMES: Final = frozenset(tool.__name__ for tool in READ_TOOLS)
 
 
 def build_agent(model: Model, settings: Settings) -> Agent[_Deps, str | DeferredToolRequests]:
@@ -276,14 +277,23 @@ class PydanticModelClient:
                 return self._needs_human("unexpected_model_behavior")
             except WriteToolCalledError:
                 return self._needs_human("write_tool_called")
-        return self._result(result.output)
+        return self._result(result.output, result.response)
 
-    def _result(self, output: str | DeferredToolRequests) -> AgentResult:
+    def _result(self, output: str | DeferredToolRequests, response: ModelResponse) -> AgentResult:
+        if response.finish_reason == "length":
+            # The end is missing, so neither an answer nor a proposal can be trusted.
+            return self._needs_human("limit_reached")
         if isinstance(output, str):
             if not output.strip():
                 return self._needs_human("empty_answer")
             return AgentResult(outcome="answer", code="ok", model=self.model_name, text=output)
-        if output.calls or len(output.approvals) != 1:
+        # `approvals` leaves out invalid calls, so the calls in the response count as well.
+        actions = [
+            part
+            for part in response.parts
+            if isinstance(part, ToolCallPart) and part.tool_name not in _READ_TOOL_NAMES
+        ]
+        if output.calls or len(output.approvals) != 1 or len(actions) != 1:
             return self._needs_human("too_many_actions")
         (call,) = output.approvals
         args = dict(output.validated_args.get(call.tool_call_id, {}))

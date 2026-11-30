@@ -1,5 +1,6 @@
 """Selects the model: none, a scripted test model or Claude on AWS Bedrock."""
 
+import os
 import re
 from typing import Final
 
@@ -79,6 +80,9 @@ def bedrock_model(settings: Settings) -> Model:
     except SecretNotFoundError:
         msg = "no Bedrock API key"
         raise AgentConfigurationError(msg) from None
+    # Otherwise, botocore sends a request up to three times, for example after a timeout. The
+    # limits and the history would only show one call. The provider has no option for this.
+    os.environ["AWS_MAX_ATTEMPTS"] = "1"
     provider = BedrockProvider(
         api_key=key,
         region_name=settings.bedrock_region,

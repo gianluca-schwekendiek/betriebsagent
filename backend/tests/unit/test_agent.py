@@ -8,9 +8,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from botocore.exceptions import ReadTimeoutError
 from pydantic_ai import Tool, models
 from pydantic_ai.exceptions import ModelAPIError, ModelAuthenticationError
 from pydantic_ai.messages import (
+    FinishReason,
     ModelMessage,
     ModelRequest,
     ModelResponse,
@@ -194,6 +196,44 @@ async def test_unusable_results_go_to_a_person(
         assert result.code == code
 
 
+@pytest.mark.parametrize(
+    "unusable",
+    [
+        ToolCallPart("create_ticket", PROPOSAL | {"urgency": "sehr hoch"}),
+        ToolCallPart("create_ticket", {}),
+        ToolCallPart("delete_ticket", {"ticket_id": "T-5001"}),
+    ],
+    ids=["invalid_arguments", "no_arguments", "unknown_tool"],
+)
+@pytest.mark.parametrize("first", [True, False])
+async def test_a_valid_proposal_does_not_hide_an_unusable_one(
+    unusable: ToolCallPart, first: bool
+) -> None:
+    calls = [unusable, _proposal()] if first else [_proposal(), unusable]
+    result = await Run().respond(calls)
+    assert (result.outcome, result.code) == ("needs_human", "too_many_actions")
+    assert result.proposal is None
+
+
+@pytest.mark.parametrize("part", [TextPart("Die Antwort ist"), _proposal()], ids=["text", "call"])
+@pytest.mark.parametrize(("reason", "is_used"), [("length", False), ("stop", True)])
+async def test_incomplete_responses_are_never_used(
+    part: ModelResponsePart, reason: FinishReason, is_used: bool
+) -> None:
+    def function(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[part], finish_reason=reason)
+
+    run = Run()
+    result = await run.with_model(FunctionModel(function, model_name="test-model"))
+    if is_used:
+        assert result.outcome in {"answer", "proposal"}
+    else:
+        assert (result.outcome, result.code) == ("needs_human", "limit_reached")
+        assert (result.text, result.proposal) == (None, None)
+    # Tokens and costs stay visible in both cases.
+    assert [step.kind for step in run.steps] == ["model"]
+
+
 async def test_invalid_arguments_can_be_corrected_by_the_model() -> None:
     run = Run()
     result = await run.respond([_proposal(urgency="sehr hoch")], [_proposal()])
@@ -254,6 +294,30 @@ async def test_bedrock_request_has_limits_and_no_thinking(
     tools = [tool["toolSpec"]["name"] for tool in request["toolConfig"]["tools"]]
     assert tools == ["get_ticket", "get_contact", "search_contacts", "create_ticket"]
     assert (run.steps[0].input_tokens, run.steps[0].output_tokens) == (10, 2)
+
+
+async def test_bedrock_sends_a_request_only_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Below the model: repeated requests cost money, but would not be counted or recorded."""
+    monkeypatch.setenv("AWS_MAX_ATTEMPTS", "3")
+    (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
+    run = Run(bedrock_secrets_dir=tmp_path)
+    model: Any = build_model(run.settings.model_copy(update={"agent_model_mode": "bedrock"}))
+    sent: list[str] = []
+
+    def time_out(request: Any, **_options: Any) -> None:
+        # Called before every attempt; nothing reaches the network.
+        sent.append(request.url)
+        raise ReadTimeoutError(endpoint_url=request.url)
+
+    model.client.meta.events.register("before-send.bedrock-runtime.Converse", time_out)
+    with models.override_allow_model_requests(True):
+        result = await run.with_model(model)
+    assert result.outcome == "needs_human"
+    assert len(sent) == 1
+    assert "eu-central-1" in sent[0]
+    assert [step.kind for step in run.steps] == ["model"]
 
 
 @pytest.mark.parametrize(
