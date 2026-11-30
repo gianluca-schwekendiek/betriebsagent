@@ -24,6 +24,18 @@ docker compose run --rm dev test-logins
 
 Beim ersten Login richtest du den zweiten Faktor mit einer Authenticator-App ein (TOTP).
 
+## Testanfrage und Freigabe
+
+Melde dich mit einem Testnutzer aus dem Bereich Support an, der Mitarbeiter ist oder zur Leitung gehört. Gib nur Testdaten ein:
+
+1. Stelle unter **Vorgänge** eine Testanfrage. Endet sie mit einem Fragezeichen, antwortet das Testmodell. Sonst schlägt es ein Ticket vor.
+2. Prüfe den Vorschlag unter **Freigaben** und gib ihn frei, ändere ihn oder lehne ihn ab.
+3. Erst nach der Freigabe wird das Ticket angelegt, und zwar nur im Mock-Ticketsystem. Alle Schritte stehen im Verlauf des Vorgangs.
+
+Ist ein Ergebnis unklar, wird nicht noch einmal geschrieben. Dann prüft ein Mensch das Zielsystem und trägt das Ergebnis bei der Freigabe ein.
+
+Standardmäßig antwortet ein fest programmiertes Testmodell, und es werden keine Daten an AWS gesendet. Den Test mit Claude über AWS Bedrock beschreibt `docs/BEDROCK.md`.
+
 ## Lokale Zertifizierungsstelle vertrauen (optional)
 
 Caddy stellt für `localhost` ein Zertifikat seiner eigenen CA aus. Damit der Browser nicht warnt, vertraust du dieser CA im Benutzer-Speicher (ohne Adminrechte):

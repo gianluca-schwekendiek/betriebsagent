@@ -83,7 +83,7 @@ Umfang und Abnahmekriterien stehen in `docs/PLAN.md`, Abschnitt „Phasen und Me
 | --- | --- | --- |
 | 1 | Fundament | Git-Hosting für das Remote |
 | 2 | Mock-Systeme und Pipelines | Jira-Testinstanz mit Dienstkonto |
-| 3 | Agent-Core und Freigaben | AWS-Konto mit Bedrock-Zugriff in einer EU-Region |
+| 3 | Agent-Core und Freigaben | AWS-Konto mit Bedrock-Zugriff in einer EU-Region, siehe `docs/BEDROCK.md` |
 | 4 | Wissen | |
 | 5 | Ticket-Triage | Slack-Workspace mit App |
 | 6 | Eingangsrechnungen | Postfach des Agenten |
@@ -97,7 +97,7 @@ Abgefragt am 25.11.2026 bei PyPI, npm und Docker Hub. Der Stand ist ein Ausgangs
 
 | Paket | Version | Status |
 | --- | --- | --- |
-| pydantic-ai | 2.74.0 | Festgelegt; verlangt Python ab 3.11 |
+| pydantic-ai-slim | 2.77.0 | Festgelegt, mit dem Extra `bedrock`; am 30.11.2026 aktualisiert |
 | dbos | 3.7.0 | Festgelegt |
 | fastapi | 0.165.0 | Festgelegt; verlangt Python ab 3.11 |
 | alembic | 1.20.1 | Festgelegt |
@@ -111,7 +111,7 @@ Abgefragt am 25.11.2026 bei PyPI, npm und Docker Hub. Der Stand ist ein Ausgangs
 | psycopg | 3.3.9 | Kandidat |
 | pgvector (Python) | 0.5.1 | Kandidat |
 | httpx | 0.28.1 | Kandidat |
-| boto3 | 1.44.11 | Kandidat |
+| boto3 | 1.44.11 | Festgelegt; am 30.11.2026 entschieden |
 | pydantic-evals | 2.74.0 | Kandidat für den Benchmark |
 | pyright | 1.1.414 | Kandidat |
 | import-linter | 2.17 | Kandidat |

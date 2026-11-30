@@ -51,7 +51,7 @@ Weitere Regeln:
 
 ## Architektur
 
-Modularer Monolith. Backend-Module unter `backend/app/`: `api`, `channels`, `agent`, `workflows`, `approvals`, `knowledge`, `connectors`, `benchmark`, `audit`, `auth`. Die Web-Oberfläche liegt in `web/`.
+Modularer Monolith. Backend-Module unter `backend/app/`: `api`, `channels`, `agent`, `workflows`, `approvals`, `knowledge`, `connectors`, `benchmark`, `audit`, `auth`, `privacy`. Die Web-Oberfläche liegt in `web/`.
 Gemeinsame Infrastruktur ohne Tabellen und ohne Fachlogik liegt in `backend/app/core` (Settings, Datenbank, Logging); `core` importiert keine Module.
 
 Diese Regeln gelten ohne Ausnahme; eine Abweichung braucht meine Entscheidung:
@@ -108,13 +108,34 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Alle Prüfungen: Lint, Typprüfung, Unit- und Integrationstests | `docker compose run --rm dev check` |
 | Einzeln: Lint, Formatieren, Typprüfung, Tests | `docker compose run --rm dev lint` · `… dev format` · `… dev typecheck` · `… dev test` |
 | End-to-End-Test über Caddy (Umgebung muss laufen) | `docker compose run --rm e2e` |
-| Migrationen anwenden | `docker compose run --rm dev migrate` |
+| Migrationen anwenden (Alembic und DBOS) | `docker compose run --rm dev migrate` |
 | Neue Migration erzeugen | `docker compose run --rm dev revision "<titel>"` |
 | Seed der Testnutzer | läuft automatisch beim Start (Dienst `seed-test-users`) |
 | Zugangsdaten der Testnutzer (nur für Menschen) | `docker compose run --rm dev test-logins` |
 | Lockfiles aktualisieren | `docker compose run --rm dev lock` |
+| Daten einer Person exportieren oder löschen | `docker compose exec api python -m app.privacy.cli export-person --email <E-Mail>` · `… delete-person --email <E-Mail> --yes` |
+| Löschfrist für abgeschlossene Vorgänge anzeigen, setzen, abschalten | `docker compose exec api python -m app.privacy.cli show-retention` · `… set-retention --days <Tage>` · `… set-retention --none` |
+| Bedrock-Schlüssel eingeben oder löschen (nur für Menschen, siehe `docs/BEDROCK.md`) | `docker compose run --rm bedrock-key` · `docker compose run --rm bedrock-key delete` |
+| Bedrock-Zugang prüfen (ruft kein Modell auf) | `docker compose exec api python -m app.agent.cli bedrock-check` |
 | Web-UI | https://localhost:8443 |
 | n8n-Editor | https://n8n.localhost:8443 |
+
+Neustart-Test (Abnahme von Meilenstein 3, läuft auch in der CI). Nach jedem Befehl muss `$LASTEXITCODE` 0 sein. `--no-deps` ist Pflicht, sonst setzt Compose die Mock-Daten zurück. E2E- und Neustart-Tests nur mit `AGENT_MODEL_MODE=scripted` (Standard) starten: Sie prüfen den Modus nicht, bevor sie Anfragen senden.
+
+```powershell
+$run = [guid]::NewGuid().ToString('N')
+docker compose up -d --wait --build
+docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e restart-prepare
+docker compose kill api
+docker compose up -d --wait --no-deps api
+docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e restart-pending
+docker compose stop n8n
+docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e restart-approve
+docker compose kill api
+docker compose up -d --wait --no-deps api
+docker compose up -d --wait --no-deps n8n
+docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e restart-verify
+```
 
 ## Tests und Abnahme
 

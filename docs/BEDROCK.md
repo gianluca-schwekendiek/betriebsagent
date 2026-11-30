@@ -4,7 +4,7 @@ Stand: 30.11.2026. „Du“ meint den Projektinhaber. Quelle ist die AWS-Doku, d
 
 - Ungeprüft: die Seiten hinter der AWS-Anmeldung und die Policy in Abschnitt 2. Geprüft ist nur, dass sie gültiges JSON ist.
 - **Nie in den Chat, ins Repo oder in `.env`:** Passwörter, Schlüssel und MFA-Codes. Auch die Konto-ID wird dort nicht gebraucht.
-- **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitt 4, sonst ist der Schlüssel schon abgelaufen.
+- **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitte 4 und 5, sonst ist der Schlüssel schon abgelaufen.
 
 | Angabe für die App | Wert | Geheim? |
 | --- | --- | --- |
@@ -142,11 +142,36 @@ Wähle **Users** → `bedrock-test` → **Security Credentials** → **Assign MF
    ```
 
    Nur bei `result: all destinations are in the EU` geht es weiter, und auch dann erst nach deiner Freigabe für den ersten Modellaufruf. Bei jedem anderen Ergebnis: anhalten und die Ursache klären.
-6. Lösche den Schlüssel nach dem Test und melde dich in der AWS-Konsole ab:
+
+## 5. Testlauf (erst nach deiner Freigabe)
+
+Solange `api` im Modus `bedrock` läuft, wird **jede** neue Anfrage an das echte Modell gesendet. **Starte in dieser Zeit keine E2E- und Neustart-Tests** (`docker compose run … e2e …`). Sie prüfen den Modus nicht, bevor sie Anfragen senden, und würden das echte Modell aufrufen.
+
+1. Starte `api` im Modus `bedrock`. Die Variable gilt nur im PowerShell-Fenster und wird danach wieder entfernt. Der letzte Befehl muss `bedrock` ausgeben:
 
    ```powershell
+   $env:AGENT_MODEL_MODE = "bedrock"
+   docker compose up -d --wait --no-deps api
+   Remove-Item Env:AGENT_MODEL_MODE
+   docker compose exec api printenv AGENT_MODEL_MODE
+   ```
+
+2. Öffne https://localhost:8443 und stelle unter **Vorgänge** genau eine Anfrage mit Testdaten. **Damit rufst du das Modell zum ersten Mal auf und stimmst den Bedingungen zu.** Beispiel:
+
+   ```text
+   Bitte lies das Ticket T-5001 und lege dazu ein neues Ticket für einen Rückruf an.
+   ```
+
+3. Im Verlauf muss ein lesender Tool-Aufruf stehen und unter **Freigaben** ein Vorschlag. Prüfe alle Werte und gib ihn frei. Danach muss im Mock genau ein neues Ticket liegen.
+4. Schalte zurück auf das Testmodell. Der zweite Befehl muss `scripted` ausgeben. Lösche dann den Schlüssel und melde dich in der AWS-Konsole ab:
+
+   ```powershell
+   docker compose up -d --wait --no-deps api
+   docker compose exec api printenv AGENT_MODEL_MODE
    docker compose run --rm bedrock-key delete
    ```
+
+Meldet der Verlauf einen Fehler, stelle keine weiteren Anfragen. Zuerst wird die Ursache geklärt.
 
 Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeldet, wird später entschieden.
 
