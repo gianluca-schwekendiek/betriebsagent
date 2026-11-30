@@ -46,6 +46,7 @@ class TestN8n:
 
     def __init__(self) -> None:
         self.ready = True
+        self.refused = 0
         self.writes: list[dict[str, Any]] = []
         self.write_received = threading.Event()
         # Set: answer immediately. Cleared: hold the answer to a write.
@@ -81,6 +82,7 @@ class TestN8n:
 
     def respond(self, request: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         if not self.ready:
+            self.refused += 1
             return 404, {"message": "webhook not registered"}
         if request == {}:
             return 400, {"error": "invalid_request"}
@@ -119,8 +121,10 @@ class Stack:
     def __post_init__(self) -> None:
         self.approvals = ApprovalService(self.database, self.settings)
         self.cases = CaseService(self.database, self.approvals, FakeModel())
+        self.started_file = self.log_dir / "started"
 
     async def spawn(self, crash_at: str = "") -> asyncio.subprocess.Process:
+        self.started_file.unlink(missing_ok=True)
         environment = {
             **os.environ,
             "APP_ENV": "test",
@@ -131,6 +135,7 @@ class Stack:
             "EXECUTION_TIMEOUT_SECONDS": str(self.timeout_seconds),
             "EXECUTION_CLAIM_SECONDS": str(self.claim_seconds),
             "CRASH_AT": crash_at,
+            "STARTED_FILE": str(self.started_file),
         }
         log = (self.log_dir / f"{crash_at or 'process'}-{uuid.uuid4().hex}.log").open("wb")
         with log:
@@ -159,10 +164,21 @@ class Stack:
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[asyncio.subprocess.Process]:
-        """A normal process that is killed with SIGKILL at the end."""
+        """A normal process that is killed with SIGKILL at the end.
+
+        It has finished a round of the dispatcher, so a check never passes just because the
+        process has not started yet.
+        """
         process = await self.spawn()
+
+        async def started() -> bool:
+            assert process.returncode is None, self.logs()
+            return self.started_file.exists()
+
         try:
+            await wait_until(started, PROCESS_TIMEOUT_SECONDS)
             yield process
+            assert process.returncode in {None, 0}, self.logs()
         finally:
             await _kill(process)
 
@@ -273,6 +289,37 @@ async def test_crash_after_the_decision_and_before_the_claim(stack: Stack, point
     async with stack.running():
         await stack.wait_for(case, "completed")
     await stack.check_final_state(case, "completed", writes=1)
+
+
+async def test_restart_before_the_claim_checks_n8n_again(stack: Stack) -> None:
+    """Otherwise, a restart while n8n is still starting would use up the only attempt."""
+    case = await stack.waiting()
+    await stack.approve(case)
+    await stack.crash("before_claim")
+    stack.n8n.ready = False
+
+    async def checked_twice() -> bool:
+        return stack.n8n.refused >= 2
+
+    async with stack.running():
+        await wait_until(checked_twice, PROCESS_TIMEOUT_SECONDS)
+        assert (await stack.approval(case)).execution is None
+        stack.n8n.ready = True
+        await stack.wait_for(case, "completed")
+    await stack.check_final_state(case, "completed", writes=1)
+
+
+async def test_proposal_is_handed_over_after_too_many_crashes(stack: Stack) -> None:
+    recoveries = stack.settings.proposal_max_recoveries
+    assert recoveries == 3
+    case = await stack.create()
+    # The first run and all allowed recoveries reach the model call.
+    for _ in range(1 + recoveries):
+        await stack.crash("agent_running")
+    async with stack.running():
+        await stack.wait_for(case, "needs_human")
+    assert (await stack.case(case)).code == "workflow_failed"
+    assert "model.called" not in await stack.events(case)
 
 
 @pytest.mark.parametrize(("point", "writes"), [("claimed", 0), ("response_received", 1)])

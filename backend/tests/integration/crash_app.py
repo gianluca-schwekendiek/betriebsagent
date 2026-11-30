@@ -8,6 +8,7 @@ import asyncio
 import os
 import signal
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from app.approvals.interface import ApprovalService
@@ -64,12 +65,28 @@ def _install(
     points[point]()
 
 
+def _report_started() -> None:
+    Path(os.environ["STARTED_FILE"]).touch()
+
+
+def _report_first_round(runtime: WorkflowRuntime) -> None:
+    """Create a file after the first complete round of the dispatcher."""
+    dispatch_once = runtime.dispatch_once
+
+    async def dispatch_and_report() -> None:
+        await dispatch_once()
+        _report_started()
+
+    setattr(runtime, "dispatch_once", dispatch_and_report)  # noqa: B010
+
+
 async def main() -> None:
     configure_logging()
     settings = Settings()
     database = Database(database_url(settings))
     approvals, model = ApprovalService(database, settings), FakeModel()
     runtime = WorkflowRuntime(database, settings, approvals, model, create_engine(settings))
+    _report_first_round(runtime)
     point = os.environ.get("CRASH_AT")
     if point:
         _install(point, runtime, approvals, model)
