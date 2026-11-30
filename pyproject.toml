@@ -6,11 +6,14 @@ readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic==1.20.1",
+    "boto3==1.44.11",
     "cryptography==50.0.2",
+    "dbos==3.7.0",
     "fastapi==0.165.0",
     "httpx2==2.16.2",
     "psycopg[binary]==3.3.9",
     "pwdlib[argon2]==0.4.2",
+    "pydantic-ai-slim[bedrock]==2.77.0",
     "pydantic-settings==2.16.3",
     "pyotp==2.12.2",
     "segno==1.6.6",
@@ -29,6 +32,8 @@ dev = [
 [tool.uv]
 required-version = "==0.13.10"
 package = false
+# Transitive dependencies: newer releases were only hours old when these were locked (2026-11-30).
+constraint-dependencies = ["botocore==1.44.11", "logfire-api==6.0.1"]
 
 [tool.ruff]
 target-version = "py314"
