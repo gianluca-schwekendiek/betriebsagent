@@ -120,9 +120,10 @@ async def create_case(body: CaseCreateRequest, state: StateDep, user: WritingUse
     """Start a test run. Sending the same request again returns the same case."""
     if not may_decide(CREATE_TICKET, to_decider(user)):
         raise NotAllowedError
-    info = await state.workflows.cases.create(
-        user_id=user.id, request_id=body.request_id, area=AREA_SUPPORT, text=body.text
-    )
+    async with state.privacy.keep_account(user.id):
+        info = await state.workflows.cases.create(
+            user_id=user.id, request_id=body.request_id, area=AREA_SUPPORT, text=body.text
+        )
     state.workflows.wake()
     return _case(info, {user.id: user.display_name})
 

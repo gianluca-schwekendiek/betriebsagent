@@ -6,6 +6,7 @@ It uses the interfaces of other modules; no business module may import it. Only 
 from app.privacy.service import (
     ACCOUNT_NOT_ACTIVE,
     BLOCKED_BY_EXECUTION,
+    AccountNotAvailableError,
     DeleteCase,
     JobInfo,
     JobStatus,
@@ -16,6 +17,7 @@ from app.privacy.service import (
 __all__ = [
     "ACCOUNT_NOT_ACTIVE",
     "BLOCKED_BY_EXECUTION",
+    "AccountNotAvailableError",
     "DeleteCase",
     "JobInfo",
     "JobStatus",

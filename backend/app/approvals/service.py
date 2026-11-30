@@ -373,21 +373,30 @@ class ApprovalService:
                 return None
             now = await _db_now(s)
             checked = self._checked_action(row, now)
-            execution = Execution(
-                approval_id=approval_id,
-                attempt_id=uuid.uuid4(),
-                started_at=now,
-                deadline_at=now + self._claim_for,
-            )
-            s.add(execution)
             if isinstance(checked, str):
-                execution.outcome = "not_executed"
-                execution.outcome_code = checked
-                execution.finished_at = now
-                await _record(s, row, "blocked", "execution.blocked", checked)
+                await self._block(s, row, checked, now)
                 return None
+            execution = self._new_execution(row, now)
+            s.add(execution)
             await _record(s, row, "started", "execution.started", row.action)
             return _Claim(attempt_id=execution.attempt_id, action=checked)
+
+    def _new_execution(self, row: Approval, now: datetime) -> Execution:
+        return Execution(
+            approval_id=row.id,
+            attempt_id=uuid.uuid4(),
+            started_at=now,
+            deadline_at=now + self._claim_for,
+        )
+
+    async def _block(self, session: AsyncSession, row: Approval, code: str, now: datetime) -> None:
+        """Store the only execution as blocked, so the action can never be performed."""
+        execution = self._new_execution(row, now)
+        execution.outcome = "not_executed"
+        execution.outcome_code = code
+        execution.finished_at = now
+        session.add(execution)
+        await _record(session, row, "blocked", "execution.blocked", code)
 
     async def _wait_for_outcome(self, approval_id: uuid.UUID) -> Outcome:
         while True:
@@ -528,6 +537,32 @@ class ApprovalService:
                 .limit(1)
             )
             return found is not None
+
+    async def withdraw_open(self, case_ids: Collection[uuid.UUID]) -> None:
+        """Withdraw everything in these cases that is not being executed yet.
+
+        The locks exclude a decision or claim at the same time. Started executions do not change.
+        """
+        async with self._db.transaction() as s:
+            rows = list(
+                await s.scalars(
+                    select(Approval)
+                    .where(
+                        Approval.case_id.in_(case_ids),
+                        Approval.status.in_(("pending", "approved")),
+                    )
+                    .order_by(Approval.id)
+                    .with_for_update()
+                )
+            )
+            for row in rows:
+                if await s.get(Execution, row.id) is not None:
+                    continue
+                if row.status == "approved":
+                    await self._block(s, row, "withdrawn", await _db_now(s))
+                else:
+                    row.status = "cancelled"
+                    await _record(s, row, "cancelled", "approval.cancelled", "withdrawn")
 
     async def delete_for_case(self, session: AsyncSession, case_id: uuid.UUID) -> None:
         """Delete all approvals of a case with their executions, in the caller's transaction.

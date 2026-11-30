@@ -11,6 +11,7 @@ from app.approvals.interface import (
     InvalidActionError,
     NotAllowedError,
 )
+from app.privacy.interface import AccountNotAvailableError
 from app.workflows.interface import (
     CaseConflictError,
     CaseNotFoundError,
@@ -40,6 +41,10 @@ def add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(CaseNotFoundError)
     async def not_found(_: Request, __: Exception) -> JSONResponse:
         return _response(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
+
+    @app.exception_handler(AccountNotAvailableError)
+    async def no_account(_: Request, __: AccountNotAvailableError) -> JSONResponse:
+        return _response(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet.")
 
     @app.exception_handler(NotAllowedError)
     async def not_allowed(_: Request, __: NotAllowedError) -> JSONResponse:

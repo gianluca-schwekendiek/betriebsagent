@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.approvals.interface import (
+    ApprovalConflictError,
     ApprovalNotFoundError,
     Decider,
     Decision,
@@ -27,6 +28,7 @@ from app.core.settings import Settings
 from app.privacy.interface import (
     ACCOUNT_NOT_ACTIVE,
     BLOCKED_BY_EXECUTION,
+    AccountNotAvailableError,
     JobInfo,
     PrivacyRuntime,
     PrivacyService,
@@ -153,7 +155,17 @@ async def test_export_covers_all_modules_but_not_the_content_of_others(world: Pr
     (entry,) = data["decisions_for_others"]
     assert (entry["case_id"], entry["status"]) == (str(foreign.id), "rejected")
     assert "proposed_args" not in entry
-    assert [event["kind"] for event in data["events"]] == ["case.created", "approval.decided"]
+    # The whole history of the own case, but only the own action in the case of another person.
+    own_events = [event for event in data["events"] if event["case_id"] == str(own.id)]
+    assert [(event["kind"], event["code"]) for event in own_events] == await world.events(own)
+    assert len(own_events) == 8
+    assert [
+        (event["kind"], event["actor_user_id"])
+        for event in data["events"]
+        if event["case_id"] == str(foreign.id)
+    ] == [("approval.decided", str(person.id))]
+    assert {event["actor_user_id"] for event in own_events} == {str(person.id), None}
+    assert str(DECIDER.user_id) not in json.dumps(data)
     assert data["erasure_job"]["status"] == "open"
     assert str(other.id) not in json.dumps(data)
     assert await world.service.export_person("unknown@beispiel.test") is None
@@ -209,6 +221,42 @@ async def test_unclear_execution_blocks_the_whole_erasure(world: Privacy) -> Non
     assert (await world.process(job)).status == "done"
     assert await world.is_gone(finished)
     assert await world.is_gone(unclear)
+
+
+async def test_open_requests_are_withdrawn_while_another_case_blocks_the_erasure(
+    world: Privacy,
+) -> None:
+    person = await world.person()
+    unclear = await world.unclear(person)
+    pending, approved = await world.case_of(person), await world.case_of(person)
+    await world.step()
+    await world.decide(approved)
+    open_approval = await world.approval(pending)
+    writes = len(world.writer.writes)
+
+    job = await world.request(person)
+    for _ in range(2):
+        assert (await world.process(job)).code == BLOCKED_BY_EXECUTION
+    for _ in range(2):
+        await world.step()
+    decision = Decision(kind="approve", fingerprint=open_approval.fingerprint)
+    with pytest.raises(ApprovalConflictError):
+        await world.approvals.decide(open_approval.id, DECIDER, decision)
+    assert len(world.writer.writes) == writes
+    assert (await world.events(pending)).count(("approval.cancelled", "withdrawn")) == 1
+    assert (await world.events(approved)).count(("execution.blocked", "withdrawn")) == 1
+    for case in (pending, approved):
+        # Nothing is deleted yet.
+        current = await world.case(case)
+        assert (current.status, MARKER in current.request_text) == ("needs_human", True)
+
+    await world.sql("UPDATE approvals.executions SET deadline_at = clock_timestamp()")
+    request = ResolutionRequest(resolution="not_executed", reason="checked")
+    await world.approvals.resolve((await world.approval(unclear)).id, DECIDER, request)
+    assert (await world.process(job)).status == "done"
+    for case in (unclear, pending, approved):
+        assert await world.is_gone(case)
+    assert len(world.writer.writes) == writes
 
 
 async def test_running_execution_blocks_the_erasure(world: Privacy) -> None:
@@ -277,6 +325,29 @@ async def test_deletion_and_execution_at_the_same_time_never_lose_a_write(
         assert kinds.count("execution.started") == wrote
         assert kinds.count("execution.executed") == wrote
         assert deletion is None or isinstance(deletion, CaseDeletionBlockedError)
+
+
+async def test_an_execution_that_waits_for_a_deletion_writes_nothing(world: Privacy) -> None:
+    """The deletion has the lock first. The test above usually covers the other order."""
+    case = await world.case_of(await world.person())
+    await world.step()
+    approval = await world.decide(case)
+
+    async def waits_for_lock() -> bool:
+        query = text(
+            "SELECT count(*) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+        )
+        async with world.database.transaction() as session:
+            return bool((await session.execute(query)).scalar_one())
+
+    async with world.database.transaction() as session:
+        await world.approvals.delete_for_case(session, case.id)
+        execution = asyncio.create_task(world.runtime._execute_once(approval.id))
+        await wait_until(waits_for_lock)
+    assert await execution == "deleted"
+    assert world.writer.writes == []
+    assert "execution.started" not in [kind for kind, _ in await world.events(case)]
 
 
 # ----- interruptions ------------------------------------------------------------------
@@ -351,6 +422,45 @@ async def test_cases_created_during_the_erasure_are_deleted_too(
         return await delete_person(email)
 
     monkeypatch.setattr(world.auth, "delete_person", create_case_first)
+    assert (await world.process(job)).status == "done"
+    assert await world.is_gone(created[0])
+
+
+async def test_a_request_that_passed_the_login_is_stored_before_the_erasure_ends(
+    world: Privacy,
+) -> None:
+    person = await world.person()
+    job = await world.request(person)
+    async with world.service.keep_account(person.id):
+        erasure = asyncio.create_task(world.process(job))
+        await asyncio.sleep(0.5)
+        assert not erasure.done()
+        case = await world.case_of(person)
+    assert (await erasure).status == "done"
+    assert await world.is_gone(case)
+    with pytest.raises(AccountNotAvailableError):
+        async with world.service.keep_account(person.id):
+            pytest.fail("the account is gone")
+
+
+async def test_a_blocked_erasure_finishes_after_the_account_is_deleted(
+    world: Privacy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    person = await world.person()
+    job = await world.request(person)
+    delete_person, created = world.auth.delete_person, []
+
+    async def create_unclear_case_first(email: str) -> bool:
+        created.append(await world.unclear(person))
+        return await delete_person(email)
+
+    monkeypatch.setattr(world.auth, "delete_person", create_unclear_case_first)
+    for _ in range(3):
+        blocked = await world.process(job)
+        assert (blocked.status, blocked.code) == ("deleting_account", BLOCKED_BY_EXECUTION)
+    await world.sql("UPDATE approvals.executions SET deadline_at = clock_timestamp()")
+    request = ResolutionRequest(resolution="not_executed", reason="checked")
+    await world.approvals.resolve((await world.approval(created[0])).id, DECIDER, request)
     assert (await world.process(job)).status == "done"
     assert await world.is_gone(created[0])
 
@@ -450,6 +560,48 @@ async def test_interrupted_run_is_repeated_on_the_same_day(world: Privacy) -> No
     for case in cases:
         assert await world.is_gone(case)
     assert await world.service.run_retention_if_due(world.runtime.delete_case) is False
+
+
+async def test_totals_of_an_interrupted_run_are_kept(world: Privacy) -> None:
+    person = await world.person()
+    cases = [await world.executed(person) for _ in range(3)]
+    for case in cases:
+        await _age(world, case, 2)
+    await world.auth.authenticate(person.email, PASSWORD)
+    await world.sql("UPDATE auth.sessions SET absolute_expires_at = now() - interval '1 day'")
+    await world.service.set_retention_days(1)
+    calls = 0
+
+    async def fail_on_second(case_id: uuid.UUID, code: str) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("not reachable")
+        await world.runtime.delete_case(case_id, code)
+
+    with pytest.raises(OSError, match="not reachable"):
+        await world.service.run_retention_if_due(fail_on_second)
+    assert await world.service.run_retention_if_due(fail_on_second) is True
+    async with world.database.transaction() as session:
+        query = text("SELECT deleted_cases, deleted_sessions FROM privacy.retention_runs")
+        assert tuple((await session.execute(query)).one()) == (3, 1)
+
+
+@pytest.mark.parametrize("new_days", [None, 100])
+async def test_a_changed_period_stops_the_current_run(world: Privacy, new_days: int | None) -> None:
+    person = await world.person()
+    cases = [await world.executed(person) for _ in range(3)]
+    for case in cases:
+        await _age(world, case, 2)
+    await world.service.set_retention_days(1)
+
+    async def change_after_first(case_id: uuid.UUID, code: str) -> None:
+        await world.runtime.delete_case(case_id, code)
+        await world.service.set_retention_days(new_days)
+
+    assert await world.service.run_retention_if_due(change_after_first) is False
+    assert await world.service.run_retention_if_due(world.runtime.delete_case) is True
+    assert [await world.is_gone(case) for case in cases] == [True, False, False]
 
 
 async def test_a_period_must_be_at_least_one_day(world: Privacy) -> None:

@@ -127,6 +127,31 @@ def _path(case: dict[str, Any], action: str = "") -> str:
     return f"/approvals/{case['approvals'][0]['id']}{action}"
 
 
+# ----- deleted accounts ---------------------------------------------------------------
+
+
+async def test_no_case_is_stored_if_the_account_is_deleted_during_the_request(
+    api: Api, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = await api.user()
+    auth = api.app.state.services.auth
+    get_user_info, was_deleted = auth.get_user_info, False
+
+    async def delete_after_the_login_check(user_id: uuid.UUID) -> Any:
+        nonlocal was_deleted
+        info = await get_user_info(user_id)
+        if not was_deleted:
+            was_deleted = await auth.delete_person(user.email)
+        return info
+
+    monkeypatch.setattr(auth, "get_user_info", delete_after_the_login_check)
+    response = await user.post("/cases", {"request_id": str(uuid.uuid4()), "text": REQUEST})
+    assert (was_deleted, response.status_code) == (True, 401)
+    async with database.transaction() as session:
+        count = await session.execute(text("SELECT count(*) FROM workflows.cases"))
+        assert count.scalar_one() == 0
+
+
 # ----- the whole process --------------------------------------------------------------
 
 

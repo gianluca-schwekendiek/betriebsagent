@@ -38,10 +38,9 @@ def create_app(
         db = database or Database(database_url(cfg))
         auth, audit, approvals = AuthService(db, cfg), AuditService(db), ApprovalService(db, cfg)
         workflows = WorkflowRuntime(db, cfg, approvals, model_client(cfg), engine(cfg))
+        privacy_service = PrivacyService(db, auth, audit, approvals)
         privacy = PrivacyRuntime(
-            PrivacyService(db, auth, audit, approvals),
-            workflows.delete_case,
-            cfg.privacy_interval_seconds,
+            privacy_service, workflows.delete_case, cfg.privacy_interval_seconds
         )
         app.state.services = AppState(
             settings=cfg,
@@ -50,6 +49,7 @@ def create_app(
             audit=audit,
             approvals=approvals,
             workflows=workflows,
+            privacy=privacy_service,
         )
         try:
             # If the engine cannot start, the API does not start either.

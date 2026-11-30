@@ -61,7 +61,7 @@ async def test_events_keep_their_order_and_values(database: Database) -> None:
     ]
     assert events[2].cost_usd == Decimal("0.000143")
     assert events[0].cost_usd is None
-    assert [event.id for event in await audit.list_events_by_user(user_id)] == [by_user.id]
+    assert [e.id for e in await audit.list_events_of_person(user_id, [])] == [by_user.id]
 
 
 async def test_history_is_filtered_by_area(database: Database) -> None:

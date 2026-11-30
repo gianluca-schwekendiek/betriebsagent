@@ -7,6 +7,7 @@ from app.audit.interface import AuditService
 from app.auth.interface import AuthService
 from app.core.db import Database
 from app.core.settings import Settings
+from app.privacy.interface import PrivacyService
 from app.workflows.interface import WorkflowRuntime
 
 
@@ -18,3 +19,4 @@ class AppState:
     audit: AuditService
     approvals: ApprovalService
     workflows: WorkflowRuntime
+    privacy: PrivacyService

@@ -8,9 +8,10 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Final, Literal, Protocol, cast
 
 from sqlalchemy import Date, func, select
@@ -31,6 +32,22 @@ JobStatus = Literal["open", "deleting_account", "done"]
 # Codes of an open job: why it has to wait.
 BLOCKED_BY_EXECUTION: Final = "blocked_by_execution"
 ACCOUNT_NOT_ACTIVE: Final = "account_not_active"
+
+# Fields with user IDs. The export does not contain the IDs of other people.
+_USER_FIELDS: Final = frozenset({"actor_user_id", "decided_by", "requested_by", "resolved_by"})
+
+
+class AccountNotAvailableError(Exception):
+    """The account was deleted or is no longer active."""
+
+
+def _without_others(value: object, user_id: uuid.UUID) -> object:
+    if isinstance(value, dict):
+        return {
+            key: None if key in _USER_FIELDS and item != user_id else _without_others(item, user_id)
+            for key, item in value.items()
+        }
+    return value
 
 
 class DeleteCase(Protocol):
@@ -63,6 +80,21 @@ class PrivacyService:
         self._audit = audit
         self._approvals = approvals
         self._records = CaseRecords(db)
+        # Creating a case and deleting the account exclude each other. A lock in this process is
+        # enough, because both only happen in the API.
+        self._account_lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def keep_account(self, user_id: uuid.UUID) -> AsyncIterator[None]:
+        """Within this block, the account exists and is not deleted.
+
+        Otherwise, a request that has already passed the login check could store data after the
+        erasure has finished. Raises AccountNotAvailableError.
+        """
+        async with self._account_lock:
+            if await self._auth.get_user_info(user_id) is None:
+                raise AccountNotAvailableError
+            yield
 
     # ----- retention rules ------------------------------------------------------------
 
@@ -94,15 +126,17 @@ class PrivacyService:
             return None
         user_id, account = found
         cases = await self._records.list_by_user(user_id)
-        approvals = await self._approvals.export_for_cases([case.id for case in cases])
+        case_ids = [case.id for case in cases]
+        approvals = await self._approvals.export_for_cases(case_ids)
+        events = await self._audit.list_events_of_person(user_id, case_ids)
         async with self._db.transaction() as s:
             job = await s.scalar(select(ErasureJob).where(ErasureJob.user_id == user_id))
         return {
             "account": account,
             "cases": [asdict(case) for case in cases],
-            "approvals": [asdict(approval) for approval in approvals],
+            "approvals": [_without_others(asdict(a), user_id) for a in approvals],
             "decisions_for_others": await self._approvals.export_decisions(user_id),
-            "events": [asdict(e) for e in await self._audit.list_events_by_user(user_id)],
+            "events": [_without_others(asdict(event), user_id) for event in events],
             "erasure_job": asdict(_job_info(job)) if job is not None else None,
         }
 
@@ -163,38 +197,54 @@ class PrivacyService:
     async def _delete_cases(self, user_id: uuid.UUID, delete_case: DeleteCase) -> bool:
         """Delete all cases of a person. If one of them is blocked, nothing is deleted."""
         case_ids = await self._records.list_ids_by_user(user_id)
-        if await self._approvals.blocks_deletion(case_ids):
-            return False
-        try:
-            for case_id in case_ids:
-                await delete_case(case_id, "person")
-        except CaseDeletionBlockedError:
-            # An execution has started in the meantime; the rest follows later.
-            return False
-        return True
+        if not await self._approvals.blocks_deletion(case_ids):
+            try:
+                for case_id in case_ids:
+                    await delete_case(case_id, "person")
+            except CaseDeletionBlockedError:
+                pass  # an execution has started in the meantime; the rest follows later
+            else:
+                return True
+        # Until then, nothing else of this person may be approved or executed.
+        await self._approvals.withdraw_open(case_ids)
+        return False
 
     async def _erase(
         self, job_id: uuid.UUID, user_id: uuid.UUID, status: str, delete_case: DeleteCase
     ) -> None:
         if not await self._delete_cases(user_id, delete_case):
-            await self._update_job(job_id, "open", BLOCKED_BY_EXECUTION)
+            # Keep "deleting_account": it shows that the account may already be gone.
+            waiting: JobStatus = "deleting_account" if status == "deleting_account" else "open"
+            await self._update_job(job_id, waiting, BLOCKED_BY_EXECUTION)
             return
         user = await self._auth.get_user_info(user_id)
         if user is not None:
             await self._update_job(job_id, "deleting_account")
-            await self._auth.delete_person(user.email)
+            async with self._account_lock:
+                await self._auth.delete_person(user.email)
         elif status != "deleting_account":
             # get_user_info also hides inactive accounts, so the account may still exist.
             await self._update_job(job_id, "open", ACCOUNT_NOT_ACTIVE)
             return
-        # Until its deletion, the account could create new cases. Now it no longer can.
+        # Until now, the account could create new cases (see keep_account).
         if await self._delete_cases(user_id, delete_case):
             await self._update_job(job_id, "done")
         else:
             await self._update_job(job_id, "deleting_account", BLOCKED_BY_EXECUTION)
 
+    async def _count(self, run_date: date, *, cases: int = 0, sessions: int = 0) -> None:
+        """Count immediately, so an interrupted run loses at most the last deletion."""
+        async with self._db.transaction() as s:
+            run = await s.get_one(RetentionRun, run_date, with_for_update=True)
+            run.deleted_cases += cases
+            run.deleted_sessions += sessions
+
     async def run_retention_if_due(self, delete_case: DeleteCase) -> bool:
-        """Once per day (UTC). A missed or interrupted run is made up for."""
+        """Once per day (UTC). A missed or interrupted run is made up for.
+
+        If the period changes during the run, the next round starts again with the new one. Only
+        a deletion that has already started still follows the old period.
+        """
         async with self._db.transaction() as s:
             today = func.timezone("UTC", func.clock_timestamp()).cast(Date)
             run_date = (await s.execute(select(today))).scalar_one()
@@ -203,21 +253,22 @@ class PrivacyService:
                 return False
             days = (await s.get_one(RetentionRule, CASES)).days
 
-        sessions = await self._auth.purge_expired_sessions()
-        deleted = blocked = 0
+        await self._count(run_date, sessions=await self._auth.purge_expired_sessions())
+        blocked = 0
         if days is not None:
             for case_id in await self._records.list_closed(timedelta(days=days)):
+                if await self.get_retention_days() != days:
+                    return False
                 try:
                     await delete_case(case_id, "retention")
-                    deleted += 1
                 except CaseDeletionBlockedError:
                     blocked += 1
+                else:
+                    await self._count(run_date, cases=1)
         async with self._db.transaction() as s:
             now: datetime = (await s.execute(select(func.clock_timestamp()))).scalar_one()
             run = await s.get_one(RetentionRun, run_date, with_for_update=True)
-            run.deleted_cases += deleted
             run.blocked_cases = blocked
-            run.deleted_sessions += sessions
             run.finished_at = now
         return True
 

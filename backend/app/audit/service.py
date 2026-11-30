@@ -7,7 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Final, Literal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -117,10 +117,14 @@ class AuditService:
             )
             return [_recorded(row) for row in rows]
 
-    async def list_events_by_user(self, user_id: uuid.UUID) -> list[RecordedEvent]:
-        """All events caused by a user, for the export per person."""
+    async def list_events_of_person(
+        self, user_id: uuid.UUID, case_ids: Collection[uuid.UUID]
+    ) -> list[RecordedEvent]:
+        """The whole history of the given cases and everything the user did in other cases."""
         async with self._db.transaction() as s:
             rows = await s.scalars(
-                select(CaseEvent).where(CaseEvent.actor_user_id == user_id).order_by(CaseEvent.seq)
+                select(CaseEvent)
+                .where(or_(CaseEvent.actor_user_id == user_id, CaseEvent.case_id.in_(case_ids)))
+                .order_by(CaseEvent.seq)
             )
             return [_recorded(row) for row in rows]
