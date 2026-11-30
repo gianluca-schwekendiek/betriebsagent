@@ -1,0 +1,140 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { CaseEvent } from '../api/client'
+import { approval, caseDetail, execution, renderApp } from '../test/app'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+function event(changes: Partial<CaseEvent>): CaseEvent {
+  return {
+    id: 'e1',
+    kind: 'case.created',
+    actor: 'system',
+    actor_name: null,
+    code: null,
+    tool: null,
+    model: null,
+    duration_ms: null,
+    input_tokens: null,
+    output_tokens: null,
+    cost_usd: null,
+    created_at: '2026-11-30T10:00:00Z',
+    ...changes,
+  }
+}
+
+it('lists open approvals, updates them regularly and can show all', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  let open = [approval()]
+  const unknown = approval({ id: 'a2', status: 'approved', execution: execution() })
+  renderApp('/freigaben', {
+    'GET /api/approvals?scope=open': () => ({ body: open }),
+    'GET /api/approvals?scope=all': () => ({ body: [unknown] }),
+  })
+  const link = await screen.findByRole('link', { name: 'Drucker defekt' })
+  expect(link).toHaveAttribute('href', '/freigaben/a1')
+  expect(screen.getByText(/Wartet auf Entscheidung/)).toBeInTheDocument()
+
+  open = []
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(await screen.findByText('Keine Freigaben vorhanden.')).toBeInTheDocument()
+
+  await user.click(screen.getByLabelText('Auch erledigte anzeigen'))
+  expect(await screen.findByText(/Unklar/)).toBeInTheDocument()
+})
+
+it('sends a request once, also after a failed attempt', async () => {
+  let attempts = 0
+  const sent = renderApp('/vorgaenge', {
+    'GET /api/cases': () => ({ body: [] }),
+    'GET /api/cases/c1': () => ({ body: caseDetail() }),
+    'POST /api/cases': () => {
+      attempts += 1
+      if (attempts === 1) return { status: 503, body: { detail: 'Gerade nicht erreichbar.' } }
+      return { status: 201, body: caseDetail() }
+    },
+  })
+  expect(await screen.findByText(/Ein KI-Assistent bearbeitet die Anfrage/)).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Anfrage'), 'Der Drucker druckt nicht.')
+  const submit = screen.getByRole('button', { name: 'Anfrage senden' })
+  await userEvent.click(submit)
+  expect(await screen.findByText('Gerade nicht erreichbar.')).toBeInTheDocument()
+  await userEvent.dblClick(submit)
+
+  expect(await screen.findByText(/fest programmiertes Testmodell/)).toBeInTheDocument()
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toEqual(sent[0])
+  expect(sent[0]?.body).toMatchObject({ text: 'Der Drucker druckt nicht.' })
+})
+
+it('uses a new request ID for a changed text', async () => {
+  const sent = renderApp('/vorgaenge', {
+    'GET /api/cases': () => ({ body: [] }),
+    'POST /api/cases': () => ({ status: 503, body: { detail: 'Gerade nicht erreichbar.' } }),
+  })
+  const submit = await screen.findByRole('button', { name: 'Anfrage senden' })
+  for (const text of ['Erster Text', ' und mehr']) {
+    await userEvent.type(screen.getByLabelText('Anfrage'), text)
+    await userEvent.click(submit)
+    await waitFor(() => expect(submit).toBeEnabled())
+  }
+  expect(sent).toHaveLength(2)
+  const [first, second] = sent.map((request) => (request.body as { request_id: string }).request_id)
+  expect(first).not.toBe(second)
+})
+
+it('shows request, answer and the complete history as plain text', async () => {
+  const html = '<script>alert(1)</script>'
+  renderApp('/vorgaenge/c1', {
+    'GET /api/cases/c1': () => ({
+      body: caseDetail({
+        status: 'completed',
+        code: 'answered',
+        model: 'eu.anthropic.claude-haiku-5-5',
+        request_text: html,
+        answer_text: 'Das weiß ich nicht.',
+        approvals: [approval()],
+        events: [
+          event({ id: 'e1', actor: 'user', actor_name: 'Testnutzer Mitarbeiter' }),
+          event({
+            id: 'e2',
+            kind: 'model.called',
+            actor: 'agent',
+            code: 'ok',
+            model: 'eu.anthropic.claude-haiku-5-5',
+            duration_ms: 1200,
+            input_tokens: 900,
+            output_tokens: 80,
+            cost_usd: '0.000143',
+          }),
+          event({ id: 'e3', kind: 'model.called', actor: 'agent', code: 'model_api_error' }),
+          event({ id: 'e4', kind: 'future.kind' }),
+        ],
+      }),
+    }),
+  })
+  expect(await screen.findByText(html)).toBeInTheDocument()
+  expect(document.querySelector('script')).toBeNull()
+  expect(screen.getByText('Das weiß ich nicht.')).toBeInTheDocument()
+  expect(screen.queryByText(/fest programmiertes Testmodell/)).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Drucker defekt/ })).toHaveAttribute('href', '/freigaben/a1')
+
+  const items = screen.getAllByRole('listitem').map((item) => item.textContent)
+  expect(items).toHaveLength(4)
+  expect(items[0]).toContain('Testnutzer Mitarbeiter')
+  expect(items[1]).toContain('1200 ms · Tokens 900 / 80 · geschätzt 0.000143 USD')
+  expect(items[2]).toContain('Tokens unbekannt / unbekannt · Kosten unbekannt')
+  expect(items[3]).toContain('future.kind')
+})
+
+it('has a navigation for signed-in users and keeps the AI notice', async () => {
+  renderApp('/', {})
+  const navigation = await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  expect(navigation).toHaveTextContent('StartFreigabenVorgänge')
+  expect(screen.getByText(/erzeugt eine KI/)).toBeInTheDocument()
+})

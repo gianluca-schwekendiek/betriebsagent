@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { api } from '../api/client'
 import { SESSION_KEY, useSession } from '../auth/session'
 import { Alert, Button, Card } from '../components/ui'
@@ -35,7 +36,18 @@ export function HomePage() {
           </div>
         </dl>
       )}
-      <p className="mb-4 text-sm text-slate-600">Hier entstehen Übersicht, Freigaben und Verlauf.</p>
+      <ul className="mb-4 space-y-1 text-sm">
+        <li>
+          <Link className="underline" to="/freigaben">
+            Freigaben prüfen
+          </Link>
+        </li>
+        <li>
+          <Link className="underline" to="/vorgaenge">
+            Testanfrage senden und Vorgänge ansehen
+          </Link>
+        </li>
+      </ul>
       {logout.isError && <Alert>{logout.error.message}</Alert>}
       <Button onClick={() => logout.mutate()} disabled={logout.isPending}>
         Abmelden

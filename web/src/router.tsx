@@ -1,11 +1,20 @@
+import type { ReactNode } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { RequireStage } from './auth/RequireStage'
 import { AppLayout } from './components/AppLayout'
+import { ApprovalPage } from './pages/ApprovalPage'
+import { ApprovalsPage } from './pages/ApprovalsPage'
+import { CasePage } from './pages/CasePage'
+import { CasesPage } from './pages/CasesPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { TotpSetupPage } from './pages/TotpSetupPage'
 import { TotpVerifyPage } from './pages/TotpVerifyPage'
+
+function signedIn(page: ReactNode) {
+  return <RequireStage stage="authenticated">{page}</RequireStage>
+}
 
 export const routes: RouteObject[] = [
   {
@@ -28,14 +37,11 @@ export const routes: RouteObject[] = [
           </RequireStage>
         ),
       },
-      {
-        path: '/',
-        element: (
-          <RequireStage stage="authenticated">
-            <HomePage />
-          </RequireStage>
-        ),
-      },
+      { path: '/', element: signedIn(<HomePage />) },
+      { path: '/freigaben', element: signedIn(<ApprovalsPage />) },
+      { path: '/freigaben/:id', element: signedIn(<ApprovalPage />) },
+      { path: '/vorgaenge', element: signedIn(<CasesPage />) },
+      { path: '/vorgaenge/:id', element: signedIn(<CasePage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
