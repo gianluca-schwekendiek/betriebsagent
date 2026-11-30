@@ -1,0 +1,216 @@
+"""Cases, approvals and their history. Every query is limited to the areas of the user."""
+
+import uuid
+from collections.abc import Iterable
+from typing import Literal
+
+from fastapi import APIRouter, status
+
+from app.api.schemas import (
+    ApprovalResponse,
+    CaseCreateRequest,
+    CaseDetailResponse,
+    CaseResponse,
+    DecisionRequest,
+    EventResponse,
+    ExecutionResponse,
+    ResolutionCreateRequest,
+)
+from app.api.security import CurrentUser, StateDep, WritingUser, to_decider
+from app.api.state import AppState
+from app.approvals.interface import (
+    CREATE_TICKET,
+    ApprovalInfo,
+    Decider,
+    Decision,
+    NotAllowedError,
+    ResolutionRequest,
+    may_decide,
+)
+from app.auth.interface import AREA_SUPPORT
+from app.workflows.interface import CaseInfo
+
+router = APIRouter(tags=["work"])
+
+DELETED_USER = "gelöschter Nutzer"
+_TITLE_LENGTH = 120
+
+
+async def _names(state: AppState, user_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
+    names: dict[uuid.UUID, str] = {}
+    for user_id in {user_id for user_id in user_ids if user_id is not None}:
+        info = await state.auth.get_user_info(user_id)
+        names[user_id] = info.display_name if info is not None else DELETED_USER
+    return names
+
+
+def _case(info: CaseInfo, names: dict[uuid.UUID, str]) -> CaseResponse:
+    return CaseResponse(
+        id=info.id,
+        title=info.request_text.strip().splitlines()[0][:_TITLE_LENGTH],
+        status=info.status,
+        code=info.code,
+        requested_by=names[info.requested_by],
+        model=info.model,
+        created_at=info.created_at,
+        closed_at=info.closed_at,
+    )
+
+
+def _execution(info: ApprovalInfo, names: dict[uuid.UUID, str]) -> ExecutionResponse | None:
+    execution = info.execution
+    if execution is None:
+        return None
+    resolved_by = execution.resolved_by
+    return ExecutionResponse(
+        started_at=execution.started_at,
+        deadline_at=execution.deadline_at,
+        outcome=execution.outcome,
+        outcome_code=execution.outcome_code,
+        external_id=execution.external_id,
+        finished_at=execution.finished_at,
+        resolution=execution.resolution,
+        resolution_reason=execution.resolution_reason,
+        resolved_by=names[resolved_by] if resolved_by is not None else None,
+        resolved_at=execution.resolved_at,
+        late_outcome=execution.late_outcome,
+        late_external_id=execution.late_external_id,
+    )
+
+
+def _approval_users(info: ApprovalInfo) -> list[uuid.UUID | None]:
+    resolved_by = info.execution.resolved_by if info.execution is not None else None
+    return [info.requested_by, info.decided_by, resolved_by]
+
+
+def _approval(
+    info: ApprovalInfo, decider: Decider, names: dict[uuid.UUID, str]
+) -> ApprovalResponse:
+    return ApprovalResponse(
+        id=info.id,
+        case_id=info.case_id,
+        action=info.action,
+        action_version=info.action_version,
+        system=info.system,
+        proposed_args=info.proposed_args,
+        approved_args=info.approved_args,
+        fingerprint=info.fingerprint,
+        reason=info.reason,
+        status=info.status,
+        requested_by=names[info.requested_by],
+        created_at=info.created_at,
+        expires_at=info.expires_at,
+        decided_by=names[info.decided_by] if info.decided_by is not None else None,
+        decided_at=info.decided_at,
+        execute_until=info.execute_until,
+        execution=_execution(info, names),
+        can_decide=may_decide(info.action, decider),
+    )
+
+
+async def _one_approval(state: AppState, info: ApprovalInfo, decider: Decider) -> ApprovalResponse:
+    return _approval(info, decider, await _names(state, _approval_users(info)))
+
+
+# ----- cases --------------------------------------------------------------------------
+
+
+@router.post("/cases", status_code=status.HTTP_201_CREATED)
+async def create_case(body: CaseCreateRequest, state: StateDep, user: WritingUser) -> CaseResponse:
+    """Start a test run. Sending the same request again returns the same case."""
+    if not may_decide(CREATE_TICKET, to_decider(user)):
+        raise NotAllowedError
+    info = await state.workflows.cases.create(
+        user_id=user.id, request_id=body.request_id, area=AREA_SUPPORT, text=body.text
+    )
+    state.workflows.wake()
+    return _case(info, {user.id: user.display_name})
+
+
+@router.get("/cases")
+async def list_cases(state: StateDep, user: CurrentUser) -> list[CaseResponse]:
+    cases = await state.workflows.cases.list_cases(user.areas)
+    names = await _names(state, (info.requested_by for info in cases))
+    return [_case(info, names) for info in cases]
+
+
+@router.get("/cases/{case_id}")
+async def get_case(case_id: uuid.UUID, state: StateDep, user: CurrentUser) -> CaseDetailResponse:
+    decider = to_decider(user)
+    info = await state.workflows.cases.get(case_id, user.areas)
+    approvals = await state.approvals.list_for_case(case_id, decider)
+    events = await state.audit.list_events(case_id, user.areas)
+    users = [info.requested_by, *(event.actor_user_id for event in events)]
+    for approval in approvals:
+        users.extend(_approval_users(approval))
+    names = await _names(state, users)
+    return CaseDetailResponse(
+        **_case(info, names).model_dump(),
+        request_text=info.request_text,
+        answer_text=info.answer_text,
+        approvals=[_approval(approval, decider, names) for approval in approvals],
+        events=[
+            EventResponse(
+                id=event.id,
+                kind=event.kind,
+                actor=event.actor,
+                actor_name=names.get(event.actor_user_id) if event.actor_user_id else None,
+                code=event.code,
+                tool=event.tool,
+                model=event.model,
+                duration_ms=event.duration_ms,
+                input_tokens=event.input_tokens,
+                output_tokens=event.output_tokens,
+                cost_usd=event.cost_usd,
+                created_at=event.created_at,
+            )
+            for event in events
+        ],
+    )
+
+
+# ----- approvals ----------------------------------------------------------------------
+
+
+@router.get("/approvals")
+async def list_approvals(
+    state: StateDep, user: CurrentUser, scope: Literal["open", "all"] = "open"
+) -> list[ApprovalResponse]:
+    decider = to_decider(user)
+    approvals = await state.approvals.list_approvals(decider, scope)
+    names = await _names(state, (u for info in approvals for u in _approval_users(info)))
+    return [_approval(info, decider, names) for info in approvals]
+
+
+@router.get("/approvals/{approval_id}")
+async def get_approval(
+    approval_id: uuid.UUID, state: StateDep, user: CurrentUser
+) -> ApprovalResponse:
+    decider = to_decider(user)
+    info = await state.approvals.get(approval_id, decider)
+    return await _one_approval(state, info, decider)
+
+
+@router.post("/approvals/{approval_id}/decision")
+async def decide(
+    approval_id: uuid.UUID, body: DecisionRequest, state: StateDep, user: WritingUser
+) -> ApprovalResponse:
+    decider = to_decider(user)
+    decision = Decision(kind=body.kind, fingerprint=body.fingerprint, args=body.args)
+    info = await state.approvals.decide(approval_id, decider, decision)
+    state.workflows.wake()
+    return await _one_approval(state, info, decider)
+
+
+@router.post("/approvals/{approval_id}/resolution")
+async def resolve(
+    approval_id: uuid.UUID, body: ResolutionCreateRequest, state: StateDep, user: WritingUser
+) -> ApprovalResponse:
+    """Store what a person found in the external system. Nothing is written there."""
+    decider = to_decider(user)
+    request = ResolutionRequest(
+        resolution=body.resolution, reason=body.reason, external_id=body.external_id
+    )
+    info = await state.approvals.resolve(approval_id, decider, request)
+    state.workflows.wake()
+    return await _one_approval(state, info, decider)

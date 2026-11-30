@@ -1,9 +1,15 @@
 """Request and response models of the HTTP API."""
 
 import uuid
-from typing import Literal, Self
+from datetime import datetime
+from decimal import Decimal
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.approvals.interface import ApprovalStatus, DecisionKind, Outcome, Resolution
+from app.audit.interface import Actor
+from app.workflows.interface import MAX_REQUEST_LENGTH, CaseStatus
 
 StageName = Literal["anonymous", "totp_required", "totp_setup_required", "authenticated"]
 
@@ -60,3 +66,93 @@ class TotpSetupResponse(BaseModel):
 class RecoveryCodesResponse(BaseModel):
     stage: StageName = "authenticated"
     recovery_codes: list[str]
+
+
+class CaseCreateRequest(_Strict):
+    # Chosen by the client, so sending the request twice creates only one case.
+    request_id: uuid.UUID
+    text: str = Field(min_length=1, max_length=MAX_REQUEST_LENGTH)
+
+
+class DecisionRequest(_Strict):
+    """Who decides comes only from the session; unknown fields are rejected."""
+
+    kind: DecisionKind
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    args: dict[str, Any] | None = None
+
+
+class ResolutionCreateRequest(_Strict):
+    resolution: Resolution
+    reason: str = Field(min_length=1, max_length=2_000)
+    external_id: str | None = Field(default=None, max_length=64)
+
+
+class ExecutionResponse(BaseModel):
+    started_at: datetime
+    deadline_at: datetime
+    outcome: Outcome | None
+    outcome_code: str | None
+    external_id: str | None
+    finished_at: datetime | None
+    resolution: Resolution | None
+    resolution_reason: str | None
+    resolved_by: str | None
+    resolved_at: datetime | None
+    late_outcome: Outcome | None
+    late_external_id: str | None
+
+
+class ApprovalResponse(BaseModel):
+    id: uuid.UUID
+    case_id: uuid.UUID
+    action: str
+    action_version: int
+    system: str
+    proposed_args: dict[str, Any]
+    approved_args: dict[str, Any] | None
+    fingerprint: str
+    reason: str
+    status: ApprovalStatus
+    requested_by: str
+    created_at: datetime
+    expires_at: datetime
+    decided_by: str | None
+    decided_at: datetime | None
+    execute_until: datetime | None
+    execution: ExecutionResponse | None
+    can_decide: bool
+
+
+class CaseResponse(BaseModel):
+    id: uuid.UUID
+    title: str
+    status: CaseStatus
+    code: str | None
+    requested_by: str
+    model: str | None
+    created_at: datetime
+    closed_at: datetime | None
+
+
+class EventResponse(BaseModel):
+    id: uuid.UUID
+    kind: str
+    actor: Actor
+    actor_name: str | None
+    code: str | None
+    tool: str | None
+    model: str | None
+    duration_ms: int | None
+    input_tokens: int | None
+    output_tokens: int | None
+    # Estimate in USD; null means unknown.
+    cost_usd: Decimal | None
+    created_at: datetime
+
+
+class CaseDetailResponse(CaseResponse):
+    request_text: str
+    answer_text: str | None
+    approvals: list[ApprovalResponse]
+    events: list[EventResponse]

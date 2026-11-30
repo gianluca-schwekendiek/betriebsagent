@@ -7,8 +7,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.agent.interface import ModelClient, create_model_client
+from app.api.errors import add_error_handlers
 from app.api.routes import auth as auth_routes
 from app.api.routes import health as health_routes
+from app.api.routes import work as work_routes
 from app.api.state import AppState
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
@@ -67,6 +69,8 @@ def create_app(
     async def stage_error(_: Request, __: SessionStageError) -> JSONResponse:
         return JSONResponse({"detail": "Dieser Anmeldeschritt ist nicht möglich."}, status_code=409)
 
+    add_error_handlers(app)
     app.include_router(health_routes.router, prefix="/api/health")
     app.include_router(auth_routes.router, prefix="/api/auth")
+    app.include_router(work_routes.router, prefix="/api")
     return app

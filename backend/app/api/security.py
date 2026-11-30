@@ -7,6 +7,7 @@ from typing import Annotated, cast
 from fastapi import Depends, HTTPException, Request, Response, status
 
 from app.api.state import AppState
+from app.approvals.interface import Decider
 from app.auth.interface import SessionInfo, Stage, UserInfo
 
 SESSION_COOKIE = "__Host-ba_session"
@@ -77,6 +78,27 @@ async def current_user(state: StateDep, session: OptionalSession) -> UserInfo:
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet.")
     return user
+
+
+CurrentUser = Annotated[UserInfo, Depends(current_user)]
+
+
+async def writing_user(
+    state: StateDep, session: Annotated[SessionInfo, Depends(csrf_session)]
+) -> UserInfo:
+    """For state-changing requests: origin, CSRF token, full login and an active user.
+
+    Roles and areas are read again for every request. `require_roles` alone checks no CSRF token.
+    """
+    return await current_user(state, session)
+
+
+WritingUser = Annotated[UserInfo, Depends(writing_user)]
+
+
+def to_decider(user: UserInfo) -> Decider:
+    """Only from the session, never from data sent by the client."""
+    return Decider(user_id=user.id, roles=frozenset(user.roles), areas=frozenset(user.areas))
 
 
 def require_roles(*roles: str) -> Callable[..., Awaitable[UserInfo]]:
