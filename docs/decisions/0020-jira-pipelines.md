@@ -8,9 +8,9 @@ Datum: 29.11.2026 · Status: angenommen · Meilenstein 2
 - HTTP-Nodes mit dem Credential-Typ des Jira-Nodes (`jiraSoftwareCloudApi`). Gelesen wird über v2, geschrieben über v3.
 - Die Site kommt beim Import aus `JIRA_SITE_URL`. Ohne die Variable gibt es keine Jira-Pipelines, zum Beispiel in der CI.
 - Das Credential `jira` wird nur angelegt, wenn es fehlt, und ist auf den Host der Site beschränkt. Den Token trägt ein Mensch im Editor ein.
-- Nur Projekt `TEST`: Geprüft werden der angefragte und der zurückgegebene Key, vor Änderungen an bestehenden Vorgängen mit einer eigenen Abfrage.
+- Nur der Bereich „Softtesting“ (Key `SCRUM`): Geprüft werden der angefragte und der zurückgegebene Key, vor Änderungen an bestehenden Vorgängen mit einer eigenen Abfrage.
 - Ein `update` ändert entweder den Status oder die Zuweisung. Nach einer erfolgreichen Schreibaktion führt ein Lesefehler immer zu 502.
 
 **Alternativen:** Jira-Node; Site-URL im Repo.
 
-**Folgen:** Jira wird nur von Hand abgenommen, die CI prüft nur Aufbau und Import. Projekt und Vorgangstyp stehen fest in den Workflows. Für den Betrieb ist ein eigenes Dienstkonto nötig, das nur auf das Projekt zugreifen darf.
+**Folgen:** Jira wird nur von Hand abgenommen, die CI prüft nur Aufbau und Import. Projekt und Vorgangstyp stehen fest in den Workflows. Für den Betrieb ist ein eigenes Dienstkonto nötig, das nur auf den Bereich zugreifen darf. Laut Atlassian lassen sich Bereichsberechtigungen in Jira Free nicht anpassen. Deshalb darf die Site in Phase 1 nur Testdaten enthalten.

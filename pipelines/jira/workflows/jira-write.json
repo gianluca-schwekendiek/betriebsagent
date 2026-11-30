@@ -19,13 +19,13 @@
             "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'create' && typeof $json.body.params?.subject === 'string' && typeof ($json.body.params.description ?? '') === 'string' && ['low', 'normal', 'high'].includes($json.body.params.urgency ?? 'normal') && /^[A-Za-z0-9_-]{1,30}$/.test($json.body.params.category ?? 'general') && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.contact_id ?? 'none') }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
           { "renameOutput": true, "outputKey": "ticket.comment", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "c2", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'comment' && typeof $json.body.params?.id === 'string' && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.params.id) && typeof $json.body.params.text === 'string' && $json.body.params.text.trim().length > 0 }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+            "conditions": [{ "id": "c2", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'comment' && typeof $json.body.params?.id === 'string' && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.params.id) && typeof $json.body.params.text === 'string' && $json.body.params.text.trim().length > 0 }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
           { "renameOutput": true, "outputKey": "ticket.assign", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "c3", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'update' && typeof $json.body.params?.id === 'string' && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.params.id) && $json.body.params.status === undefined && ($json.body.params.assignee === null || (typeof $json.body.params.assignee === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test($json.body.params.assignee))) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+            "conditions": [{ "id": "c3", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'update' && typeof $json.body.params?.id === 'string' && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.params.id) && $json.body.params.status === undefined && ($json.body.params.assignee === null || (typeof $json.body.params.assignee === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test($json.body.params.assignee))) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
           { "renameOutput": true, "outputKey": "ticket.status", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "c4", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'update' && typeof $json.body.params?.id === 'string' && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.params.id) && $json.body.params.assignee === undefined && ['open', 'in_progress', 'closed'].includes($json.body.params.status) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+            "conditions": [{ "id": "c4", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'update' && typeof $json.body.params?.id === 'string' && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.params.id) && $json.body.params.assignee === undefined && ['open', 'in_progress', 'closed'].includes($json.body.params.status) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
         ] },
         "options": { "fallbackOutput": "extra" }
       }
@@ -37,7 +37,7 @@
         "method": "POST", "url": "https://jira-site.invalid/rest/api/3/issue",
         "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
         "sendBody": true, "contentType": "json", "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ fields: { project: { key: 'TEST' }, issuetype: { name: 'Aufgabe' }, summary: $json.body.params.subject, description: { type: 'doc', version: 1, content: ($json.body.params.description ?? '').split('\\n').map(line => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) }, priority: { name: ({ low: 'Low', normal: 'Medium', high: 'High' })[$json.body.params.urgency ?? 'normal'] }, labels: ['category-' + ($json.body.params.category ?? 'general')].concat($json.body.params.contact_id ? ['contact-' + $json.body.params.contact_id] : []) } }) }}",
+        "jsonBody": "={{ JSON.stringify({ fields: { project: { key: 'SCRUM' }, issuetype: { name: 'Aufgabe' }, summary: $json.body.params.subject, description: { type: 'doc', version: 1, content: ($json.body.params.description ?? '').split('\\n').map(line => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) }, priority: { name: ({ low: 'Low', normal: 'Medium', high: 'High' })[$json.body.params.urgency ?? 'normal'] }, labels: ['category-' + ($json.body.params.category ?? 'general')].concat($json.body.params.contact_id ? ['contact-' + $json.body.params.contact_id] : []) } }) }}",
         "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
       },
       "credentials": { "jiraSoftwareCloudApi": { "id": "JiraCredential01", "name": "jira" } }
@@ -60,13 +60,13 @@
         "rules": { "values": [
           { "renameOutput": true, "outputKey": "comment", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "k1", "leftValue": "={{ $json.statusCode === 200 && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.key) && $('Webhook').first().json.body.op === 'comment' }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+            "conditions": [{ "id": "k1", "leftValue": "={{ $json.statusCode === 200 && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.key) && $('Webhook').first().json.body.op === 'comment' }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
           { "renameOutput": true, "outputKey": "assign", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "k2", "leftValue": "={{ $json.statusCode === 200 && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.key) && $('Webhook').first().json.body.op === 'update' && $('Webhook').first().json.body.params.assignee !== undefined }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+            "conditions": [{ "id": "k2", "leftValue": "={{ $json.statusCode === 200 && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.key) && $('Webhook').first().json.body.op === 'update' && $('Webhook').first().json.body.params.assignee !== undefined }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
           { "renameOutput": true, "outputKey": "status", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "k3", "leftValue": "={{ $json.statusCode === 200 && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.key) && $('Webhook').first().json.body.op === 'update' && $('Webhook').first().json.body.params.status !== undefined }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+            "conditions": [{ "id": "k3", "leftValue": "={{ $json.statusCode === 200 && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.key) && $('Webhook').first().json.body.op === 'update' && $('Webhook').first().json.body.params.status !== undefined }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
         ] },
         "options": { "fallbackOutput": "extra" }
       }
@@ -161,7 +161,7 @@
         "rules": { "values": [
           { "renameOutput": true, "outputKey": "ok", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "b1", "leftValue": "={{ $json.statusCode === 200 && /^TEST-[1-9][0-9]{0,9}$/.test($json.body.key) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+            "conditions": [{ "id": "b1", "leftValue": "={{ $json.statusCode === 200 && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.key) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
         ] },
         "options": { "fallbackOutput": "extra" }
       }

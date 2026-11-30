@@ -17,7 +17,7 @@ WORKFLOWS = sorted((PIPELINES / "jira" / "workflows").glob("*.json"))
 IDS = ["JiraRead00000001", "JiraWrite0000001"]
 PLACEHOLDER = "https://jira-site.invalid"
 SITE = "https://example-site.atlassian.net"
-KEY_CHECK = "/^TEST-[1-9][0-9]{0,9}$/.test("
+KEY_CHECK = "/^SCRUM-[1-9][0-9]{0,9}$/.test("
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -97,7 +97,7 @@ def test_only_the_test_project_is_reachable() -> None:
     ]:
         assert KEY_CHECK in rule
     (create_issue,) = [n for n in write["nodes"] if n["name"] == "HTTP Create Issue"]
-    assert "project: { key: 'TEST' }" in create_issue["parameters"]["jsonBody"]
+    assert "project: { key: 'SCRUM' }" in create_issue["parameters"]["jsonBody"]
 
 
 def test_existing_issues_are_checked_before_every_write() -> None:
@@ -180,3 +180,10 @@ def test_placeholder_is_created_only_if_it_is_missing(
             "allowedHttpRequestDomains": "domains",
             "allowedDomains": "example-site.atlassian.net",
         }
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.stem)
+def test_only_scrum_keys_are_allowed(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert text.count("/^SCRUM-[1-9]") == text.count("-[1-9][0-9]{0,9}$/")
+    assert "TEST" not in text
