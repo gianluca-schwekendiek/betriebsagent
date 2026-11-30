@@ -1,5 +1,6 @@
-"""N8nConnector: request format, error mapping, retries and logging (no n8n needed)."""
+"""N8nReader and N8nWriter: requests, error mapping, retries, readiness and logging."""
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -14,9 +15,10 @@ from app.connectors.errors import (
     InvalidRequestError,
     NotFoundError,
     PipelineError,
+    WriteNotExecutedError,
     WriteOutcomeUnknownError,
 )
-from app.connectors.n8n_client import N8nConnector
+from app.connectors.n8n_client import N8nReader, N8nWriter
 
 pytestmark = pytest.mark.anyio
 
@@ -64,14 +66,30 @@ def _fail(error: Exception) -> Recorder:
     return Recorder(answer)
 
 
-def _connector(recorder: Recorder) -> N8nConnector:
+def _cancel() -> httpx2.Response:
+    raise asyncio.CancelledError
+
+
+def _connect_error() -> httpx2.Response:
+    raise httpx2.ConnectError("x")
+
+
+def _http(recorder: Recorder) -> httpx2.AsyncClient:
     transport = httpx2.MockTransport(recorder)
-    return N8nConnector(httpx2.AsyncClient(transport=transport, base_url="http://n8n:5678"))
+    return httpx2.AsyncClient(transport=transport, base_url="http://n8n:5678")
+
+
+def _reader(recorder: Recorder) -> N8nReader:
+    return N8nReader(_http(recorder))
+
+
+def _writer(recorder: Recorder) -> N8nWriter:
+    return N8nWriter(_http(recorder))
 
 
 async def test_read_request_and_result() -> None:
     recorder = _respond(200, {"items": [TICKET]})
-    ticket = await _connector(recorder).get_ticket("mock-tickets", "T-1")
+    ticket = await _reader(recorder).get_ticket("mock-tickets", "T-1")
     assert ticket.external_id == "T-1"
     (request,) = recorder.requests
     assert (request.method, request.url.path) == ("POST", "/webhook/mock-tickets/read")
@@ -80,14 +98,14 @@ async def test_read_request_and_result() -> None:
 
 async def test_search_request_and_empty_result() -> None:
     recorder = _respond(200, {"items": []})
-    assert await _connector(recorder).search_contacts("mock-crm", "a", limit=3) == []
+    assert await _reader(recorder).search_contacts("mock-crm", "a", limit=3) == []
     params = {"query": "a", "limit": 3}
     assert recorder.body == {"object": "contact", "op": "search", "params": params}
 
 
 async def test_write_requests() -> None:
     recorder = _respond(200, {"items": [TICKET]})
-    connector = _connector(recorder)
+    connector = _writer(recorder)
 
     await connector.create_ticket("mock-tickets", DRAFT)
     assert recorder.requests[-1].url.path == "/webhook/mock-tickets/write"
@@ -105,9 +123,18 @@ async def test_write_requests() -> None:
     ("status", "body", "read_error", "write_error"),
     [
         (404, {"error": "not_found"}, NotFoundError, NotFoundError),
-        (404, {"message": "webhook not registered"}, PipelineError, PipelineError),
+        (404, {"message": "webhook not registered"}, PipelineError, WriteNotExecutedError),
+        (404, {"error": "other"}, PipelineError, WriteOutcomeUnknownError),
         (400, {"error": "invalid_request"}, InvalidRequestError, InvalidRequestError),
-        (403, "forbidden", PipelineError, PipelineError),
+        (400, {"error": "other"}, PipelineError, WriteOutcomeUnknownError),
+        (401, "unauthorized", PipelineError, WriteNotExecutedError),
+        (403, "forbidden", PipelineError, WriteNotExecutedError),
+        (202, {"items": [TICKET]}, PipelineError, WriteOutcomeUnknownError),
+        (204, None, PipelineError, WriteOutcomeUnknownError),
+        (302, {}, PipelineError, WriteOutcomeUnknownError),
+        (408, {}, PipelineError, WriteOutcomeUnknownError),
+        (409, {}, PipelineError, WriteOutcomeUnknownError),
+        (429, {}, PipelineError, WriteOutcomeUnknownError),
         (500, {"message": SECRET_TEXT}, PipelineError, WriteOutcomeUnknownError),
         (502, {"error": "upstream_error"}, PipelineError, WriteOutcomeUnknownError),
         (200, {"items": []}, PipelineError, WriteOutcomeUnknownError),
@@ -129,11 +156,10 @@ async def test_responses_map_to_errors_without_content(
     write_error: type[ConnectorError],
 ) -> None:
     recorder = _respond(status, body)
-    connector = _connector(recorder)
     with pytest.raises(ConnectorError) as read:
-        await connector.get_ticket("mock-tickets", "T-1")
+        await _reader(recorder).get_ticket("mock-tickets", "T-1")
     with pytest.raises(ConnectorError) as write:
-        await connector.create_ticket("mock-tickets", DRAFT)
+        await _writer(recorder).create_ticket("mock-tickets", DRAFT)
     assert (read.type, write.type) == (read_error, write_error)
     assert SECRET_TEXT not in f"{read.value} {write.value}"
     assert read.value.__cause__ is None
@@ -144,14 +170,16 @@ async def test_responses_map_to_errors_without_content(
 async def test_non_json_response_is_a_pipeline_error() -> None:
     recorder = Recorder(lambda: httpx2.Response(200, text="<html>"))
     with pytest.raises(PipelineError):
-        await _connector(recorder).get_ticket("mock-tickets", "T-1")
+        await _reader(recorder).get_ticket("mock-tickets", "T-1")
 
 
 @pytest.mark.parametrize(
     ("error", "read_calls", "write_error"),
     [
-        (httpx2.ConnectError("x"), 2, PipelineError),
-        (httpx2.ConnectTimeout("x"), 2, PipelineError),
+        (httpx2.ConnectError("x"), 2, WriteNotExecutedError),
+        (httpx2.ConnectTimeout("x"), 2, WriteNotExecutedError),
+        (httpx2.PoolTimeout("x"), 2, WriteNotExecutedError),
+        (httpx2.WriteTimeout("x"), 1, WriteOutcomeUnknownError),
         (httpx2.ReadTimeout("x"), 1, WriteOutcomeUnknownError),
         (httpx2.RemoteProtocolError("x"), 1, WriteOutcomeUnknownError),
     ],
@@ -161,25 +189,59 @@ async def test_only_reads_are_retried_and_only_without_connection(
 ) -> None:
     reads = _fail(error)
     with pytest.raises(PipelineError) as read:
-        await _connector(reads).get_ticket("mock-tickets", "T-1")
+        await _reader(reads).get_ticket("mock-tickets", "T-1")
     assert read.type is PipelineError
     assert len(reads.requests) == read_calls
 
     writes = _fail(error)
     with pytest.raises(PipelineError) as write:
-        await _connector(writes).create_ticket("mock-tickets", DRAFT)
+        await _writer(writes).create_ticket("mock-tickets", DRAFT)
     assert write.type is write_error
     assert len(writes.requests) == 1
+
+
+async def test_cancelled_write_is_sent_once_and_not_converted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="app.connectors")
+    recorder = Recorder(_cancel)
+    with pytest.raises(asyncio.CancelledError):
+        await _writer(recorder).create_ticket("mock-tickets", DRAFT)
+    assert len(recorder.requests) == 1
+    assert caplog.records[-1].getMessage().endswith("outcome=aborted")
+
+
+@pytest.mark.parametrize(
+    ("answer", "ready"),
+    [
+        (lambda: httpx2.Response(400, json={"error": "invalid_request"}), True),
+        (lambda: httpx2.Response(400, json={"error": "other"}), False),
+        (lambda: httpx2.Response(404, json={"message": "webhook not registered"}), False),
+        (lambda: httpx2.Response(403, json="forbidden"), False),
+        (lambda: httpx2.Response(200, json={"items": []}), False),
+        (lambda: httpx2.Response(502, json={"error": "upstream_error"}), False),
+        (_connect_error, False),
+    ],
+)
+async def test_readiness_sends_one_empty_request(
+    answer: Callable[[], httpx2.Response], ready: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="app.connectors")
+    recorder = Recorder(answer)
+    assert await _writer(recorder).is_ready("mock-tickets") is ready
+    (request,) = recorder.requests
+    assert (request.url.path, recorder.body) == ("/webhook/mock-tickets/write", {})
+    assert not [record for record in caplog.records if record.name == "app.connectors"]
 
 
 async def test_each_write_leaves_one_log_line_without_content(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO, logger="app.connectors")
-    await _connector(_respond(200, {"items": [TICKET]})).create_ticket("mock-tickets", DRAFT)
+    await _writer(_respond(200, {"items": [TICKET]})).create_ticket("mock-tickets", DRAFT)
     with pytest.raises(WriteOutcomeUnknownError):
-        await _connector(_respond(502, {})).comment_ticket("mock-tickets", "T\n2", SECRET_TEXT)
-    await _connector(_respond(200, {"items": [TICKET]})).get_ticket("mock-tickets", "T-1")
+        await _writer(_respond(502, {})).comment_ticket("mock-tickets", "T\n2", SECRET_TEXT)
+    await _reader(_respond(200, {"items": [TICKET]})).get_ticket("mock-tickets", "T-1")
     lines = [r.getMessage() for r in caplog.records if r.name == "app.connectors"]
     prefix = "connector write system=mock-tickets"
     assert lines == [

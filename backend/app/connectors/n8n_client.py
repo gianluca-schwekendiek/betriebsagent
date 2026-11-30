@@ -1,4 +1,4 @@
-"""SystemConnector implementation that calls the n8n pipelines (contract: pipelines/README.md).
+"""Reader and writer that call the n8n pipelines (contract: pipelines/README.md).
 
 Reads are retried once if no connection could be established. Writes are never retried.
 """
@@ -24,6 +24,7 @@ from app.connectors.errors import (
     InvalidRequestError,
     NotFoundError,
     PipelineError,
+    WriteNotExecutedError,
     WriteOutcomeUnknownError,
 )
 from app.connectors.systems import SourceSystem
@@ -66,10 +67,12 @@ def _check_status(response: httpx2.Response, direction: Direction, target: str) 
     if status == HTTPStatus.BAD_REQUEST and code == "invalid_request":
         raise InvalidRequestError(target)
     message = f"{target}: HTTP {status}"
-    if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
-        raise _failure(direction, message)
-    # For example a wrong token, or a 404 without error code: the webhook is not registered.
-    raise PipelineError(message)
+    # Wrong token, or a 404 without error code (webhook not registered): the workflow did not run.
+    refused = status in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}
+    unregistered = status == HTTPStatus.NOT_FOUND and code is None
+    if direction == "write" and (refused or unregistered):
+        raise WriteNotExecutedError(message)
+    raise _failure(direction, message)
 
 
 def _single[T: CanonicalBase](items: Sequence[T], direction: Direction) -> T:
@@ -78,70 +81,11 @@ def _single[T: CanonicalBase](items: Sequence[T], direction: Direction) -> T:
     return items[0]
 
 
-class N8nConnector:
-    """Expects a client with base URL, pipeline token and timeouts (see `open_connector`)."""
+class _N8nClient:
+    """Expects a client with base URL, pipeline token and timeouts (see the interface)."""
 
     def __init__(self, http: httpx2.AsyncClient) -> None:
         self._http = http
-
-    async def get_contact(self, system: SourceSystem, external_id: str) -> Contact:
-        return await self._get(Contact, system, external_id)
-
-    async def search_contacts(
-        self, system: SourceSystem, query: str, limit: int = 10
-    ) -> list[Contact]:
-        params = {"query": query, "limit": limit}
-        return await self._call("read", Contact, system, "search", params)
-
-    async def get_article(self, system: SourceSystem, external_id: str) -> Article:
-        return await self._get(Article, system, external_id)
-
-    async def get_document(self, system: SourceSystem, external_id: str) -> Document:
-        return await self._get(Document, system, external_id)
-
-    async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket:
-        return await self._get(Ticket, system, external_id)
-
-    async def create_ticket(self, system: SourceSystem, draft: TicketDraft) -> Ticket:
-        return await self._write_ticket(system, "create", None, draft.model_dump(mode="json"))
-
-    async def comment_ticket(self, system: SourceSystem, external_id: str, text: str) -> Ticket:
-        return await self._write_ticket(system, "comment", external_id, {"text": text})
-
-    async def update_ticket(
-        self, system: SourceSystem, external_id: str, change: TicketUpdate
-    ) -> Ticket:
-        fields = change.model_dump(mode="json", exclude_unset=True)
-        return await self._write_ticket(system, "update", external_id, fields)
-
-    async def _get[T: CanonicalBase](
-        self, model: type[T], system: SourceSystem, external_id: str
-    ) -> T:
-        items = await self._call("read", model, system, "get", {"id": external_id})
-        return _single(items, "read")
-
-    async def _write_ticket(
-        self, system: SourceSystem, op: str, external_id: str | None, fields: Mapping[str, Any]
-    ) -> Ticket:
-        """Every write leaves exactly one log line, without content."""
-        params = dict(fields) if external_id is None else {**fields, "id": external_id}
-        ticket_id, outcome = external_id, "aborted"
-        try:
-            ticket = _single(await self._call("write", Ticket, system, op, params), "write")
-            ticket_id, outcome = ticket.external_id, "ok"
-        except Exception as exc:
-            outcome = type(exc).__name__
-            raise
-        finally:
-            # %r keeps line breaks in IDs from forging log lines.
-            log.info(
-                "connector write system=%s op=%s external_id=%r outcome=%s",
-                system,
-                op,
-                ticket_id,
-                outcome,
-            )
-        return ticket
 
     async def _call[T: CanonicalBase](
         self,
@@ -177,6 +121,79 @@ class N8nConnector:
                 return await self._http.post(path, json=body)
         except _CONNECT_ERRORS as exc:
             message = f"{target}: n8n not reachable ({type(exc).__name__})"
-            raise PipelineError(message) from None
+            error = WriteNotExecutedError if direction == "write" else PipelineError
+            raise error(message) from None
         except httpx2.RequestError as exc:
             raise _failure(direction, f"{target}: {type(exc).__name__}") from None
+
+
+class N8nReader(_N8nClient):
+    async def get_contact(self, system: SourceSystem, external_id: str) -> Contact:
+        return await self._get(Contact, system, external_id)
+
+    async def search_contacts(
+        self, system: SourceSystem, query: str, limit: int = 10
+    ) -> list[Contact]:
+        params = {"query": query, "limit": limit}
+        return await self._call("read", Contact, system, "search", params)
+
+    async def get_article(self, system: SourceSystem, external_id: str) -> Article:
+        return await self._get(Article, system, external_id)
+
+    async def get_document(self, system: SourceSystem, external_id: str) -> Document:
+        return await self._get(Document, system, external_id)
+
+    async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket:
+        return await self._get(Ticket, system, external_id)
+
+    async def _get[T: CanonicalBase](
+        self, model: type[T], system: SourceSystem, external_id: str
+    ) -> T:
+        items = await self._call("read", model, system, "get", {"id": external_id})
+        return _single(items, "read")
+
+
+class N8nWriter(_N8nClient):
+    async def is_ready(self, system: SourceSystem) -> bool:
+        """Whether the write pipeline is active. The empty request never reaches the system."""
+        try:
+            response = await self._http.post(f"/webhook/{system}/write", json={})
+        except httpx2.RequestError:
+            return False
+        is_rejected = response.status_code == HTTPStatus.BAD_REQUEST
+        return is_rejected and _error_code(response) == "invalid_request"
+
+    async def create_ticket(self, system: SourceSystem, draft: TicketDraft) -> Ticket:
+        return await self._write_ticket(system, "create", None, draft.model_dump(mode="json"))
+
+    async def comment_ticket(self, system: SourceSystem, external_id: str, text: str) -> Ticket:
+        return await self._write_ticket(system, "comment", external_id, {"text": text})
+
+    async def update_ticket(
+        self, system: SourceSystem, external_id: str, change: TicketUpdate
+    ) -> Ticket:
+        fields = change.model_dump(mode="json", exclude_unset=True)
+        return await self._write_ticket(system, "update", external_id, fields)
+
+    async def _write_ticket(
+        self, system: SourceSystem, op: str, external_id: str | None, fields: Mapping[str, Any]
+    ) -> Ticket:
+        """Every write leaves exactly one log line, without content."""
+        params = dict(fields) if external_id is None else {**fields, "id": external_id}
+        ticket_id, outcome = external_id, "aborted"
+        try:
+            ticket = _single(await self._call("write", Ticket, system, op, params), "write")
+            ticket_id, outcome = ticket.external_id, "ok"
+        except Exception as exc:
+            outcome = type(exc).__name__
+            raise
+        finally:
+            # %r keeps line breaks in IDs from forging log lines.
+            log.info(
+                "connector write system=%s op=%s external_id=%r outcome=%s",
+                system,
+                op,
+                ticket_id,
+                outcome,
+            )
+        return ticket

@@ -9,6 +9,7 @@ import pytest
 PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
 WORKFLOWS = sorted(PIPELINES.glob("*/workflows/*.json"))
 MOCK_WORKFLOWS = [path for path in WORKFLOWS if path.parts[-3].startswith("mock-")]
+WRITE_WORKFLOWS = [path for path in WORKFLOWS if path.stem.endswith("-write")]
 ALLOWED_NODES = {
     f"n8n-nodes-base.{name}"
     for name in ("webhook", "respondToWebhook", "httpRequest", "jira", "set", "switch", "if")
@@ -33,6 +34,10 @@ def test_all_mock_pipelines_exist() -> None:
         "mock-tickets-read",
         "mock-tickets-write",
     ]
+
+
+def test_write_pipelines_are_known() -> None:
+    assert [path.stem for path in WRITE_WORKFLOWS] == ["jira-write", "mock-tickets-write"]
 
 
 def test_workflow_ids_are_unique() -> None:
@@ -85,6 +90,30 @@ def test_ids_are_checked_before_they_reach_a_url(path: Path) -> None:
         if "params.id" in http[target["node"]]["parameters"]["url"]:
             (condition,) = rule["conditions"]["conditions"]
             assert ID_CHECK in condition["leftValue"]
+
+
+@pytest.mark.parametrize("path", WRITE_WORKFLOWS, ids=lambda path: path.stem)
+def test_empty_write_request_reaches_no_system(path: Path) -> None:
+    """The readiness check sends an empty request to the write webhook (pipelines/README.md)."""
+    workflow = _load(path)
+    connections = workflow["connections"]
+    (webhook,) = _nodes(workflow, "webhook")
+    (first,) = connections[webhook["name"]]["main"]
+    assert [target["node"] for target in first] == ["Route"]
+
+    nodes = {node["name"]: node["parameters"] for node in workflow["nodes"]}
+    rules = nodes["Route"]["rules"]["values"]
+    for rule in rules:
+        (condition,) = rule["conditions"]["conditions"]
+        assert condition["leftValue"].startswith("={{ $json.body.object === 'ticket' && ")
+    assert nodes["Route"]["options"]["fallbackOutput"] == "extra"
+    outputs = connections["Route"]["main"]
+    assert len(outputs) == len(rules) + 1
+    assert [target["node"] for target in outputs[-1]] == ["Respond Invalid"]
+
+    assert "Respond Invalid" not in connections
+    assert nodes["Respond Invalid"]["options"]["responseCode"] == 400
+    assert "invalid_request" in nodes["Respond Invalid"]["responseBody"]
 
 
 @pytest.mark.parametrize("program", sorted({path.parts[-3] for path in MOCK_WORKFLOWS}))
