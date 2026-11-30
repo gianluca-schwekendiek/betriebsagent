@@ -5,7 +5,9 @@ import os
 from collections.abc import Iterator
 
 import pytest
+from dbos._sys_db import SystemDatabase
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import OperationalError
 
 from app.core.db import database_url
 from app.core.settings import Settings
@@ -41,6 +43,7 @@ class Recorder:
 
     def __init__(self) -> None:
         self.steps: list[str] = []
+        self.was_cancelled = False
         self.release = asyncio.Event()
         self.second_started = asyncio.Event()
 
@@ -52,7 +55,11 @@ class Recorder:
         async def second() -> str:
             self.steps.append(f"second:{argument}")
             self.second_started.set()
-            await self.release.wait()
+            try:
+                await self.release.wait()
+            except asyncio.CancelledError:
+                self.was_cancelled = True
+                raise
             return "done"
 
         assert await run_step("first", first) == "ok"
@@ -105,6 +112,62 @@ async def test_restart_continues_after_the_last_finished_step(
     finally:
         await engine.shutdown()
     assert await asyncio.to_thread(lambda: 42) == 42
+
+
+async def test_deleting_a_running_workflow_ends_it_first(
+    workflow_db: Engine, dbos_settings: Settings
+) -> None:
+    recorder = Recorder()
+    engine = DbosEngine(dbos_settings)
+    await engine.launch([recorder.definition])
+    try:
+        await engine.start("test_process", "id-1", "a")
+        await recorder.second_started.wait()
+        await engine.delete("id-1")
+        assert recorder.was_cancelled
+        recorder.release.set()
+        # Enough time for a workflow that still runs to store something.
+        await asyncio.sleep(0.5)
+        assert await engine.state("id-1") is None
+        with workflow_db.connect() as connection:
+            for table in ("workflow_status", "operation_outputs"):
+                query = text(f"SELECT count(*) FROM dbos.{table}")  # noqa: S608
+                assert connection.execute(query).scalar_one() == 0, table
+    finally:
+        await engine.shutdown()
+
+
+async def test_a_failure_that_could_not_be_stored_is_failed(
+    workflow_db: Engine, dbos_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise, the workflow would look active until the next start of the API."""
+
+    def unavailable(*_args: object, **_options: object) -> bool:
+        raise OperationalError("statement", {}, Exception("unknown host"))
+
+    async def fail(run_step: RunStep, _argument: str) -> str:
+        async def step() -> str:
+            raise RuntimeError("step")
+
+        return await run_step("step", step)
+
+    engine = DbosEngine(dbos_settings)
+    failing = ProcessDefinition(name="failing", run=fail, max_recoveries=3)
+    await engine.launch([failing])
+    try:
+        with monkeypatch.context() as patch:
+            for method in ("record_operation_result", "update_workflow_outcome"):
+                patch.setattr(SystemDatabase, method, unavailable)
+            await engine.start("failing", "id-1", "a")
+            await _until(engine, "id-1", "failed")
+        with workflow_db.connect() as connection:
+            query = text("SELECT status FROM dbos.workflow_status")
+            assert connection.execute(query).scalar_one() == "PENDING"
+        assert await engine.state("id-1") == "failed"
+        await engine.delete("id-1")
+        assert await engine.state("id-1") is None
+    finally:
+        await engine.shutdown()
 
 
 @pytest.mark.usefixtures("workflow_db")

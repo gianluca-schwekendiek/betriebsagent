@@ -73,12 +73,18 @@ class DbosEngine:
         self._settings = settings
         self._workflows: dict[str, Callable[[str], Coroutine[Any, Any, str]]] = {}
         self._tasks: dict[str, asyncio.Task[Any]] = {}
+        # Workflows that failed in this process. If DBOS could not store that, for example during
+        # a database outage, they still look active until the next launch.
+        self._failed: set[str] = set()
 
     def _track(self, workflow_id: str, task: asyncio.Task[Any]) -> None:
         def forget(done: asyncio.Task[Any]) -> None:
             if self._tasks.get(workflow_id) is done:
                 del self._tasks[workflow_id]
+                if not done.cancelled() and done.exception() is not None:
+                    self._failed.add(workflow_id)
 
+        self._failed.discard(workflow_id)
         self._tasks[workflow_id] = task
         task.add_done_callback(forget)
 
@@ -99,6 +105,7 @@ class DbosEngine:
 
     async def launch(self, processes: Sequence[ProcessDefinition]) -> None:
         config = dbos_config(self._settings)
+        self._failed.clear()
         self._workflows = {process.name: self._register(process) for process in processes}
         try:
             DBOS(config=config)
@@ -113,13 +120,16 @@ class DbosEngine:
             await DBOS.start_workflow_async(self._workflows[process], argument)
 
     async def state(self, workflow_id: str) -> WorkflowState | None:
+        # Before the query: DBOS stores the outcome before the task ends.
+        has_failed = workflow_id in self._failed
         status = await DBOS.get_workflow_status_async(workflow_id)
         if status is None:
             return None
         if status.status == "SUCCESS":
             return "finished"
         is_current = status.app_version in {None, APPLICATION_VERSION}
-        return "running" if status.status in _ACTIVE and is_current else "failed"
+        is_running = status.status in _ACTIVE and is_current and not has_failed
+        return "running" if is_running else "failed"
 
     async def delete(self, workflow_id: str) -> None:
         # A running workflow would try to store results for the deleted data.
@@ -127,6 +137,7 @@ class DbosEngine:
         if task is not None:
             await self._cancel([task])
         await DBOS.delete_workflow_async(workflow_id)
+        self._failed.discard(workflow_id)
 
     async def shutdown(self) -> None:
         # DBOS does not stop workflows on this event loop. A cancelled step is not stored, so the

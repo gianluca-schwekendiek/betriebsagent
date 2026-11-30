@@ -66,7 +66,10 @@ class FakeEngine:
             self.failing_deletes -= 1
             msg = "engine database not reachable"
             raise OSError(msg)
-        self.tasks.pop(workflow_id, None)
+        task = self.tasks.pop(workflow_id, None)
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         self.deleted.append(workflow_id)
 
     async def finish(self) -> None:
