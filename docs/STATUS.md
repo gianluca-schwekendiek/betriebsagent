@@ -7,7 +7,7 @@ Stand: 30.11.2026 · Phase 1 · Branch `m2-mocks-pipelines`
 | Nr. | Meilenstein | Status | Nachweis |
 | --- | --- | --- | --- |
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
-| 2 | Mock-Systeme und Pipelines | abgenommen, PR offen | siehe „Nachweis Meilenstein 2“ |
+| 2 | Mock-Systeme und Pipelines | abgenommen, PR #2 offen | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | offen | – |
 | 4 | Wissen | offen | – |
 | 5 | Ticket-Triage | offen | – |
@@ -47,8 +47,9 @@ Abnahmekriterium laut Plan: Der Connector liefert einen Kontakt und legt ein Tic
 | Jira abschalten | Start mit leerer `JIRA_SITE_URL`, danach wieder normal | leer: alle drei Jira-Pipelines 404, die geprüften Mock- und Smoke-Pipelines aktiv; normal: Jira wieder aktiv, Credential unverändert |
 | Jira-Testdaten | drei Anfragen aus `pipelines/jira/testdata` an n8n | dreimal 400 wie erwartet; kein HTTP-Node lief |
 | KI-Module in n8n | Liste der aktiven Module in den Einstellungen von n8n | `instance-ai` und `agents` sind nicht aktiv |
+| CI auf GitHub | Push von `c86908c` | „Lint, type check, tests, images“ pass (4:31 Min.; pytest 168, Vitest 4, e2e 29 passed), „No AI attribution“ pass; Start auf einem neuen Runner ohne vorhandene Daten |
 
-Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. Der erste Start mit leerem Postgres und die CI sind für M2 noch nicht belegt.
+Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. Die CI testet Jira nicht.
 
 ## Offene Punkte
 
