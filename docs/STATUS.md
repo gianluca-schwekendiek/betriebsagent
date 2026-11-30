@@ -8,7 +8,7 @@ Stand: 30.11.2026 · Phase 1 · Branch `m3-agent-approvals`
 | --- | --- | --- | --- |
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
-| 3 | Agent-Core und Freigaben | in Umsetzung | – |
+| 3 | Agent-Core und Freigaben | in Umsetzung; es fehlen der echte Bedrock-Test und der CI-Lauf | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | offen | – |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
@@ -51,14 +51,45 @@ Abnahmekriterium laut Plan: Der Connector liefert einen Kontakt und legt ein Tic
 
 Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. Die CI testet Jira nicht.
 
+## Nachweis Meilenstein 3
+
+**Noch nicht abgeschlossen:** Es fehlen der echte Bedrock-Test (Pflicht, erst nach Freigabe) und der CI-Lauf. Bisher gab es keinen Modellaufruf bei AWS.
+
+Abnahmekriterium laut Plan: Eine Schreibaktion wartet auf Freigabe und läuft nach dem Ja durch, auch über einen Neustart hinweg. Mit dem Testmodell lokal belegt am 30.11.2026:
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Start mit einem Befehl | `docker compose up -d --wait --build` | Exit 0 |
+| **Neustart-Abnahme** | Befehlsfolge unter „Befehle“ in `CLAUDE.md` | Alle Befehle mit Exit 0. Nach dem ersten harten Neustart wartet die Anfrage noch. Nach dem zweiten wird die Freigabe ausgeführt, die bei gestopptem n8n gespeichert wurde. In der Mock-Datenbank gibt es genau ein Ticket (`T-5101`), auch bei der zweiten Zählung; der Verlauf ist vollständig |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0 nach 350 s; 8 von 8 Contracts eingehalten; mypy strict ohne Befund (132 Dateien); pytest 456 passed; oxlint 0 Warnungen, 0 Fehler; Vitest 68 passed |
+| End-to-End | `docker compose run --rm e2e` | 34 passed: auch Anfrage, Freigabe, Ticket und die Löschung je Person |
+| Löschung je Person im echten Stack | Teil des End-to-End-Tests | In der App-Datenbank steht die Vorgangs-ID danach nur noch im Verlauf ohne Inhalte. Die DBOS-Datenbank enthält weder Testkennung noch Vorgangs- oder Freigabe-ID |
+| Abstürze und Stopps | Teil von `dev check` (`test_crash_recovery.py`) | Der Prozess wird an 12 Stellen und während eines offenen Schreibaufrufs mit SIGKILL beendet, dazu kommen SIGTERM-Tests, auch mit der echten API. Das Test-n8n zählte nie mehr als einen Schreibaufruf |
+| Mehrere Prozesse | Teil von `dev check` (`test_approvals.py`) | 4 Prozesse führen dieselbe Freigabe gleichzeitig aus: genau ein Aufruf |
+| DBOS 3.7.0 mit PostgreSQL 18, SQLAlchemy 2.1.9 und psycopg 3.3.9 | Teil von `dev check` (`test_dbos_compat.py`) | Nach SIGKILL läuft ein fertiger Schritt nicht noch einmal, ein unterbrochener schon |
+| Stopp während eines hängenden Schreibaufrufs | `mocks` angehalten, freigegeben, dann `docker compose stop api` | 10,5 s bis Exit 0 (Frist 90 s). Das Ergebnis war unklar, weil n8n keine gültige Antwort lieferte. Das Ticket war trotzdem angelegt. Nach der Klärung blieb es bei genau einem |
+| Importregeln greifen | jede neue Regel einmal absichtlich verletzt | jeweils gemeldet, danach zurückgenommen |
+| Review vor dem Bedrock-Test | Review des Branches, jeder Befund im Code nachvollzogen | Kein Weg zu doppeltem Schreiben gefunden. Die Befunde sind behoben oder als Testlücke geschlossen, bis auf zwei offene Punkte (Modus bei E2E- und Neustart-Tests, Werte im Export). Wieder eingebaute alte Fehler ließen die dafür geschriebenen Tests fehlschlagen |
+| Modell-Modus umschalten | Befehle aus `docs/BEDROCK.md`, Abschnitt 5, ohne Schlüssel und ohne Anfrage | `bedrock` und wieder `scripted`. Ohne Schlüssel endet `bedrock-check` mit Exit 2, ohne AWS zu kontaktieren |
+
+Nicht geprüft: der echte Bedrock-Test mit allem, was davon abhängt (Liste in Entscheidung 0023), die Bedienung am Handy und die CI für diesen Branch.
+
 ## Offene Punkte
+
+- M3: echter Bedrock-Test nach `docs/BEDROCK.md`, Bedienung am Handy und CI-Lauf.
+- E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
+- Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
+- Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
+- Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
+- Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
+- `.claude/settings.json` erlaubt ohne Rückfrage nur das Anlegen des Branches für M1.
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).
 - Prüfung auf bekannte Lücken in Abhängigkeiten (Dependabot, pip-audit oder uv audit) ist noch nicht eingerichtet.
-- Jira: Kommentare, Zuweisungen und Statuswechsel sind mit dem echten Jira noch nicht getestet. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
+- Jira: Kommentare, Zuweisungen und Statuswechsel sind mit dem echten Jira noch nicht getestet; das folgt mit der Jira-Anbindung. Bis dahin ist Schreiben nach Jira im Code gesperrt. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
 - n8n: Ob die weiter aktiven Module, zum Beispiel `chat-hub` und `workflow-builder`, Modelle aufrufen können, ist nicht geklärt. Aus dem Repo entfernte Workflows bleiben in n8n aktiv; nur die Jira-Workflows gehen bei leerer `JIRA_SITE_URL` offline.
 - n8n: Dass `mock-token` für andere Hosts blockiert wird, ist nicht getestet.
-- M3: DBOS-Importregel, Freigabe-Muster (neuer Workflow nach Entscheidung), eigene DBOS-System-DB, DBOS-Smoke-Test gegen PG 18 und SQLAlchemy 2.1, Paketwahl Pydantic AI.
+- M9: getrennte DB-Rollen für `case_events` und die DBOS-Datenbank, Backup von App- und DBOS-Datenbank, Umgang mit Reservierungen, die nach dem Einspielen eines Backups fehlen, Löschung in n8n-Daten und Backups, dauerhafte AWS-Anmeldung.
 - M9: Speicherung und Löschfristen der n8n-Ausführungen, SSRF-Schutz in n8n (Standard: aus), Image-Target ohne Mocks, engere `CONNECT`-Rechte je Datenbank, Größengrenze für Connector-Antworten, HSTS, echte Domain, Geheimnisse auf dem VPS, Backups inklusive Secrets-Volume, Limit je IP bzw. progressiver Delay beim Login, Einrichtungscode für den zweiten Faktor, `FORWARDED_ALLOW_IPS` einschränken.
 - Web-UI: Passwortänderung durch den Nutzer selbst (in M1 nur per CLI).
 

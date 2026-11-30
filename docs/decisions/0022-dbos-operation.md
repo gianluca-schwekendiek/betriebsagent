@@ -11,7 +11,7 @@ Datum: 30.11.2026 · Status: angenommen · Meilenstein 3
 - Conductor und OTLP sind aus. Umgebungsvariablen, die mit `DBOS__` beginnen, verhindern den Start, weil sie die Konfiguration ändern könnten. Der Verbindungspool hat 5 Verbindungen.
 - Genau ein `api`-Prozess führt Workflows aus. Keine CLI startet DBOS.
 - Nach 3 Wiederanläufen eines Vorschlags-Workflows übernimmt ein Mensch. Das gilt auch, wenn der Workflow fehlgeschlagen ist und DBOS das nicht speichern konnte.
-- Beim Stoppen gilt diese Reihenfolge: keine neue Arbeit annehmen, einen laufenden Schreibaufruf abwarten (höchstens 45 s), offene Workflows abbrechen (sie laufen nach dem Neustart weiter), DBOS beenden, einen neuen Standard-Threadpool setzen, Datenbankverbindungen schließen. `stop_grace_period` ist 90 s; gemessen wurden 10,4 s mit einem hängenden Mock-System.
+- Beim Stoppen gilt diese Reihenfolge: keine neue Arbeit annehmen, einen laufenden Schreibaufruf abwarten (höchstens 45 s), offene Workflows abbrechen (sie laufen nach dem Neustart weiter), DBOS beenden, einen neuen Standard-Threadpool setzen, Datenbankverbindungen schließen. `stop_grace_period` ist 90 s; gemessen wurden 10,5 s mit einem hängenden Mock-System.
 
 **Alternativen:** Schema in der App-Datenbank; zusätzlich eine eigene DB-Rolle (wird in M9 geprüft); automatische Version oder Git-Commit als Version; `DBOSDurability` von Pydantic AI.
 
