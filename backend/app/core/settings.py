@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     login_lock_minutes: int = 15
     n8n_base_url: str = "http://n8n:5678"
     connector_timeout_seconds: float = 30.0
+    approval_valid_days: int = 7
+    approval_execute_minutes: int = 60
+    # Limit for the whole external call. Without a stored result after execution_claim_seconds,
+    # the outcome is unknown; only then can a person resolve it.
+    execution_timeout_seconds: float = 40.0
+    execution_claim_seconds: float = 120.0
 
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""

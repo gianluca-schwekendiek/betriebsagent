@@ -1,0 +1,571 @@
+"""Approvals, decisions and their single execution. Other modules use app.approvals.interface.
+
+All deadlines use the database clock. Every state change stores its event in the same transaction.
+"""
+
+import asyncio
+import hmac
+import logging
+import re
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Final, Literal, cast
+
+from sqlalchemy import Result, Select, and_, func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.approvals.actions import (
+    ACTION_RULES,
+    InvalidActionError,
+    UnknownActionVersionError,
+    fingerprint,
+    validate_action,
+)
+from app.approvals.models import Approval, Execution
+from app.approvals.types import (
+    ApprovalConflictError,
+    ApprovalInfo,
+    ApprovalNotFoundError,
+    ApprovalStatus,
+    ApprovedAction,
+    Decider,
+    Decision,
+    ExecutionInfo,
+    ExecutionNotAllowedError,
+    NewApproval,
+    NotAllowedError,
+    Outcome,
+    Perform,
+    PerformResult,
+    Resolution,
+    ResolutionRequest,
+    UnsettledApproval,
+)
+from app.audit.interface import Actor, NewEvent, append_event, event_id
+from app.core.db import Database
+from app.core.settings import Settings
+
+log = logging.getLogger("app.approvals")
+
+_POLL_SECONDS: Final = 1.0
+_SAVE_ATTEMPTS: Final = 5
+_LIST_LIMIT: Final = 200
+_MAX_REASON_LENGTH: Final = 2_000
+_EXTERNAL_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+@dataclass(frozen=True, slots=True)
+class _Claim:
+    attempt_id: uuid.UUID
+    action: ApprovedAction
+
+
+async def _db_now(session: AsyncSession) -> datetime:
+    # clock_timestamp(), not now(): the transaction may have waited for a lock.
+    now: datetime = (await session.execute(select(func.clock_timestamp()))).scalar_one()
+    return now
+
+
+def _pairs(result: Result[Approval, Execution]) -> list[tuple[Approval, Execution | None]]:
+    """Rows of an outer join: the types of SQLAlchemy do not show that there may be no execution."""
+    return [(approval, execution) for approval, execution in result]
+
+
+def _execution_info(row: Execution) -> ExecutionInfo:
+    return ExecutionInfo(
+        started_at=row.started_at,
+        deadline_at=row.deadline_at,
+        outcome=cast("Outcome | None", row.outcome),
+        outcome_code=row.outcome_code,
+        external_id=row.external_id,
+        finished_at=row.finished_at,
+        resolution=cast("Resolution | None", row.resolution),
+        resolution_reason=row.resolution_reason,
+        resolved_by=row.resolved_by,
+        resolved_at=row.resolved_at,
+        late_outcome=cast("Outcome | None", row.late_outcome),
+        late_external_id=row.late_external_id,
+    )
+
+
+def _approval_info(row: Approval, execution: Execution | None) -> ApprovalInfo:
+    return ApprovalInfo(
+        id=row.id,
+        case_id=row.case_id,
+        area=row.area,
+        action=row.action,
+        action_version=row.action_version,
+        system=row.system,
+        proposed_args=row.proposed_args,
+        approved_args=row.approved_args,
+        fingerprint=row.fingerprint,
+        reason=row.reason,
+        status=cast("ApprovalStatus", row.status),
+        requested_by=row.requested_by,
+        created_at=row.created_at,
+        expires_at=row.expires_at,
+        decided_by=row.decided_by,
+        decided_at=row.decided_at,
+        execute_until=row.execute_until,
+        execution=_execution_info(execution) if execution is not None else None,
+    )
+
+
+def _validated(row: Approval, args: dict[str, Any]) -> dict[str, Any]:
+    action = validate_action(row.action, row.action_version, row.system, row.area, args)
+    return action.model_dump(mode="json")
+
+
+def _fingerprint(row: Approval, args: dict[str, Any]) -> str:
+    return fingerprint(row.action, row.action_version, row.system, row.area, args)
+
+
+def may_decide(action: str, decider: Decider) -> bool:
+    rule = ACTION_RULES.get(action)
+    return rule is not None and rule.area in decider.areas and bool(rule.roles & decider.roles)
+
+
+def _check_may_decide(row: Approval, decider: Decider) -> None:
+    if not may_decide(row.action, decider):
+        raise NotAllowedError
+
+
+async def _record(
+    session: AsyncSession,
+    row: Approval,
+    key: str,
+    kind: str,
+    code: str,
+    *,
+    user_id: uuid.UUID | None = None,
+    actor: Actor = "system",
+) -> None:
+    event = NewEvent(
+        id=event_id(row.case_id, f"approval:{row.id}:{key}"),
+        case_id=row.case_id,
+        area=row.area,
+        kind=kind,
+        actor="user" if user_id is not None else actor,
+        actor_user_id=user_id,
+        approval_id=row.id,
+        code=code,
+    )
+    await append_event(session, event)
+
+
+class ApprovalService:
+    def __init__(self, db: Database, settings: Settings) -> None:
+        if settings.execution_claim_seconds <= settings.execution_timeout_seconds:
+            msg = "execution_claim_seconds must be longer than execution_timeout_seconds"
+            raise ValueError(msg)
+        self._db = db
+        self._valid_for = timedelta(days=settings.approval_valid_days)
+        self._executable_for = timedelta(minutes=settings.approval_execute_minutes)
+        self._claim_for = timedelta(seconds=settings.execution_claim_seconds)
+        self._timeout_seconds = settings.execution_timeout_seconds
+
+    # ----- proposals ------------------------------------------------------------------
+
+    async def create(self, session: AsyncSession, new: NewApproval) -> uuid.UUID:
+        """Store a proposal in the caller's transaction. Raises InvalidActionError."""
+        rule = ACTION_RULES.get(new.action)
+        if rule is None:
+            raise InvalidActionError("action")
+        action = validate_action(new.action, rule.version, new.system, new.area, new.args)
+        args = action.model_dump(mode="json")
+        now = await _db_now(session)
+        row = Approval(
+            id=uuid.uuid5(new.case_id, f"approval:{new.run_no}"),
+            case_id=new.case_id,
+            run_no=new.run_no,
+            area=new.area,
+            action=new.action,
+            action_version=rule.version,
+            system=new.system,
+            proposed_args=args,
+            fingerprint=fingerprint(new.action, rule.version, new.system, new.area, args),
+            reason=new.reason,
+            requested_by=new.requested_by,
+            created_at=now,
+            expires_at=now + self._valid_for,
+            status="pending",
+        )
+        session.add(row)
+        await session.flush()
+        await _record(session, row, "requested", "approval.requested", new.action, actor="agent")
+        return row.id
+
+    # ----- reading --------------------------------------------------------------------
+
+    def _visible(self, decider: Decider) -> Select[Approval, Execution]:
+        """The area filter is part of every query."""
+        return (
+            select(Approval, Execution)
+            .outerjoin(Execution, Execution.approval_id == Approval.id)
+            .where(Approval.area.in_(decider.areas))
+        )
+
+    async def list_approvals(
+        self, decider: Decider, scope: Literal["open", "all"] = "open"
+    ) -> list[ApprovalInfo]:
+        """`open`: waiting for a decision, being executed or waiting for a resolution."""
+        query = self._visible(decider).order_by(Approval.created_at.desc()).limit(_LIST_LIMIT)
+        if scope == "open":
+            needs_resolution = and_(Execution.outcome == "unknown", Execution.resolution.is_(None))
+            in_progress = and_(Approval.status == "approved", Execution.outcome.is_(None))
+            query = query.where(or_(Approval.status == "pending", in_progress, needs_resolution))
+        async with self._db.transaction() as s:
+            pairs = _pairs(await s.execute(query))
+            return [_approval_info(row, execution) for row, execution in pairs]
+
+    async def list_for_case(self, case_id: uuid.UUID, decider: Decider) -> list[ApprovalInfo]:
+        query = self._visible(decider).where(Approval.case_id == case_id).order_by(Approval.run_no)
+        async with self._db.transaction() as s:
+            pairs = _pairs(await s.execute(query))
+            return [_approval_info(row, execution) for row, execution in pairs]
+
+    async def get(self, approval_id: uuid.UUID, decider: Decider) -> ApprovalInfo:
+        async with self._db.transaction() as s:
+            query = self._visible(decider).where(Approval.id == approval_id)
+            pairs = _pairs(await s.execute(query))
+            if not pairs:
+                raise ApprovalNotFoundError
+            return _approval_info(*pairs[0])
+
+    async def _lock(
+        self, session: AsyncSession, approval_id: uuid.UUID, decider: Decider
+    ) -> Approval:
+        row = await session.scalar(
+            select(Approval)
+            .where(Approval.id == approval_id, Approval.area.in_(decider.areas))
+            .with_for_update()
+        )
+        if row is None:
+            raise ApprovalNotFoundError
+        _check_may_decide(row, decider)
+        return row
+
+    # ----- decision -------------------------------------------------------------------
+
+    async def decide(
+        self, approval_id: uuid.UUID, decider: Decider, decision: Decision
+    ) -> ApprovalInfo:
+        """Decide once. Repeating the same decision returns the stored result.
+
+        Raises InvalidActionError for invalid changed arguments; the approval stays pending.
+        """
+        async with self._db.transaction() as s:
+            row = await self._lock(s, approval_id, decider)
+            execution = await s.get(Execution, approval_id)
+            if row.status != "pending":
+                if self._is_repeated(row, decider, decision):
+                    return _approval_info(row, execution)
+                raise ApprovalConflictError(row.status)
+            if not hmac.compare_digest(row.fingerprint, decision.fingerprint):
+                raise ApprovalConflictError("outdated")
+            now = await _db_now(s)
+            if row.expires_at <= now:
+                raise ApprovalConflictError("expired")
+            code = self._apply(row, decision, now)
+            row.decided_by = decider.user_id
+            row.decided_at = now
+            await _record(s, row, "decided", "approval.decided", code, user_id=decider.user_id)
+            return _approval_info(row, execution)
+
+    def _requested_args(self, row: Approval, decision: Decision) -> dict[str, Any]:
+        if decision.kind == "change":
+            return _validated(row, dict(decision.args or {}))
+        if decision.args is not None:
+            raise InvalidActionError("args")
+        return _validated(row, row.proposed_args)
+
+    def _apply(self, row: Approval, decision: Decision, now: datetime) -> str:
+        if decision.kind == "reject":
+            row.status = "rejected"
+            return "rejected"
+        try:
+            args = self._requested_args(row, decision)
+        except UnknownActionVersionError:
+            raise ApprovalConflictError("unknown_action_version") from None
+        row.status = "approved"
+        row.approved_args = args
+        row.approved_fingerprint = _fingerprint(row, args)
+        row.execute_until = now + self._executable_for
+        return "approved" if args == row.proposed_args else "approved_with_changes"
+
+    def _is_repeated(self, row: Approval, decider: Decider, decision: Decision) -> bool:
+        if row.decided_by != decider.user_id or row.fingerprint != decision.fingerprint:
+            return False
+        if decision.kind == "reject":
+            return row.status == "rejected"
+        try:
+            args = self._requested_args(row, decision)
+        except InvalidActionError, UnknownActionVersionError:
+            return False
+        return row.status == "approved" and row.approved_args == args
+
+    # ----- single execution -----------------------------------------------------------
+
+    async def execute_once(self, approval_id: uuid.UUID, perform: Perform) -> Outcome:
+        """Execute an approved action at most once, even after a crash.
+
+        The execution row is committed before `perform` is called. If it already exists, `perform`
+        is never called: the stored outcome is returned, or "unknown" after the deadline. On
+        cancellation the row stays open, which also leads to "unknown".
+        """
+        claim = await self._claim(approval_id)
+        if claim is None:
+            return await self._wait_for_outcome(approval_id)
+        try:
+            async with asyncio.timeout(self._timeout_seconds):
+                result = await perform(claim.action)
+        except TimeoutError:
+            result = PerformResult(outcome="unknown", code="timeout")
+        except Exception as exc:  # any error may have happened after the call was sent
+            # Only the type: the message could contain content.
+            log.error("execution failed approval_id=%s error=%s", approval_id, type(exc).__name__)
+            result = PerformResult(outcome="unknown", code="unexpected_error")
+        return await self._save_result(claim, result)
+
+    def _checked_action(self, row: Approval, now: datetime) -> ApprovedAction | str:
+        """The action to perform, or the code why it must not be performed."""
+        if row.approved_args is None or row.execute_until is None or row.execute_until <= now:
+            return "execution_expired"
+        try:
+            args = validate_action(
+                row.action, row.action_version, row.system, row.area, row.approved_args
+            )
+        except UnknownActionVersionError:
+            return "unknown_action_version"
+        except InvalidActionError:
+            return "invalid_action"
+        current = _fingerprint(row, row.approved_args)
+        if not hmac.compare_digest(current, row.approved_fingerprint or ""):
+            return "fingerprint_mismatch"
+        return ApprovedAction(
+            approval_id=row.id,
+            case_id=row.case_id,
+            action=row.action,
+            system=row.system,
+            args=args,
+        )
+
+    async def _claim(self, approval_id: uuid.UUID) -> _Claim | None:
+        """Store the only execution. None: it already exists or must not happen."""
+        async with self._db.transaction() as s:
+            row = await s.get(Approval, approval_id, with_for_update=True)
+            if row is None:
+                raise ApprovalNotFoundError
+            if row.status != "approved":
+                raise ExecutionNotAllowedError(row.status)
+            if await s.get(Execution, approval_id) is not None:
+                return None
+            now = await _db_now(s)
+            checked = self._checked_action(row, now)
+            execution = Execution(
+                approval_id=approval_id,
+                attempt_id=uuid.uuid4(),
+                started_at=now,
+                deadline_at=now + self._claim_for,
+            )
+            s.add(execution)
+            if isinstance(checked, str):
+                execution.outcome = "not_executed"
+                execution.outcome_code = checked
+                execution.finished_at = now
+                await _record(s, row, "blocked", "execution.blocked", checked)
+                return None
+            await _record(s, row, "started", "execution.started", row.action)
+            return _Claim(attempt_id=execution.attempt_id, action=checked)
+
+    async def _wait_for_outcome(self, approval_id: uuid.UUID) -> Outcome:
+        while True:
+            async with self._db.transaction() as s:
+                outcome = await self._outcome_or_overdue(s, approval_id)
+            if outcome is not None:
+                return outcome
+            await asyncio.sleep(_POLL_SECONDS)
+
+    async def _outcome_or_overdue(
+        self, session: AsyncSession, approval_id: uuid.UUID
+    ) -> Outcome | None:
+        """The outcome; an execution without a result becomes "unknown" after its deadline."""
+        execution = await session.get(Execution, approval_id, with_for_update=True)
+        if execution is None:
+            raise ApprovalNotFoundError
+        if execution.outcome is None:
+            now = await _db_now(session)
+            if execution.deadline_at > now:
+                return None
+            execution.outcome = "unknown"
+            execution.outcome_code = "no_result"
+            execution.finished_at = now
+            row = await session.get_one(Approval, approval_id)
+            await _record(session, row, "no_result", "execution.unknown", "no_result")
+        return cast("Outcome", execution.outcome)
+
+    async def _save_result(self, claim: _Claim, result: PerformResult) -> Outcome:
+        """Only saving is repeated, never the call. Otherwise the row stays open."""
+        for attempt in range(1, _SAVE_ATTEMPTS + 1):
+            try:
+                return await self._store_result(claim, result)
+            except (SQLAlchemyError, OSError) as exc:
+                log.error(
+                    "saving the result failed approval_id=%s attempt=%s error=%s",
+                    claim.action.approval_id,
+                    attempt,
+                    type(exc).__name__,
+                )
+                if attempt == _SAVE_ATTEMPTS:
+                    raise
+                await asyncio.sleep(attempt)
+        raise AssertionError  # unreachable
+
+    async def _store_result(self, claim: _Claim, result: PerformResult) -> Outcome:
+        approval_id = claim.action.approval_id
+        key = f"{claim.attempt_id}:{result.outcome}"
+        async with self._db.transaction() as s:
+            row = await s.get_one(Approval, approval_id, with_for_update=True)
+            execution = await s.get_one(Execution, approval_id, with_for_update=True)
+            if execution.attempt_id != claim.attempt_id:
+                raise ExecutionNotAllowedError
+            if execution.resolution is not None:
+                # A person has already decided; keep that and show the difference.
+                execution.late_outcome = result.outcome
+                execution.late_external_id = result.external_id
+                await _record(s, row, f"late:{key}", "execution.late_result", result.outcome)
+                return cast("Outcome", execution.resolution)
+            already_stored = execution.outcome not in {None, "unknown"}
+            if already_stored or execution.outcome == result.outcome:
+                return cast("Outcome", execution.outcome)
+            # First the time: a query would flush a half-changed row, which the checks reject.
+            now = await _db_now(s)
+            execution.outcome = result.outcome
+            execution.outcome_code = result.code
+            execution.external_id = result.external_id
+            execution.finished_at = now
+            row.settled_at = None
+            await _record(s, row, f"finished:{key}", f"execution.{result.outcome}", result.code)
+            return result.outcome
+
+    # ----- resolution of unknown outcomes ---------------------------------------------
+
+    async def resolve(
+        self, approval_id: uuid.UUID, decider: Decider, request: ResolutionRequest
+    ) -> ApprovalInfo:
+        """Store what a person found in the external system. This never writes there."""
+        external_id = self._checked_resolution(request)
+        async with self._db.transaction() as s:
+            row = await self._lock(s, approval_id, decider)
+            execution = await s.get(Execution, approval_id, with_for_update=True)
+            if execution is None or execution.outcome != "unknown":
+                raise ApprovalConflictError("not_unknown")
+            if execution.resolution is not None:
+                same = (
+                    execution.resolution,
+                    execution.external_id,
+                    execution.resolution_reason,
+                    execution.resolved_by,
+                ) == (request.resolution, external_id, request.reason, decider.user_id)
+                if same:
+                    return _approval_info(row, execution)
+                raise ApprovalConflictError("already_resolved")
+            now = await _db_now(s)
+            if execution.deadline_at > now:
+                # The external system may still be working on the request.
+                raise ApprovalConflictError("too_early")
+            execution.resolution = request.resolution
+            execution.resolution_reason = request.reason
+            execution.external_id = external_id
+            execution.resolved_by = decider.user_id
+            execution.resolved_at = now
+            row.settled_at = None
+            code = f"confirmed_{request.resolution}"
+            await _record(s, row, "resolved", "execution.resolved", code, user_id=decider.user_id)
+            return _approval_info(row, execution)
+
+    def _checked_resolution(self, request: ResolutionRequest) -> str | None:
+        if not request.reason.strip() or len(request.reason) > _MAX_REASON_LENGTH:
+            raise InvalidActionError("reason")
+        if "\x00" in request.reason:
+            raise InvalidActionError("reason")
+        has_id = request.external_id is not None
+        if has_id != (request.resolution == "executed"):
+            raise InvalidActionError("external_id")
+        if request.external_id is not None and not _EXTERNAL_ID.fullmatch(request.external_id):
+            raise InvalidActionError("external_id")
+        return request.external_id
+
+    # ----- follow-up work (dispatcher) ------------------------------------------------
+
+    async def expire_due(self) -> int:
+        """Expire approvals whose decision period has passed."""
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Approval)
+                .where(Approval.status == "pending", Approval.expires_at <= func.clock_timestamp())
+                .with_for_update(skip_locked=True)
+                .limit(_LIST_LIMIT)
+            )
+            expired = list(rows)
+            for row in expired:
+                row.status = "expired"
+                await _record(s, row, "expired", "approval.expired", "expired")
+            return len(expired)
+
+    async def close_overdue_executions(self) -> int:
+        """Executions without a result after their deadline have an unknown outcome."""
+        async with self._db.transaction() as s:
+            overdue = list(
+                await s.scalars(
+                    select(Execution.approval_id)
+                    .where(
+                        Execution.outcome.is_(None),
+                        Execution.deadline_at <= func.clock_timestamp(),
+                    )
+                    .limit(_LIST_LIMIT)
+                )
+            )
+        for approval_id in overdue:
+            async with self._db.transaction() as s:
+                await self._outcome_or_overdue(s, approval_id)
+        return len(overdue)
+
+    async def list_unsettled(self) -> list[UnsettledApproval]:
+        async with self._db.transaction() as s:
+            rows = await s.execute(
+                select(Approval, Execution)
+                .outerjoin(Execution, Execution.approval_id == Approval.id)
+                .where(Approval.status != "pending", Approval.settled_at.is_(None))
+                .order_by(Approval.created_at)
+                .limit(_LIST_LIMIT)
+            )
+            return [
+                UnsettledApproval(
+                    id=row.id,
+                    case_id=row.case_id,
+                    status=cast("ApprovalStatus", row.status),
+                    has_execution=execution is not None,
+                    final_outcome=(
+                        _execution_info(execution).final_outcome if execution is not None else None
+                    ),
+                )
+                for row, execution in _pairs(rows)
+            ]
+
+    async def settle(self, session: AsyncSession, seen: UnsettledApproval) -> bool:
+        """Mark as reflected in the case, in the transaction that updates the case.
+
+        False if the state has changed since `seen` was read; the caller must not use it then.
+        """
+        row = await session.get(Approval, seen.id, with_for_update=True)
+        if row is None or row.status != seen.status or row.settled_at is not None:
+            return False
+        execution = await session.get(Execution, seen.id)
+        outcome = _execution_info(execution).final_outcome if execution is not None else None
+        if outcome != seen.final_outcome:
+            return False
+        row.settled_at = await _db_now(session)
+        return True

@@ -34,12 +34,13 @@ def migrated(settings: Settings) -> Settings:
 
 @pytest.fixture
 async def database(migrated: Settings) -> AsyncIterator[Database]:
+    # Never audit.case_events: it is append-only, so tests use their own case IDs.
     db = Database(database_url(migrated))
     async with db.transaction() as s:
         await s.execute(
             text(
                 "TRUNCATE auth.sessions, auth.recovery_codes, auth.user_roles,"
-                " auth.user_areas, auth.users"
+                " auth.user_areas, auth.users, approvals.executions, approvals.approvals"
             )
         )
     yield db
