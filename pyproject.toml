@@ -59,6 +59,8 @@ ban-relative-imports = "all"
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "app.connectors.interface.open_writer".msg = "External writes run only in app/workflows/execution.py, after an approval."
+"pydantic_ai.durable_exec".msg = "It imports dbos, which only the workflow engine may use."
+"pydantic_ai_harness".msg = "Not a dependency; the sandbox is decided before milestone 6."
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "migrations", "mock_systems"]
@@ -71,7 +73,12 @@ enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "po
 plugins = ["pydantic.mypy"]
 mypy_path = "backend:mocks"
 explicit_package_bases = true
-files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/secretgen"]
+files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/secretgen", "ops/bedrock"]
+
+# boto3 and botocore ship no types; only app.agent may import them.
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -138,6 +145,13 @@ name = "Only the workflow engine implementation imports dbos"
 type = "protected"
 protected_modules = ["dbos"]
 allowed_importers = ["app.workflows.dbos_engine"]
+
+[[tool.importlinter.contracts]]
+id = "models-agent-only"
+name = "Only the agent module calls models"
+type = "protected"
+protected_modules = ["pydantic_ai", "boto3", "botocore"]
+allowed_importers = ["app.agent"]
 
 [[tool.importlinter.contracts]]
 id = "connectors-importers"

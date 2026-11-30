@@ -141,8 +141,12 @@ services:
       <<: *backend-env
       # The API port is not published; only Caddy inside the compose network reaches it.
       FORWARDED_ALLOW_IPS: "*"
+      # scripted gives fixed test answers and is refused in production.
+      AGENT_MODEL_MODE: ${AGENT_MODEL_MODE:-scripted}
     volumes:
       - secrets:/run/secrets:ro
+      # No other running service mounts the Bedrock API key.
+      - bedrock_secrets:/run/bedrock-secrets:ro
     depends_on:
       seed-test-users:
         condition: service_completed_successfully
@@ -262,6 +266,20 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Hidden input of the Bedrock API key, for people only: docker compose run --rm bedrock-key
+  bedrock-key:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/api_key.py"]
+    command: ["set"]
+    volumes:
+      - bedrock_secrets:/run/bedrock-secrets
+      - ./ops/bedrock:/ops:ro
+    restart: "no"
+
   dev:
     image: business-agent/dev:local
     build: *dev-build
@@ -313,6 +331,7 @@ services:
 
 volumes:
   secrets:
+  bedrock_secrets:
   pgdata:
   caddy_data:
   caddy_config:

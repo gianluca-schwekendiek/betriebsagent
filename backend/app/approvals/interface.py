@@ -11,6 +11,7 @@ from app.approvals.actions import (
     CreateTicketAction,
     InvalidActionError,
     UnknownActionVersionError,
+    validate_action,
 )
 from app.approvals.service import ApprovalService, may_decide
 from app.approvals.types import (
@@ -63,4 +64,5 @@ __all__ = [
     "UnknownActionVersionError",
     "UnsettledApproval",
     "may_decide",
+    "validate_action",
 ]

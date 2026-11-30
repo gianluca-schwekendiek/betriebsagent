@@ -12,6 +12,16 @@ class SecretNotFoundError(RuntimeError):
     """An expected secret file is missing or empty."""
 
 
+def _read_secret_file(directory: Path, name: str) -> SecretStr:
+    try:
+        value = (directory / name).read_text(encoding="utf-8").strip()
+    except FileNotFoundError as exc:
+        raise SecretNotFoundError(name) from exc
+    if not value:
+        raise SecretNotFoundError(name)
+    return SecretStr(value)
+
+
 class Settings(BaseSettings):
     """Backend configuration. Field names match the environment variables (case-insensitive)."""
 
@@ -39,17 +49,25 @@ class Settings(BaseSettings):
     # the outcome is unknown; only then can a person resolve it.
     execution_timeout_seconds: float = 40.0
     execution_claim_seconds: float = 120.0
+    agent_model_mode: Literal["disabled", "scripted", "bedrock"] = "disabled"
+    # Limits per agent run: model requests, tool calls and output tokens per response.
+    agent_request_limit: int = 6
+    agent_tool_call_limit: int = 10
+    agent_max_output_tokens: int = 2_000
+    bedrock_region: str = "eu-central-1"
+    bedrock_model: str = "eu.anthropic.claude-haiku-5-5"
+    # Separate from app_secrets_dir, which other services can read too.
+    bedrock_secrets_dir: Path = Path("/run/bedrock-secrets")
+    bedrock_connect_timeout_seconds: float = 5.0
+    bedrock_read_timeout_seconds: float = 60.0
 
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""
-        path = self.app_secrets_dir / name
-        try:
-            value = path.read_text(encoding="utf-8").strip()
-        except FileNotFoundError as exc:
-            raise SecretNotFoundError(name) from exc
-        if not value:
-            raise SecretNotFoundError(name)
-        return SecretStr(value)
+        return _read_secret_file(self.app_secrets_dir, name)
+
+    def read_bedrock_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<bedrock_secrets_dir>/<name>`."""
+        return _read_secret_file(self.bedrock_secrets_dir, name)
 
 
 @lru_cache(maxsize=1)
