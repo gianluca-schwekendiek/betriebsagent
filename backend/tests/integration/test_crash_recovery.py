@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,13 +30,14 @@ from app.workflows.dbos_engine import migrate_system_database
 from app.workflows.interface import CaseInfo, CaseService
 from app.workflows.runtime import execute_id
 from tests.integration.fakes import FakeModel
-from tests.integration.helpers import wait_until
+from tests.integration.helpers import ROOT, wait_until
 from tests.integration.world import DECIDER, REQUEST
 
 pytestmark = pytest.mark.anyio
 
 WORKFLOW_DATABASE = os.environ.get("WORKFLOW_DB_NAME_TEST", "business_agent_dbos_test")
 PROCESS_TIMEOUT_SECONDS = 60.0
+CRASH_APP = ("-m", "tests.integration.crash_app")
 
 
 class TestN8n:
@@ -123,7 +124,9 @@ class Stack:
         self.cases = CaseService(self.database, self.approvals, FakeModel())
         self.started_file = self.log_dir / "started"
 
-    async def spawn(self, crash_at: str = "") -> asyncio.subprocess.Process:
+    async def spawn(
+        self, crash_at: str = "", command: Sequence[str] = CRASH_APP
+    ) -> asyncio.subprocess.Process:
         self.started_file.unlink(missing_ok=True)
         environment = {
             **os.environ,
@@ -141,8 +144,7 @@ class Stack:
         with log:
             return await asyncio.create_subprocess_exec(
                 sys.executable,
-                "-m",
-                "tests.integration.crash_app",
+                *command,
                 env=environment,
                 stdout=log,
                 stderr=log,
@@ -439,6 +441,46 @@ async def test_graceful_stop_lets_a_running_write_finish(stack: Stack) -> None:
     execution = (await stack.approval(case)).execution
     assert execution is not None
     assert execution.outcome == "executed"
+    async with stack.running():
+        await stack.wait_for(case, "completed")
+    await stack.check_final_state(case, "completed", writes=1)
+
+
+def _api_command() -> list[str]:
+    """The command of the API container, on a free local port."""
+    lines = (ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8").splitlines()
+    (command,) = [line.removeprefix("CMD ") for line in lines if line.startswith("CMD ")]
+    arguments: list[str] = json.loads(command)
+    assert arguments[0] == "uvicorn"
+    arguments[arguments.index("--host") + 1] = "127.0.0.1"
+    arguments[arguments.index("--port") + 1] = "0"
+    return ["-m", *arguments]
+
+
+async def test_the_real_api_lets_a_running_write_finish(stack: Stack) -> None:
+    """Uvicorn with the options of the container and the whole lifespan of the API."""
+    stack.n8n.answer.clear()
+    stack.timeout_seconds, stack.claim_seconds = 20.0, 25.0
+    case = await stack.waiting()
+    await stack.approve(case)
+    process = await stack.spawn(command=_api_command())
+    try:
+        received = await asyncio.to_thread(stack.n8n.write_received.wait, PROCESS_TIMEOUT_SECONDS)
+        assert received, stack.logs()
+        process.terminate()
+        await asyncio.sleep(1.0)
+        assert process.returncode is None, stack.logs()
+        stack.n8n.answer.set()
+        async with asyncio.timeout(15):
+            code = await process.wait()
+    finally:
+        await _kill(process)
+    # After a clean shutdown, uvicorn ends itself with the signal it received.
+    assert code in {0, -signal.SIGTERM}, stack.logs()
+    assert "Application shutdown complete." in stack.logs()
+    execution = (await stack.approval(case)).execution
+    assert execution is not None
+    assert (execution.outcome, execution.external_id) == ("executed", "T-1")
     async with stack.running():
         await stack.wait_for(case, "completed")
     await stack.check_final_state(case, "completed", writes=1)

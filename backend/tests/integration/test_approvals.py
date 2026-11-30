@@ -2,10 +2,14 @@
 
 import asyncio
 import logging
+import os
+import sys
 import uuid
+from asyncio.subprocess import PIPE
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -386,7 +390,42 @@ async def test_action_is_performed_exactly_once(
     ]
 
 
-async def test_parallel_processes_perform_only_once(
+def _read(file: Path) -> str:
+    return file.read_text(encoding="utf-8")
+
+
+async def test_several_processes_perform_only_once(
+    database: Database, approvals: ApprovalService, migrated: Settings, tmp_path: Path
+) -> None:
+    info, calls = await _approved(database, approvals), tmp_path / "calls"
+    command = ["-m", "tests.integration.execute_probe", str(info.id), str(calls)]
+    environment = {**os.environ, "APP_ENV": "test", "DB_NAME": migrated.db_name}
+    processes = [
+        await asyncio.create_subprocess_exec(
+            sys.executable, *command, env=environment, stdin=PIPE, stdout=PIPE
+        )
+        for _ in range(4)
+    ]
+    try:
+        async with asyncio.timeout(60):
+            for process in processes:
+                assert process.stdout is not None
+                assert await process.stdout.readline() == b"ready\n"
+            # All of them are connected and start at the same time.
+            for process in processes:
+                assert process.stdin is not None
+                process.stdin.write(b"start\n")
+            outcomes = [(await process.communicate())[0] for process in processes]
+    finally:
+        for process in processes:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+    assert outcomes == [b"executed\n"] * 4
+    assert _read(calls) == "call\n"
+
+
+async def test_parallel_connections_perform_only_once(
     database: Database, approvals: ApprovalService, migrated: Settings
 ) -> None:
     info = await _approved(database, approvals)
