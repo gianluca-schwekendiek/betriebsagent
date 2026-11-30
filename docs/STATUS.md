@@ -1,14 +1,14 @@
 # Stand des Projekts
 
-Stand: 30.11.2026 · Phase 1 · Branch `m2-mocks-pipelines`
+Stand: 30.11.2026 · Phase 1 · Branch `m3-agent-approvals`
 
 ## Meilensteine
 
 | Nr. | Meilenstein | Status | Nachweis |
 | --- | --- | --- | --- |
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
-| 2 | Mock-Systeme und Pipelines | abgenommen, PR #2 offen | siehe „Nachweis Meilenstein 2“ |
-| 3 | Agent-Core und Freigaben | offen | – |
+| 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
+| 3 | Agent-Core und Freigaben | in Umsetzung | – |
 | 4 | Wissen | offen | – |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
