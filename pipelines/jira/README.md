@@ -14,10 +14,13 @@ Jira Cloud, nur der Bereich „Softtesting“ (Key `SCRUM`, in der API `project`
 
 - Ein Statuswechsel klappt nur, wenn genau ein Übergang zum festgelegten Status führt (siehe `mapping.md`). Sonst kommt `invalid_request`. Nach „In Überprüfung“ wechselt die Pipeline nicht.
 - Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows. Nach Änderungen in Jira mit `jira/meta` prüfen und bei Bedarf anpassen.
-- 502 nach einer Schreibaktion heißt: In Jira nachsehen, nicht wiederholen.
+- Meldet der Connector `WriteOutcomeUnknownError` (zum Beispiel nach 500, 502 oder einer ungültigen Antwort): In Jira nachsehen, nicht wiederholen.
 - Ein abgelaufener oder falscher Token kann auch als `not_found` erscheinen, weil Jira Vorgänge ohne Leserecht mit 404 meldet.
 - Höchstens die neuesten 100 Kommentare werden gelesen.
 - `jira/meta` zeigt nur Einstellungen von Softtesting (Typen, Felder, Prioritäten, Status) und ist nicht an Connector oder Agent angebunden. Die Antwort enthält `items` und `total`, aber keine kanonischen Objekte (Entscheidung 0020). Ist `total` größer als die Zahl der `items`, fehlen Einträge.
+- `category` darf beim Anlegen nur Buchstaben ohne Umlaute, Ziffern, `_` und `-` enthalten (höchstens 30 Zeichen). Sonst kommt `invalid_request`.
+- Zum Abschalten `JIRA_SITE_URL` leeren und die Umgebung neu starten (`docker compose up -d --wait`). Der Import nimmt die Jira-Pipelines offline. Der Token bleibt in n8n gespeichert; bei Bedarf bei Atlassian widerrufen.
+- Die Anfragen in `testdata/` werden schon an der Eingabeprüfung abgelehnt. Automatische Tests führen sie nicht aus.
 
 ## Einrichten
 

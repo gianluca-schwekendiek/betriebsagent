@@ -239,3 +239,114 @@ def test_priorities_are_read_by_id_and_statuses_by_category(path: Path) -> None:
     assert f"{ids}[i.fields.priority.id]" in mapping
     categories = "({ 'new': 'open', indeterminate: 'in_progress', done: 'closed' })"
     assert f"{categories}[i.fields.status.statusCategory.key]" in mapping
+
+
+def _conjuncts(expression: str) -> list[str]:
+    """Split `={{ a && b }}` at the top level; a top-level `||` would bypass the checks."""
+    text = expression.removeprefix("={{").removesuffix("}}").strip()
+    parts, depth, start = [], 0, 0
+    for index, char in enumerate(text):
+        depth += (char in "([{") - (char in ")]}")
+        if depth == 0:
+            assert text[index : index + 2] != "||", expression
+            if text[index : index + 2] == "&&":
+                parts.append(text[start:index].strip())
+                start = index + 2
+    return [*parts, text[start:].strip()]
+
+
+def test_key_checks_cannot_be_bypassed() -> None:
+    read, write, meta = _load(READ), _load(WRITE), _load(META)
+    requested = [*_rules(read, "Route"), *_rules(write, "Route")[1:], _rules(meta, "Route")[0]]
+    returned = [
+        *_rules(read, "Result"),
+        *_rules(write, "Checked"),
+        *_rules(write, "Read Back"),
+        _rules(meta, "Result")[0],
+    ]
+    for rule in requested:
+        assert f"{KEY_CHECK}$json.body.params.id)" in _conjuncts(rule)
+    for rule in returned:
+        assert f"{KEY_CHECK}$json.body.key)" in _conjuncts(rule)
+        assert "$json.statusCode === 200" in _conjuncts(rule)
+    with pytest.raises(AssertionError):
+        _conjuncts("={{ true || " + KEY_CHECK + "$json.body.key) }}")
+
+
+def test_write_branches_match_their_rules() -> None:
+    write = _load(WRITE)
+    for rule, part in zip(
+        _rules(write, "Checked"),
+        ["op === 'comment'", "params.assignee !== undefined", "params.status !== undefined"],
+        strict=True,
+    ):
+        assert part in rule
+    targets = {
+        name: [output[0]["node"] for output in write["connections"][name]["main"]]
+        for name in ("Checked", "Transition Found", "Written")
+    }
+    assert targets == {
+        "Checked": [
+            "HTTP Add Comment",
+            "HTTP Assign",
+            "HTTP Get Transitions",
+            "Respond Check Error",
+        ],
+        "Transition Found": ["HTTP Transition", "Respond Transition Error"],
+        "Written": ["HTTP Get Issue", "Respond Write Error"],
+    }
+    for name in ("HTTP Create Issue", "HTTP Add Comment", "HTTP Assign", "HTTP Transition"):
+        assert write["connections"][name]["main"][0][0]["node"] == "Written"
+    assert _rules(write, "Written") == [
+        "={{ $json.statusCode === 201 || $json.statusCode === 204 }}"
+    ]
+
+
+def test_error_codes() -> None:
+    def code(path: Path, node_name: str) -> Any:
+        (node,) = [node for node in _load(path)["nodes"] if node["name"] == node_name]
+        return node["parameters"]["options"]["responseCode"]
+
+    lookup = (
+        "={{ [200, 404].includes($json.statusCode) ? 404 : $json.statusCode === 400 ? 400 : 502 }}"
+    )
+    assert code(READ, "Respond Error") == code(WRITE, "Respond Check Error") == lookup
+    assert code(WRITE, "Respond Transition Error") == "={{ $json.statusCode === 200 ? 400 : 502 }}"
+    assert code(WRITE, "Respond Write Error") == (
+        "={{ $json.statusCode === 404 ? 404 "
+        ": [400, 409, 413, 422].includes($json.statusCode) ? 400 : 502 }}"
+    )
+    assert code(READ, "Respond Upstream Error") == 502
+    assert code(WRITE, "Respond Outcome Unknown") == 502
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.stem)
+def test_failed_requests_reach_the_error_branch(path: Path) -> None:
+    for node in _load(path)["nodes"]:
+        if node["type"] == "n8n-nodes-base.httpRequest":
+            assert node["onError"] == "continueRegularOutput"
+            response = node["parameters"]["options"]["response"]["response"]
+            assert response == {
+                "fullResponse": True,
+                "neverError": True,
+                "responseFormat": "json",
+            }
+            url = node["parameters"]["url"]
+            assert url.count("{{") == url.count("}}") <= 1
+
+
+def test_only_published_jira_workflows_are_unpublished_without_a_site(tmp_path: Path) -> None:
+    exported = [
+        {"id": IDS[0], "active": True, "activeVersionId": "v1"},
+        {"id": IDS[1], "active": False, "activeVersionId": "v1"},
+        {"id": IDS[2], "active": False, "activeVersionId": None},
+        {"id": "MockCrmRead00001", "active": True, "activeVersionId": "v1"},
+        {"id": "EditorWorkflow01", "active": True, "activeVersionId": "v1"},
+    ]
+    for workflow in exported:
+        (tmp_path / f"{workflow['id']}.json").write_text(json.dumps(workflow), encoding="utf-8")
+    for site in (None, ""):
+        result = _node("jira-published.js", PIPELINES, tmp_path, site=site)
+        assert (result.returncode, result.stdout.split()) == (0, IDS[:2])
+    result = _node("jira-published.js", PIPELINES, tmp_path, site=SITE)
+    assert (result.returncode, result.stdout) == (0, "")
