@@ -36,7 +36,7 @@ COPY --chown=app:app mocks ./mocks
 COPY --chown=app:app data/seed ./data/seed
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", "--proxy-headers"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", "--proxy-headers", "--timeout-graceful-shutdown", "10"]
 
 # Tooling image for "docker compose run --rm dev <task>": Python with dev group plus Node.
 FROM base AS dev

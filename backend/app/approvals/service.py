@@ -533,6 +533,45 @@ class ApprovalService:
                 await self._outcome_or_overdue(s, approval_id)
         return len(overdue)
 
+    async def close_expired_approvals(self) -> int:
+        """Approved actions that were not started in time are blocked for good.
+
+        This also ends the waiting if the workflow that should execute them is stuck.
+        """
+        async with self._db.transaction() as s:
+            expired = list(
+                await s.scalars(
+                    select(Approval.id)
+                    .outerjoin(Execution, Execution.approval_id == Approval.id)
+                    .where(
+                        Approval.status == "approved",
+                        Approval.execute_until <= func.clock_timestamp(),
+                        Execution.approval_id.is_(None),
+                    )
+                    .limit(_LIST_LIMIT)
+                )
+            )
+        for approval_id in expired:
+            # The period has passed, so this can only store the blocked execution.
+            if await self._claim(approval_id) is not None:
+                raise AssertionError
+        return len(expired)
+
+    async def system_to_execute(self, approval_id: uuid.UUID) -> str | None:
+        """The system of an action that may still be executed, otherwise None."""
+        async with self._db.transaction() as s:
+            system: str | None = await s.scalar(
+                select(Approval.system)
+                .outerjoin(Execution, Execution.approval_id == Approval.id)
+                .where(
+                    Approval.id == approval_id,
+                    Approval.status == "approved",
+                    Approval.execute_until > func.clock_timestamp(),
+                    Execution.approval_id.is_(None),
+                )
+            )
+            return system
+
     async def list_unsettled(self) -> list[UnsettledApproval]:
         async with self._db.transaction() as s:
             rows = await s.execute(

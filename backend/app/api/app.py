@@ -1,31 +1,55 @@
 """FastAPI application: lifespan, routers, error handling."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.agent.interface import ModelClient, create_model_client
 from app.api.routes import auth as auth_routes
 from app.api.routes import health as health_routes
 from app.api.state import AppState
+from app.approvals.interface import ApprovalService
+from app.audit.interface import AuditService
 from app.auth.interface import AuthService, SessionStageError
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
+from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
 
 
-def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
-    """Build the app. Tests pass their own settings and database."""
+def create_app(
+    settings: Settings | None = None,
+    database: Database | None = None,
+    *,
+    engine: Callable[[Settings], WorkflowEngine] = create_engine,
+    model_client: Callable[[Settings], ModelClient] = create_model_client,
+) -> FastAPI:
+    """Build the app. Tests pass their own settings, database, engine and model client."""
     cfg = settings or get_settings()
     configure_logging()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db = database or Database(database_url(cfg))
-        app.state.services = AppState(settings=cfg, db=db, auth=AuthService(db, cfg))
+        approvals = ApprovalService(db, cfg)
+        workflows = WorkflowRuntime(db, cfg, approvals, model_client(cfg), engine(cfg))
+        app.state.services = AppState(
+            settings=cfg,
+            db=db,
+            auth=AuthService(db, cfg),
+            audit=AuditService(db),
+            approvals=approvals,
+            workflows=workflows,
+        )
         try:
-            yield
+            # If the engine cannot start, the API does not start either.
+            await workflows.start()
+            try:
+                yield
+            finally:
+                await workflows.stop()
         finally:
             if database is None:
                 await db.dispose()

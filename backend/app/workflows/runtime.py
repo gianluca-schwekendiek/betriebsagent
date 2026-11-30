@@ -1,0 +1,207 @@
+"""Processes, dispatcher and their lifecycle. Only the API process runs them."""
+
+import asyncio
+import contextlib
+import logging
+import uuid
+from typing import Final
+
+from app.agent.interface import ModelClient
+from app.approvals.interface import (
+    ApprovalNotFoundError,
+    ApprovalService,
+    ExecutionNotAllowedError,
+    UnsettledApproval,
+)
+from app.core.db import Database
+from app.core.settings import Settings
+from app.workflows.cases import CaseService
+from app.workflows.engine import ProcessDefinition, RunStep, Step, WorkflowEngine
+from app.workflows.execution import ActionExecutor
+
+log = logging.getLogger("app.workflows")
+
+PROPOSE: Final = "propose"
+EXECUTE: Final = "execute"
+_READY_POLL_SECONDS: Final = 2.0
+# Added to the time limit of the external call, to store its result.
+_SAVE_SECONDS: Final = 5.0
+_EXECUTE_RECOVERIES: Final = 100
+
+
+class StepFailedError(Exception):
+    """A step failed. Only names the step: the engine stores and logs errors."""
+
+
+def propose_id(case_id: uuid.UUID) -> str:
+    return f"{PROPOSE}:{case_id}"
+
+
+def execute_id(approval_id: uuid.UUID) -> str:
+    return f"{EXECUTE}:{approval_id}"
+
+
+def _without_content(name: str, step: Step) -> Step:
+    """Database errors can contain whole rows, so the engine must never see them."""
+
+    async def run() -> str:
+        try:
+            return await step()
+        except Exception as exc:
+            log.error("step failed name=%s error=%s", name, type(exc).__name__)
+        raise StepFailedError(name)
+
+    return run
+
+
+class WorkflowRuntime:
+    """Starts workflows for saved cases and decisions.
+
+    The database is the only queue: a missed wake-up or a crash delays work but never loses it.
+    """
+
+    def __init__(
+        self,
+        db: Database,
+        settings: Settings,
+        approvals: ApprovalService,
+        model_client: ModelClient,
+        engine: WorkflowEngine,
+        *,
+        executor: ActionExecutor | None = None,
+    ) -> None:
+        self.cases = CaseService(db, approvals, model_client)
+        self._approvals = approvals
+        self._engine = engine
+        self._executor = executor or ActionExecutor(settings)
+        self._interval_seconds = settings.dispatcher_interval_seconds
+        self._proposal_recoveries = settings.proposal_max_recoveries
+        self._stop_seconds = settings.execution_timeout_seconds + _SAVE_SECONDS
+        self._wake = asyncio.Event()
+        self._stopping = False
+        self._executing = 0
+        self._no_execution = asyncio.Event()
+        self._no_execution.set()
+        self._dispatcher: asyncio.Task[None] | None = None
+
+    # ----- lifecycle ------------------------------------------------------------------
+
+    async def start(self) -> None:
+        await self._engine.launch(
+            [
+                ProcessDefinition(
+                    name=PROPOSE, run=self._propose, max_recoveries=self._proposal_recoveries
+                ),
+                ProcessDefinition(
+                    name=EXECUTE, run=self._execute, max_recoveries=_EXECUTE_RECOVERIES
+                ),
+            ]
+        )
+        self._dispatcher = asyncio.create_task(self._dispatch_forever())
+
+    async def stop(self) -> None:
+        """Start nothing new, let a running external write finish, then stop the engine."""
+        self._stopping = True
+        if self._dispatcher is not None:
+            self._dispatcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._dispatcher
+        try:
+            async with asyncio.timeout(self._stop_seconds):
+                await self._no_execution.wait()
+        except TimeoutError:
+            # The outcome becomes "unknown" after its deadline; nothing is written again.
+            log.warning("stopping during an execution")
+        await self._engine.shutdown()
+
+    def wake(self) -> None:
+        """Look for work now. Optional: the dispatcher also looks regularly."""
+        self._wake.set()
+
+    # ----- processes ------------------------------------------------------------------
+
+    async def _propose(self, run_step: RunStep, case_id: str) -> str:
+        async def propose() -> str:
+            return await self.cases.run_agent(uuid.UUID(case_id))
+
+        return await run_step("propose", _without_content("propose", propose))
+
+    async def _execute(self, run_step: RunStep, approval_id: str) -> str:
+        async def wait_until_ready() -> str:
+            return await self._wait_until_ready(uuid.UUID(approval_id))
+
+        async def execute() -> str:
+            return await self._execute_once(uuid.UUID(approval_id))
+
+        await run_step("wait_until_ready", _without_content("wait_until_ready", wait_until_ready))
+        outcome = await run_step("execute", _without_content("execute", execute))
+        self.wake()
+        return outcome
+
+    async def _wait_until_ready(self, approval_id: uuid.UUID) -> str:
+        """Wait without a claim, so a starting n8n does not use up the only attempt."""
+        while True:
+            system = await self._approvals.system_to_execute(approval_id)
+            if system is None:
+                return "nothing_to_execute"
+            if await self._executor.is_ready(system):
+                return "ready"
+            await asyncio.sleep(_READY_POLL_SECONDS)
+
+    async def _execute_once(self, approval_id: uuid.UUID) -> str:
+        if self._stopping:
+            # Wait for the cancellation by the engine; the workflow continues after the restart.
+            await asyncio.Event().wait()
+        self._executing += 1
+        self._no_execution.clear()
+        try:
+            return await self._approvals.execute_once(approval_id, self._executor.perform)
+        except ApprovalNotFoundError:
+            return "deleted"
+        except ExecutionNotAllowedError:
+            return "not_allowed"
+        finally:
+            self._executing -= 1
+            if self._executing == 0:
+                self._no_execution.set()
+
+    # ----- dispatcher -----------------------------------------------------------------
+
+    async def _dispatch_forever(self) -> None:
+        while True:
+            self._wake.clear()
+            try:
+                await self.dispatch_once()
+            except Exception as exc:  # try again later, for example after a database outage
+                log.error("dispatcher failed error=%s", type(exc).__name__)
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(self._interval_seconds):
+                    await self._wake.wait()
+
+    async def dispatch_once(self) -> None:
+        """Every part can be repeated safely."""
+        await self._approvals.expire_due()
+        await self._approvals.close_overdue_executions()
+        await self._approvals.close_expired_approvals()
+        for case_id in await self.cases.list_new():
+            await self._dispatch_case(case_id)
+        for seen in await self._approvals.list_unsettled():
+            await self._dispatch_approval(seen)
+
+    async def _dispatch_case(self, case_id: uuid.UUID) -> None:
+        workflow_id = propose_id(case_id)
+        state = await self._engine.state(workflow_id)
+        if state is None:
+            await self._engine.start(PROPOSE, workflow_id, str(case_id))
+        elif state != "running":
+            # It ended without a result, for example because it failed too often.
+            await self.cases.hand_over(case_id, f"workflow_{state}")
+
+    async def _dispatch_approval(self, seen: UnsettledApproval) -> None:
+        if seen.status != "approved" or seen.final_outcome is not None:
+            await self.cases.settle(seen)
+            return
+        # If this workflow is stuck, the deadlines of the approval end the waiting.
+        workflow_id = execute_id(seen.id)
+        if not seen.has_execution and await self._engine.state(workflow_id) is None:
+            await self._engine.start(EXECUTE, workflow_id, str(seen.id))

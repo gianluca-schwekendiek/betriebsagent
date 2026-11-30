@@ -17,6 +17,7 @@ from app.auth.models import User, UserSession
 from app.auth.service import AuthService
 from app.core.db import Database
 from app.core.settings import Settings
+from tests.integration.fakes import FakeEngine
 from tests.integration.helpers import ORIGIN
 
 pytestmark = pytest.mark.anyio
@@ -141,7 +142,7 @@ async def test_idle_timeout_ends_session(
 
 
 async def test_require_roles(migrated: Settings, database: Database, service: AuthService) -> None:
-    app = create_app(settings=migrated, database=database)
+    app = create_app(settings=migrated, database=database, engine=lambda _settings: FakeEngine())
     router = APIRouter()
 
     @router.get("/api/test/management-only")

@@ -12,6 +12,7 @@ from app.api.interface import create_app
 from app.auth.service import AuthService
 from app.core.db import Database, database_url
 from app.core.settings import Settings
+from tests.integration.fakes import FakeEngine, FakeModel
 from tests.integration.helpers import ORIGIN, alembic_config
 
 
@@ -40,7 +41,8 @@ async def database(migrated: Settings) -> AsyncIterator[Database]:
         await s.execute(
             text(
                 "TRUNCATE auth.sessions, auth.recovery_codes, auth.user_roles,"
-                " auth.user_areas, auth.users, approvals.executions, approvals.approvals"
+                " auth.user_areas, auth.users, approvals.executions, approvals.approvals,"
+                " workflows.cases"
             )
         )
     yield db
@@ -54,7 +56,12 @@ def service(database: Database, migrated: Settings) -> AuthService:
 
 @pytest.fixture
 async def client(migrated: Settings, database: Database) -> AsyncIterator[httpx2.AsyncClient]:
-    app = create_app(settings=migrated, database=database)
+    app = create_app(
+        settings=migrated,
+        database=database,
+        engine=lambda _settings: FakeEngine(),
+        model_client=lambda _settings: FakeModel(),
+    )
     async with app.router.lifespan_context(app):
         transport = httpx2.ASGITransport(app=app)
         async with httpx2.AsyncClient(

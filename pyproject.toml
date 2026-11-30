@@ -52,6 +52,8 @@ select = [
 ignore = ["PLR0913"]
 
 [tool.ruff.lint.per-file-ignores]
+# The only place that executes approved external writes.
+"backend/app/workflows/execution.py" = ["TID251"]
 "backend/tests/**" = ["S101", "S105", "S106", "S603", "PLR2004", "TID251"]
 
 [tool.ruff.lint.flake8-tidy-imports]

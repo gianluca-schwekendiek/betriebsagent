@@ -1,12 +1,16 @@
-"""DBOS configuration and migration. This is the only file in `app` that imports dbos."""
+"""WorkflowEngine on DBOS. This is the only file in `app` that imports dbos."""
 
+import asyncio
 import os
-from typing import Final
+from collections.abc import Callable, Coroutine, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Final
 
-from dbos import DBOS, DBOSConfig, DBOSPortableJSONSerializer
+from dbos import DBOS, DBOSConfig, DBOSPortableJSONSerializer, SetWorkflowID
 
 from app.core.db import database_url
 from app.core.settings import Settings
+from app.workflows.engine import ProcessDefinition, Step, WorkflowState
 
 APP_NAME: Final = "business-agent"
 EXECUTOR_ID: Final = "api"
@@ -16,6 +20,7 @@ APPLICATION_VERSION: Final = "1"
 
 # These variables would override the configuration below or connect to DBOS services.
 _FORBIDDEN_ENV_PREFIX: Final = "DBOS__"
+_ACTIVE: Final = frozenset({"PENDING", "ENQUEUED", "DELAYED"})
 
 
 class EngineConfigurationError(RuntimeError):
@@ -51,3 +56,69 @@ def migrate_system_database(settings: Settings) -> None:
     """Create or update the DBOS schema. DBOS manages it with its own migrations, not Alembic."""
     # Without application_role: with it, DBOS would log the URL.
     DBOS.migrate(system_database_url(settings))
+
+
+async def _run_step(name: str, step: Step) -> str:
+    async def call() -> str:
+        return await step()
+
+    # No automatic retries. After a crash, DBOS still repeats an interrupted step.
+    return await DBOS.run_step_async({"name": name, "retries_allowed": False}, call)
+
+
+class DbosEngine:
+    """DBOS keeps its state globally: only one engine per process, and only in the API."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._workflows: dict[str, Callable[[str], Coroutine[Any, Any, str]]] = {}
+        self._tasks: set[asyncio.Task[Any]] = set()
+
+    def _register(self, process: ProcessDefinition) -> Callable[[str], Coroutine[Any, Any, str]]:
+        async def workflow(argument: str) -> str:
+            task = asyncio.current_task()
+            if task is not None:
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+            return await process.run(_run_step, argument)
+
+        decorator = DBOS.workflow(name=process.name, max_recovery_attempts=process.max_recoveries)
+        return decorator(workflow)
+
+    async def launch(self, processes: Sequence[ProcessDefinition]) -> None:
+        config = dbos_config(self._settings)
+        self._workflows = {process.name: self._register(process) for process in processes}
+        try:
+            DBOS(config=config)
+            # Called on this event loop, so recovered workflows run here too.
+            DBOS.launch()
+        except BaseException:
+            DBOS.destroy(destroy_registry=True)
+            raise
+
+    async def start(self, process: str, workflow_id: str, argument: str) -> None:
+        with SetWorkflowID(workflow_id):
+            await DBOS.start_workflow_async(self._workflows[process], argument)
+
+    async def state(self, workflow_id: str) -> WorkflowState | None:
+        status = await DBOS.get_workflow_status_async(workflow_id)
+        if status is None:
+            return None
+        if status.status == "SUCCESS":
+            return "finished"
+        is_current = status.app_version in {None, APPLICATION_VERSION}
+        return "running" if status.status in _ACTIVE and is_current else "failed"
+
+    async def delete(self, workflow_id: str) -> None:
+        await DBOS.delete_workflow_async(workflow_id)
+
+    async def shutdown(self) -> None:
+        # DBOS does not stop workflows on this event loop. A cancelled step is not stored, so the
+        # workflow stays pending and continues after the next launch.
+        tasks = [task for task in self._tasks if not task.done()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        DBOS.destroy(destroy_registry=True)
+        # DBOS replaced the thread pool of this event loop and has just closed it.
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor())

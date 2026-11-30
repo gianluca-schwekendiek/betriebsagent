@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # the outcome is unknown; only then can a person resolve it.
     execution_timeout_seconds: float = 40.0
     execution_claim_seconds: float = 120.0
+    dispatcher_interval_seconds: float = 5.0
+    proposal_max_recoveries: int = 3
     agent_model_mode: Literal["disabled", "scripted", "bedrock"] = "disabled"
     # Limits per agent run: model requests, tool calls and output tokens per response.
     agent_request_limit: int = 6
