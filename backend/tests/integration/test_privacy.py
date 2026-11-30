@@ -457,7 +457,8 @@ async def test_a_blocked_erasure_finishes_after_the_account_is_deleted(
     monkeypatch.setattr(world.auth, "delete_person", create_unclear_case_first)
     for _ in range(3):
         blocked = await world.process(job)
-        assert (blocked.status, blocked.code) == ("deleting_account", BLOCKED_BY_EXECUTION)
+        assert (blocked.status, blocked.code) == ("open", BLOCKED_BY_EXECUTION)
+        assert await world.auth.get_display_name(person.id) is None
     await world.sql("UPDATE approvals.executions SET deadline_at = clock_timestamp()")
     request = ResolutionRequest(resolution="not_executed", reason="checked")
     await world.approvals.resolve((await world.approval(created[0])).id, DECIDER, request)
@@ -472,6 +473,46 @@ async def test_inactive_account_is_not_reported_as_deleted(world: Privacy) -> No
     assert (job.status, job.code) == ("open", ACCOUNT_NOT_ACTIVE)
     await world.sql("UPDATE auth.users SET is_active = true WHERE id = :id", id=person.id)
     assert (await world.process(job)).status == "done"
+
+
+async def test_a_failed_account_deletion_is_never_reported_as_done(
+    world: Privacy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    person = await world.person()
+    job = await world.request(person)
+
+    async def fail(_email: str) -> bool:
+        raise OSError("not reachable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.auth, "delete_person", fail)
+        assert (await world.process(job)).status == "deleting_account"
+    await world.sql("UPDATE auth.users SET is_active = false WHERE id = :id", id=person.id)
+    waiting = await world.process(job)
+    assert (waiting.status, waiting.code) == ("open", ACCOUNT_NOT_ACTIVE)
+    await world.sql("UPDATE auth.users SET is_active = true WHERE id = :id", id=person.id)
+    assert (await world.process(job)).status == "done"
+    assert await world.auth.get_display_name(person.id) is None
+
+
+async def test_a_second_request_during_the_erasure_also_finishes(
+    world: Privacy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first job ends after the second command has found the account."""
+    person = await world.person()
+    first = await world.request(person)
+    find_user = world.service._find_user
+
+    async def find_then_finish_first(email: str) -> Any:
+        found = await find_user(email)
+        assert (await world.process(first)).status == "done"
+        return found
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.service, "_find_user", find_then_finish_first)
+        second = await world.request(person)
+    assert second.id != first.id
+    assert (await world.process(second)).status == "done"
 
 
 async def test_one_failing_job_does_not_stop_the_others(

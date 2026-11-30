@@ -127,7 +127,27 @@ def _path(case: dict[str, Any], action: str = "") -> str:
     return f"/approvals/{case['approvals'][0]['id']}{action}"
 
 
-# ----- deleted accounts ---------------------------------------------------------------
+# ----- deleted and inactive accounts --------------------------------------------------
+
+
+async def test_only_deleted_users_are_called_deleted(api: Api, database: Database) -> None:
+    requester, colleague = await api.user(), await api.user("management")
+    case = await api.waiting(requester)
+
+    async def shown_name() -> str:
+        response = await colleague.get(f"/cases/{case['id']}")
+        current = response.json()
+        names = {current["requested_by"], current["events"][0]["actor_name"]}
+        assert len(names) == 1
+        return str(names.pop())
+
+    async with database.transaction() as session:
+        statement = text("UPDATE auth.users SET is_active = false WHERE email = :email")
+        await session.execute(statement, {"email": requester.email})
+    assert (await requester.get("/cases")).status_code == 401
+    assert await shown_name() == "Test employee support"
+    await api.service.delete_person(requester.email)
+    assert await shown_name() == "gelöschter Nutzer"
 
 
 async def test_no_case_is_stored_if_the_account_is_deleted_during_the_request(

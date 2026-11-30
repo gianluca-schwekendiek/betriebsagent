@@ -177,7 +177,7 @@ class PrivacyService:
             if job.user_id is None:
                 continue
             try:
-                await self._erase(job.id, job.user_id, job.status, delete_case)
+                await self._erase(job.id, job.user_id, delete_case)
             except Exception as exc:  # the next round tries again; other jobs continue
                 log.error("erasure failed job_id=%s error=%s", job.id, type(exc).__name__)
 
@@ -209,28 +209,23 @@ class PrivacyService:
         await self._approvals.withdraw_open(case_ids)
         return False
 
-    async def _erase(
-        self, job_id: uuid.UUID, user_id: uuid.UUID, status: str, delete_case: DeleteCase
-    ) -> None:
+    async def _erase(self, job_id: uuid.UUID, user_id: uuid.UUID, delete_case: DeleteCase) -> None:
         if not await self._delete_cases(user_id, delete_case):
-            # Keep "deleting_account": it shows that the account may already be gone.
-            waiting: JobStatus = "deleting_account" if status == "deleting_account" else "open"
-            await self._update_job(job_id, waiting, BLOCKED_BY_EXECUTION)
+            await self._update_job(job_id, "open", BLOCKED_BY_EXECUTION)
             return
         user = await self._auth.get_user_info(user_id)
         if user is not None:
             await self._update_job(job_id, "deleting_account")
             async with self._account_lock:
                 await self._auth.delete_person(user.email)
-        elif status != "deleting_account":
-            # get_user_info also hides inactive accounts, so the account may still exist.
+        elif await self._auth.get_display_name(user_id) is not None:
             await self._update_job(job_id, "open", ACCOUNT_NOT_ACTIVE)
             return
         # Until now, the account could create new cases (see keep_account).
         if await self._delete_cases(user_id, delete_case):
             await self._update_job(job_id, "done")
         else:
-            await self._update_job(job_id, "deleting_account", BLOCKED_BY_EXECUTION)
+            await self._update_job(job_id, "open", BLOCKED_BY_EXECUTION)
 
     async def _count(self, run_date: date, *, cases: int = 0, sessions: int = 0) -> None:
         """Count immediately, so an interrupted run loses at most the last deletion."""

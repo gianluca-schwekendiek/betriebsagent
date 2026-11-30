@@ -39,8 +39,8 @@ _TITLE_LENGTH = 120
 async def _names(state: AppState, user_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
     names: dict[uuid.UUID, str] = {}
     for user_id in {user_id for user_id in user_ids if user_id is not None}:
-        info = await state.auth.get_user_info(user_id)
-        names[user_id] = info.display_name if info is not None else DELETED_USER
+        name = await state.auth.get_display_name(user_id)
+        names[user_id] = name if name is not None else DELETED_USER
     return names
 
 
