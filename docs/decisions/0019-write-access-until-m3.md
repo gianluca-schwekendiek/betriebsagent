@@ -1,6 +1,6 @@
 # 0019 Schreibzugriff bis Meilenstein 3
 
-Datum: 29.11.2026 · Status: angenommen · Meilenstein 2, gilt bis Meilenstein 3
+Datum: 29.11.2026 · Status: ersetzt durch 0021 und 0025 (30.11.2026) · Meilenstein 2, galt bis Meilenstein 3
 
 **Kontext:** Jede Schreibaktion nach außen läuft laut Architektur über `approvals` und wird in `audit` protokolliert. Beide Module entstehen erst in M3, die Abnahme von M2 verlangt aber, dass der Connector ein Ticket anlegt.
 
