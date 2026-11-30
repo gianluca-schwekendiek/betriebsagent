@@ -1,8 +1,10 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CaseEvent } from '../api/client'
 import { approval, caseDetail, execution, renderApp } from '../test/app'
+import { PAUSE_MS } from '../work/activity'
+import { POLL_MS } from '../work/queries'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -174,6 +176,35 @@ it.each(PAGES)('leads to the login page if the session ends on $path', async ({ 
   await vi.advanceTimersByTimeAsync(6000)
   expect(await screen.findByLabelText('Passwort')).toBeInTheDocument()
   expect(screen.queryByText('Drucker defekt')).not.toBeInTheDocument()
+})
+
+it.each(PAGES)('only asks for new data on $path as long as there is input', async ({ path, source, body }) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let requests = 0
+  renderApp(path, {
+    [source]: () => {
+      requests += 1
+      return { body }
+    },
+  })
+  expect((await screen.findAllByText('Drucker defekt')).length).toBeGreaterThan(0)
+  await vi.advanceTimersByTimeAsync(PAUSE_MS - 2 * POLL_MS)
+  fireEvent.keyDown(document.body)
+  const withInput = requests
+  await vi.advanceTimersByTimeAsync(PAUSE_MS - 2 * POLL_MS)
+  expect(requests).toBeGreaterThan(withInput + 10)
+
+  await vi.advanceTimersByTimeAsync(4 * POLL_MS)
+  const paused = requests
+  // As long as the idle timeout of the session.
+  await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+  expect(requests).toBe(paused)
+  expect(screen.getAllByText('Drucker defekt').length).toBeGreaterThan(0)
+
+  fireEvent.pointerDown(document.body)
+  await waitFor(() => expect(requests).toBe(paused + 1))
+  await vi.advanceTimersByTimeAsync(3 * POLL_MS)
+  expect(requests).toBeGreaterThan(paused + 1)
 })
 
 it('keeps no data in memory after leaving a page', async () => {

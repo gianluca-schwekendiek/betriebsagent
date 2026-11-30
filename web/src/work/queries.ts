@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { api, ApiError } from '../api/client'
 import { SESSION_KEY } from '../auth/session'
+import { useIsActive } from './activity'
 
 /** The pages ask for new data regularly; live updates follow in milestone 8. */
 export const POLL_MS = 5000
@@ -14,7 +15,9 @@ const NO_ACCESS = [401, 403, 404]
 /** Without access, only the error remains: earlier data must no longer be shown. */
 function useWork<T>(key: readonly string[], queryFn: () => Promise<T>) {
   const queryClient = useQueryClient()
-  const query = useQuery({ queryKey: [...WORK_KEY, ...key], queryFn, ...POLLING })
+  // After a pause, the next input loads new data immediately.
+  const enabled = useIsActive()
+  const query = useQuery({ queryKey: [...WORK_KEY, ...key], queryFn, enabled, ...POLLING })
   const status = query.error instanceof ApiError ? query.error.status : 0
   useEffect(() => {
     // The session has ended: RequireStage leads to the login page.
