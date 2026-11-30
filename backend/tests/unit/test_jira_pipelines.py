@@ -6,15 +6,20 @@ import shutil
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
+
+from app.connectors.n8n_client import Direction
 
 ROOT = Path(__file__).resolve().parents[3]
 PIPELINES = ROOT / "pipelines"
 OPS = ROOT / "ops" / "n8n"
 WORKFLOWS = sorted((PIPELINES / "jira" / "workflows").glob("*.json"))
-IDS = ["JiraRead00000001", "JiraWrite0000001"]
+IDS = ["JiraMeta00000001", "JiraRead00000001", "JiraWrite0000001"]
+META, READ, WRITE = (
+    PIPELINES / "jira" / "workflows" / f"jira-{name}.json" for name in ("meta", "read", "write")
+)
 PLACEHOLDER = "https://jira-site.invalid"
 SITE = "https://example-site.atlassian.net"
 KEY_CHECK = "/^SCRUM-[1-9][0-9]{0,9}$/.test("
@@ -85,7 +90,7 @@ def test_expressions_are_not_cut_off(path: Path) -> None:
 
 
 def test_only_the_test_project_is_reachable() -> None:
-    read, write = (_load(path) for path in WORKFLOWS)
+    read, write = _load(READ), _load(WRITE)
     create, *existing = _rules(write, "Route")
     assert "'create'" in create
     for rule in [
@@ -101,7 +106,7 @@ def test_only_the_test_project_is_reachable() -> None:
 
 
 def test_existing_issues_are_checked_before_every_write() -> None:
-    write = _load(WORKFLOWS[1])
+    write = _load(WRITE)
     connections = write["connections"]
     route = [output[0]["node"] for output in connections["Route"]["main"]]
     assert route == ["HTTP Create Issue", *["HTTP Check Issue"] * 3, "Respond Invalid"]
@@ -187,3 +192,24 @@ def test_only_scrum_keys_are_allowed(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert text.count("/^SCRUM-[1-9]") == text.count("-[1-9][0-9]{0,9}$/")
     assert "TEST" not in text
+
+
+def test_metadata_pipeline_only_reads_settings_of_the_space() -> None:
+    meta = _load(META)
+    requests = [n for n in meta["nodes"] if n["type"] == "n8n-nodes-base.httpRequest"]
+    assert {node["parameters"]["method"] for node in requests} == {"GET"}
+    assert [node["parameters"]["url"].removeprefix("=") for node in requests] == [
+        f"{PLACEHOLDER}/rest/api/3/issue/{{{{ $json.body.params.id }}}}?fields=issuetype",
+        f"{PLACEHOLDER}/rest/api/3/issue/createmeta/SCRUM/issuetypes?maxResults=50",
+        f"{PLACEHOLDER}/rest/api/3/issue/createmeta/SCRUM/issuetypes/"
+        "{{ $json.body.params.id }}?maxResults=50",
+        f"{PLACEHOLDER}/rest/api/3/project/SCRUM/statuses",
+    ]
+    issue_type, _, fields, _ = _rules(meta, "Route")
+    assert KEY_CHECK in issue_type
+    assert "/^[1-9][0-9]{0,9}$/.test($json.body.params.id)" in fields
+    assert KEY_CHECK in _rules(meta, "Result")[0]
+
+
+def test_connector_cannot_call_the_metadata_pipeline() -> None:
+    assert get_args(Direction) == ("read", "write")

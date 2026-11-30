@@ -8,11 +8,15 @@ Jira Cloud, nur der Bereich „Softtesting“ (Key `SCRUM`, in der API `project`
 | `jira/write` | `ticket.create` | `subject`, optional `description`, `category`, `urgency`, `contact_id` |
 | `jira/write` | `ticket.comment` | `id`, `text` |
 | `jira/write` | `ticket.update` | `id` und **entweder** `status` (`open`, `in_progress`, `closed`) **oder** `assignee` (Jira-Account-ID, `null` hebt die Zuweisung auf) |
+| `jira/meta` | `metadata.issue_types`, `metadata.statuses` | keine |
+| `jira/meta` | `metadata.issue_type` | `id` (`SCRUM-<Nummer>`) |
+| `jira/meta` | `metadata.fields` | `id` (Typ-ID) |
 
 - Ein Statuswechsel klappt nur, wenn genau ein Übergang zur passenden Statuskategorie führt. Sonst kommt `invalid_request`.
 - 502 nach einer Schreibaktion heißt: In Jira nachsehen, nicht wiederholen.
 - Ein abgelaufener oder falscher Token kann auch als `not_found` erscheinen, weil Jira Vorgänge ohne Leserecht mit 404 meldet.
 - Höchstens die neuesten 100 Kommentare werden gelesen.
+- `jira/meta` zeigt nur Einstellungen von Softtesting (Typen, Felder, Prioritäten, Status) und ist nicht an Connector oder Agent angebunden. Die Antwort enthält `items` und `total`, aber keine kanonischen Objekte (Entscheidung 0020). Ist `total` größer als die Zahl der `items`, fehlen Einträge.
 
 ## Einrichten
 

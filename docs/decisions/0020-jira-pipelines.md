@@ -10,6 +10,7 @@ Datum: 29.11.2026 · Status: angenommen · Meilenstein 2
 - Das Credential `jira` wird nur angelegt, wenn es fehlt, und ist auf den Host der Site beschränkt. Den Token trägt ein Mensch im Editor ein.
 - Nur der Bereich „Softtesting“ (Key `SCRUM`): Geprüft werden der angefragte und der zurückgegebene Key, vor Änderungen an bestehenden Vorgängen mit einer eigenen Abfrage.
 - Ein `update` ändert entweder den Status oder die Zuweisung. Nach einer erfolgreichen Schreibaktion führt ein Lesefehler immer zu 502.
+- Ausnahme vom kanonischen Datenmodell, vom Projektinhaber entschieden und nur für `jira/meta`: Die Pipeline liefert Jira-Einstellungen des Bereichs (Typen, Felder, Prioritäten, Status), weil es dafür kein kanonisches Objekt gibt. Sie sendet nur GET-Anfragen, gibt keine Vorgangsinhalte und keine Personendaten zurück und ist nicht an Connector oder Agent angebunden.
 
 **Alternativen:** Jira-Node; Site-URL im Repo.
 
