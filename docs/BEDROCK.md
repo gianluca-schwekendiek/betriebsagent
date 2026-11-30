@@ -1,0 +1,142 @@
+# AWS Bedrock für den Test in Meilenstein 3 vorbereiten
+
+Stand: 30.11.2026. „Du“ meint den Projektinhaber. Quelle ist die AWS-Doku, die Menünamen stehen wie in deren englischer Fassung.
+
+- Ungeprüft: die Seiten hinter der AWS-Anmeldung und die Policy in Abschnitt 2. Geprüft ist nur, dass sie gültiges JSON ist.
+- **Nie in den Chat, ins Repo oder in `.env`:** Passwörter, Schlüssel und MFA-Codes. Auch die Konto-ID wird dort nicht gebraucht.
+- **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitt 4, sonst ist der Schlüssel schon abgelaufen.
+
+| Angabe für die App | Wert | Geheim? |
+| --- | --- | --- |
+| Region | `eu-central-1` (Frankfurt) | nein |
+| Modell | `eu.anthropic.claude-haiku-5-5` (vorläufig) | nein |
+| Kurzlebiger Bedrock-API-Schlüssel | entsteht erst am Testtag | **ja** |
+
+## 1. Konto und Zahlungsart
+
+1. **Konto anlegen (falls noch keins da ist):** Öffne [Sign up for AWS (advanced)](https://signin.aws.amazon.com/signup?request_type=register) und folge der [Anleitung](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html).
+   - Nimm nicht „Sign up for AWS (new)“. Laut [Vergleich](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html) fehlen dort AWS Marketplace und die freie Regionswahl.
+   - Hast du schon ein „new“-Konto, frag nach, bevor du etwas umstellst.
+2. **Tarif wählen:** Der [Free plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) schließt bestimmte Marketplace-Angebote aus. Im Paid plan sind alle Dienste verfügbar. Er kostet Geld, sobald das Guthaben verbraucht ist oder für einen Dienst nicht gilt. Nicht bekannt ist, ob Claude im Free plan läuft und ob das Guthaben für Claude gilt. Die Wahl triffst du.
+3. **Root-Nutzer absichern:** Melde dich als Root-Nutzer an. Klicke oben rechts auf den Kontonamen, dann auf **Security credentials** und unter **Multi-Factor Authentication (MFA)** auf **Assign MFA device** ([Anleitung](https://docs.aws.amazon.com/IAM/latest/UserGuide/enable-virt-mfa-for-root.html)). Lege keine Access Keys an.
+4. **Konto-ID notieren:** Auf derselben Seite steht unter **Account details** die **AWS account ID**. Du brauchst sie in Abschnitt 2.
+5. **Zahlungsart prüfen:** Das geht unter [Payment preferences](https://console.aws.amazon.com/billing/home#/paymentpreferences). Sie muss für AWS Marketplace gültig sein.
+6. **Kostenwarnung einrichten:** Öffne [Billing and Cost Management](https://console.aws.amazon.com/cost-management/). Weiter mit **Budgets** → **Create budget** → **Use a template (simplified)** → **Monthly cost budget** ([Anleitung](https://docs.aws.amazon.com/cost-management/latest/userguide/budget-templates.html)). Den Betrag legst du fest, zum Schluss **Create budget**.
+   - Filtere nicht nur nach „Amazon Bedrock“, denn Claude wird über AWS Marketplace abgerechnet.
+   - Das Budget warnt nur. Verlass dich nicht darauf, dass es weitere Kosten verhindert.
+
+## 2. IAM-Nutzer mit wenigen Rechten
+
+AWS empfiehlt für Menschen befristete Zugangsdaten. Für diesen einen Test genügt als einfachere Lösung ein IAM-Nutzer mit MFA und **ohne Access Keys**. Richte ihn mit einer Admin-Identität ein. Gibt es noch keine, geht es einmalig als Root-Nutzer. Für alltägliche Aufgaben soll Root laut AWS nicht verwendet werden.
+
+### Policy anlegen
+
+1. Öffne die [IAM-Konsole](https://console.aws.amazon.com/iam/) und wähle **Policies** → **Create policy** → **JSON** ([Anleitung](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_create-console.html)).
+2. Ersetze den vorhandenen Text durch die Policy unten. Ersetze darin `KONTO_ID` an **drei** Stellen durch deine Konto-ID.
+3. Behebe angezeigte Fehler und wähle **Next**. Gib als Namen `bedrock-haiku-eu-test` ein und wähle **Create policy**.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeEuProfile",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-central-1:KONTO_ID:project/*"
+      ]
+    },
+    {
+      "Sid": "InvokeModelOnlyThroughEuProfile",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:eu-central-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-south-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-south-2::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-west-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-west-3::foundation-model/anthropic.claude-haiku-5-5"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "bedrock:InferenceProfileArn": "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.anthropic.claude-haiku-5-5"
+        }
+      }
+    },
+    {
+      "Sid": "UseShortTermApiKeys",
+      "Effect": "Allow",
+      "Action": "bedrock:CallWithBearerToken",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "bedrock:bearerTokenType": "SHORT_TERM" } }
+    },
+    {
+      "Sid": "SubscribeToHaikuOnce",
+      "Effect": "Allow",
+      "Action": "aws-marketplace:Subscribe",
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": { "aws-marketplace:ProductId": ["prod-6cyn7tgqazjhu"] }
+      }
+    },
+    {
+      "Sid": "ManageSubscriptionOnce",
+      "Effect": "Allow",
+      "Action": ["aws-marketplace:Unsubscribe", "aws-marketplace:ViewSubscriptions"],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+- Die sechs Regionen sind laut [Modellkarte](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html) die Ziele des EU-Profils, wenn es von Frankfurt aus aufgerufen wird. Auch die Produkt-ID stammt von dort.
+- `project/*` ist enthalten, weil AWS auch Rechte am Standardprojekt verlangt und dessen ARN nicht bekannt ist.
+- Streaming ist nicht erlaubt, weil die App ein festes Token-Limit setzen soll.
+- Die letzten beiden Blöcke (`SubscribeToHaikuOnce`, `ManageSubscriptionOnce`) kannst du entfernen, sobald das Modell freigeschaltet ist.
+- Meldet der Test `AccessDeniedException`, erweitere die Rechte nicht auf Verdacht. Zuerst wird die Ursache geklärt.
+
+### Nutzer anlegen
+
+Die Schritte folgen der [AWS-Anleitung für einen Notfallnutzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/getting-started-emergency-iam-user.html). **Zwei Dinge übernimmst du daraus nicht:** die Rechte `AdministratorAccess` und das Entfernen des Passwort-Häkchens.
+
+1. Wähle in der IAM-Konsole **Users** → **Create user** und gib als Namen `bedrock-test` ein.
+2. Wähle **Provide user access to the AWS Management Console** und danach **I want to create an IAM user**.
+3. Wähle **Autogenerated password**. Das Häkchen bei **User must create a new password at next sign-in (recommended)** bleibt gesetzt. Geh dann weiter zu **Set permissions**.
+4. Wähle **Add user to group** → **Create group** und gib als Gruppennamen `bedrock-test` ein.
+5. Wähle unter **Permissions policies** nur diese beiden Einträge aus:
+   - `bedrock-haiku-eu-test`
+   - `AmazonBedrockReadOnly` (für die Bedrock-Konsole)
+6. Wähle **Create user group**, dann die neue Gruppe, danach **Next** und **Create user**.
+7. Bewahre Anmeldeadresse, Nutzername und Passwort sicher auf, zum Beispiel in einem Passwortmanager. Wenn du die CSV-Datei herunterlädst, lösche sie danach.
+
+### MFA einrichten
+
+Wähle **Users** → `bedrock-test` → **Security Credentials** → **Assign MFA device**. Für eine Authenticator-App wählst du **Authenticator app** ([Anleitung](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_enable_virtual.html)). AWS empfiehlt Passkeys oder Sicherheitsschlüssel, wenn du sie nutzen kannst.
+
+## 3. Lizenzbedingungen
+
+1. Lies auf der Seite [Bedingungen für Drittanbieter-Modelle](https://aws.amazon.com/legal/bedrock/third-party-models/) den Abschnitt **Anthropic** (am 30.11.2026 in der Fassung vom 18.08.2025) und dazu die [AWS Service Terms](https://aws.amazon.com/service-terms/).
+2. Laut Anthropic sind die Dienste nicht für Verbraucher gedacht. Für Kunden im EWR ist Anthropic Ireland, Limited der Vertragspartner. Ob das zu deiner Nutzung passt, musst du selbst prüfen, im Zweifel mit rechtlichem Rat.
+3. **Rufe das Modell noch nicht auf, auch nicht im Playground.** Mit dem ersten Aufruf stimmst du den Bedingungen zu. Dieser Aufruf folgt erst im Test, nach deiner Freigabe. Die Freischaltung kann danach bis zu 15 Minuten dauern.
+4. Das Anthropic-Formular zum Verwendungszweck verlangt AWS [nur für Modelle vor Claude Opus 4.7](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html). Annahme: Für Haiku 5.5 ist es nicht nötig.
+
+## 4. Erst am Testtag: Schlüssel erzeugen
+
+1. Melde dich als Nutzer `bedrock-test` an und öffne die [Bedrock-Konsole](https://console.aws.amazon.com/bedrock).
+2. Stelle zuerst die Region `eu-central-1` (Frankfurt) ein. Der Schlüssel gilt nur in der Region, in der er erzeugt wurde.
+3. Wähle **API keys** → **Short-term API keys** → **Generate short-term API keys** ([Anleitung](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-generate.html)). Der Schlüssel gilt höchstens 12 Stunden und nur bis zum Ende der Konsolensitzung.
+4. Gib den Schlüssel in einem eigenen PowerShell-Fenster verdeckt ein, nicht in Claude Code. **Den Befehl dafür gibt es noch nicht.** Er entsteht in Meilenstein 3 und wird dann hier ergänzt.
+
+Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeldet, wird später entschieden.
+
+## Checkliste
+
+- [ ] Konto mit „advanced“ angelegt oder vorhandenes Konto geklärt
+- [ ] Tarif gewählt, Zahlungsart geprüft, Kostenwarnung eingerichtet
+- [ ] MFA für den Root-Nutzer eingerichtet, keine Access Keys angelegt
+- [ ] Policy `bedrock-haiku-eu-test` angelegt, `KONTO_ID` dreimal ersetzt
+- [ ] Nutzer `bedrock-test` nur mit den beiden genannten Policies angelegt, MFA eingerichtet
+- [ ] Lizenzbedingungen gelesen, Modell noch nicht aufgerufen
