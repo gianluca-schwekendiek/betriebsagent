@@ -1,30 +1,46 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../api/client'
+import { useEffect } from 'react'
+import { api, ApiError } from '../api/client'
+import { SESSION_KEY } from '../auth/session'
 
 /** The pages ask for new data regularly; live updates follow in milestone 8. */
 export const POLL_MS = 5000
 
-const POLLING = { refetchInterval: POLL_MS, staleTime: 0 } as const
+// gcTime 0: nothing stays in memory after leaving a page, for example for the next user.
+const POLLING = { refetchInterval: POLL_MS, staleTime: 0, gcTime: 0 } as const
 const WORK_KEY = ['work'] as const
+const NO_ACCESS = [401, 403, 404]
+
+/** Without access, only the error remains: earlier data must no longer be shown. */
+function useWork<T>(key: readonly string[], queryFn: () => Promise<T>) {
+  const queryClient = useQueryClient()
+  const query = useQuery({ queryKey: [...WORK_KEY, ...key], queryFn, ...POLLING })
+  const status = query.error instanceof ApiError ? query.error.status : 0
+  useEffect(() => {
+    // The session has ended: RequireStage leads to the login page.
+    if (status === 401) void queryClient.invalidateQueries({ queryKey: SESSION_KEY })
+  }, [status, queryClient])
+  return {
+    data: NO_ACCESS.includes(status) ? undefined : query.data,
+    error: query.error,
+    isPending: query.isPending,
+  }
+}
 
 export function useApprovals(scope: 'open' | 'all') {
-  return useQuery({
-    queryKey: [...WORK_KEY, 'approvals', scope],
-    queryFn: () => api.approvals(scope),
-    ...POLLING,
-  })
+  return useWork(['approvals', scope], () => api.approvals(scope))
 }
 
 export function useApproval(id: string) {
-  return useQuery({ queryKey: [...WORK_KEY, 'approval', id], queryFn: () => api.approval(id), ...POLLING })
+  return useWork(['approval', id], () => api.approval(id))
 }
 
 export function useCases() {
-  return useQuery({ queryKey: [...WORK_KEY, 'cases'], queryFn: api.cases, ...POLLING })
+  return useWork(['cases'], api.cases)
 }
 
 export function useCase(id: string) {
-  return useQuery({ queryKey: [...WORK_KEY, 'case', id], queryFn: () => api.case(id), ...POLLING })
+  return useWork(['case', id], () => api.case(id))
 }
 
 /** Reloads everything after an own action, also after a conflict. */

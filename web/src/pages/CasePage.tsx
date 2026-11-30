@@ -36,7 +36,7 @@ export function CasePage() {
   return (
     <>
       <Panel title="Vorgang">
-        {query.isError && <Alert>Nicht aktuell: {query.error.message}</Alert>}
+        {query.error !== null && <Alert>Nicht aktuell: {query.error.message}</Alert>}
         <TestDataNote model={item.model} />
         <dl>
           <Field label="Status">

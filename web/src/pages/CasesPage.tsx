@@ -63,7 +63,7 @@ export function CasesPage() {
         <RequestForm />
       </Panel>
       <Panel title="Vorgänge">
-        {cases.isError && <Alert>{cases.error.message}</Alert>}
+        {cases.error !== null && <Alert>{cases.error.message}</Alert>}
         {cases.isPending && <p className="text-sm text-slate-600">Lade …</p>}
         {cases.data?.length === 0 && <p className="text-sm text-slate-600">Noch keine Vorgänge.</p>}
         <ul className="divide-y divide-slate-200">

@@ -132,6 +132,69 @@ it('shows request, answer and the complete history as plain text', async () => {
   expect(items[3]).toContain('future.kind')
 })
 
+const PAGES = [
+  { path: '/freigaben', source: 'GET /api/approvals?scope=open', body: [approval()] },
+  { path: '/freigaben/a1', source: 'GET /api/approvals/a1', body: approval() },
+  { path: '/vorgaenge', source: 'GET /api/cases', body: [caseDetail({ title: 'Drucker defekt' })] },
+  { path: '/vorgaenge/c1', source: 'GET /api/cases/c1', body: caseDetail({ request_text: 'Drucker defekt' }) },
+]
+
+it.each(PAGES.flatMap((page) => [403, 404].map((status) => ({ ...page, status }))))(
+  'hides earlier data on $path after $status, but keeps it after a server error',
+  async ({ path, source, body, status }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let answer: { status?: number; body: unknown } = { body }
+    renderApp(path, { [source]: () => answer })
+    expect((await screen.findAllByText('Drucker defekt')).length).toBeGreaterThan(0)
+
+    answer = { status: 503, body: { detail: 'Gerade nicht erreichbar.' } }
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(await screen.findByText(/Gerade nicht erreichbar/)).toBeInTheDocument()
+    expect(screen.getAllByText('Drucker defekt').length).toBeGreaterThan(0)
+
+    answer = { status, body: { detail: 'Kein Zugriff.' } }
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(await screen.findByText('Kein Zugriff.')).toBeInTheDocument()
+    expect(screen.queryByText('Drucker defekt')).not.toBeInTheDocument()
+  },
+)
+
+it.each(PAGES)('leads to the login page if the session ends on $path', async ({ path, source, body }) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let signedIn = true
+  const session = { stage: 'authenticated', csrf_token: 'csrf', user: null }
+  renderApp(path, {
+    'GET /api/auth/session': () => ({
+      body: signedIn ? session : { stage: 'anonymous', csrf_token: null, user: null },
+    }),
+    [source]: () => (signedIn ? { body } : { status: 401, body: { detail: 'Nicht angemeldet.' } }),
+  })
+  expect((await screen.findAllByText('Drucker defekt')).length).toBeGreaterThan(0)
+  signedIn = false
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(await screen.findByLabelText('Passwort')).toBeInTheDocument()
+  expect(screen.queryByText('Drucker defekt')).not.toBeInTheDocument()
+})
+
+it('keeps no data in memory after leaving a page', async () => {
+  let available = true
+  renderApp('/vorgaenge/c1', {
+    'GET /api/cases': () => ({ body: [caseDetail({ title: 'Zum Vorgang' })] }),
+    'GET /api/cases/c1': () =>
+      available
+        ? { body: caseDetail({ request_text: 'Text der Anfrage' }) }
+        : { status: 503, body: { detail: 'Gerade nicht erreichbar.' } },
+  })
+  expect(await screen.findByText('Text der Anfrage')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Vorgänge' }))
+  const link = await screen.findByRole('link', { name: 'Zum Vorgang' })
+  available = false
+  await userEvent.click(link)
+  // With old data, the page would say "Nicht aktuell: …" instead.
+  expect(await screen.findByText('Gerade nicht erreichbar.')).toBeInTheDocument()
+  expect(screen.queryByText('Text der Anfrage')).not.toBeInTheDocument()
+})
+
 it('has a navigation for signed-in users and keeps the AI notice', async () => {
   renderApp('/', {})
   const navigation = await screen.findByRole('navigation', { name: 'Hauptnavigation' })

@@ -29,7 +29,7 @@ export function ApprovalsPage() {
         />
         Auch erledigte anzeigen
       </label>
-      {approvals.isError && <Alert>{approvals.error.message}</Alert>}
+      {approvals.error !== null && <Alert>{approvals.error.message}</Alert>}
       {approvals.isPending && <p className="text-sm text-slate-600">Lade …</p>}
       {approvals.data?.length === 0 && <p className="text-sm text-slate-600">Keine Freigaben vorhanden.</p>}
       <ul className="divide-y divide-slate-200">

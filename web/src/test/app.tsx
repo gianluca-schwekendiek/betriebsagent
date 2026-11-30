@@ -104,8 +104,8 @@ export function renderApp(path: string, answers: Record<string, Answer>): SentRe
       if (method !== 'GET') sent.push({ path: url, body })
       const answer = answers[`${method} ${url}`]
       let result: ReturnType<Answer> = { status: 404, body: { detail: 'Nicht gefunden.' } }
-      if (url === '/api/auth/session') result = { body: session }
-      else if (answer !== undefined) result = answer(body)
+      if (answer !== undefined) result = answer(body)
+      else if (url === '/api/auth/session') result = { body: session }
       return new Response(JSON.stringify(result.body), {
         status: result.status ?? 200,
         headers: { 'Content-Type': 'application/json' },

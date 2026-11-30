@@ -265,7 +265,7 @@ export function ApprovalPage() {
   return (
     <>
       <Panel title="Ticket anlegen">
-        {query.isError && <Alert>Nicht aktuell: {query.error.message}</Alert>}
+        {query.error !== null && <Alert>Nicht aktuell: {query.error.message}</Alert>}
         <dl className="grid gap-x-4 sm:grid-cols-2">
           <Field label="Zielsystem">{approval.system}</Field>
           <Field label="Status">{APPROVAL_STATUS[approval.status]}</Field>
