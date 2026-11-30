@@ -17,3 +17,5 @@ docker compose exec api python -m app.connectors.cli create-ticket --system mock
 **Alternativen:** `approvals` und `audit` vorziehen; die Schreib-Abnahme nach M3 verschieben; getrennte Interfaces zum Lesen und Schreiben.
 
 **Folgen:** Die Log-Zeile ersetzt keinen Audit-Eintrag. `--confirm` ist eine bewusste Bestätigung, aber kein technischer Nachweis, dass ein Mensch den Befehl gestartet hat. M3 hebt die Ausnahme auf: Schreibaktionen laufen dann nur noch über `approvals`, und der Contract und die Schreibbefehle der CLI werden angepasst.
+
+**Einmalige Ausnahme am 30.11.2026:** Der Befehl, der `SCRUM-7` in Jira angelegt hat, wurde auf ausdrückliche Anweisung des Projektinhabers nicht von einem Menschen gestartet. Das gilt nicht für weitere Schreibaktionen.

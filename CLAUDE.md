@@ -114,6 +114,7 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Zugangsdaten der Testnutzer (nur für Menschen) | `docker compose run --rm dev test-logins` |
 | Lockfiles aktualisieren | `docker compose run --rm dev lock` |
 | Web-UI | https://localhost:8443 |
+| n8n-Editor | https://n8n.localhost:8443 |
 
 ## Tests und Abnahme
 
