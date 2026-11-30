@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from app.agent.interface import AgentResult, ProposedAction
 from app.api.interface import create_app
@@ -232,6 +233,61 @@ async def test_action_is_blocked_if_n8n_is_not_ready_in_time(
     assert (done.status, done.code) == ("needs_human", "not_executed")
     assert world.writer.writes == []
     assert ("execution.blocked", "execution_expired") in await world.events(case)
+
+
+@pytest.mark.parametrize("method", ["system_to_execute", "_claim"])
+async def test_a_database_error_before_the_claim_only_delays_the_write(
+    world: World, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    monkeypatch.setattr(runtime_module, "_READY_POLL_SECONDS", 0.01)
+    caplog.set_level(logging.DEBUG)
+    original, calls = getattr(world.approvals, method), 0
+
+    async def fail_first(approval_id: uuid.UUID) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OperationalError(SECRET_TEXT, {}, Exception(SECRET_TEXT))
+        return await original(approval_id)
+
+    monkeypatch.setattr(world.approvals, method, fail_first)
+    case = await world.proposed()
+    await world.decide(case)
+    await world.step()
+    assert calls == 2
+    assert len(world.writer.writes) == 1
+    assert (await world.case(case)).status == "completed"
+    assert SECRET_TEXT not in caplog.text
+
+
+async def test_a_claim_without_confirmation_is_never_sent(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The claim was committed, but the connection broke before the confirmation arrived."""
+    monkeypatch.setattr(runtime_module, "_READY_POLL_SECONDS", 0.01)
+    claim, calls = world.approvals._claim, 0
+
+    async def lose_first_confirmation(approval_id: uuid.UUID) -> Any:
+        nonlocal calls
+        calls += 1
+        result = await claim(approval_id)
+        if calls == 1:
+            raise OperationalError("statement", {}, Exception("connection lost"))
+        return result
+
+    monkeypatch.setattr(world.approvals, "_claim", lose_first_confirmation)
+    case = await world.proposed()
+    await world.decide(case)
+    await world.runtime.dispatch_once()
+
+    async def repeated() -> bool:
+        return calls == 2
+
+    await wait_until(repeated)
+    await world.sql("UPDATE approvals.executions SET deadline_at = clock_timestamp()")
+    await world.step()
+    assert (await world.case(case)).status == "unclear"
+    assert world.writer.writes == []
 
 
 @pytest.mark.parametrize(

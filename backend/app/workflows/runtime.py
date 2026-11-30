@@ -7,6 +7,8 @@ import uuid
 from collections.abc import Coroutine
 from typing import Any, Final
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.agent.interface import ModelClient
 from app.approvals.interface import (
     ApprovalNotFoundError,
@@ -146,25 +148,37 @@ class WorkflowRuntime:
         return await run_step("propose", _without_content("propose", propose))
 
     async def _execute(self, run_step: RunStep, approval_id: str) -> str:
-        async def wait_until_ready() -> str:
-            return await self._wait_until_ready(uuid.UUID(approval_id))
-
         async def execute() -> str:
-            return await self._execute_once(uuid.UUID(approval_id))
+            return await self._execute_when_ready(uuid.UUID(approval_id))
 
-        await run_step("wait_until_ready", _without_content("wait_until_ready", wait_until_ready))
+        # A single step: the engine would not repeat a finished readiness check after a restart.
         outcome = await run_step("execute", _without_content("execute", execute))
         self.wake()
         return outcome
 
-    async def _wait_until_ready(self, approval_id: uuid.UUID) -> str:
+    async def _execute_when_ready(self, approval_id: uuid.UUID) -> str:
+        """Database errors only delay the execution.
+
+        Repeating is safe: if there is a claim, `execute_once` never calls the external system.
+        """
+        while True:
+            try:
+                await self._wait_until_ready(approval_id)
+                return await self._execute_once(approval_id)
+            except (SQLAlchemyError, OSError) as exc:
+                # Only the type: the message could contain content.
+                log.error(
+                    "execution delayed approval_id=%s error=%s", approval_id, type(exc).__name__
+                )
+            await asyncio.sleep(_READY_POLL_SECONDS)
+
+    async def _wait_until_ready(self, approval_id: uuid.UUID) -> None:
         """Wait without a claim, so a starting n8n does not use up the only attempt."""
         while True:
             system = await self._approvals.system_to_execute(approval_id)
-            if system is None:
-                return "nothing_to_execute"
-            if await self._executor.is_ready(system):
-                return "ready"
+            # None: there is nothing left to execute, and `execute_once` returns the reason.
+            if system is None or await self._executor.is_ready(system):
+                return
             await asyncio.sleep(_READY_POLL_SECONDS)
 
     async def _execute_once(self, approval_id: uuid.UUID) -> str:

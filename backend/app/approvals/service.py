@@ -5,8 +5,10 @@ All deadlines use the database clock. Every state change stores its event in the
 
 import asyncio
 import hmac
+import itertools
 import logging
 import re
+import time
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -52,7 +54,7 @@ from app.core.settings import Settings
 log = logging.getLogger("app.approvals")
 
 _POLL_SECONDS: Final = 1.0
-_SAVE_ATTEMPTS: Final = 5
+_MAX_SAVE_PAUSE_SECONDS: Final = 5.0
 _LIST_LIMIT: Final = 200
 _MAX_REASON_LENGTH: Final = 2_000
 _EXTERNAL_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -414,8 +416,13 @@ class ApprovalService:
         return cast("Outcome", execution.outcome)
 
     async def _save_result(self, claim: _Claim, result: PerformResult) -> Outcome:
-        """Only saving is repeated, never the call. Otherwise the row stays open."""
-        for attempt in range(1, _SAVE_ATTEMPTS + 1):
+        """Only saving is repeated, never the call, for as long as a claim is valid.
+
+        A late result still replaces "unknown". Without a saved result, the row stays open and
+        becomes "unknown" after its deadline.
+        """
+        give_up_at = time.monotonic() + self._claim_for.total_seconds()
+        for attempt in itertools.count(1):
             try:
                 return await self._store_result(claim, result)
             except (SQLAlchemyError, OSError) as exc:
@@ -425,9 +432,9 @@ class ApprovalService:
                     attempt,
                     type(exc).__name__,
                 )
-                if attempt == _SAVE_ATTEMPTS:
+                if time.monotonic() >= give_up_at:
                     raise
-                await asyncio.sleep(attempt)
+            await asyncio.sleep(min(attempt, _MAX_SAVE_PAUSE_SECONDS))
         raise AssertionError  # unreachable
 
     async def _store_result(self, claim: _Claim, result: PerformResult) -> Outcome:

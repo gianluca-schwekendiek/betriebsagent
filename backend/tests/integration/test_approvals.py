@@ -533,6 +533,44 @@ async def test_only_saving_is_repeated_after_a_database_error(
     assert (attempts, len(performer.calls)) == (2, 1)
 
 
+async def test_the_result_survives_a_longer_database_outage(
+    database: Database, approvals: ApprovalService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service_module, "_MAX_SAVE_PAUSE_SECONDS", 0.01)
+    info, performer = await _approved(database, approvals), Performer()
+    store = approvals._store_result
+    attempts = 0
+
+    async def unavailable(*args: Any) -> Any:
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 20:
+            raise OperationalError("statement", {}, Exception("connection refused"))
+        return await store(*args)
+
+    monkeypatch.setattr(approvals, "_store_result", unavailable)
+    assert await approvals.execute_once(info.id, performer) == "executed"
+    execution = (await approvals.get(info.id, _decider())).execution
+    assert execution is not None
+    assert (execution.external_id, len(performer.calls)) == ("T-1", 1)
+
+
+async def test_without_a_saved_result_the_outcome_is_unknown(
+    database: Database, fast: ApprovalService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service_module, "_MAX_SAVE_PAUSE_SECONDS", 0.01)
+    info, performer = await _approved(database, fast), Performer()
+
+    async def unavailable(*_args: Any) -> Any:
+        raise OperationalError("statement", {}, Exception("connection refused"))
+
+    monkeypatch.setattr(fast, "_store_result", unavailable)
+    with pytest.raises(OperationalError):
+        await fast.execute_once(info.id, performer)
+    assert await fast.execute_once(info.id, performer) == "unknown"
+    assert len(performer.calls) == 1
+
+
 async def _execute_with_overdue_claim(
     database: Database,
     approvals: ApprovalService,
