@@ -13,7 +13,7 @@ from app.approvals.actions import (
     UnknownActionVersionError,
     validate_action,
 )
-from app.approvals.service import ApprovalService, may_decide
+from app.approvals.service import ApprovalService, approval_id_for, may_decide
 from app.approvals.types import (
     ApprovalConflictError,
     ApprovalError,
@@ -24,6 +24,7 @@ from app.approvals.types import (
     Decider,
     Decision,
     DecisionKind,
+    DeletionBlockedError,
     ExecutionInfo,
     ExecutionNotAllowedError,
     NewApproval,
@@ -51,6 +52,7 @@ __all__ = [
     "Decider",
     "Decision",
     "DecisionKind",
+    "DeletionBlockedError",
     "ExecutionInfo",
     "ExecutionNotAllowedError",
     "InvalidActionError",
@@ -63,6 +65,7 @@ __all__ = [
     "ResolutionRequest",
     "UnknownActionVersionError",
     "UnsettledApproval",
+    "approval_id_for",
     "may_decide",
     "validate_action",
 ]

@@ -13,6 +13,8 @@ import httpx2
 import pyotp
 import pytest
 
+from tests.e2e.support import run_cli
+
 BASE_URL = os.environ.get("E2E_BASE_URL", "https://localhost:8443")
 CA_FILE = os.environ.get("E2E_CA_FILE", "")
 
@@ -57,7 +59,7 @@ def e2e_user() -> Iterator[tuple[str, str]]:
         stdin=password,
     )
     yield email, password
-    _cli("delete-person", "--email", email, "--yes")
+    run_cli("app.privacy.cli", "delete-person", "--email", email, "--yes")
 
 
 def test_web_ui_is_served_with_spa_fallback_and_csp() -> None:

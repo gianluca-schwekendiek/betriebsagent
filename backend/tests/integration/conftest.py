@@ -42,7 +42,7 @@ async def database(migrated: Settings) -> AsyncIterator[Database]:
             text(
                 "TRUNCATE auth.sessions, auth.recovery_codes, auth.user_roles,"
                 " auth.user_areas, auth.users, approvals.executions, approvals.approvals,"
-                " workflows.cases"
+                " workflows.cases, privacy.retention_runs, privacy.erasure_jobs"
             )
         )
     yield db

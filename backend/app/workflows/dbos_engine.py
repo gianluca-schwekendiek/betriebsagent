@@ -72,14 +72,26 @@ class DbosEngine:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._workflows: dict[str, Callable[[str], Coroutine[Any, Any, str]]] = {}
-        self._tasks: set[asyncio.Task[Any]] = set()
+        self._tasks: dict[str, asyncio.Task[Any]] = {}
+
+    def _track(self, workflow_id: str, task: asyncio.Task[Any]) -> None:
+        def forget(done: asyncio.Task[Any]) -> None:
+            if self._tasks.get(workflow_id) is done:
+                del self._tasks[workflow_id]
+
+        self._tasks[workflow_id] = task
+        task.add_done_callback(forget)
+
+    async def _cancel(self, tasks: Sequence[asyncio.Task[Any]]) -> None:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     def _register(self, process: ProcessDefinition) -> Callable[[str], Coroutine[Any, Any, str]]:
         async def workflow(argument: str) -> str:
-            task = asyncio.current_task()
-            if task is not None:
-                self._tasks.add(task)
-                task.add_done_callback(self._tasks.discard)
+            workflow_id, task = DBOS.workflow_id, asyncio.current_task()
+            if workflow_id is not None and task is not None:
+                self._track(workflow_id, task)
             return await process.run(_run_step, argument)
 
         decorator = DBOS.workflow(name=process.name, max_recovery_attempts=process.max_recoveries)
@@ -110,15 +122,16 @@ class DbosEngine:
         return "running" if status.status in _ACTIVE and is_current else "failed"
 
     async def delete(self, workflow_id: str) -> None:
+        # A running workflow would try to store results for the deleted data.
+        task = self._tasks.get(workflow_id)
+        if task is not None:
+            await self._cancel([task])
         await DBOS.delete_workflow_async(workflow_id)
 
     async def shutdown(self) -> None:
         # DBOS does not stop workflows on this event loop. A cancelled step is not stored, so the
         # workflow stays pending and continues after the next launch.
-        tasks = [task for task in self._tasks if not task.done()]
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await self._cancel(list(self._tasks.values()))
         DBOS.destroy(destroy_registry=True)
         # DBOS replaced the thread pool of this event loop and has just closed it.
         asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor())

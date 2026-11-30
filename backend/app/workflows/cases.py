@@ -4,19 +4,21 @@ import logging
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final, Literal, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.interface import AgentResult, AgentStep, ModelClient
 from app.approvals.interface import (
     ApprovalService,
+    DeletionBlockedError,
     InvalidActionError,
     NewApproval,
     UnsettledApproval,
+    approval_id_for,
 )
 from app.audit.interface import Actor, NewEvent, append_event, event_id
 from app.core.db import Database
@@ -32,6 +34,8 @@ MAX_REQUEST_LENGTH: Final = 10_000
 _MAX_ANSWER_LENGTH: Final = 20_000
 _MAX_REASON_LENGTH: Final = 2_000
 _RUN_NO: Final = 1
+# Only in the database: such cases have no content and are never shown.
+_DELETING: Final = "deleting"
 _LIST_LIMIT: Final = 200
 _CLOSED: Final = frozenset({"completed", "needs_human"})
 _EVENT_KINDS: Final[dict[str, str]] = {
@@ -47,7 +51,11 @@ class CaseNotFoundError(Exception):
 
 
 class CaseConflictError(Exception):
-    """The same request ID was already used for another text."""
+    """The same request ID was already used for another text or a deleted case."""
+
+
+class CaseDeletionBlockedError(Exception):
+    """An execution is running, or its outcome is unknown and not resolved."""
 
 
 class InvalidRequestTextError(Exception):
@@ -83,6 +91,11 @@ def _info(row: Case) -> CaseInfo:
     )
 
 
+def approval_ids(case_id: uuid.UUID) -> list[uuid.UUID]:
+    """All approvals the case can have had, also after their deletion."""
+    return [approval_id_for(case_id, run_no) for run_no in range(1, _RUN_NO + 1)]
+
+
 def _storable(text: str, limit: int) -> str:
     """Model text: Postgres cannot store null characters."""
     return text.replace("\x00", "")[:limit]
@@ -98,6 +111,37 @@ def _settled_status(seen: UnsettledApproval) -> tuple[CaseStatus, str]:
             return "needs_human", "not_executed"
         case _:
             return "unclear", "unknown"
+
+
+class CaseRecords:
+    """Read access to cases for export and deletion; needs no model and no engine."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    async def list_by_user(self, user_id: uuid.UUID) -> list[CaseInfo]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Case)
+                .where(Case.requested_by == user_id, Case.status != _DELETING)
+                .order_by(Case.created_at)
+            )
+            return [_info(row) for row in rows]
+
+    async def list_ids_by_user(self, user_id: uuid.UUID) -> list[uuid.UUID]:
+        """Also cases that are being deleted, so an interrupted deletion can continue."""
+        async with self._db.transaction() as s:
+            rows = await s.scalars(select(Case.id).where(Case.requested_by == user_id))
+            return list(rows)
+
+    async def list_closed(self, older_than: timedelta) -> list[uuid.UUID]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Case.id)
+                .where(Case.closed_at <= func.clock_timestamp() - older_than)
+                .order_by(Case.closed_at)
+            )
+            return list(rows)
 
 
 class CaseService:
@@ -130,10 +174,10 @@ class CaseService:
             )
             row = await s.get_one(Case, case_id)
             if created is None:
-                if (row.request_text, row.area) != (text, area):
+                if row.status == _DELETING or (row.request_text, row.area) != (text, area):
                     raise CaseConflictError
                 return _info(row)
-            await append_event(
+            is_new = await append_event(
                 s,
                 NewEvent(
                     id=event_id(case_id, "created"),
@@ -144,13 +188,16 @@ class CaseService:
                     actor_user_id=user_id,
                 ),
             )
+            if not is_new:
+                # The history of a deleted case remains; a new case must not continue it.
+                raise CaseConflictError
             return _info(row)
 
     async def list_cases(self, areas: Collection[str]) -> list[CaseInfo]:
         async with self._db.transaction() as s:
             rows = await s.scalars(
                 select(Case)
-                .where(Case.area.in_(areas))
+                .where(Case.area.in_(areas), Case.status != _DELETING)
                 .order_by(Case.created_at.desc())
                 .limit(_LIST_LIMIT)
             )
@@ -158,7 +205,11 @@ class CaseService:
 
     async def get(self, case_id: uuid.UUID, areas: Collection[str]) -> CaseInfo:
         async with self._db.transaction() as s:
-            row = await s.scalar(select(Case).where(Case.id == case_id, Case.area.in_(areas)))
+            row = await s.scalar(
+                select(Case).where(
+                    Case.id == case_id, Case.area.in_(areas), Case.status != _DELETING
+                )
+            )
             if row is None:
                 raise CaseNotFoundError
             return _info(row)
@@ -269,6 +320,50 @@ class CaseService:
             code=code,
         )
         await append_event(session, event)
+
+    # ----- deletion -------------------------------------------------------------------
+
+    async def start_deletion(self, case_id: uuid.UUID, code: str) -> bool:
+        """Erase all content in one transaction. False: there is no such case.
+
+        The empty case remains as a marker until `finish_deletion`, so the deletion of the workflow
+        data can continue after a crash.
+        """
+        async with self._db.transaction() as s:
+            row = await s.get(Case, case_id, with_for_update=True)
+            if row is None:
+                return False
+            if row.status == _DELETING:
+                return True
+            try:
+                await self._approvals.delete_for_case(s, case_id)
+            except DeletionBlockedError:
+                raise CaseDeletionBlockedError from None
+            row.status = _DELETING
+            row.code = None
+            row.closed_at = None
+            row.request_text = ""
+            row.answer_text = None
+            row.model = None
+            event = NewEvent(
+                id=event_id(case_id, "deleted"),
+                case_id=case_id,
+                area=row.area,
+                kind="case.deleted",
+                actor="system",
+                code=code,
+            )
+            await append_event(s, event)
+            return True
+
+    async def finish_deletion(self, case_id: uuid.UUID) -> None:
+        async with self._db.transaction() as s:
+            await s.execute(delete(Case).where(Case.id == case_id, Case.status == _DELETING))
+
+    async def list_deleting(self) -> list[uuid.UUID]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(select(Case.id).where(Case.status == _DELETING))
+            return list(rows)
 
     # ----- follow-up work (dispatcher) ------------------------------------------------
 

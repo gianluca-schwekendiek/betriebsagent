@@ -16,12 +16,16 @@ class WorkflowsBase(DeclarativeBase):
 
 
 class Case(WorkflowsBase):
-    """One request and what became of it. Proposals and decisions belong to approvals."""
+    """One request and what became of it. Proposals and decisions belong to approvals.
+
+    deleting: the content is already erased; only the workflow data is still being deleted.
+    """
 
     __tablename__ = "cases"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('new', 'waiting', 'unclear', 'completed', 'needs_human')", name="status"
+            "status IN ('new', 'waiting', 'unclear', 'completed', 'needs_human', 'deleting')",
+            name="status",
         ),
         CheckConstraint(
             "(status IN ('completed', 'needs_human')) = (closed_at IS NOT NULL)", name="closed"

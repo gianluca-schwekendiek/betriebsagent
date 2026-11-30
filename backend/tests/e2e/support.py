@@ -11,8 +11,10 @@ from typing import Any
 
 import httpx2
 import pyotp
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, inspect, select, text
 
+from app.core.db import database_url
+from app.core.settings import Settings
 from mock_systems.config import MockSettings
 from mock_systems.models import SupportTicket
 
@@ -44,6 +46,29 @@ def ticket_numbers(marker: str) -> list[str]:
             return list(connection.execute(query).scalars())
     finally:
         engine.dispose()
+
+
+def tables_containing(database: str, value: str) -> list[str]:
+    """Tables in any schema of an application database with this text anywhere in a row."""
+    engine = create_engine(database_url(Settings(), database=database))
+    found: list[str] = []
+    try:
+        with engine.connect() as connection:
+            inspector = inspect(connection)
+            for schema in inspector.get_schema_names():
+                if schema == "information_schema":
+                    continue
+                for table in inspector.get_table_names(schema=schema):
+                    name = f'"{schema}"."{table}"'
+                    query = text(
+                        f"SELECT count(*) FROM {name} AS t"  # noqa: S608
+                        " WHERE position(CAST(:value AS text) IN CAST(t AS text)) > 0"
+                    )
+                    if connection.execute(query, {"value": value}).scalar_one() > 0:
+                        found.append(name)
+    finally:
+        engine.dispose()
+    return found
 
 
 class TestUser:

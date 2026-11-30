@@ -8,11 +8,12 @@ import hmac
 import logging
 import re
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal, cast
 
-from sqlalchemy import Result, Select, and_, func, or_, select
+from sqlalchemy import Result, Select, and_, delete, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,7 @@ from app.approvals.types import (
     ApprovedAction,
     Decider,
     Decision,
+    DeletionBlockedError,
     ExecutionInfo,
     ExecutionNotAllowedError,
     NewApproval,
@@ -122,6 +124,11 @@ def _fingerprint(row: Approval, args: dict[str, Any]) -> str:
     return fingerprint(row.action, row.action_version, row.system, row.area, args)
 
 
+def approval_id_for(case_id: uuid.UUID, run_no: int) -> uuid.UUID:
+    """The fixed ID of the approval of one agent run, also after its deletion."""
+    return uuid.uuid5(case_id, f"approval:{run_no}")
+
+
 def may_decide(action: str, decider: Decider) -> bool:
     rule = ACTION_RULES.get(action)
     return rule is not None and rule.area in decider.areas and bool(rule.roles & decider.roles)
@@ -177,7 +184,7 @@ class ApprovalService:
         args = action.model_dump(mode="json")
         now = await _db_now(session)
         row = Approval(
-            id=uuid.uuid5(new.case_id, f"approval:{new.run_no}"),
+            id=approval_id_for(new.case_id, new.run_no),
             case_id=new.case_id,
             run_no=new.run_no,
             area=new.area,
@@ -497,6 +504,84 @@ class ApprovalService:
         if request.external_id is not None and not _EXTERNAL_ID.fullmatch(request.external_id):
             raise InvalidActionError("external_id")
         return request.external_id
+
+    # ----- export and deletion --------------------------------------------------------
+
+    async def blocks_deletion(self, case_ids: Collection[uuid.UUID]) -> bool:
+        """Whether an execution in these cases is running or has an unresolved outcome."""
+        async with self._db.transaction() as s:
+            found = await s.scalar(
+                select(Execution.approval_id)
+                .join(Approval, Approval.id == Execution.approval_id)
+                .where(
+                    Approval.case_id.in_(case_ids),
+                    Execution.resolution.is_(None),
+                    or_(Execution.outcome.is_(None), Execution.outcome == "unknown"),
+                )
+                .limit(1)
+            )
+            return found is not None
+
+    async def delete_for_case(self, session: AsyncSession, case_id: uuid.UUID) -> None:
+        """Delete all approvals of a case with their executions, in the caller's transaction.
+
+        Open approvals are withdrawn first. The locks exclude a claim at the same time: it exists
+        before and blocks the deletion, or it finds no approval afterwards.
+        """
+        rows = list(
+            await session.scalars(
+                select(Approval).where(Approval.case_id == case_id).with_for_update()
+            )
+        )
+        withdrawn: list[Approval] = []
+        for row in rows:
+            execution = await session.get(Execution, row.id, with_for_update=True)
+            if execution is None:
+                if row.status in {"pending", "approved"}:
+                    withdrawn.append(row)
+            elif _execution_info(execution).final_outcome in {None, "unknown"}:
+                raise DeletionBlockedError
+        for row in withdrawn:
+            await _record(session, row, "cancelled", "approval.cancelled", "case_deleted")
+        await session.execute(delete(Approval).where(Approval.case_id == case_id))
+
+    async def export_for_cases(self, case_ids: Collection[uuid.UUID]) -> list[ApprovalInfo]:
+        """Everything about the approvals of these cases, for the export per person."""
+        query = (
+            select(Approval, Execution)
+            .outerjoin(Execution, Execution.approval_id == Approval.id)
+            .where(Approval.case_id.in_(case_ids))
+            .order_by(Approval.created_at)
+        )
+        async with self._db.transaction() as s:
+            pairs = _pairs(await s.execute(query))
+            return [_approval_info(row, execution) for row, execution in pairs]
+
+    async def export_decisions(self, user_id: uuid.UUID) -> list[dict[str, object]]:
+        """What a user decided or resolved in cases of others, without the content of others."""
+        query = (
+            select(Approval, Execution)
+            .outerjoin(Execution, Execution.approval_id == Approval.id)
+            .where(
+                Approval.requested_by != user_id,
+                or_(Approval.decided_by == user_id, Execution.resolved_by == user_id),
+            )
+            .order_by(Approval.created_at)
+        )
+        result: list[dict[str, object]] = []
+        async with self._db.transaction() as s:
+            for row, execution in _pairs(await s.execute(query)):
+                entry: dict[str, object] = {"approval_id": row.id, "case_id": row.case_id}
+                if row.decided_by == user_id:
+                    entry |= {"status": row.status, "decided_at": row.decided_at}
+                if execution is not None and execution.resolved_by == user_id:
+                    entry |= {
+                        "resolution": execution.resolution,
+                        "resolution_reason": execution.resolution_reason,
+                        "resolved_at": execution.resolved_at,
+                    }
+                result.append(entry)
+        return result
 
     # ----- follow-up work (dispatcher) ------------------------------------------------
 

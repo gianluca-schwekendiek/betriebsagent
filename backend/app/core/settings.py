@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     execution_claim_seconds: float = 120.0
     dispatcher_interval_seconds: float = 5.0
     proposal_max_recoveries: int = 3
+    # How often the API looks for erasure jobs and the daily deletion run.
+    privacy_interval_seconds: float = 5.0
     agent_model_mode: Literal["disabled", "scripted", "bedrock"] = "disabled"
     # Limits per agent run: model requests, tool calls and output tokens per response.
     agent_request_limit: int = 6

@@ -121,6 +121,7 @@ type = "protected"
 protected_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
+    "app.privacy",
 ]
 allowed_importers = []
 ignore_imports = ["app.** -> app.*.interface"]
@@ -133,6 +134,7 @@ source_modules = ["app.core"]
 forbidden_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
+    "app.privacy",
 ]
 
 [[tool.importlinter.contracts]]
@@ -161,6 +163,13 @@ name = "Only agent (reads) and workflows import app.connectors"
 type = "protected"
 protected_modules = ["app.connectors"]
 allowed_importers = ["app.agent", "app.workflows"]
+
+[[tool.importlinter.contracts]]
+id = "privacy-on-top"
+name = "Only api starts privacy; no business module imports it"
+type = "protected"
+protected_modules = ["app.privacy"]
+allowed_importers = ["app.api"]
 
 [[tool.importlinter.contracts]]
 id = "no-module-cycles"

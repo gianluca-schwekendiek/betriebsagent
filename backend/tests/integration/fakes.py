@@ -36,6 +36,8 @@ class FakeEngine:
         self.tasks: dict[str, asyncio.Task[str]] = {}
         self.forced: dict[str, WorkflowState] = {}
         self.is_running = False
+        self.deleted: list[str] = []
+        self.failing_deletes = 0
 
     async def launch(self, processes: Sequence[ProcessDefinition]) -> None:
         self.processes = {process.name: process for process in processes}
@@ -60,7 +62,12 @@ class FakeEngine:
         return "failed" if task.cancelled() or task.exception() else "finished"
 
     async def delete(self, workflow_id: str) -> None:
+        if self.failing_deletes > 0:
+            self.failing_deletes -= 1
+            msg = "engine database not reachable"
+            raise OSError(msg)
         self.tasks.pop(workflow_id, None)
+        self.deleted.append(workflow_id)
 
     async def finish(self) -> None:
         await asyncio.gather(*self.tasks.values(), return_exceptions=True)

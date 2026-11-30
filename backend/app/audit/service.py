@@ -54,10 +54,11 @@ def event_id(case_id: uuid.UUID, key: str) -> uuid.UUID:
     return uuid.uuid5(case_id, key)
 
 
-async def append_event(session: AsyncSession, event: NewEvent) -> None:
+async def append_event(session: AsyncSession, event: NewEvent) -> bool:
     """Add an event in the caller's transaction, so it commits together with the change.
 
-    Writing the same event again has no effect. The same ID with different data is an error.
+    Writing the same event again has no effect and returns False. The same ID with different data
+    is an error.
     """
     if event.cost_usd is not None:
         event = replace(event, cost_usd=event.cost_usd.quantize(_COST_STEP))
@@ -69,10 +70,11 @@ async def append_event(session: AsyncSession, event: NewEvent) -> None:
         .returning(CaseEvent.id)
     )
     if inserted is not None:
-        return
+        return True
     existing = await session.scalar(select(CaseEvent).where(CaseEvent.id == event.id))
     if existing is None or any(getattr(existing, key) != value for key, value in values.items()):
         raise EventConflictError(str(event.id))
+    return False
 
 
 def _recorded(row: CaseEvent) -> RecordedEvent:

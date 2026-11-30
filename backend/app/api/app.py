@@ -18,6 +18,7 @@ from app.auth.interface import AuthService, SessionStageError
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
+from app.privacy.interface import PrivacyRuntime, PrivacyService
 from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
 
 
@@ -35,13 +36,18 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db = database or Database(database_url(cfg))
-        approvals = ApprovalService(db, cfg)
+        auth, audit, approvals = AuthService(db, cfg), AuditService(db), ApprovalService(db, cfg)
         workflows = WorkflowRuntime(db, cfg, approvals, model_client(cfg), engine(cfg))
+        privacy = PrivacyRuntime(
+            PrivacyService(db, auth, audit, approvals),
+            workflows.delete_case,
+            cfg.privacy_interval_seconds,
+        )
         app.state.services = AppState(
             settings=cfg,
             db=db,
-            auth=AuthService(db, cfg),
-            audit=AuditService(db),
+            auth=auth,
+            audit=audit,
             approvals=approvals,
             workflows=workflows,
         )
@@ -49,8 +55,10 @@ def create_app(
             # If the engine cannot start, the API does not start either.
             await workflows.start()
             try:
+                await privacy.start()
                 yield
             finally:
+                await privacy.stop()
                 await workflows.stop()
         finally:
             if database is None:

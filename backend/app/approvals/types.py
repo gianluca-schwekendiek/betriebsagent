@@ -38,6 +38,10 @@ class ExecutionNotAllowedError(ApprovalError):
     """There is no approval for this execution."""
 
 
+class DeletionBlockedError(ApprovalError):
+    """An execution is running, or its outcome is unknown and not resolved."""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Decider:
     """A signed-in user with current rights. Never built from data sent by the client."""

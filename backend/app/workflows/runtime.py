@@ -4,7 +4,8 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from typing import Final
+from collections.abc import Coroutine
+from typing import Any, Final
 
 from app.agent.interface import ModelClient
 from app.approvals.interface import (
@@ -15,7 +16,7 @@ from app.approvals.interface import (
 )
 from app.core.db import Database
 from app.core.settings import Settings
-from app.workflows.cases import CaseService
+from app.workflows.cases import CaseService, approval_ids
 from app.workflows.engine import ProcessDefinition, RunStep, Step, WorkflowEngine
 from app.workflows.execution import ActionExecutor
 
@@ -77,6 +78,8 @@ class WorkflowRuntime:
         self._interval_seconds = settings.dispatcher_interval_seconds
         self._proposal_recoveries = settings.proposal_max_recoveries
         self._stop_seconds = settings.execution_timeout_seconds + _SAVE_SECONDS
+        # Starting and deleting workflows exclude each other, so a deletion leaves nothing behind.
+        self._engine_lock = asyncio.Lock()
         self._wake = asyncio.Event()
         self._stopping = False
         self._executing = 0
@@ -117,6 +120,22 @@ class WorkflowRuntime:
     def wake(self) -> None:
         """Look for work now. Optional: the dispatcher also looks regularly."""
         self._wake.set()
+
+    async def delete_case(self, case_id: uuid.UUID, code: str) -> None:
+        """Delete a case with its approvals and workflow data; its events remain.
+
+        Raises CaseDeletionBlockedError, also as long as an unknown outcome is not resolved. After
+        a crash, the dispatcher finishes the deletion.
+        """
+        async with self._engine_lock:
+            if await self.cases.start_deletion(case_id, code):
+                await self._finish_deletion(case_id)
+
+    async def _finish_deletion(self, case_id: uuid.UUID) -> None:
+        await self._engine.delete(propose_id(case_id))
+        for approval_id in approval_ids(case_id):
+            await self._engine.delete(execute_id(approval_id))
+        await self.cases.finish_deletion(case_id)
 
     # ----- processes ------------------------------------------------------------------
 
@@ -183,10 +202,20 @@ class WorkflowRuntime:
         await self._approvals.expire_due()
         await self._approvals.close_overdue_executions()
         await self._approvals.close_expired_approvals()
-        for case_id in await self.cases.list_new():
-            await self._dispatch_case(case_id)
-        for seen in await self._approvals.list_unsettled():
-            await self._dispatch_approval(seen)
+        async with self._engine_lock:
+            for case_id in await self.cases.list_deleting():
+                await self._separately(case_id, self._finish_deletion(case_id))
+            for case_id in await self.cases.list_new():
+                await self._separately(case_id, self._dispatch_case(case_id))
+            for seen in await self._approvals.list_unsettled():
+                await self._separately(seen.id, self._dispatch_approval(seen))
+
+    async def _separately(self, item_id: uuid.UUID, work: Coroutine[Any, Any, None]) -> None:
+        """One failing item must not stop the others; the next round tries again."""
+        try:
+            await work
+        except Exception as exc:
+            log.error("dispatching failed id=%s error=%s", item_id, type(exc).__name__)
 
     async def _dispatch_case(self, case_id: uuid.UUID) -> None:
         workflow_id = propose_id(case_id)
