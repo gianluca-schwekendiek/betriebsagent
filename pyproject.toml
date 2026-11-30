@@ -52,10 +52,13 @@ select = [
 ignore = ["PLR0913"]
 
 [tool.ruff.lint.per-file-ignores]
-"backend/tests/**" = ["S101", "S105", "S106", "S603", "PLR2004"]
+"backend/tests/**" = ["S101", "S105", "S106", "S603", "PLR2004", "TID251"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"app.connectors.interface.open_writer".msg = "External writes run only in app/workflows/execution.py, after an approval."
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "migrations", "mock_systems"]
@@ -137,11 +140,15 @@ protected_modules = ["dbos"]
 allowed_importers = ["app.workflows.dbos_engine"]
 
 [[tool.importlinter.contracts]]
-id = "connectors-cli-only"
-name = "Until milestone 3 no other module uses app.connectors (decision 0019)"
-type = "forbidden"
-source_modules = [
-    "app.main", "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
-    "app.knowledge", "app.benchmark", "app.audit", "app.auth",
-]
-forbidden_modules = ["app.connectors"]
+id = "connectors-importers"
+name = "Only agent (reads) and workflows import app.connectors"
+type = "protected"
+protected_modules = ["app.connectors"]
+allowed_importers = ["app.agent", "app.workflows"]
+
+[[tool.importlinter.contracts]]
+id = "no-module-cycles"
+name = "Modules do not import each other in cycles"
+type = "acyclic_siblings"
+ancestors = ["app"]
+depth = 0
