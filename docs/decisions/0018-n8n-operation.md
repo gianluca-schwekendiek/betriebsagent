@@ -9,6 +9,7 @@ Datum: 28.11.2026 · Status: angenommen · Meilenstein 2
 - Ein Einmal-Dienst `n8n-import` importiert bei jedem Start die Credentials mit festen IDs. Workflows importiert und publiziert er nur, wenn sie vom Stand in n8n abweichen (Entscheidung 0017).
 - Editor unter `https://n8n.localhost:8443`; Webhook- und Form-Pfade sind in Caddy gesperrt.
 - Nodes per Whitelist (`NODES_INCLUDE`): kein Code-Node, keine KI-Nodes.
+- KI-Assistent und KI-Agents von n8n sind abgeschaltet (`N8N_DISABLED_MODULES=instance-ai,agents`). Ob andere aktive Module Modelle aufrufen können, ist noch offen.
 - Kein Task-Runner-Sidecar, solange kein Code-Node erlaubt ist.
 - Owner-Konto richtest du beim ersten Aufruf ein; Steuerung per Umgebung wird in M9 geprüft.
 

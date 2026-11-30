@@ -42,6 +42,8 @@ x-n8n-env: &n8n-env
   N8N_HIRING_BANNER_ENABLED: "false"
   N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
   N8N_COMMUNITY_PACKAGES_ENABLED: "false"
+  # No AI assistant and no AI agents in n8n (decision 0018).
+  N8N_DISABLED_MODULES: instance-ai,agents
   # Whitelist: no code node, no AI/LLM nodes (pipelines contain no model calls, CLAUDE.md).
   NODES_INCLUDE: '["n8n-nodes-base.webhook","n8n-nodes-base.respondToWebhook","n8n-nodes-base.httpRequest","n8n-nodes-base.jira","n8n-nodes-base.set","n8n-nodes-base.switch","n8n-nodes-base.if","n8n-nodes-base.noOp","n8n-nodes-base.merge"]'
   GENERIC_TIMEZONE: Europe/Berlin
