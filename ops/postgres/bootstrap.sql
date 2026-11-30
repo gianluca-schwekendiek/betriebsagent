@@ -1,4 +1,4 @@
--- Roles and databases; safe to run repeatedly. M3 adds the DBOS system database.
+-- Roles and databases; safe to run repeatedly.
 SELECT 'CREATE ROLE app LOGIN'
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app')\gexec
 
@@ -9,6 +9,13 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'business_agent')\gexe
 
 SELECT 'CREATE DATABASE business_agent_test OWNER app'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'business_agent_test')\gexec
+
+-- DBOS workflow state: one database for the running service and one for tests.
+SELECT 'CREATE DATABASE business_agent_dbos OWNER app'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'business_agent_dbos')\gexec
+
+SELECT 'CREATE DATABASE business_agent_dbos_test OWNER app'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'business_agent_dbos_test')\gexec
 
 -- n8n: own role and database; n8n creates its tables in the public schema of its own database.
 SELECT 'CREATE ROLE n8n LOGIN'

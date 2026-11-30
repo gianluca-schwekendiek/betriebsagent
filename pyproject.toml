@@ -100,6 +100,7 @@ options = "format REVISION_SCRIPT_FILENAME"
 
 [tool.importlinter]
 root_packages = ["app", "mock_systems"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 id = "module-interfaces"
@@ -127,6 +128,13 @@ id = "mocks-independent"
 name = "Backend and mock systems must not import each other"
 type = "independence"
 modules = ["app", "mock_systems"]
+
+[[tool.importlinter.contracts]]
+id = "dbos-engine-only"
+name = "Only the workflow engine implementation imports dbos"
+type = "protected"
+protected_modules = ["dbos"]
+allowed_importers = ["app.workflows.dbos_engine"]
 
 [[tool.importlinter.contracts]]
 id = "connectors-cli-only"

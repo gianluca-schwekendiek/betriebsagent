@@ -8,6 +8,7 @@ x-backend-env: &backend-env
   DB_PORT: "5432"
   DB_NAME: business_agent
   DB_USER: app
+  WORKFLOW_DB_NAME: business_agent_dbos
 
 x-api-build: &api-build
   context: .
@@ -108,6 +109,19 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
+  # DBOS manages its own schema; the API only checks it at startup.
+  migrate-workflows:
+    image: business-agent/api:local
+    build: *api-build
+    command: ["python", "-m", "app.workflows.cli", "migrate"]
+    environment: *backend-env
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
   seed-test-users:
     image: business-agent/api:local
     build: *api-build
@@ -131,6 +145,8 @@ services:
       - secrets:/run/secrets:ro
     depends_on:
       seed-test-users:
+        condition: service_completed_successfully
+      migrate-workflows:
         condition: service_completed_successfully
     healthcheck:
       test:
@@ -256,6 +272,7 @@ services:
     environment:
       <<: *backend-env
       DB_NAME_TEST: business_agent_test
+      WORKFLOW_DB_NAME_TEST: business_agent_dbos_test
     volumes:
       - .:/srv
       - web_node_modules:/srv/web/node_modules

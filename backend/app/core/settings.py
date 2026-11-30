@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     db_port: int = 5432
     db_name: str = "business_agent"
     db_user: str = "app"
+    workflow_db_name: str = "business_agent_dbos"
+    workflow_db_pool_size: int = 5
     session_idle_minutes: int = 30
     session_absolute_hours: int = 8
     pre_auth_minutes: int = 10

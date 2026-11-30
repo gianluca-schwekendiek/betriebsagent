@@ -47,7 +47,7 @@ case "$task" in
   typecheck) typecheck ;;
   test) tests ;;
   check) lint; typecheck; tests ;;
-  migrate) py_sync; alembic -c pyproject.toml upgrade head ;;
+  migrate) py_sync; alembic -c pyproject.toml upgrade head; python -m app.workflows.cli migrate ;;
   revision) py_sync; alembic -c pyproject.toml revision --autogenerate -m "$*" ;;
   e2e) py_sync; pytest backend/tests/e2e ;;
   lock) uv lock; (cd web && npm install --package-lock-only --ignore-scripts --no-audit --no-fund) ;;
