@@ -112,6 +112,11 @@ Abgefragt am 25.11.2026 bei PyPI, npm und Docker Hub. Der Stand ist ein Ausgangs
 | pgvector (Python) | 0.5.1 | Kandidat |
 | httpx | 0.28.1 | Kandidat |
 | boto3 | 1.44.11 | Festgelegt; am 30.11.2026 entschieden |
+| pgvector (Python) | 0.5.1 | Festgelegt; am 02.12.2026 entschieden (Wissensdatenbank) |
+| pypdf | 7.2.0 | Festgelegt; am 02.12.2026 entschieden |
+| python-docx | 1.2.0 | Festgelegt; am 02.12.2026 entschieden, `lxml` bleibt bei 6.1.1 |
+| reportlab | 5.1.2 | Nur Entwicklung (Test-PDFs); am 02.12.2026 entschieden |
+| fastembed | 0.9.1 | Nur Benchmark-Image; am 02.12.2026 entschieden |
 | pydantic-evals | 2.74.0 | Kandidat für den Benchmark |
 | pyright | 1.1.414 | Kandidat |
 | import-linter | 2.17 | Kandidat |

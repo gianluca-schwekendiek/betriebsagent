@@ -22,6 +22,7 @@ def settings() -> Settings:
         app_env="test",
         app_public_origin=ORIGIN,
         db_name=os.environ.get("DB_NAME_TEST", "business_agent_test"),
+        knowledge_sync_enabled=False,
     )
 
 
@@ -42,7 +43,9 @@ async def database(migrated: Settings) -> AsyncIterator[Database]:
             text(
                 "TRUNCATE auth.sessions, auth.recovery_codes, auth.user_roles,"
                 " auth.user_areas, auth.users, approvals.executions, approvals.approvals,"
-                " workflows.cases, privacy.retention_runs, privacy.erasure_jobs"
+                " workflows.cases, privacy.retention_runs, privacy.erasure_jobs,"
+                " knowledge.chunk_embeddings, knowledge.chunks, knowledge.documents,"
+                " knowledge.sync_state"
             )
         )
     yield db

@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `model-per-task`
+Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
 
 ## Meilensteine
 
@@ -8,8 +8,8 @@ Stand: 02.12.2026 · Phase 1 · Branch `model-per-task`
 | --- | --- | --- | --- |
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
-| 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; es fehlt der PR | siehe „Nachweis Meilenstein 3“ |
-| 4 | Wissen | offen | – |
+| 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
+| 4 | Wissen | Abnahme belegt, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 als Entwurf | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
@@ -53,7 +53,7 @@ Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. D
 
 ## Nachweis Meilenstein 3
 
-**Noch offen:** Pull Request.
+**Abgeschlossen:** PR #3 gemergt am 02.12.2026.
 
 ### Echter Bedrock-Test (Pflicht, 02.12.2026)
 
@@ -88,10 +88,45 @@ Abnahmekriterium laut Plan: Eine Schreibaktion wartet auf Freigabe und läuft na
 
 Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidung 0023 und die Bedienung am Handy.
 
+## Nachweis Meilenstein 4
+
+### Echter Bedrock-Test (02.12.2026)
+
+Nach `docs/BEDROCK.md` Abschnitt 7, mit Testdaten und kurzlebigem API-Schlüssel. Embeddings mit Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) in `eu-central-1`, Antworten mit Claude Haiku 4.5 (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`) für die Aufgabe `support`:
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Modus von `api` | `printenv` zeigt `bedrock` und die Haiku-4.5-ID |
+| Frage im Browser als `mitarbeiter@beispiel.test` | „Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?“: Vorgang `answered`, Antwort nennt 50 Euro netto mit `[Q1]`. In `cases.answer_sources` steht genau eine Quelle, `support/kulanzregeln.pdf` |
+| Verlauf des Vorgangs | Haiku 4.5 (938 ms, 1.504 / 61 Tokens), Titan für die Frage (279 ms, 7 Tokens), `search_knowledge` (290 ms), Haiku 4.5 (682 ms, 2.055 / 55 Tokens); geschätzt zusammen 0,004553 USD |
+| Benchmark mit Titan | `… benchmark.cli embeddings --embedder bedrock`: 50 Abschnitte in 2,4 s; Platz 1 nach Vektor 13/20, unter den ersten 3 nach Vektor 13/20 und hybrid 16/20; Abfrage Median 222,4 ms, 95. Perzentil 294,0 ms; 298 Eingabe-Tokens, geschätzt 0,00000596 USD |
+| Benchmark lokal, derselbe Tag | `jina-embeddings-v2-base-de`: 50 Abschnitte in 6,7 s; 17/20, 18/20, hybrid 18/20; Median 11,4 ms, 95. Perzentil 23,1 ms |
+
+Titan findet auf Deutsch schlechter als das lokale Modell. Es verfehlt vor allem Umschreibungen ohne die Fachbegriffe des Dokuments (Skonto, Sachkonto, Einstufung); die hybride Suche gleicht das teilweise aus. Beide verfehlen „Ab welchem Warenwert entfällt das Porto?“.
+
+Abnahmekriterium laut Plan: Geänderte und gelöschte Dokumente stimmen nach einem Sync-Lauf; eine Rolle ohne Recht findet nichts. Lokal belegt am 02.12.2026, mit dem Testmodell:
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| **Wissens-Test** | Befehlsfolge „Wissens-Test“ in `CLAUDE.md` | Alle 6 Befehle mit Exit 0. Erster Sync: 3 Dokumente; zweiter Sync: 2 aktualisiert, 1 gelöscht. Danach ist der geänderte Text auffindbar, der alte und der gelöschte nicht, das entzogene Recht übernommen, und Buchhaltung, Support und Anrufer finden das Finanzdokument nicht mehr |
+| Gegenprobe | dieselbe Folge ohne zweiten Sync | `verify` schlägt fehl (`deleted file still indexed`) |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0 nach 330 s; 8 von 8 Contracts; mypy ohne Befund (153 Dateien); pytest 531 passed; oxlint 0/0; Vitest 70 passed |
+| End-to-End | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 36 passed, auch `ticket.list` über die Pipeline |
+| Rechtefilter in der Abfrage | `test_the_filter_is_part_of_the_query` | Mit einem Kandidaten je Teilabfrage findet Support trotzdem einen erlaubten Treffer. Mit dem Filter nur am Ende schlägt der Test fehl (absichtlich geprüft) |
+| Quellen im echten Stack | `… knowledge.cli sync`, `… sync --source tickets`, `… search` | 13 Dokumente und 12 Tickets eingelesen; „Skonto“ findet als Support nichts, als Buchhaltung den Finanzabschnitt |
+| Embedding-Benchmark lokal | `docker compose run --rm benchmark embeddings --embedder local` | `jina-embeddings-v2-base-de` (CPU): Treffer auf Platz 1 nach Vektor 17/20, unter den ersten 3 nach Vektor 18/20 und hybrid 18/20; 47 Abschnitte in 42 s; Abfrage Median 13,5 ms, 95. Perzentil 34,8 ms |
+| CI auf GitHub | Push von `0029c33` am 02.12.2026 | „Lint, type check, tests, images“ pass (10:26 Min.; 8 von 8 Contracts, pytest 531, Vitest 70, e2e 36 passed; Neustart-Test: `T-5105` genau einmal; Wissens-Test bestanden), „No AI attribution“ pass |
+| Vergleichswert ohne Modell | `… benchmark.cli embeddings --embedder scripted` | Testvektoren aus Wörtern: hybrid 15/20, nach Vektor 2/20. Mit UND-Verknüpfung im Volltext waren es hybrid nur 3/20 |
+
+Nicht geprüft: Haiku 5.5 mit Wissenssuche und die Bedienung am Handy.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
-- Modell je Aufgabe (Entscheidung 0028): umgesetzt auf Branch `model-per-task`, noch nicht gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
+- M4: PR #5 als bereit markieren und mergen.
+- Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
+- Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
+- Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).

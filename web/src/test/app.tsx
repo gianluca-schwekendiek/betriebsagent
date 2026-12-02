@@ -68,6 +68,7 @@ export function caseDetail(changes: Partial<CaseDetail> = {}): CaseDetail {
     closed_at: null,
     request_text: 'Der Drucker druckt nicht.',
     answer_text: null,
+    answer_sources: [],
     approvals: [],
     events: [],
     ...changes,

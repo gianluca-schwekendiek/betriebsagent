@@ -4,7 +4,9 @@ import asyncio
 
 from alembic import context
 from alembic.runtime.environment import NameFilterParentNames, NameFilterType
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import URL, pool
+from sqlalchemy.dialects.postgresql.base import PGDialect
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -25,6 +27,12 @@ def include_name(
 
 
 def _run(connection: Connection) -> None:
+    # Without this, reflection does not know the pgvector type and type comparison fails.
+    dialect = connection.dialect
+    if not isinstance(dialect, PGDialect):
+        msg = "migrations need PostgreSQL"
+        raise SystemExit(msg)
+    dialect.ischema_names["vector"] = VECTOR
     context.configure(
         connection=connection,
         target_metadata=TARGET_METADATA,

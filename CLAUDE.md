@@ -117,8 +117,24 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Löschfrist für abgeschlossene Vorgänge anzeigen, setzen, abschalten | `docker compose exec api python -m app.privacy.cli show-retention` · `… set-retention --days <Tage>` · `… set-retention --none` |
 | Bedrock-Schlüssel eingeben oder löschen (nur für Menschen, siehe `docs/BEDROCK.md`) | `docker compose run --rm bedrock-key` · `docker compose run --rm bedrock-key delete` |
 | Bedrock-Zugang prüfen (ruft kein Modell auf) | `docker compose exec api python -m app.agent.cli bedrock-check` |
+| Wissensdatenbank sofort abgleichen (ruft kein Modell auf) | `docker compose exec api python -m app.knowledge.cli sync` · `… sync --source tickets` |
+| Im Wissen suchen wie eine Rolle (nur Volltext) | `docker compose exec api python -m app.knowledge.cli search "<Text>" --role employee --area support` |
+| Test-PDFs und -DOCX in `data/knowledge` neu erzeugen | `docker compose run --rm dev knowledge-files` |
+| Embedding-Benchmark: lokales Modell · Bedrock (kostet, nur nach Freigabe) | `docker compose run --rm benchmark embeddings --embedder local` · `docker compose exec api python -m app.benchmark.cli embeddings --embedder bedrock` |
 | Web-UI | https://localhost:8443 |
 | n8n-Editor | https://n8n.localhost:8443 |
+
+Wissens-Test (Abnahme von Meilenstein 4, läuft auch in der CI). Nach jedem Befehl muss `$LASTEXITCODE` 0 sein; der Test ruft kein Modell auf:
+
+```powershell
+$run = [guid]::NewGuid().ToString('N')
+docker compose up -d --wait --build
+docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e knowledge-prepare
+docker compose exec api python -m app.knowledge.cli sync --folder /knowledge-test/$run --name acceptance
+docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e knowledge-change
+docker compose exec api python -m app.knowledge.cli sync --folder /knowledge-test/$run --name acceptance
+docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e knowledge-verify
+```
 
 Neustart-Test (Abnahme von Meilenstein 3, läuft auch in der CI). Nach jedem Befehl muss `$LASTEXITCODE` 0 sein. `--no-deps` ist Pflicht, sonst setzt Compose die Mock-Daten zurück. E2E- und Neustart-Tests nur mit `AGENT_MODEL_MODE=scripted` (Standard) starten: Sie prüfen den Modus nicht, bevor sie Anfragen senden.
 

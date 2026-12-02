@@ -80,6 +80,16 @@ async def test_accounting_find_by_number(http: httpx2.AsyncClient) -> None:
     assert len(document["lines"]) == 2
 
 
+async def test_ticket_list_pages_through_all_tickets(http: httpx2.AsyncClient) -> None:
+    first = (await http.get("/tickets", params={"limit": 5})).json()["items"]
+    assert [item["ticket_no"] for item in first] == [f"T-500{i}" for i in range(1, 6)]
+    rest = (await http.get("/tickets", params={"after": "T-5005", "limit": 100})).json()["items"]
+    assert [item["ticket_no"] for item in rest][:2] == ["T-5006", "T-5007"]
+    assert all("comments" in item for item in first + rest)
+    assert (await http.get("/tickets", params={"limit": 0})).status_code == 422
+    assert (await http.get("/tickets", params={"limit": 101})).status_code == 422
+
+
 async def test_ticket_create_comment_and_change(http: httpx2.AsyncClient) -> None:
     created = await http.post("/tickets", json={"title": "Testticket"})
     assert created.status_code == 201

@@ -152,6 +152,9 @@ services:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.
       - bedrock_secrets:/run/bedrock-secrets:ro
+      # Knowledge base: the example documents, and a folder only for the acceptance test.
+      - ./data/knowledge:/srv/knowledge:ro
+      - knowledge_test:/knowledge-test:ro
     depends_on:
       seed-test-users:
         condition: service_completed_successfully
@@ -308,6 +311,24 @@ services:
       db-bootstrap:
         condition: service_completed_successfully
 
+  # Embedding benchmark with a local model (decision 0029): docker compose run --rm benchmark
+  # embeddings --embedder local. Never gets the Bedrock key; Titan runs in api.
+  benchmark:
+    image: business-agent/benchmark:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: benchmark
+    profiles: ["tools"]
+    environment:
+      <<: *backend-env
+    volumes:
+      - secrets:/run/secrets:ro
+      - benchmark_models:/tmp/benchmark-models
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   e2e:
     image: business-agent/dev:local
     build: *dev-build
@@ -328,6 +349,7 @@ services:
       - uv_cache:/root/.cache/uv
       - secrets:/run/secrets:ro
       - caddy_data:/caddy-data:ro
+      - knowledge_test:/knowledge-test
     depends_on:
       caddy:
         condition: service_healthy
@@ -339,6 +361,8 @@ services:
 volumes:
   secrets:
   bedrock_secrets:
+  knowledge_test:
+  benchmark_models:
   pgdata:
   caddy_data:
   caddy_config:

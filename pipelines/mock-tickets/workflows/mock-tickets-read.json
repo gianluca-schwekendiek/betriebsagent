@@ -16,7 +16,10 @@
         "rules": { "values": [
           { "renameOutput": true, "outputKey": "ticket.get", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+            "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+          { "renameOutput": true, "outputKey": "ticket.list", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c2", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'list' && ($json.body.params?.after === undefined || (typeof $json.body.params.after === 'string' && /^[A-Za-z0-9_-]{0,64}$/.test($json.body.params.after))) && ($json.body.params?.limit === undefined || (Number.isInteger($json.body.params.limit) && $json.body.params.limit >= 1 && $json.body.params.limit <= 100)) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
         ] },
         "options": { "fallbackOutput": "extra" }
       }
@@ -27,6 +30,18 @@
       "parameters": {
         "method": "GET", "url": "=http://mocks:8100/tickets/{{ $json.body.params.id }}",
         "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
+    },
+    {
+      "id": "mock-tickets-read-09", "name": "HTTP List Tickets", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, 0], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET", "url": "http://mocks:8100/tickets",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [{ "name": "after", "value": "={{ $json.body.params.after ?? '' }}" }, { "name": "limit", "value": "={{ $json.body.params.limit ?? 50 }}" }] },
         "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
       },
       "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
@@ -49,7 +64,7 @@
       "position": [960, -160],
       "parameters": {
         "mode": "raw", "includeOtherFields": false, "options": {},
-        "jsonOutput": "={{ { items: [$json.body].map(t => ({ source_system: 'mock-tickets', external_id: t.ticket_no, synced_at: $now.toUTC().toISO(), subject: t.title, description: t.body, category: t.topic, urgency: t.priority, status: t.state, contact_id: t.contact_no, assignee: t.assignee, comments: t.comments.map(c => ({ author: c.author, text: c.body, created_at: c.created_at })) })) } }}"
+        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(t => ({ source_system: 'mock-tickets', external_id: t.ticket_no, synced_at: $now.toUTC().toISO(), subject: t.title, description: t.body, category: t.topic, urgency: t.priority, status: t.state, contact_id: t.contact_no, assignee: t.assignee, comments: t.comments.map(c => ({ author: c.author, text: c.body, created_at: c.created_at })) })) } }}"
       }
     },
     {
@@ -76,9 +91,11 @@
     "Webhook": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
     "Route": { "main": [
       [{ "node": "HTTP Get Ticket", "type": "main", "index": 0 }],
+      [{ "node": "HTTP List Tickets", "type": "main", "index": 0 }],
       [{ "node": "Respond Invalid", "type": "main", "index": 0 }]
     ] },
     "HTTP Get Ticket": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
+    "HTTP List Tickets": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
     "Result": { "main": [
       [{ "node": "Map Ticket", "type": "main", "index": 0 }],
       [{ "node": "Respond Error", "type": "main", "index": 0 }]

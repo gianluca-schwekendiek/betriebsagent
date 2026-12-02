@@ -139,6 +139,8 @@ class Stack:
             "EXECUTION_CLAIM_SECONDS": str(self.claim_seconds),
             "CRASH_AT": crash_at,
             "STARTED_FILE": str(self.started_file),
+            # The test n8n counts every request as a write; the knowledge sync would read tickets.
+            "KNOWLEDGE_SYNC_ENABLED": "false",
         }
         log = (self.log_dir / f"{crash_at or 'process'}-{uuid.uuid4().hex}.log").open("wb")
         with log:

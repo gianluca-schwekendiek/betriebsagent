@@ -83,6 +83,16 @@ jobs:
           docker compose up -d --wait --no-deps api
           docker compose up -d --wait --no-deps n8n
           phase verify
+      - name: Knowledge test (changed and deleted documents, no hits without the right)
+        run: |
+          run=$(openssl rand -hex 16)
+          phase() { docker compose run --rm --no-deps -e E2E_RUN_ID="$run" e2e "knowledge-$1"; }
+          sync() { docker compose exec -T api python -m app.knowledge.cli sync --folder "/knowledge-test/$run" --name acceptance; }
+          phase prepare
+          sync
+          phase change
+          sync
+          phase verify
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color

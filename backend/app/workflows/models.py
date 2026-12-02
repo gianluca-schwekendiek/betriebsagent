@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, DateTime, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.core.db import module_metadata
@@ -40,6 +41,8 @@ class Case(WorkflowsBase):
     requested_by: Mapped[uuid.UUID] = mapped_column(index=True)
     request_text: Mapped[str] = mapped_column(Text)
     answer_text: Mapped[str | None] = mapped_column(Text)
+    # Knowledge sources the answer cites: label, source, external_id, title and heading.
+    answer_sources: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     model: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

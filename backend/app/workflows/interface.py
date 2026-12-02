@@ -6,12 +6,14 @@ Other modules import from this module only via this file. DBOS stays behind Work
 from app.core.settings import Settings
 from app.workflows.cases import (
     MAX_REQUEST_LENGTH,
+    AccessOf,
     CaseConflictError,
     CaseDeletionBlockedError,
     CaseInfo,
     CaseNotFoundError,
     CaseRecords,
     CaseService,
+    CaseSource,
     CaseStatus,
     InvalidRequestTextError,
 )
@@ -34,12 +36,14 @@ def create_engine(settings: Settings) -> WorkflowEngine:
 
 __all__ = [
     "MAX_REQUEST_LENGTH",
+    "AccessOf",
     "CaseConflictError",
     "CaseDeletionBlockedError",
     "CaseInfo",
     "CaseNotFoundError",
     "CaseRecords",
     "CaseService",
+    "CaseSource",
     "CaseStatus",
     "InvalidRequestTextError",
     "Process",

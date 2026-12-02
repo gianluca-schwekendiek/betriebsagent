@@ -66,10 +66,29 @@ class Settings(BaseSettings):
     # Comma-separated inference profiles that tasks may use; empty means the tested default list
     # in app.agent.providers.
     bedrock_allowed_models: str = ""
+    # Embeddings for the knowledge base: a model in Frankfurt or an EU profile.
+    bedrock_embedding_model: str = "amazon.titan-embed-text-v2:0"
+    # Comma-separated; empty means the tested default list in app.agent.embeddings.
+    bedrock_allowed_embedding_models: str = ""
+    bedrock_embedding_dimensions: int = 1_024
     # Separate from app_secrets_dir, which other services can read too.
     bedrock_secrets_dir: Path = Path("/run/bedrock-secrets")
     bedrock_connect_timeout_seconds: float = 5.0
     bedrock_read_timeout_seconds: float = 60.0
+    # Knowledge base (design values). The files are mounted read-only into api.
+    knowledge_files_dir: Path = Path("/srv/knowledge")
+    # Off in tests that start the whole app, so no background run touches their data.
+    knowledge_sync_enabled: bool = True
+    knowledge_sync_minutes_files: float = 5.0
+    knowledge_sync_minutes_tickets: float = 5.0
+    knowledge_max_file_bytes: int = 5_000_000
+    knowledge_chunk_chars: int = 1_200
+    knowledge_embed_batch: int = 16
+    knowledge_search_limit: int = 5
+    # Candidates per search part before both are combined (Reciprocal Rank Fusion).
+    knowledge_search_candidates: int = 20
+    # A chunk found only by meaning, not by words, counts up to this cosine distance.
+    knowledge_max_distance: float = 0.6
 
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""

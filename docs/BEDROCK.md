@@ -225,6 +225,42 @@ Eine Anfrage muss alle Angaben enthalten, sonst stellt der Agent eine Rückfrage
 Bitte lies das Ticket T-5001 und lege dazu ein neues Ticket an: Rückruf beim Kontakt wegen der unvollständigen Lieferung (18 statt 20 Packungen), Dringlichkeit normal.
 ```
 
+## 7. Wissensdatenbank mit Titan (Meilenstein 4, erst nach deiner Freigabe)
+
+Embeddings kommen von Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) direkt in Frankfurt (Entscheidung 0029). Titan ist ein Modell von Amazon: kein Marketplace, kein Abo, kein Formular. Laut [AWS](https://docs.aws.amazon.com/general/latest/gr/bedrock.html) liegt das Standardkontingent bei 6.000 Anfragen pro Minute; prüfe den angewendeten Wert trotzdem in Service Quotas.
+
+1. **Policy:** Diesen Block in `bedrock-haiku-eu-test` ergänzen (`KONTO_ID` braucht er nicht, das Modell gehört AWS):
+
+   ```json
+   {
+     "Sid": "InvokeTitanEmbeddingsInFrankfurt",
+     "Effect": "Allow",
+     "Action": "bedrock:InvokeModel",
+     "Resource": "arn:aws:bedrock:eu-central-1::foundation-model/amazon.titan-embed-text-v2:0"
+   }
+   ```
+
+2. **Schlüssel** wie in Abschnitt 4, danach `bedrock-check`.
+3. **Starten:** `api` im Modus `bedrock`. Solange Haiku 5.5 kein Kontingent hat, mit Haiku 4.5 für die Aufgabe `support` (Abschnitt 6). Beim Start ergänzt der Hintergrundlauf die Titan-Embeddings aller Abschnitte, je Abschnitt ein kurzer Aufruf (derzeit rund 50):
+
+   ```powershell
+   $env:AGENT_MODEL_MODE = "bedrock"
+   $env:BEDROCK_MODEL_SUPPORT = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+   docker compose up -d --wait --no-deps api
+   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT
+   docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL_SUPPORT
+   ```
+
+4. **Benchmark** mit Titan (20 Abfragen) und zum Vergleich mit dem lokalen Modell:
+
+   ```powershell
+   docker compose exec api python -m app.benchmark.cli embeddings --embedder bedrock
+   docker compose run --rm benchmark embeddings --embedder local
+   ```
+
+5. **Eine Frage im Browser** als `mitarbeiter@beispiel.test`, zum Beispiel: *„Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?“* Die Antwort muss eine Quelle aus `support/kulanzregeln.pdf` nennen. Dass andere Rollen sie nicht finden, prüft der Wissens-Test ohne Modell (`CLAUDE.md`).
+6. **Zurück** wie in Abschnitt 5, Schritt 4. Die Titan-Embeddings bleiben im Index; im Modus `scripted` nutzt die Suche wieder die Testvektoren.
+
 ## Bekannte Hürden
 
 Aus dem Test am 02.12.2026. Jeder Modellaufruf braucht eine eigene Freigabe; bei einem Fehler zuerst die Ursache klären.

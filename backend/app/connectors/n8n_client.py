@@ -146,6 +146,14 @@ class N8nReader(_N8nClient):
     async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket:
         return await self._get(Ticket, system, external_id)
 
+    async def list_tickets(
+        self, system: SourceSystem, after: str | None = None, limit: int = 50
+    ) -> list[Ticket]:
+        params: dict[str, Any] = {"limit": limit}
+        if after is not None:
+            params["after"] = after
+        return await self._call("read", Ticket, system, "list", params)
+
     async def _get[T: CanonicalBase](
         self, model: type[T], system: SourceSystem, external_id: str
     ) -> T:

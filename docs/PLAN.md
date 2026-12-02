@@ -1,6 +1,6 @@
 # Business-Agent: Umsetzungsplan Prototyp
 
-Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
+Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027), für Meilenstein 4 am 02.12.2026 (Entscheidungen 0028 und 0029) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
 
 ## Ziel, Scope und Entscheidungen
 
@@ -209,7 +209,7 @@ Links läuft das Einlesen im Takt, rechts die Antwort auf eine Frage. Beide tref
 - **Antwort:** Immer mit Quellenangabe. Ohne belastbaren Treffer sagt der Agent, dass er es nicht weiß.
 - **Rechte:** Rollen wie Mitarbeiter, Buchhaltung und Leitung, dazu Bereiche wie Support und Finanzen. Anrufer am Telefon gelten als extern und sehen nur öffentliche Inhalte.
 
-Offen ist das Embedding-Modell: Der Benchmark vergleicht ein Modell über Bedrock mit einem lokal laufenden. Spätere Quellen wie SharePoint, Wiki, Tickets und E-Mails hängen an derselben Schnittstelle; wo eine Quelle Webhooks bietet, kommt die Änderung sofort.
+Embedding-Modell ist Titan Text Embeddings V2 in Frankfurt; der Benchmark vergleicht es mit einem lokal laufenden Modell (Entscheidung 0029). Spätere Quellen wie SharePoint, Wiki, Tickets und E-Mails hängen an derselben Schnittstelle; wo eine Quelle Webhooks bietet, kommt die Änderung sofort.
 
 ## Kanäle
 
@@ -504,7 +504,7 @@ Die zwei größten Unbekannten sind der Preis von sipgate Flow und die Verfügba
 | DBOS statt Temporal | Weniger Werkzeuge und Erfahrungswerte (Einschätzung) | Das Interface `WorkflowEngine` hält den Wechsel offen |
 | n8n-Lizenz | Kundeneinsatz kann eingeschränkt sein | Je Einsatz prüfen |
 | Community-Nodes für sevDesk und Lexware Office | Wartung und Sicherheit unklar | Vor Phase 2 prüfen, sonst HTTP-Request-Node |
-| Embedding-Modell | Suchqualität auf Deutsch | Benchmark in Meilenstein 4 |
+| Embedding-Modell | Suchqualität auf Deutsch | Titan V2 gewählt, Benchmark in Meilenstein 4 (Entscheidung 0029) |
 | Voice in Teams | Vermutlich der schwerste Kanal (ungeprüft) | Machbarkeit vor Phase 3 prüfen |
 | Verbrauch mit ultracode | Mehr Tokens beim Bauen | Prompt in Meilensteine mit Freigabe-Stopps schneiden |
 

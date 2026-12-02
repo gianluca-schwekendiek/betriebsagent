@@ -11,11 +11,14 @@ dependencies = [
     "dbos==3.7.0",
     "fastapi==0.165.0",
     "httpx2==2.16.2",
+    "pgvector==0.5.1",
     "psycopg[binary]==3.3.9",
     "pwdlib[argon2]==0.4.2",
     "pydantic-ai-slim[bedrock]==2.77.0",
     "pydantic-settings==2.16.3",
     "pyotp==2.12.2",
+    "pypdf==7.2.0",
+    "python-docx==1.2.0",
     "segno==1.6.6",
     "sqlalchemy[asyncio]==2.1.9",
     "uvicorn==0.54.0",
@@ -26,14 +29,21 @@ dev = [
     "import-linter==2.17",
     "mypy==2.4.1",
     "pytest==9.2.0",
+    # Only creates the test PDFs in data/knowledge.
+    "reportlab==5.1.2",
     "ruff==0.17.6",
+]
+# Only for the embedding benchmark with a local model; not in the api or dev image.
+benchmark = [
+    "fastembed==0.9.1",
 ]
 
 [tool.uv]
 required-version = "==0.13.10"
 package = false
-# Transitive dependencies: newer releases were only hours old when these were locked (2026-11-30).
-constraint-dependencies = ["botocore==1.44.11", "logfire-api==6.0.1"]
+# Transitive dependencies: newer releases were only hours or days old when these were locked
+# (botocore and logfire-api on 2026-11-30, lxml on 2026-12-02).
+constraint-dependencies = ["botocore==1.44.11", "logfire-api==6.0.1", "lxml==6.1.1"]
 
 [tool.ruff]
 target-version = "py314"
@@ -79,7 +89,7 @@ files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/sec
 
 # boto3 and botocore ship no types; only app.agent may import them.
 [[tool.mypy.overrides]]
-module = ["boto3.*", "botocore.*"]
+module = ["boto3.*", "botocore.*", "fastembed", "fastembed.*", "huggingface_hub", "huggingface_hub.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -154,15 +164,15 @@ allowed_importers = ["app.workflows.dbos_engine"]
 id = "models-agent-only"
 name = "Only the agent module calls models"
 type = "protected"
-protected_modules = ["pydantic_ai", "boto3", "botocore"]
+protected_modules = ["pydantic_ai", "boto3", "botocore", "fastembed", "huggingface_hub"]
 allowed_importers = ["app.agent"]
 
 [[tool.importlinter.contracts]]
 id = "connectors-importers"
-name = "Only agent (reads) and workflows import app.connectors"
+name = "Only agent and knowledge (reads) and workflows import app.connectors"
 type = "protected"
 protected_modules = ["app.connectors"]
-allowed_importers = ["app.agent", "app.workflows"]
+allowed_importers = ["app.agent", "app.knowledge", "app.workflows"]
 
 [[tool.importlinter.contracts]]
 id = "privacy-on-top"

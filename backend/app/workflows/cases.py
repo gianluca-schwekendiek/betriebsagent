@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal, cast
@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.interface import AgentResult, AgentStep, AgentTask, ModelClient
+from app.agent.interface import AgentAccess, AgentResult, AgentStep, AgentTask, ModelClient
 from app.approvals.interface import (
     ApprovalService,
     DeletionBlockedError,
@@ -64,6 +64,21 @@ class InvalidRequestTextError(Exception):
     """The text is empty, too long or contains characters that cannot be stored."""
 
 
+# Reads the current rights of a person; None if the account is gone or inactive.
+AccessOf = Callable[[uuid.UUID], Awaitable[AgentAccess | None]]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseSource:
+    """A knowledge source an answer cites, with its label in the answer (Q1, Q2, ...)."""
+
+    label: str
+    source: str
+    external_id: str
+    title: str
+    heading: str
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CaseInfo:
     id: uuid.UUID
@@ -76,6 +91,7 @@ class CaseInfo:
     model: str | None
     created_at: datetime
     closed_at: datetime | None
+    answer_sources: tuple[CaseSource, ...] = ()
 
 
 def _info(row: Case) -> CaseInfo:
@@ -90,6 +106,7 @@ def _info(row: Case) -> CaseInfo:
         model=row.model,
         created_at=row.created_at,
         closed_at=row.closed_at,
+        answer_sources=tuple(CaseSource(**source) for source in row.answer_sources or ()),
     )
 
 
@@ -147,10 +164,23 @@ class CaseRecords:
 
 
 class CaseService:
-    def __init__(self, db: Database, approvals: ApprovalService, model_client: ModelClient) -> None:
+    def __init__(
+        self,
+        db: Database,
+        approvals: ApprovalService,
+        model_client: ModelClient,
+        access_of: AccessOf | None = None,
+    ) -> None:
         self._db = db
         self._approvals = approvals
         self._model_client = model_client
+        self._access_of = access_of
+
+    async def _access(self, user_id: uuid.UUID) -> AgentAccess:
+        """Read for every run; without an account, only public knowledge is visible."""
+        if self._access_of is None:
+            return AgentAccess()
+        return await self._access_of(user_id) or AgentAccess()
 
     # ----- requests -------------------------------------------------------------------
 
@@ -229,13 +259,14 @@ class CaseService:
                 return "deleted"
             if row.status != "new":
                 return row.status
-            area, text = row.area, row.request_text
+            area, text, requested_by = row.area, row.request_text, row.requested_by
 
         async def record(step: AgentStep) -> None:
             await self._record_step(case_id, area, step)
 
         try:
-            result = await self._model_client.run(CASE_TASK, text, record)
+            access = await self._access(requested_by)
+            result = await self._model_client.run(CASE_TASK, text, record, access)
         except Exception as exc:  # whatever happens, a person takes over
             # Only the type: the message could contain content.
             log.error("agent run failed case_id=%s error=%s", case_id, type(exc).__name__)
@@ -279,6 +310,16 @@ class CaseService:
     ) -> tuple[CaseStatus, str]:
         if result.outcome == "answer" and result.text is not None:
             row.answer_text = _storable(result.text, _MAX_ANSWER_LENGTH)
+            row.answer_sources = [
+                {
+                    "label": ref.label,
+                    "source": ref.source,
+                    "external_id": ref.external_id,
+                    "title": ref.title,
+                    "heading": ref.heading,
+                }
+                for ref in result.sources
+            ]
             return "completed", "answered"
         if result.outcome == "proposal" and result.proposal is not None:
             new = NewApproval(
@@ -346,6 +387,7 @@ class CaseService:
             row.closed_at = None
             row.request_text = ""
             row.answer_text = None
+            row.answer_sources = None
             row.model = None
             event = NewEvent(
                 id=event_id(case_id, "deleted"),

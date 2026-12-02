@@ -207,6 +207,41 @@ it.each(PAGES)('only asks for new data on $path as long as there is input', asyn
   expect(requests).toBeGreaterThan(paused + 1)
 })
 
+it('lists the cited knowledge sources with their labels as plain text', async () => {
+  const html = '<b>Abschnitt</b>'
+  renderApp('/vorgaenge/c1', {
+    'GET /api/cases/c1': () => ({
+      body: caseDetail({
+        status: 'completed',
+        code: 'answered',
+        answer_text: 'Vierzehn Tage [Q2].',
+        answer_sources: [
+          {
+            label: 'Q2',
+            source: 'files',
+            external_id: 'oeffentlich/rueckgabe-und-reklamation.md',
+            title: 'rueckgabe und reklamation',
+            heading: html,
+          },
+        ],
+      }),
+    }),
+  })
+  expect(await screen.findByText('Vierzehn Tage [Q2].')).toBeInTheDocument()
+  const source = screen.getByText(/oeffentlich\/rueckgabe-und-reklamation\.md/).closest('li')
+  expect(source?.textContent).toBe(`[Q2] ${html} (oeffentlich/rueckgabe-und-reklamation.md)`)
+  expect(document.querySelector('b')).toBeNull()
+})
+
+it('says when an answer cites no source', async () => {
+  renderApp('/vorgaenge/c1', {
+    'GET /api/cases/c1': () => ({
+      body: caseDetail({ status: 'completed', code: 'answered', answer_text: 'Das weiß ich nicht.' }),
+    }),
+  })
+  expect(await screen.findByText(/Keine Quelle genannt/)).toBeInTheDocument()
+})
+
 it('keeps no data in memory after leaving a page', async () => {
   let available = true
   renderApp('/vorgaenge/c1', {

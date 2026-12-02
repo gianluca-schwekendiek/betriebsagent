@@ -52,6 +52,12 @@ class SystemReader(Protocol):
 
     async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket: ...
 
+    async def list_tickets(
+        self, system: SourceSystem, after: str | None = None, limit: int = 50
+    ) -> list[Ticket]:
+        """One page of all tickets in the order of their numbers, after the given number."""
+        ...
+
 
 class SystemWriter(Protocol):
     """Changes external systems. Every call is sent at most once and never retried."""

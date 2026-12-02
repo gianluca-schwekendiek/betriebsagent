@@ -151,8 +151,19 @@ class EventResponse(BaseModel):
     created_at: datetime
 
 
+class SourceResponse(BaseModel):
+    """A knowledge source the answer cites; the reader was allowed to see it."""
+
+    label: str
+    source: str
+    external_id: str
+    title: str
+    heading: str
+
+
 class CaseDetailResponse(CaseResponse):
     request_text: str
     answer_text: str | None
+    answer_sources: list[SourceResponse]
     approvals: list[ApprovalResponse]
     events: list[EventResponse]

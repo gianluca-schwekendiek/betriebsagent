@@ -103,6 +103,16 @@ async def test_search_request_and_empty_result() -> None:
     assert recorder.body == {"object": "contact", "op": "search", "params": params}
 
 
+async def test_ticket_list_request() -> None:
+    recorder = _respond(200, {"items": [TICKET]})
+    tickets = await _reader(recorder).list_tickets("mock-tickets", "T-0", limit=2)
+    assert [ticket.external_id for ticket in tickets] == ["T-1"]
+    params = {"after": "T-0", "limit": 2}
+    assert recorder.body == {"object": "ticket", "op": "list", "params": params}
+    await _reader(recorder).list_tickets("mock-tickets")
+    assert recorder.body["params"] == {"limit": 50}
+
+
 async def test_write_requests() -> None:
     recorder = _respond(200, {"items": [TICKET]})
     connector = _writer(recorder)

@@ -1,0 +1,25 @@
+{
+  "description": "Embedding-Benchmark M4: Fragen zu den fiktiven Beispieldokumenten, bewusst mit anderen Worten als im Text. Eine erwartete Quelle unter den ersten Treffern zählt.",
+  "questions": [
+    {"question": "Wann kann ich beim Kundenservice anrufen?", "expected": ["files:oeffentlich/oeffnungszeiten-und-kontakt.md"]},
+    {"question": "Wie schnell meldet ihr euch nach einer Anfrage zurück?", "expected": ["files:oeffentlich/oeffnungszeiten-und-kontakt.md"]},
+    {"question": "Ab welchem Warenwert entfällt das Porto?", "expected": ["files:oeffentlich/lieferbedingungen.md"]},
+    {"question": "Wie lange dauert der Versand von Artikeln, die vorrätig sind?", "expected": ["files:oeffentlich/lieferbedingungen.md"]},
+    {"question": "In meinem Paket fehlten zwei Packungen, was nun?", "expected": ["files:oeffentlich/lieferbedingungen.md", "tickets:T-5001"]},
+    {"question": "Kann ich originalverpackte Ware wieder zurückschicken?", "expected": ["files:oeffentlich/rueckgabe-und-reklamation.md"]},
+    {"question": "Welche Kartuschen passen in den LD200?", "expected": ["files:oeffentlich/produktinfo-drucker-ld200.md", "files:support/toner-fehlerbilder.md"]},
+    {"question": "Welches Papiergewicht verträgt der Laserdrucker?", "expected": ["files:oeffentlich/produktinfo-drucker-ld200.md"]},
+    {"question": "Der Ausdruck hat Längsstreifen, woran liegt das?", "expected": ["files:support/toner-fehlerbilder.md"]},
+    {"question": "Wie stufe ich ein Ticket ein, wenn ein Kunde nicht mehr arbeiten kann?", "expected": ["files:support/handbuch-ticketbearbeitung.md"]},
+    {"question": "Bis wann müssen dringende Tickets beantwortet sein?", "expected": ["files:support/handbuch-ticketbearbeitung.md"]},
+    {"question": "Ein Kunde möchte zurückgerufen werden, wie lege ich das an?", "expected": ["files:support/eskalation-und-rueckruf.md"]},
+    {"question": "Wann muss ich die Teamleitung einschalten?", "expected": ["files:support/eskalation-und-rueckruf.md"]},
+    {"question": "Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?", "expected": ["files:support/kulanzregeln.pdf"]},
+    {"question": "Wie viel Rabatt gibt es bei schneller Bezahlung?", "expected": ["files:finanzen/zahlungsbedingungen-intern.md"]},
+    {"question": "Was kostet die zweite Mahnung?", "expected": ["files:finanzen/zahlungsbedingungen-intern.md"]},
+    {"question": "Wer muss eine Rechnung über 5000 Euro freigeben?", "expected": ["files:finanzen/freigabegrenzen.md"]},
+    {"question": "Auf welches Sachkonto gehört Büromaterial?", "expected": ["files:finanzen/kontenrahmen-auszug.pdf"]},
+    {"question": "Welche Angaben muss eine Lieferantenrechnung enthalten?", "expected": ["files:finanzen/eingangsrechnungen-pruefung.docx"]},
+    {"question": "Wird Kopierpapier im nächsten Jahr teurer?", "expected": ["files:leitung/preisstrategie-2027.docx"]}
+  ]
+}

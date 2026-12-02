@@ -15,6 +15,7 @@ from app.api.schemas import (
     EventResponse,
     ExecutionResponse,
     ResolutionCreateRequest,
+    SourceResponse,
 )
 from app.api.security import CurrentUser, StateDep, WritingUser, to_decider
 from app.api.state import AppState
@@ -149,6 +150,16 @@ async def get_case(case_id: uuid.UUID, state: StateDep, user: CurrentUser) -> Ca
         **_case(info, names).model_dump(),
         request_text=info.request_text,
         answer_text=info.answer_text,
+        answer_sources=[
+            SourceResponse(
+                label=ref.label,
+                source=ref.source,
+                external_id=ref.external_id,
+                title=ref.title,
+                heading=ref.heading,
+            )
+            for ref in info.answer_sources
+        ],
         approvals=[_approval(approval, decider, names) for approval in approvals],
         events=[
             EventResponse(

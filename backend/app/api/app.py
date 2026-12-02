@@ -1,12 +1,18 @@
 """FastAPI application: lifespan, routers, error handling."""
 
+import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.agent.interface import ModelClient, create_model_client
+from app.agent.interface import (
+    AgentAccess,
+    ModelClient,
+    create_embedder,
+    create_model_client,
+)
 from app.api.errors import add_error_handlers
 from app.api.routes import auth as auth_routes
 from app.api.routes import health as health_routes
@@ -18,6 +24,12 @@ from app.auth.interface import AuthService, SessionStageError
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
+from app.knowledge.interface import (
+    KnowledgeRuntime,
+    KnowledgeService,
+    file_source,
+    ticket_source,
+)
 from app.privacy.interface import PrivacyRuntime, PrivacyService
 from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
 
@@ -27,9 +39,13 @@ def create_app(
     database: Database | None = None,
     *,
     engine: Callable[[Settings], WorkflowEngine] = create_engine,
-    model_client: Callable[[Settings], ModelClient] = create_model_client,
+    model_client: Callable[[Settings], ModelClient] | None = None,
 ) -> FastAPI:
-    """Build the app. Tests pass their own settings, database, engine and model client."""
+    """Build the app. Tests pass their own settings, database, engine and model client.
+
+    Without a model client, the agent searches the knowledge base with the same embedder that
+    the background sync uses.
+    """
     cfg = settings or get_settings()
     configure_logging()
 
@@ -37,7 +53,28 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db = database or Database(database_url(cfg))
         auth, audit, approvals = AuthService(db, cfg), AuditService(db), ApprovalService(db, cfg)
-        workflows = WorkflowRuntime(db, cfg, approvals, model_client(cfg), engine(cfg))
+        embedder = create_embedder(cfg)
+        knowledge_service = KnowledgeService(db, cfg, embedder)
+        knowledge = KnowledgeRuntime(
+            knowledge_service,
+            [
+                (file_source(cfg), cfg.knowledge_sync_minutes_files),
+                (ticket_source(cfg), cfg.knowledge_sync_minutes_tickets),
+            ]
+            if cfg.knowledge_sync_enabled
+            else [],
+        )
+        client = (
+            model_client(cfg)
+            if model_client is not None
+            else create_model_client(cfg, knowledge_service, embedder)
+        )
+
+        async def access_of(user_id: uuid.UUID) -> AgentAccess | None:
+            user = await auth.get_user_info(user_id)
+            return None if user is None else AgentAccess(roles=user.roles, areas=user.areas)
+
+        workflows = WorkflowRuntime(db, cfg, approvals, client, engine(cfg), access_of=access_of)
         privacy_service = PrivacyService(db, auth, audit, approvals)
         privacy = PrivacyRuntime(
             privacy_service, workflows.delete_case, cfg.privacy_interval_seconds
@@ -56,8 +93,10 @@ def create_app(
             await workflows.start()
             try:
                 await privacy.start()
+                await knowledge.start()
                 yield
             finally:
+                await knowledge.stop()
                 await privacy.stop()
                 await workflows.stop()
         finally:
