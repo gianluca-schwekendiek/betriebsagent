@@ -150,15 +150,15 @@ Wähle **Users** → `bedrock-test` → **Security Credentials** → **Assign MF
 
 ## 5. Testlauf (erst nach deiner Freigabe)
 
-Seit M5 braucht der Modus `bedrock` eine Tagesgrenze für die geschätzten Modellkosten in USD (`AGENT_DAILY_COST_LIMIT_USD`, Entscheidung 0032). Ohne sie startet `api` nicht. Den Betrag legst du fest; ist er erreicht, ruft die App an diesem Tag (UTC) kein Modell mehr auf.
+Seit M5 braucht der Modus `bedrock` eine Tagesgrenze für die geschätzten Modellkosten in USD (`AGENT_DAILY_COST_LIMIT_USD`, Entscheidung 0032). Ohne sie startet `api` nicht. Festgelegt sind 2 USD (02.12.2026). Ist die Grenze erreicht, ruft die App an diesem Tag (UTC) kein Modell mehr auf.
 
 Solange `api` im Modus `bedrock` läuft, wird **jede** neue Anfrage an das echte Modell gesendet. **Starte in dieser Zeit keine E2E- und Neustart-Tests** (`docker compose run … e2e …`). Sie prüfen den Modus nicht, bevor sie Anfragen senden, und würden das echte Modell aufrufen.
 
-1. Starte `api` im Modus `bedrock`. Die Variablen gelten nur im PowerShell-Fenster und werden danach wieder entfernt. Der letzte Befehl muss `bedrock` und deinen Betrag ausgeben:
+1. Starte `api` im Modus `bedrock`. Die Variablen gelten nur im PowerShell-Fenster und werden danach wieder entfernt. Der letzte Befehl muss `bedrock` und `2` ausgeben:
 
    ```powershell
    $env:AGENT_MODEL_MODE = "bedrock"
-   $env:AGENT_DAILY_COST_LIMIT_USD = "<Betrag in USD>"
+   $env:AGENT_DAILY_COST_LIMIT_USD = "2"
    docker compose up -d --wait --no-deps api
    Remove-Item Env:AGENT_MODEL_MODE, Env:AGENT_DAILY_COST_LIMIT_USD
    docker compose exec api printenv AGENT_MODEL_MODE AGENT_DAILY_COST_LIMIT_USD
@@ -215,7 +215,7 @@ Für ein Modell, das bei AWS noch nicht eingerichtet ist:
    ```powershell
    $env:AGENT_MODEL_MODE = "bedrock"
    $env:BEDROCK_MODEL_SUPPORT = "<Profil-ID>"
-   $env:AGENT_DAILY_COST_LIMIT_USD = "<Betrag in USD>"
+   $env:AGENT_DAILY_COST_LIMIT_USD = "2"
    docker compose up -d --wait --no-deps api
    Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT, Env:AGENT_DAILY_COST_LIMIT_USD
    docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL_SUPPORT
@@ -252,7 +252,7 @@ Embeddings kommen von Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) 
    ```powershell
    $env:AGENT_MODEL_MODE = "bedrock"
    $env:BEDROCK_MODEL_SUPPORT = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
-   $env:AGENT_DAILY_COST_LIMIT_USD = "<Betrag in USD>"
+   $env:AGENT_DAILY_COST_LIMIT_USD = "2"
    docker compose up -d --wait --no-deps api
    Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT, Env:AGENT_DAILY_COST_LIMIT_USD
    docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL_SUPPORT

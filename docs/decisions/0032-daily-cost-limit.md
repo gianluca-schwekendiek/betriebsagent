@@ -10,12 +10,12 @@ Datum: 02.12.2026 · Status: angenommen (Stufe A von M5) · Meilenstein 5 · erg
 - Aufrufe ohne Kostenschätzung zählen mit einem Ersatzpreis je Million Tokens (`AGENT_FALLBACK_INPUT_USD_PER_MTOK`, `AGENT_FALLBACK_OUTPUT_USD_PER_MTOK`). Fehlen auch die Tokens, gilt die Grenze als erreicht.
 - Ist sie erreicht, geht keine Anfrage an das Modell; ein Mensch übernimmt (`daily_limit_reached`). Im Chat steht das in der Antwort.
 - Index auf `case_events.created_at` für die Summe.
+- **Betrag:** 2 USD je Tag, von dir am 02.12.2026 festgelegt. Laut Plan ist das Budget 40 bis 100 € im Monat. Der Betrag ist nicht im Code vorbelegt; er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`).
 
 **Unter Vorbehalt (ohne Rückfrage entschieden, 02.12.2026):**
 - Ersatzpreise: 1,10 und 5,50 USD je Million Tokens, die belegten Preise von Haiku 4.5 im EU-Profil (docs/STATUS.md).
 - Das Testmodell und der Test-Embedder zählen nicht; sie kosten nichts und melden keine Tokens.
 - `bedrock-check` prüft die Grenze nicht, nur der Start von `api`.
-- **Den Betrag legst du fest.** Er ist im Code nicht vorbelegt.
 
 **Alternativen:** Prüfung einmal je Lauf (gröber); Grenze in M8 oder M9; eigene Kostentabelle.
 

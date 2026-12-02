@@ -10,7 +10,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack- und Jira-Test bestanden; offen: Betrag der Kostengrenze, optional Bedrock-Test, Push und PR | siehe „Nachweis Meilenstein 5“ |
+| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack- und Jira-Test bestanden; offen: optional Bedrock-Test, PR und Merge | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -180,7 +180,7 @@ Nicht geprüft: echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die B
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
-- Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). **Der Betrag in USD ist noch offen**; ohne ihn startet `api` im Modus `bedrock` nicht.
+- Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
