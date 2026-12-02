@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.interface import ChatTurn
 from app.approvals.interface import ApprovalInfo, ApprovalService
-from app.channels.models import Conversation, Message
+from app.channels.models import Conversation, Message, SlackLink, SlackLinkCode
 from app.channels.render import AI_NOTICE, Reply, reply_for
 from app.channels.types import (
     Channel,
@@ -32,6 +32,7 @@ from app.channels.types import (
     MessageConflictError,
     MessageInfo,
     MessageSource,
+    Outgoing,
     Role,
 )
 from app.core.db import Database
@@ -165,6 +166,52 @@ class ConversationService:
                 updated_at=row.updated_at,
                 busy=_busy(messages),
                 messages=tuple(_message_info(m) for m in messages),
+            )
+
+    async def find_by_ref(self, external_ref: str) -> tuple[uuid.UUID, uuid.UUID] | None:
+        """ID and owner of the conversation at this place in a channel, for example a thread."""
+        async with self._db.transaction() as s:
+            row = await s.scalar(
+                select(Conversation).where(Conversation.external_ref == external_ref)
+            )
+            return (row.id, row.owner_id) if row is not None else None
+
+    async def undelivered(self, channel: Channel, limit: int = 50) -> list[Outgoing]:
+        """Replies in conversations of a channel that have not been sent yet, oldest first."""
+        async with self._db.transaction() as s:
+            rows = await s.execute(
+                select(Message, Conversation)
+                .join(Conversation, Conversation.id == Message.conversation_id)
+                .where(
+                    Conversation.channel == channel,
+                    Conversation.external_ref.is_not(None),
+                    Message.role == "agent",
+                    Message.delivered_at.is_(None),
+                )
+                .order_by(Message.seq)
+                .limit(limit)
+            )
+            return [
+                Outgoing(
+                    message_id=message.id,
+                    conversation_id=conversation.id,
+                    owner_id=conversation.owner_id,
+                    external_ref=conversation.external_ref or "",
+                    kind=message.kind,
+                    text=message.text,
+                    sources=tuple(MessageSource(**source) for source in message.sources or ()),
+                    approval_id=message.approval_id,
+                )
+                for message, conversation in rows
+            ]
+
+    async def mark_delivered(self, message_id: uuid.UUID, external_ts: str | None) -> None:
+        """Sent, or given up. After a crash before this, the reply is sent once more."""
+        async with self._db.transaction() as s:
+            await s.execute(
+                update(Message)
+                .where(Message.id == message_id)
+                .values(delivered_at=await _db_now(s), external_ts=external_ts)
             )
 
     # ----- writing --------------------------------------------------------------------
@@ -406,9 +453,22 @@ class ConversationRecords:
                 )
             return result
 
-    async def delete_by_owner(self, owner_id: uuid.UUID) -> int:
-        """Delete all conversations of a person with their messages."""
+    async def export_slack_link(self, owner_id: uuid.UUID) -> dict[str, object] | None:
         async with self._db.transaction() as s:
+            row = await s.get(SlackLink, owner_id)
+            if row is None:
+                return None
+            return {
+                "team_id": row.team_id,
+                "slack_user_id": row.slack_user_id,
+                "created_at": row.created_at,
+            }
+
+    async def delete_by_owner(self, owner_id: uuid.UUID) -> int:
+        """Delete all conversations of a person with their messages, and the Slack link."""
+        async with self._db.transaction() as s:
+            await s.execute(delete(SlackLinkCode).where(SlackLinkCode.user_id == owner_id))
+            await s.execute(delete(SlackLink).where(SlackLink.user_id == owner_id))
             result = await s.execute(
                 delete(Conversation)
                 .where(Conversation.owner_id == owner_id)

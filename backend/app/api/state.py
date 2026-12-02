@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
-from app.channels.interface import ConversationService
+from app.channels.interface import ConversationService, SlackLinks
 from app.core.db import Database
 from app.core.settings import Settings
 from app.privacy.interface import PrivacyService
@@ -22,3 +22,6 @@ class AppState:
     workflows: WorkflowRuntime
     privacy: PrivacyService
     conversations: ConversationService
+    slack_links: SlackLinks
+    # Whether the Slack channel runs: both tokens are present.
+    slack_enabled: bool = False

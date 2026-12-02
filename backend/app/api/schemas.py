@@ -217,3 +217,16 @@ class ConversationSummaryResponse(BaseModel):
 class ConversationResponse(ConversationSummaryResponse):
     busy: bool
     messages: list[MessageResponse]
+
+
+class SlackLinkResponse(BaseModel):
+    """`enabled`: Slack is set up; `linked`: the Slack account of this person is linked."""
+
+    enabled: bool
+    linked: bool
+    linked_at: datetime | None
+
+
+class LinkCodeResponse(BaseModel):
+    code: str
+    expires_at: datetime

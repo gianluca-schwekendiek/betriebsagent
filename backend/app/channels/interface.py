@@ -4,12 +4,14 @@ Other modules import from this module only via this file. A message starts a tri
 agent's replies follow the state of the case. Only the person of a conversation sees its content.
 """
 
+from app.channels.links import CODE_MINUTES, LinkCode, SlackLinkInfo, SlackLinks
 from app.channels.render import AI_NOTICE
 from app.channels.service import (
     ConversationRecords,
     ConversationRuntime,
     ConversationService,
 )
+from app.channels.slack import SlackRuntime
 from app.channels.types import (
     Channel,
     ChannelError,
@@ -22,10 +24,12 @@ from app.channels.types import (
     MessageConflictError,
     MessageInfo,
     MessageSource,
+    Outgoing,
 )
 
 __all__ = [
     "AI_NOTICE",
+    "CODE_MINUTES",
     "Channel",
     "ChannelError",
     "ConversationBusyError",
@@ -37,7 +41,12 @@ __all__ = [
     "ConversationSummary",
     "InvalidMessageError",
     "KeepAccount",
+    "LinkCode",
     "MessageConflictError",
     "MessageInfo",
     "MessageSource",
+    "Outgoing",
+    "SlackLinkInfo",
+    "SlackLinks",
+    "SlackRuntime",
 ]

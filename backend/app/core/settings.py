@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     bedrock_embedding_dimensions: int = 1_024
     # Separate from app_secrets_dir, which other services can read too.
     bedrock_secrets_dir: Path = Path("/run/bedrock-secrets")
+    # Slack bot and app token, entered with the short-lived service slack-key; only api reads them.
+    # Without both tokens, the Slack channel is off.
+    slack_secrets_dir: Path = Path("/run/slack-secrets")
     bedrock_connect_timeout_seconds: float = 5.0
     bedrock_read_timeout_seconds: float = 60.0
     # Knowledge base (design values). The files are mounted read-only into api.
@@ -110,6 +113,12 @@ class Settings(BaseSettings):
     # How often the API looks for new states of the cases of all conversations.
     chat_follow_seconds: float = 1.0
 
+    @field_validator("agent_daily_cost_limit_usd", mode="before")
+    @classmethod
+    def _empty_means_no_limit(cls, value: object) -> object:
+        """Compose passes an unset variable as an empty text."""
+        return None if value == "" else value
+
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""
         return _read_secret_file(self.app_secrets_dir, name)
@@ -117,6 +126,10 @@ class Settings(BaseSettings):
     def read_bedrock_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<bedrock_secrets_dir>/<name>`."""
         return _read_secret_file(self.bedrock_secrets_dir, name)
+
+    def read_slack_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<slack_secrets_dir>/<name>`."""
+        return _read_secret_file(self.slack_secrets_dir, name)
 
 
 @lru_cache(maxsize=1)

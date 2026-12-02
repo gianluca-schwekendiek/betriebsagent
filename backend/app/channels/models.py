@@ -78,3 +78,28 @@ class Message(ChannelsBase):
     external_ts: Mapped[str | None] = mapped_column(String(32))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SlackLink(ChannelsBase):
+    """Which Slack account belongs to which person, one each way, linked by code."""
+
+    __tablename__ = "slack_links"
+    __table_args__ = (
+        UniqueConstraint("team_id", "slack_user_id", name="uq_slack_links_slack_user"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    slack_user_id: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SlackLinkCode(ChannelsBase):
+    """A code for linking, valid once and only briefly. Only its hash is stored."""
+
+    __tablename__ = "slack_link_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

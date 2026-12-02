@@ -13,6 +13,7 @@ from app.agent.interface import (
     DayCosts,
     ModelClient,
     ScriptedEmbedder,
+    SpentToday,
     check_cost_limit,
     create_embedder,
     create_model_client,
@@ -26,7 +27,12 @@ from app.api.state import AppState
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService, SessionStageError
-from app.channels.interface import ConversationRuntime, ConversationService
+from app.channels.interface import (
+    ConversationRuntime,
+    ConversationService,
+    SlackLinks,
+    SlackRuntime,
+)
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
@@ -38,6 +44,56 @@ from app.knowledge.interface import (
 )
 from app.privacy.interface import PrivacyRuntime, PrivacyService
 from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
+
+
+def _costs_of_the_day(audit: AuditService) -> SpentToday:
+    """Reads the model costs of the day for the daily limit (decision 0032)."""
+    # The scripted models cost nothing and report no tokens.
+    free_models = (SCRIPTED_MODEL_NAME, ScriptedEmbedder().model)
+
+    async def spent_today() -> DayCosts:
+        costs = await audit.model_costs_today(free_models)
+        return DayCosts(
+            priced_usd=costs.priced_usd,
+            unpriced_input_tokens=costs.unpriced_input_tokens,
+            unpriced_output_tokens=costs.unpriced_output_tokens,
+            unmeasured_calls=costs.unmeasured_calls,
+        )
+
+    return spent_today
+
+
+class _Chat:
+    """Web chat and Slack: conversations, their follow-up loop and the Slack connection."""
+
+    def __init__(  # noqa: PLR0917
+        self,
+        cfg: Settings,
+        db: Database,
+        workflows: WorkflowRuntime,
+        approvals: ApprovalService,
+        auth: AuthService,
+        privacy: PrivacyService,
+    ) -> None:
+        self.conversations = ConversationService(
+            db,
+            cfg,
+            workflows.cases,
+            approvals,
+            wake=workflows.wake,
+            keep_account=privacy.keep_account,
+        )
+        self.runtime = ConversationRuntime(self.conversations, cfg.chat_follow_seconds)
+        self.links = SlackLinks(db)
+        self.slack = SlackRuntime(
+            cfg,
+            self.conversations,
+            self.links,
+            auth,
+            approvals,
+            wake=workflows.wake,
+            interval_seconds=cfg.chat_follow_seconds,
+        )
 
 
 def create_app(
@@ -61,18 +117,6 @@ def create_app(
         auth, audit, approvals = AuthService(db, cfg), AuditService(db), ApprovalService(db, cfg)
         embedder = create_embedder(cfg)
         knowledge_service = KnowledgeService(db, cfg, embedder)
-        # The scripted models cost nothing and report no tokens.
-        free_models = (SCRIPTED_MODEL_NAME, ScriptedEmbedder().model)
-
-        async def spent_today() -> DayCosts:
-            costs = await audit.model_costs_today(free_models)
-            return DayCosts(
-                priced_usd=costs.priced_usd,
-                unpriced_input_tokens=costs.unpriced_input_tokens,
-                unpriced_output_tokens=costs.unpriced_output_tokens,
-                unmeasured_calls=costs.unmeasured_calls,
-            )
-
         knowledge = KnowledgeRuntime(
             knowledge_service,
             [
@@ -90,7 +134,7 @@ def create_app(
                 cfg,
                 knowledge_service,
                 embedder,
-                spent_today=spent_today,
+                spent_today=_costs_of_the_day(audit),
                 assignees=list(approvals.policy.assignees),
             )
 
@@ -103,15 +147,7 @@ def create_app(
         privacy = PrivacyRuntime(
             privacy_service, workflows.delete_case, cfg.privacy_interval_seconds
         )
-        conversations = ConversationService(
-            db,
-            cfg,
-            workflows.cases,
-            approvals,
-            wake=workflows.wake,
-            keep_account=privacy_service.keep_account,
-        )
-        conversation_runtime = ConversationRuntime(conversations, cfg.chat_follow_seconds)
+        chat = _Chat(cfg, db, workflows, approvals, auth, privacy_service)
         app.state.services = AppState(
             settings=cfg,
             db=db,
@@ -120,7 +156,9 @@ def create_app(
             approvals=approvals,
             workflows=workflows,
             privacy=privacy_service,
-            conversations=conversations,
+            conversations=chat.conversations,
+            slack_links=chat.links,
+            slack_enabled=chat.slack.enabled,
         )
         try:
             # If the engine cannot start, the API does not start either.
@@ -128,10 +166,12 @@ def create_app(
             try:
                 await privacy.start()
                 await knowledge.start()
-                await conversation_runtime.start()
+                await chat.runtime.start()
+                await chat.slack.start()
                 yield
             finally:
-                await conversation_runtime.stop()
+                await chat.slack.stop()
+                await chat.runtime.stop()
                 await knowledge.stop()
                 await privacy.stop()
                 await workflows.stop()

@@ -7,9 +7,11 @@ from fastapi import APIRouter, status
 from app.api.schemas import (
     ConversationResponse,
     ConversationSummaryResponse,
+    LinkCodeResponse,
     MessageCreateRequest,
     MessageResponse,
     MessageSourceResponse,
+    SlackLinkResponse,
 )
 from app.api.security import CurrentUser, StateDep, WritingUser, to_decider
 from app.approvals.interface import CREATE_TICKET, NotAllowedError, may_decide
@@ -100,3 +102,34 @@ async def post_message(
         text=body.text,
     )
     return _conversation(info)
+
+
+# ----- Slack link ---------------------------------------------------------------------
+
+
+async def _link(state: StateDep, user_id: uuid.UUID) -> SlackLinkResponse:
+    info = await state.slack_links.link_of(user_id)
+    return SlackLinkResponse(
+        enabled=state.slack_enabled,
+        linked=info is not None,
+        linked_at=info.created_at if info is not None else None,
+    )
+
+
+@router.get("/slack/link")
+async def slack_link(state: StateDep, user: CurrentUser) -> SlackLinkResponse:
+    return await _link(state, user.id)
+
+
+@router.post("/slack/link-code", status_code=status.HTTP_201_CREATED)
+async def slack_link_code(state: StateDep, user: WritingUser) -> LinkCodeResponse:
+    """A one-time code: sent to the app in Slack, it links the Slack account to this person."""
+    _check_may_chat(user)
+    code = await state.slack_links.new_code(user.id)
+    return LinkCodeResponse(code=code.code, expires_at=code.expires_at)
+
+
+@router.post("/slack/unlink")
+async def slack_unlink(state: StateDep, user: WritingUser) -> SlackLinkResponse:
+    await state.slack_links.unlink(user.id)
+    return await _link(state, user.id)

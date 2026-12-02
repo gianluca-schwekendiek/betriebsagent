@@ -137,6 +137,7 @@ class PrivacyService:
             "account": account,
             "cases": [asdict(case) for case in cases],
             "conversations": await self._conversations.export_by_owner(user_id),
+            "slack_link": await self._conversations.export_slack_link(user_id),
             "approvals": [_without_others(asdict(a), user_id) for a in approvals],
             "decisions_for_others": await self._approvals.export_decisions(user_id),
             "events": [_without_others(asdict(event), user_id) for event in events],

@@ -71,3 +71,17 @@ class ConversationInfo(ConversationSummary):
 
     busy: bool
     messages: tuple[MessageInfo, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Outgoing:
+    """A reply of the agent that still has to be sent to the channel of its conversation."""
+
+    message_id: uuid.UUID
+    conversation_id: uuid.UUID
+    owner_id: uuid.UUID
+    external_ref: str
+    kind: str
+    text: str
+    sources: tuple[MessageSource, ...]
+    approval_id: uuid.UUID | None

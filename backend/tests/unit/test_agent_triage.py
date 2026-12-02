@@ -310,3 +310,8 @@ def test_triage_has_its_own_model_setting() -> None:
     settings = Settings(bedrock_model_triage=haiku_45)
     assert model_id_for(settings, "triage") == haiku_45
     assert model_id_for(settings, "support") == settings.bedrock_model
+
+
+def test_an_empty_limit_from_compose_means_no_limit() -> None:
+    assert Settings(agent_daily_cost_limit_usd="").agent_daily_cost_limit_usd is None  # type: ignore[arg-type]
+    assert Settings(agent_daily_cost_limit_usd="2.50").agent_daily_cost_limit_usd == Decimal("2.50")  # type: ignore[arg-type]
