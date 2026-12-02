@@ -9,7 +9,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
-| 4 | Wissen | in Umsetzung; es fehlen der Bedrock-Test mit Titan und der CI-Lauf | siehe „Nachweis Meilenstein 4“ |
+| 4 | Wissen | in Umsetzung; CI grün, PR #5 als Entwurf; es fehlt der Bedrock-Test mit Titan | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
@@ -90,7 +90,7 @@ Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidun
 
 ## Nachweis Meilenstein 4
 
-**Noch nicht abgeschlossen:** Es fehlen der echte Bedrock-Test mit Titan (nach Freigabe, `docs/BEDROCK.md` Abschnitt 7) und der CI-Lauf.
+**Noch nicht abgeschlossen:** Es fehlt der echte Bedrock-Test mit Titan (nach Freigabe, `docs/BEDROCK.md` Abschnitt 7).
 
 Abnahmekriterium laut Plan: Geänderte und gelöschte Dokumente stimmen nach einem Sync-Lauf; eine Rolle ohne Recht findet nichts. Lokal belegt am 02.12.2026, mit dem Testmodell:
 
@@ -103,14 +103,15 @@ Abnahmekriterium laut Plan: Geänderte und gelöschte Dokumente stimmen nach ein
 | Rechtefilter in der Abfrage | `test_the_filter_is_part_of_the_query` | Mit einem Kandidaten je Teilabfrage findet Support trotzdem einen erlaubten Treffer. Mit dem Filter nur am Ende schlägt der Test fehl (absichtlich geprüft) |
 | Quellen im echten Stack | `… knowledge.cli sync`, `… sync --source tickets`, `… search` | 13 Dokumente und 12 Tickets eingelesen; „Skonto“ findet als Support nichts, als Buchhaltung den Finanzabschnitt |
 | Embedding-Benchmark lokal | `docker compose run --rm benchmark embeddings --embedder local` | `jina-embeddings-v2-base-de` (CPU): Treffer auf Platz 1 nach Vektor 17/20, unter den ersten 3 nach Vektor 18/20 und hybrid 18/20; 47 Abschnitte in 42 s; Abfrage Median 13,5 ms, 95. Perzentil 34,8 ms |
+| CI auf GitHub | Push von `0029c33` am 02.12.2026 | „Lint, type check, tests, images“ pass (10:26 Min.; 8 von 8 Contracts, pytest 531, Vitest 70, e2e 36 passed; Neustart-Test: `T-5105` genau einmal; Wissens-Test bestanden), „No AI attribution“ pass |
 | Vergleichswert ohne Modell | `… benchmark.cli embeddings --embedder scripted` | Testvektoren aus Wörtern: hybrid 15/20, nach Vektor 2/20. Mit UND-Verknüpfung im Volltext waren es hybrid nur 3/20 |
 
-Nicht geprüft: Titan V2 mit echtem Aufruf (Qualität auf Deutsch, Kosten), Antworten mit Quellen über Bedrock, die CI für diesen Branch.
+Nicht geprüft: Titan V2 mit echtem Aufruf (Qualität auf Deutsch, Kosten) und Antworten mit Quellen über Bedrock.
 
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
-- M4: Bedrock-Test mit Titan nach `docs/BEDROCK.md` Abschnitt 7 und CI-Lauf.
+- M4: Bedrock-Test mit Titan nach `docs/BEDROCK.md` Abschnitt 7, danach PR #5 als bereit markieren.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
