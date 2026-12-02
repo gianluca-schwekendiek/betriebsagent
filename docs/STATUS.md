@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
+Stand: 02.12.2026 · Phase 1 · Branch `m5-chat-decisions`
 
 ## Meilensteine
 
@@ -10,7 +10,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack- und Jira-Test bestanden; offen: optional Bedrock-Test, PR und Merge | siehe „Nachweis Meilenstein 5“ |
+| 5 | Ticket-Triage | abgenommen, echter Slack- und Jira-Test bestanden, CI grün; PR #6 gemergt; offen: Bedrock-Test mit `triage` | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -124,7 +124,9 @@ Nicht geprüft: Haiku 5.5 mit Wissenssuche und die Bedienung am Handy.
 
 ## Nachweis Meilenstein 5
 
-Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mit dem Testmodell und `TICKET_SYSTEM=mock-tickets`. Branch `m5-ticket-triage`, nicht gepusht.
+**Abgeschlossen:** PR #6 gemergt am 02.12.2026.
+
+Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mit dem Testmodell und `TICKET_SYSTEM=mock-tickets`.
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
@@ -136,6 +138,7 @@ Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mi
 | Tageskostengrenze | Teil von `dev check` | Grenze erreicht, unbekannte Kosten, Ersatzpreise, Testmodell ausgenommen; `api` startet im Modus `bedrock` ohne Betrag nicht |
 | Review des Branches | unabhängige Prüfung aller Änderungen, jeder Befund im Code nachvollzogen | keine Lücke bei Rechten, Sichtbarkeit, Slack-Markup oder doppeltem Schreiben. Behoben: Zustellschleife las nur 200 offene Nachrichten; Slack-Antworten gingen bei Rate-Limit verloren; Nachrichten wurden außerhalb der Kontosperre gespeichert; Wettlauf bei zwei Nachrichten eines neuen Threads; `CHAT_HISTORY_MESSAGES=0`; erster Slack-Verbindungsaufbau ohne Wiederholung. Für jeden Punkt gibt es einen Test |
 | Tests erkennen Fehler | fünf Fehler absichtlich eingebaut, `docker compose run --rm dev test`, danach zurückgesetzt | 10 Tests schlagen fehl, mindestens einer je Fehler: Systemregel entfernt (5), Slack-Maskierung aus (2), Zustellschleife nur eine Seite (1), Rechteprüfung im Chat entfernt (1), Chat-Inhalte für alle sichtbar (1). Danach wieder 657 passed |
+| CI auf GitHub | Push von `81e1f47` am 02.12.2026 | „Lint, type check, tests, images“ pass (15:05 Min.; 9 von 9 Contracts, mypy ohne Befund in 173 Dateien, pytest 660, Vitest 81, e2e 45 passed; Neustart-Test: `T-5106` genau einmal, Verlauf vollständig; Wissens-Test bestanden), „No AI attribution“ pass |
 
 ### Echter Slack-Test (02.12.2026)
 
@@ -182,6 +185,8 @@ Nicht geprüft: echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die B
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
+- M5: Bedrock-Test mit der Aufgabe `triage` steht noch aus. Du hast am 02.12.2026 entschieden, dass er folgt.
+- M9: Betriebseinstellungen über die Oberfläche für eine Rolle `admin` (Entscheidung 0034).
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
