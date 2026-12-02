@@ -264,6 +264,6 @@ it('keeps no data in memory after leaving a page', async () => {
 it('has a navigation for signed-in users and keeps the AI notice', async () => {
   renderApp('/', {})
   const navigation = await screen.findByRole('navigation', { name: 'Hauptnavigation' })
-  expect(navigation).toHaveTextContent('StartFreigabenVorgänge')
+  expect(navigation).toHaveTextContent('StartChatFreigabenVorgänge')
   expect(screen.getByText(/erzeugt eine KI/)).toBeInTheDocument()
 })

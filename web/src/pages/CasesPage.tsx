@@ -7,7 +7,7 @@ import { Panel, PlainText } from '../work/components'
 import { CASE_STATUS, formatTime } from '../work/labels'
 import { useCases, useReloadWork } from '../work/queries'
 
-/** Starts a test run. Web chat and Slack replace this form in milestone 5. */
+/** Starts a test run (task support). Ticket triage runs in the chat on /chat and in Slack. */
 function RequestForm() {
   const [text, setText] = useState('')
   // The same ID for every attempt: sending twice never creates a second case.

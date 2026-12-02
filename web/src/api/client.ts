@@ -158,6 +158,39 @@ export interface CaseDetail extends CaseSummary {
   events: CaseEvent[]
 }
 
+export interface ChatSource {
+  label: string
+  title: string
+  heading: string
+  source: string
+}
+
+/** user: request; agent: notice, answer, proposal, result, handover or error. */
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'agent'
+  kind: string
+  text: string
+  sources: ChatSource[]
+  case_id: string | null
+  approval_id: string | null
+  created_at: string
+}
+
+export interface ConversationSummary {
+  id: string
+  channel: 'web' | 'slack'
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+/** busy: the AI still works on the last message; the next one has to wait. */
+export interface Conversation extends ConversationSummary {
+  busy: boolean
+  messages: ChatMessage[]
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -219,4 +252,13 @@ export const api = {
   resolve: (id: string, input: ResolutionInput) =>
     request<Approval>(`/api/approvals/${encodeURIComponent(id)}/resolution`, 'POST', input),
   ticketOptions: () => request<TicketOptions>('/api/ticket-options'),
+  conversations: () => request<ConversationSummary[]>('/api/conversations'),
+  conversation: (id: string) => request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`),
+  startConversation: (requestId: string, text: string) =>
+    request<Conversation>('/api/conversations', 'POST', { request_id: requestId, text }),
+  postMessage: (id: string, requestId: string, text: string) =>
+    request<Conversation>(`/api/conversations/${encodeURIComponent(id)}/messages`, 'POST', {
+      request_id: requestId,
+      text,
+    }),
 }
