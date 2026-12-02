@@ -36,6 +36,14 @@ Ist ein Ergebnis unklar, wird nicht noch einmal geschrieben. Dann prüft ein Men
 
 Standardmäßig antwortet ein fest programmiertes Testmodell, und es werden keine Daten an AWS gesendet. Den Test mit Claude über AWS Bedrock beschreibt `docs/BEDROCK.md`.
 
+## Wissensdatenbank
+
+Die fiktiven Beispieldokumente liegen in `data/knowledge`. Welche Rolle sie lesen darf, steht in `data/knowledge/zugriff.json`; eine Datei ohne Eintrag wird nicht eingelesen. Dazu kommt die Ticket-Historie des Mock-Ticketsystems.
+
+- `api` gleicht die Quellen alle fünf Minuten ab. Geänderte, gelöschte und nicht mehr freigegebene Dokumente sind danach aktuell.
+- Stellst du im Testformular eine Frage, die mit `?` endet, sucht der Agent im Wissen mit deinen Rechten und nennt seine Quellen ([Q1] usw.). Die Vorgangsseite listet sie auf.
+- Sofort abgleichen und ohne Modell suchen: `docker compose exec api python -m app.knowledge.cli sync` · `… sync --source tickets` · `… search "Toner" --role employee --area support`.
+
 ## Lokale Zertifizierungsstelle vertrauen (optional)
 
 Caddy stellt für `localhost` ein Zertifikat seiner eigenen CA aus. Damit der Browser nicht warnt, vertraust du dieser CA im Benutzer-Speicher (ohne Adminrechte):
