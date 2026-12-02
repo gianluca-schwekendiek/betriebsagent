@@ -16,7 +16,7 @@ from sqlalchemy import create_engine, inspect, select, text
 from app.core.db import database_url
 from app.core.settings import Settings
 from mock_systems.config import MockSettings
-from mock_systems.models import SupportTicket
+from mock_systems.models import SupportTicket, TicketComment
 
 BASE_URL = os.environ.get("E2E_BASE_URL", "https://localhost:8443")
 CA_FILE = os.environ.get("E2E_CA_FILE", "")
@@ -43,6 +43,33 @@ def ticket_numbers(marker: str) -> list[str]:
     try:
         with engine.connect() as connection:
             query = select(SupportTicket.ticket_no).where(SupportTicket.title.contains(marker))
+            return list(connection.execute(query).scalars())
+    finally:
+        engine.dispose()
+
+
+def ticket_row(ticket_no: str) -> tuple[str, str | None]:
+    """State and assignee of a ticket, read directly from the mock ticket system."""
+    engine = create_engine(MockSettings().database_url())
+    try:
+        with engine.connect() as connection:
+            query = select(SupportTicket.state, SupportTicket.assignee).where(
+                SupportTicket.ticket_no == ticket_no
+            )
+            state, assignee = connection.execute(query).one()
+            return state, assignee
+    finally:
+        engine.dispose()
+
+
+def comment_authors(ticket_no: str, marker: str) -> list[str]:
+    """Authors of the comments of a ticket that contain the marker."""
+    engine = create_engine(MockSettings().database_url())
+    try:
+        with engine.connect() as connection:
+            query = select(TicketComment.author).where(
+                TicketComment.ticket_no == ticket_no, TicketComment.body.contains(marker)
+            )
             return list(connection.execute(query).scalars())
     finally:
         engine.dispose()
@@ -124,4 +151,35 @@ class TestUser:
         (approval,) = case["approvals"]
         decision = {"kind": "approve", "fingerprint": approval["fingerprint"]}
         decided: dict[str, Any] = self.post(f"/api/approvals/{approval['id']}/decision", decision)
+        return decided
+
+    # ----- chat -----------------------------------------------------------------------
+
+    def start_chat(self, message: str) -> dict[str, Any]:
+        body = {"request_id": str(uuid.uuid4()), "text": message}
+        conversation: dict[str, Any] = self.post("/api/conversations", body)
+        return conversation
+
+    def send(self, conversation_id: str, message: str) -> dict[str, Any]:
+        body = {"request_id": str(uuid.uuid4()), "text": message}
+        path = f"/api/conversations/{conversation_id}/messages"
+        conversation: dict[str, Any] = self.post(path, body)
+        return conversation
+
+    def wait_for_reply(self, conversation_id: str, after: int) -> dict[str, Any]:
+        """The next message of the agent once there are more than `after` messages."""
+        deadline = time.monotonic() + STATUS_TIMEOUT_SECONDS
+        while True:
+            conversation: dict[str, Any] = self.get(f"/api/conversations/{conversation_id}")
+            messages = conversation["messages"]
+            if len(messages) > after and messages[-1]["role"] == "agent":
+                reply: dict[str, Any] = messages[-1]
+                return reply
+            assert time.monotonic() < deadline, f"no reply after {len(messages)} messages"
+            time.sleep(0.5)
+
+    def decide_approval(self, approval_id: str, kind: str = "approve") -> dict[str, Any]:
+        approval = self.get(f"/api/approvals/{approval_id}")
+        decision = {"kind": kind, "fingerprint": approval["fingerprint"]}
+        decided: dict[str, Any] = self.post(f"/api/approvals/{approval_id}/decision", decision)
         return decided
