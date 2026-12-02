@@ -6,7 +6,14 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from app.agent.interface import AgentResult, AgentStep, AgentTask, ProposedAction, RecordStep
+from app.agent.interface import (
+    AgentAccess,
+    AgentResult,
+    AgentStep,
+    AgentTask,
+    ProposedAction,
+    RecordStep,
+)
 from app.connectors.interface import Ticket, TicketDraft
 from app.core.settings import Settings
 from app.workflows.interface import ProcessDefinition, Step, WorkflowState
@@ -89,10 +96,14 @@ class FakeModel:
         self.result = result
         self.requests: list[str] = []
         self.tasks: list[str] = []
+        self.accesses: list[AgentAccess] = []
 
-    async def run(self, task: AgentTask, request: str, record: RecordStep) -> AgentResult:
+    async def run(
+        self, task: AgentTask, request: str, record: RecordStep, access: AgentAccess
+    ) -> AgentResult:
         self.requests.append(request)
         self.tasks.append(task)
+        self.accesses.append(access)
         await record(AgentStep(kind="model", model="fake", code="ok", duration_ms=1))
         if isinstance(self.result, Exception):
             raise self.result

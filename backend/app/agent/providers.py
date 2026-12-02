@@ -54,11 +54,31 @@ def _has_tool_result(messages: list[ModelMessage]) -> bool:
     )
 
 
+def _knowledge_found(messages: list[ModelMessage]) -> bool | None:
+    """None before the knowledge search, then whether it found anything."""
+    for message in messages:
+        if isinstance(message, ModelRequest):
+            for part in message.parts:
+                if isinstance(part, ToolReturnPart) and part.tool_name == "search_knowledge":
+                    content = part.content
+                    return isinstance(content, dict) and bool(content.get("items"))
+    return None
+
+
 def _scripted_response(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-    """Test data, not a real model: a question gets an answer, anything else a proposal."""
+    """Test data, not a real model: a question gets an answer from the knowledge base, anything
+    else a proposal."""
     text = _user_text(messages).strip()
     if text.endswith("?"):
-        return ModelResponse(parts=[TextPart("Testmodell: Diese Antwort ist fest programmiert.")])
+        found = _knowledge_found(messages)
+        if found is None:
+            return ModelResponse(parts=[ToolCallPart("search_knowledge", {"query": text})])
+        answer = (
+            "Testmodell: Diese Antwort ist fest programmiert. Quelle: [Q1]"
+            if found
+            else "Testmodell: Dazu habe ich keine Quelle gefunden."
+        )
+        return ModelResponse(parts=[TextPart(answer)])
     ticket = _TICKET_ID.search(text)
     if ticket is not None and not _has_tool_result(messages):
         return ModelResponse(parts=[ToolCallPart("get_ticket", {"ticket_id": ticket.group()})])
@@ -108,6 +128,12 @@ def bedrock_model(settings: Settings, model_id: str) -> Model:
     return BedrockConverseModel(model_id, provider=provider)
 
 
+def check_region(settings: Settings) -> None:
+    if settings.bedrock_region not in _ALLOWED_REGIONS:
+        msg = "bedrock_region is not allowed"
+        raise AgentConfigurationError(msg)
+
+
 def check_model_settings(settings: Settings) -> None:
     """Refuse settings that could leave the EU, use an untested model or test answers in
     production. Names settings, never values."""
@@ -115,9 +141,7 @@ def check_model_settings(settings: Settings) -> None:
         msg = "agent_model_mode=scripted is not allowed in production"
         raise AgentConfigurationError(msg)
     if settings.agent_model_mode == "bedrock":
-        if settings.bedrock_region not in _ALLOWED_REGIONS:
-            msg = "bedrock_region is not allowed"
-            raise AgentConfigurationError(msg)
+        check_region(settings)
         allowed = allowed_models(settings)
         if not all(model.startswith(_EU_PROFILE_PREFIX) for model in allowed):
             msg = "bedrock_allowed_models may only contain EU inference profiles"

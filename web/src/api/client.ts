@@ -105,9 +105,18 @@ export interface CaseEvent {
   created_at: string
 }
 
+export interface AnswerSource {
+  label: string
+  source: string
+  external_id: string
+  title: string
+  heading: string
+}
+
 export interface CaseDetail extends CaseSummary {
   request_text: string
   answer_text: string | null
+  answer_sources: AnswerSource[]
   approvals: Approval[]
   events: CaseEvent[]
 }

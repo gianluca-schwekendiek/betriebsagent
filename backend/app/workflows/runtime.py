@@ -18,7 +18,7 @@ from app.approvals.interface import (
 )
 from app.core.db import Database
 from app.core.settings import Settings
-from app.workflows.cases import CaseService, approval_ids
+from app.workflows.cases import AccessOf, CaseService, approval_ids
 from app.workflows.engine import ProcessDefinition, RunStep, Step, WorkflowEngine
 from app.workflows.execution import ActionExecutor
 
@@ -72,8 +72,9 @@ class WorkflowRuntime:
         engine: WorkflowEngine,
         *,
         executor: ActionExecutor | None = None,
+        access_of: AccessOf | None = None,
     ) -> None:
-        self.cases = CaseService(db, approvals, model_client)
+        self.cases = CaseService(db, approvals, model_client, access_of)
         self._approvals = approvals
         self._engine = engine
         self._executor = executor or ActionExecutor(settings)

@@ -54,6 +54,22 @@ export function CasePage() {
               <PlainText text={item.answer_text} />
             </Field>
           )}
+          {item.answer_text !== null && (
+            <Field label="Quellen">
+              {item.answer_sources.length === 0 ? (
+                'Keine Quelle genannt. Die Antwort stützt sich nicht auf die Wissensdatenbank.'
+              ) : (
+                <ul>
+                  {item.answer_sources.map((source) => (
+                    <li key={source.label}>
+                      [<PlainText text={source.label} />] <PlainText text={source.heading} /> (
+                      <PlainText text={source.external_id} />)
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Field>
+          )}
         </dl>
         {item.approvals.map((approval) => (
           <p key={approval.id} className="mt-3 text-sm">

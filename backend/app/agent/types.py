@@ -44,6 +44,29 @@ class ProposedAction:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AgentAccess:
+    """Rights of the person who asked. The code sets them, never the model.
+
+    External readers (callers on the phone) see public knowledge only.
+    """
+
+    roles: tuple[str, ...] = ()
+    areas: tuple[str, ...] = ()
+    external: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SourceRef:
+    """A knowledge chunk an answer cites. Found in this run and readable for the person."""
+
+    label: str
+    source: str
+    external_id: str
+    title: str
+    heading: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AgentResult:
     """`answer` has a text, `proposal` an action; otherwise `code` says why a person takes over."""
 
@@ -52,11 +75,17 @@ class AgentResult:
     model: str
     text: str | None = None
     proposal: ProposedAction | None = None
+    sources: tuple[SourceRef, ...] = ()
 
 
 class ModelClient(Protocol):
     """The only access to models."""
 
-    async def run(self, task: AgentTask, request: str, record: RecordStep) -> AgentResult:
-        """Run the agent for a task with the task's model. It reads, but never writes."""
+    async def run(
+        self, task: AgentTask, request: str, record: RecordStep, access: AgentAccess
+    ) -> AgentResult:
+        """Run the agent for a task with the task's model. It reads, but never writes.
+
+        Knowledge search uses `access`, the rights of the person who asked.
+        """
         ...

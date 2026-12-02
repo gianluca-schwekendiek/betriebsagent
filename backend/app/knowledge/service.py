@@ -253,11 +253,20 @@ class KnowledgeService:
 
     # ----- search -------------------------------------------------------------------
 
-    async def search(self, query: str, reader: Reader) -> list[SearchHit]:
-        """Chunks the reader may see, best first. Empty if nothing fits."""
+    async def search(
+        self, query: str, reader: Reader, embedder: Embedder | None = None
+    ) -> list[SearchHit]:
+        """Chunks the reader may see, best first. Empty if nothing fits.
+
+        `embedder` replaces the service's embedder for this query, for example one that reports
+        the call in the history of a case. It must use the same model.
+        """
+        embedder = embedder or self._embedder
         vector: list[float] | None = None
-        if self._embedder is not None and query.strip():
-            vector = (await self._embedder.embed([query], "query"))[0]
+        if embedder is not None and query.strip():
+            if embedder.model != (self._embedder.model if self._embedder else embedder.model):
+                raise KnowledgeError("the query must use the model of the index")
+            vector = (await embedder.embed([query], "query"))[0]
         settings = self._settings
         async with self._db.transaction() as s:
             rows = await s.execute(
@@ -266,7 +275,7 @@ class KnowledgeService:
                     # A vector of the right size is needed for the parameter, even if unused.
                     "vector": vector if vector is not None else [0.0],
                     "use_vector": vector is not None,
-                    "model": self._embedder.model if self._embedder is not None else "",
+                    "model": embedder.model if embedder is not None else "",
                     "external": reader.external,
                     "roles": list(reader.roles),
                     "areas": list(reader.areas),

@@ -34,6 +34,7 @@ from app.agent.client import (
     create_ticket,
 )
 from app.agent.interface import (
+    AgentAccess,
     AgentConfigurationError,
     AgentResult,
     AgentStep,
@@ -109,7 +110,7 @@ class Run:
 
     async def with_model(self, model: Model) -> AgentResult:
         client = PydanticModelClient(self.settings, lambda _settings, _task: model, self._open)
-        return await client.run("support", "Der Drucker druckt nicht.", self._record)
+        return await client.run("support", "Der Drucker druckt nicht.", self._record, AgentAccess())
 
     async def respond(
         self, *responses: Sequence[ModelResponsePart] | Exception, repeat: bool = False
@@ -301,7 +302,13 @@ async def test_bedrock_request_has_limits_and_no_thinking(
     assert request["inferenceConfig"]["maxTokens"] == 2_000
     assert request["additionalModelRequestFields"]["thinking"] == {"type": "disabled"}
     tools = [tool["toolSpec"]["name"] for tool in request["toolConfig"]["tools"]]
-    assert tools == ["get_ticket", "get_contact", "search_contacts", "create_ticket"]
+    assert tools == [
+        "get_ticket",
+        "get_contact",
+        "search_contacts",
+        "search_knowledge",
+        "create_ticket",
+    ]
     assert (run.steps[0].input_tokens, run.steps[0].output_tokens) == (10, 2)
 
 
@@ -460,7 +467,7 @@ async def test_disabled_is_the_default_and_calls_no_model() -> None:
     async def record(step: AgentStep) -> None:
         steps.append(step)
 
-    result = await create_model_client(settings).run("support", "Hallo", record)
+    result = await create_model_client(settings).run("support", "Hallo", record, AgentAccess())
     assert (result.outcome, result.code) == ("needs_human", "model_not_available")
     assert (result.model, steps) == ("none", [])
 
@@ -495,7 +502,7 @@ async def test_bedrock_without_key_needs_a_person(tmp_path: Path) -> None:
     async def record(_step: AgentStep) -> None:
         pytest.fail("no model may be called")
 
-    result = await create_model_client(settings).run("support", "Hallo", record)
+    result = await create_model_client(settings).run("support", "Hallo", record, AgentAccess())
     assert (result.outcome, result.code) == ("needs_human", "model_not_available")
     assert result.model == "eu.anthropic.claude-haiku-5-5"
 
@@ -538,7 +545,9 @@ async def test_each_task_runs_with_its_own_model(tmp_path: Path) -> None:
     async def record(_step: AgentStep) -> None:
         pytest.fail("no model may be called")
 
-    result = await PydanticModelClient(settings, build).run("support", "Hallo", record)
+    result = await PydanticModelClient(settings, build).run(
+        "support", "Hallo", record, AgentAccess()
+    )
     assert (built, result.model, result.code) == (["support"], HAIKU_45, "model_not_available")
 
 
@@ -562,7 +571,7 @@ def test_a_model_from_the_allowed_list_is_accepted() -> None:
 @pytest.mark.parametrize(
     ("text", "outcome", "tools"),
     [
-        ("Wie sind die Öffnungszeiten?", "answer", []),
+        ("Wie sind die Öffnungszeiten?", "answer", ["search_knowledge"]),
         ("Der Drucker druckt nicht.", "proposal", []),
         ("Bitte zu T-5001 ein neues Ticket anlegen.", "proposal", ["get_ticket"]),
     ],
@@ -572,7 +581,7 @@ async def test_scripted_model_is_repeatable(text: str, outcome: str, tools: list
     client = PydanticModelClient(run.settings, lambda _settings, _task: scripted_model(), run._open)
     for _ in range(2):
         run.steps.clear()
-        result = await client.run("support", text, run._record)
+        result = await client.run("support", text, run._record, AgentAccess())
         assert (result.outcome, result.model) == (outcome, "scripted")
         assert [step.tool for step in run.steps if step.kind == "tool"] == tools
         assert {step.cost_usd for step in run.steps} == {None}
@@ -585,4 +594,5 @@ def test_agent_has_exactly_the_planned_tools() -> None:
         "get_ticket",
         "get_contact",
         "search_contacts",
+        "search_knowledge",
     ]

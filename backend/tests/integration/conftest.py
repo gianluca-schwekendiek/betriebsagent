@@ -22,6 +22,7 @@ def settings() -> Settings:
         app_env="test",
         app_public_origin=ORIGIN,
         db_name=os.environ.get("DB_NAME_TEST", "business_agent_test"),
+        knowledge_sync_enabled=False,
     )
 
 
