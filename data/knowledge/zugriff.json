@@ -1,0 +1,17 @@
+{
+  "documents": {
+    "oeffentlich/oeffnungszeiten-und-kontakt.md": {"public": true},
+    "oeffentlich/lieferbedingungen.md": {"public": true},
+    "oeffentlich/rueckgabe-und-reklamation.md": {"public": true},
+    "oeffentlich/produktinfo-drucker-ld200.md": {"public": true},
+    "support/handbuch-ticketbearbeitung.md": {"roles": ["employee", "management"], "areas": ["support"]},
+    "support/eskalation-und-rueckruf.md": {"roles": ["employee", "management"], "areas": ["support"]},
+    "support/toner-fehlerbilder.md": {"roles": ["employee", "management"], "areas": ["support"]},
+    "support/kulanzregeln.pdf": {"roles": ["employee", "management"], "areas": ["support"]},
+    "finanzen/zahlungsbedingungen-intern.md": {"roles": ["accounting", "management"], "areas": ["finance"]},
+    "finanzen/freigabegrenzen.md": {"roles": ["accounting", "management"], "areas": ["finance"]},
+    "finanzen/kontenrahmen-auszug.pdf": {"roles": ["accounting", "management"], "areas": ["finance"]},
+    "finanzen/eingangsrechnungen-pruefung.docx": {"roles": ["accounting", "management"], "areas": ["finance"]},
+    "leitung/preisstrategie-2027.docx": {"roles": ["management"], "areas": ["support", "finance"]}
+  }
+}

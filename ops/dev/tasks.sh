@@ -52,11 +52,12 @@ case "$task" in
   e2e) py_sync; pytest backend/tests/e2e ;;
   # Phases of the restart test (CLAUDE.md), only in the e2e service and with --no-deps.
   restart-*) py_sync; python -m tests.restart.phases "${task#restart-}" ;;
+  knowledge-files) py_sync; python ops/dev/knowledge_files.py ;;
   lock) uv lock; (cd web && npm install --package-lock-only --ignore-scripts --no-audit --no-fund) ;;
   test-logins) py_sync; python -m app.auth.cli test-logins ;;
   shell) exec sh ;;
   help)
-    echo "tasks: lint | format | typecheck | test | check | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | lock | test-logins | shell"
+    echo "tasks: lint | format | typecheck | test | check | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | lock | knowledge-files | test-logins | shell"
     ;;
   *)
     echo "unknown task: $task" >&2
