@@ -345,6 +345,26 @@ def test_bedrock_needs_a_daily_limit(changes: dict[str, Any], *, allowed: bool) 
             check_cost_limit(settings)
 
 
+async def test_the_model_writes_the_reason_and_asks_only_for_required_values() -> None:
+    """Found in the Bedrock test on 2026-12-02: the model asked for a reason and a contact."""
+    seen: list[str] = []
+
+    def answer(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        seen.append(info.instructions or "")
+        return ModelResponse(parts=[TextPart("Gern.")])
+
+    await Triage(FunctionModel(answer, model_name="test-model")).run("Hallo")
+    (instructions,) = seen
+    for rule in (
+        "Die Begründung schreibst du selbst aus der Anfrage; frage nie danach.",
+        "Optionale Angaben wie den Kontakt lässt du leer, wenn sie fehlen.",
+        "schlage ihn trotzdem vor und nenne die Abweichung in `reason`",
+        "setze es in einen Codeblock",
+        "Zuweisen nur an: support-1, support-2.",
+    ):
+        assert rule in instructions
+
+
 def test_triage_has_its_own_model_setting() -> None:
     haiku_45 = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
     settings = Settings(bedrock_model_triage=haiku_45)
