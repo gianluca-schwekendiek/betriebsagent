@@ -2,7 +2,7 @@
 
 Stand: 30.11.2026. „Du“ meint den Projektinhaber. Quelle ist die AWS-Doku, die Menünamen stehen wie in deren englischer Fassung.
 
-- Ungeprüft: die Seiten hinter der AWS-Anmeldung und die Policy in Abschnitt 2. Geprüft ist nur, dass sie gültiges JSON ist.
+- Am 02.12.2026 getestet: Anmeldung, kurzlebiger Schlüssel, `bedrock-check` und die Policy in Abschnitt 2 (Modellaufruf im Policy Simulator erlaubt). Ein Modellaufruf ist noch nicht gelungen, siehe „Bekannte Hürden“.
 - **Nie in den Chat, ins Repo oder in `.env`:** Passwörter, Schlüssel und MFA-Codes. Auch die Konto-ID wird dort nicht gebraucht.
 - **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitte 4 und 5, sonst ist der Schlüssel schon abgelaufen.
 
@@ -74,28 +74,33 @@ AWS empfiehlt für Menschen befristete Zugangsdaten. Für diesen einen Test gen�
       "Condition": { "StringEquals": { "bedrock:bearerTokenType": "SHORT_TERM" } }
     },
     {
-      "Sid": "SubscribeToHaikuOnce",
+      "Sid": "SubscribeOnlyThroughBedrock",
       "Effect": "Allow",
       "Action": "aws-marketplace:Subscribe",
       "Resource": "*",
-      "Condition": {
-        "ForAnyValue:StringEquals": { "aws-marketplace:ProductId": ["prod-6cyn7tgqazjhu"] }
-      }
+      "Condition": { "StringEquals": { "aws:CalledViaLast": "bedrock.amazonaws.com" } }
     },
     {
       "Sid": "ManageSubscriptionOnce",
       "Effect": "Allow",
       "Action": ["aws-marketplace:Unsubscribe", "aws-marketplace:ViewSubscriptions"],
       "Resource": "*"
+    },
+    {
+      "Sid": "CreateAgreementOnce",
+      "Effect": "Allow",
+      "Action": "bedrock:CreateFoundationModelAgreement",
+      "Resource": "*"
     }
   ]
 }
 ```
 
-- Die sechs Regionen sind laut [Modellkarte](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html) die Ziele des EU-Profils, wenn es von Frankfurt aus aufgerufen wird. Auch die Produkt-ID stammt von dort.
+- Die sechs Regionen sind laut [Modellkarte](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html) die Ziele des EU-Profils, wenn es von Frankfurt aus aufgerufen wird.
+- Keine Bedingung `aws-marketplace:ProductId` bei `Subscribe`: Laut [Service Authorization Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsmarketplace.html) gilt sie für diese Aktion nicht. Im Test hat sie das Abo verhindert. `aws:CalledViaLast` erlaubt das Abo nur, wenn Bedrock es auslöst.
 - `project/*` ist enthalten, weil AWS auch Rechte am Standardprojekt verlangt und dessen ARN nicht bekannt ist.
 - Streaming ist nicht erlaubt, weil die App ein festes Token-Limit setzen soll.
-- Die letzten beiden Blöcke (`SubscribeToHaikuOnce`, `ManageSubscriptionOnce`) kannst du entfernen, sobald das Modell freigeschaltet ist.
+- Die letzten drei Blöcke (`SubscribeOnlyThroughBedrock`, `ManageSubscriptionOnce`, `CreateAgreementOnce`) entfernst du, sobald das Abo besteht (siehe „Bekannte Hürden“).
 - Meldet der Test `AccessDeniedException`, erweitere die Rechte nicht auf Verdacht. Zuerst wird die Ursache geklärt.
 
 ### Nutzer anlegen
@@ -175,6 +180,14 @@ Meldet der Verlauf einen Fehler, stelle keine weiteren Anfragen. Zuerst wird die
 
 Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeldet, wird später entschieden.
 
+## Bekannte Hürden
+
+Aus dem Test am 02.12.2026. Jeder Modellaufruf braucht eine eigene Freigabe; bei einem Fehler zuerst die Ursache klären.
+
+- **Kontingent auf 0:** Ein neues Konto im Free plan hatte für Haiku 5.5 bei „Cross-region model inference tokens per minute“ den Wert 0 (AWS-Standard: 10.000.000). AWS lehnt dann jeden Aufruf ab mit `AccessDeniedException: … is not available for this account`. Prüfe deshalb **vor dem Test** in [Service Quotas](https://console.aws.amazon.com/servicequotas/) → **Amazon Bedrock** (Region Frankfurt) den angewendeten Wert. Steht er auf 0: **Erhöhung auf Kontoebene beantragen** und auf die Antwort von AWS warten.
+- **Abo nicht angelegt:** Der Abo-Status lässt sich ohne Modellaufruf lesen (`GetFoundationModelAvailability`, Feld `agreementAvailability`). Bleibt er nach dem ersten Aufruf `NOT_AVAILABLE`, kann das Abo ausdrücklich abgeschlossen werden: `ListFoundationModelAgreementOffers` liefert das Angebot, `CreateFoundationModelAgreement` schließt es ab ([Anleitung](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)). Damit akzeptierst du das Angebot (Abrechnung pro Token, keine Erstattung), deshalb nur nach deiner Freigabe. Im Test stand der Status nach etwa einer Minute auf `AVAILABLE`.
+- **Fehlermeldung:** Der Verlauf speichert nur den Code `model_authentication`, nicht die Meldung von AWS. Abgelehnte Modellaufrufe standen nicht in der CloudTrail-Event-History.
+
 ## Checkliste
 
 - [ ] Konto mit „advanced“ angelegt oder vorhandenes Konto geklärt
@@ -183,3 +196,4 @@ Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeld
 - [ ] Policy `bedrock-haiku-eu-test` angelegt, `KONTO_ID` dreimal ersetzt
 - [ ] Nutzer `bedrock-test` nur mit den beiden genannten Policies angelegt, MFA eingerichtet
 - [ ] Lizenzbedingungen gelesen, Modell noch nicht aufgerufen
+- [ ] Kontingent für das Modell in Service Quotas über 0

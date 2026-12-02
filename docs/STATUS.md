@@ -53,7 +53,9 @@ Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. D
 
 ## Nachweis Meilenstein 3
 
-**Noch nicht abgeschlossen:** Es fehlen der echte Bedrock-Test (Pflicht, erst nach Freigabe) und der CI-Lauf. Bisher gab es keinen Modellaufruf bei AWS.
+**Noch nicht abgeschlossen:** Es fehlen der echte Bedrock-Test (Pflicht) und der CI-Lauf.
+
+Bedrock-Test am 02.12.2026, bisher ohne Erfolg: Anmeldung, kurzlebiger Schlüssel und `bedrock-check` funktionieren (alle Ziele in der EU, Aufbewahrung `inherit`). Das Marketplace-Abo für Haiku 5.5 ist `AVAILABLE`. Alle 4 freigegebenen Modellaufrufe lehnte AWS ab (`AccessDeniedException: … is not available for this account`), ohne Tokens, Kosten oder Ticket. Ursache: Das Kontingent „Cross-region model inference tokens per minute“ für Haiku 5.5 steht im Konto auf 0. Eine Erhöhung ist beantragt. Die App hat sich dabei wie vorgesehen verhalten: je Anfrage genau ein Aufruf, danach Übergabe an einen Menschen.
 
 Abnahmekriterium laut Plan: Eine Schreibaktion wartet auf Freigabe und läuft nach dem Ja durch, auch über einen Neustart hinweg. Mit dem Testmodell lokal belegt am 30.11.2026:
 
@@ -76,7 +78,7 @@ Nicht geprüft: der echte Bedrock-Test mit allem, was davon abhängt (Liste in E
 
 ## Offene Punkte
 
-- M3: echter Bedrock-Test nach `docs/BEDROCK.md`, Bedienung am Handy und CI-Lauf.
+- M3: echter Bedrock-Test nach `docs/BEDROCK.md` (wartet auf die Erhöhung des Kontingents bei AWS), Bedienung am Handy und CI-Lauf.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
