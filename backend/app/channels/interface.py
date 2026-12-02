@@ -13,6 +13,7 @@ from app.channels.service import (
 )
 from app.channels.slack import SlackRuntime
 from app.channels.types import (
+    AccountNotActiveError,
     Channel,
     ChannelError,
     ConversationBusyError,
@@ -30,6 +31,7 @@ from app.channels.types import (
 __all__ = [
     "AI_NOTICE",
     "CODE_MINUTES",
+    "AccountNotActiveError",
     "Channel",
     "ChannelError",
     "ConversationBusyError",

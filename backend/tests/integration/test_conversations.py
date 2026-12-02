@@ -2,15 +2,17 @@
 
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import text
 
 from app.agent.interface import AgentResult, ChatTurn
+from app.channels import service as service_module
 from app.channels.interface import (
     AI_NOTICE,
+    AccountNotActiveError,
     ConversationBusyError,
     ConversationInfo,
     ConversationNotFoundError,
@@ -38,6 +40,7 @@ class Chat:
 
     def __init__(self, world: World, settings: Settings) -> None:
         self.world = world
+        self.settings = settings
         self.owner = uuid.uuid4()
         self.service = ConversationService(
             world.database,
@@ -216,3 +219,82 @@ async def test_inactive_conversations_are_deleted(chat: Chat, database: Database
         "UPDATE channels.conversations SET updated_at = clock_timestamp() - interval '3 days'"
     )
     assert await ConversationRecords(database).delete_inactive(timedelta(days=2)) == 1
+
+
+async def test_all_open_messages_are_followed_page_by_page(
+    chat: Chat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Messages that wait for a decision never keep newer ones from being answered."""
+    monkeypatch.setattr(service_module, "_FOLLOW_LIMIT", 1)
+    waiting = await chat.settle(await chat.start("Der Drucker druckt nicht."))
+    assert waiting.messages[-1].kind == "proposal"
+    chat.world.model.result = ANSWER
+    other = Chat(chat.world, chat.settings)
+    answered = await other.settle(await other.start("Frage?"))
+    assert answered.messages[-1].kind == "answer"
+
+
+async def test_no_history_with_zero_messages(database: Database, migrated: Settings) -> None:
+    world = World(database, migrated)
+    await world.launch()
+    try:
+        none = Chat(world, migrated.model_copy(update={"chat_history_messages": 0}))
+        world.model.result = ANSWER
+        conversation = await none.settle(await none.start("eins"))
+        await none.settle(await none.post(conversation, "zwei"))
+        assert world.model.histories[-1] == ()
+    finally:
+        await world.engine.shutdown()
+
+
+async def test_a_second_message_of_a_new_thread_finds_the_conversation(chat: Chat) -> None:
+    first = await chat.service.start(
+        owner_id=chat.owner, request_id=uuid.uuid4(), text="eins", external_ref="slack:T:D:1"
+    )
+    with pytest.raises(ConversationBusyError):
+        await chat.service.start(
+            owner_id=chat.owner, request_id=uuid.uuid4(), text="zwei", external_ref="slack:T:D:1"
+        )
+    with pytest.raises(ConversationNotFoundError):
+        await chat.service.start(
+            owner_id=uuid.uuid4(), request_id=uuid.uuid4(), text="drei", external_ref="slack:T:D:1"
+        )
+    assert [c.id for c in await chat.service.list_for(chat.owner)] == [first.id]
+
+
+class _Gone(AbstractAsyncContextManager[None]):
+    """The account of the person no longer exists."""
+
+    async def __aenter__(self) -> None:
+        raise AccountNotActiveError
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+
+def _gone(_user_id: uuid.UUID) -> _Gone:
+    return _Gone()
+
+
+async def test_nothing_is_stored_for_an_inactive_account(chat: Chat) -> None:
+    started = await chat.start()
+    gone = ConversationService(
+        chat.world.database,
+        chat.settings,
+        chat.world.runtime.cases,
+        chat.world.approvals,
+        wake=chat.world.runtime.wake,
+        keep_account=_gone,
+    )
+    with pytest.raises(AccountNotActiveError):
+        await gone.start(owner_id=uuid.uuid4(), request_id=uuid.uuid4(), text="Hallo")
+    with pytest.raises(AccountNotActiveError):
+        await gone.post(
+            owner_id=chat.owner, conversation_id=started.id, request_id=uuid.uuid4(), text="x"
+        )
+    # A message whose case is missing settles with a notice instead of being retried forever.
+    await chat.world.sql("UPDATE channels.messages SET case_id = NULL WHERE role = 'user'")
+    await gone.follow_once()
+    done = await chat.service.get(chat.owner, started.id)
+    assert done.messages[-1].kind == "error"
+    assert not done.busy

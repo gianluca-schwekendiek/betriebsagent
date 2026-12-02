@@ -10,12 +10,17 @@ from typing import Literal
 Channel = Literal["web", "slack"]
 Role = Literal["user", "agent"]
 
-# Holds the account of a person while a case is created for it (see PrivacyService.keep_account).
+# Holds the account of a person while its messages and cases are stored (see the privacy module).
+# Raises AccountNotActiveError if the account is gone.
 KeepAccount = Callable[[uuid.UUID], AbstractAsyncContextManager[None]]
 
 
 class ChannelError(Exception):
     """Base class of the errors of the channels module."""
+
+
+class AccountNotActiveError(ChannelError):
+    """The account of the person was deleted or deactivated; nothing is stored for it."""
 
 
 class ConversationNotFoundError(ChannelError):

@@ -12,6 +12,7 @@ from app.approvals.interface import (
     NotAllowedError,
 )
 from app.channels.interface import (
+    AccountNotActiveError,
     ConversationBusyError,
     ConversationNotFoundError,
     InvalidMessageError,
@@ -50,7 +51,8 @@ def add_error_handlers(app: FastAPI) -> None:
         return _response(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
 
     @app.exception_handler(AccountNotAvailableError)
-    async def no_account(_: Request, __: AccountNotAvailableError) -> JSONResponse:
+    @app.exception_handler(AccountNotActiveError)
+    async def no_account(_: Request, __: Exception) -> JSONResponse:
         return _response(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet.")
 
     @app.exception_handler(NotAllowedError)

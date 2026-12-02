@@ -28,6 +28,7 @@ from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService, SessionStageError
 from app.channels.interface import (
+    AccountNotActiveError,
     ConversationRuntime,
     ConversationService,
     SlackLinks,
@@ -42,7 +43,7 @@ from app.knowledge.interface import (
     file_source,
     ticket_source,
 )
-from app.privacy.interface import PrivacyRuntime, PrivacyService
+from app.privacy.interface import AccountNotAvailableError, PrivacyRuntime, PrivacyService
 from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
 
 
@@ -75,13 +76,21 @@ class _Chat:
         auth: AuthService,
         privacy: PrivacyService,
     ) -> None:
+        @asynccontextmanager
+        async def keep_account(user_id: uuid.UUID) -> AsyncIterator[None]:
+            try:
+                async with privacy.keep_account(user_id):
+                    yield
+            except AccountNotAvailableError:
+                raise AccountNotActiveError from None
+
         self.conversations = ConversationService(
             db,
             cfg,
             workflows.cases,
             approvals,
             wake=workflows.wake,
-            keep_account=privacy.keep_account,
+            keep_account=keep_account,
         )
         self.runtime = ConversationRuntime(self.conversations, cfg.chat_follow_seconds)
         self.links = SlackLinks(db)

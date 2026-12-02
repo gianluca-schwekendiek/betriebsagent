@@ -22,6 +22,7 @@ from app.approvals.interface import ApprovalInfo, ApprovalService
 from app.channels.models import Conversation, Message, SlackLink, SlackLinkCode
 from app.channels.render import AI_NOTICE, Reply, reply_for
 from app.channels.types import (
+    AccountNotActiveError,
     Channel,
     ConversationBusyError,
     ConversationInfo,
@@ -100,7 +101,10 @@ def history_of(messages: Sequence[Message], before_seq: int, settings: Settings)
         ChatTurn(role="agent" if m.role == "agent" else "user", text=m.text)
         for m in messages
         if m.seq < before_seq and m.kind in _HISTORY_KINDS
-    ][-settings.chat_history_messages :]
+    ]
+    if settings.chat_history_messages <= 0:
+        return []
+    turns = turns[-settings.chat_history_messages :]
     while turns and sum(len(turn.text) for turn in turns) > settings.chat_history_chars:
         turns.pop(0)
     return turns
@@ -226,10 +230,14 @@ class ConversationService:
         external_ref: str | None = None,
         external_ts: str | None = None,
     ) -> ConversationInfo:
-        """A new conversation: the notice that an AI answers, then the first message."""
+        """A new conversation: the notice that an AI answers, then the first message.
+
+        A conversation that already exists at the same place in the channel is continued, for
+        example when two messages of a new Slack thread arrive at the same time.
+        """
         _valid(text)
         conversation_id = uuid.uuid5(owner_id, f"conversation:{request_id}")
-        async with self._db.transaction() as s:
+        async with self._keep_account(owner_id), self._db.transaction() as s:
             created = await s.scalar(
                 insert(Conversation)
                 .values(
@@ -240,7 +248,7 @@ class ConversationService:
                     external_ref=external_ref,
                     title=_title(text),
                 )
-                .on_conflict_do_nothing(index_elements=[Conversation.id])
+                .on_conflict_do_nothing()
                 .returning(Conversation.id)
             )
             if created is not None:
@@ -254,6 +262,13 @@ class ConversationService:
                         settled=True,
                     )
                 )
+            elif await s.get(Conversation, conversation_id) is None and external_ref is not None:
+                existing = await s.scalar(
+                    select(Conversation).where(Conversation.external_ref == external_ref)
+                )
+                if existing is None or existing.owner_id != owner_id:
+                    raise ConversationNotFoundError
+                conversation_id = existing.id
         return await self.post(
             owner_id=owner_id,
             conversation_id=conversation_id,
@@ -271,71 +286,110 @@ class ConversationService:
         text: str,
         external_ts: str | None = None,
     ) -> ConversationInfo:
-        """Add a message and start its case. The same request ID never adds a second message."""
+        """Add a message and start its case. The same request ID never adds a second message.
+
+        Message and case are stored while the account is held, so an erasure of the person
+        cannot finish in between and leave content behind.
+        """
         _valid(text)
         message_id = uuid.uuid5(owner_id, f"message:{request_id}")
-        async with self._db.transaction() as s:
-            conversation = await s.get(Conversation, conversation_id, with_for_update=True)
-            if conversation is None or conversation.owner_id != owner_id:
-                raise ConversationNotFoundError
-            existing = await s.get(Message, message_id)
-            if existing is not None:
-                if (existing.conversation_id, existing.text) != (conversation_id, text):
-                    raise MessageConflictError
-            else:
-                if _busy(await self._messages(s, conversation_id)):
-                    raise ConversationBusyError
-                s.add(
-                    Message(
-                        id=message_id,
-                        conversation_id=conversation_id,
-                        role="user",
-                        kind="request",
-                        text=text,
-                        external_ts=external_ts,
+        async with self._keep_account(owner_id):
+            async with self._db.transaction() as s:
+                conversation = await s.get(Conversation, conversation_id, with_for_update=True)
+                if conversation is None or conversation.owner_id != owner_id:
+                    raise ConversationNotFoundError
+                existing = await s.get(Message, message_id)
+                if existing is not None:
+                    if (existing.conversation_id, existing.text) != (conversation_id, text):
+                        raise MessageConflictError
+                else:
+                    if _busy(await self._messages(s, conversation_id)):
+                        raise ConversationBusyError
+                    s.add(
+                        Message(
+                            id=message_id,
+                            conversation_id=conversation_id,
+                            role="user",
+                            kind="request",
+                            text=text,
+                            external_ts=external_ts,
+                        )
                     )
-                )
-                conversation.updated_at = await _db_now(s)
-        await self._start_case(message_id)
+                    conversation.updated_at = await _db_now(s)
+            inputs = await self._case_inputs(message_id)
+            if inputs is not None:
+                await self._create_case(message_id, inputs)
+        self._wake()
         return await self.get(owner_id, conversation_id)
 
-    async def _start_case(self, message_id: uuid.UUID) -> None:
-        """Create the case of a message, also again after a crash: creating is idempotent."""
+    async def _case_inputs(
+        self, message_id: uuid.UUID
+    ) -> tuple[uuid.UUID, str, list[ChatTurn]] | None:
+        """Owner, text and history for the case of a message; None if it needs no case."""
         async with self._db.transaction() as s:
             message = await s.get(Message, message_id)
             if message is None or message.case_id is not None or message.settled:
-                return
+                return None
             conversation = await s.get_one(Conversation, message.conversation_id)
             history = history_of(
                 await self._messages(s, conversation.id), message.seq, self._settings
             )
-            owner_id, text = conversation.owner_id, message.text
-        async with self._keep_account(owner_id):
-            info = await self._cases.create(
-                user_id=owner_id,
-                request_id=message_id,
-                area=self._area,
-                text=text,
-                task="triage",
-                history=history,
-            )
+            return conversation.owner_id, message.text, history
+
+    async def _create_case(
+        self, message_id: uuid.UUID, inputs: tuple[uuid.UUID, str, list[ChatTurn]]
+    ) -> None:
+        """Creating is idempotent: the request ID of the case is the ID of the message."""
+        owner_id, text, history = inputs
+        info = await self._cases.create(
+            user_id=owner_id,
+            request_id=message_id,
+            area=self._area,
+            text=text,
+            task="triage",
+            history=history,
+        )
         async with self._db.transaction() as s:
             await s.execute(update(Message).where(Message.id == message_id).values(case_id=info.id))
+
+    async def _start_case(self, message_id: uuid.UUID) -> None:
+        """Create the case of a message again after a crash."""
+        inputs = await self._case_inputs(message_id)
+        if inputs is None:
+            return
+        async with self._keep_account(inputs[0]):
+            await self._create_case(message_id, inputs)
         self._wake()
 
     # ----- replies --------------------------------------------------------------------
 
     async def follow_once(self) -> int:
-        """Write the replies for all cases whose state changed. Returns the number of replies."""
-        async with self._db.transaction() as s:
-            pending = list(
-                await s.scalars(
-                    select(Message)
-                    .where(Message.role == "user", Message.settled.is_(False))
-                    .order_by(Message.seq)
-                    .limit(_FOLLOW_LIMIT)
+        """Write the replies for all cases whose state changed. Returns the number of replies.
+
+        All open messages are checked page by page, so messages that wait for a decision for
+        days never keep newer ones from being answered.
+        """
+        written, after = 0, 0
+        while True:
+            async with self._db.transaction() as s:
+                pending = list(
+                    await s.scalars(
+                        select(Message)
+                        .where(
+                            Message.role == "user",
+                            Message.settled.is_(False),
+                            Message.seq > after,
+                        )
+                        .order_by(Message.seq)
+                        .limit(_FOLLOW_LIMIT)
+                    )
                 )
-            )
+            if not pending:
+                return written
+            written += await self._follow(pending)
+            after = pending[-1].seq
+
+    async def _follow(self, pending: Sequence[Message]) -> int:
         for message in pending:
             if message.case_id is None:
                 await self._recover(message.id)
@@ -347,7 +401,7 @@ class ConversationService:
             if message.case_id is None:
                 continue
             info = cases.get(message.case_id)
-            if await self._reply(message.id, info, approvals.get(message.case_id)):
+            if await self._reply(message, info, approvals.get(message.case_id)):
                 written += 1
         return written
 
@@ -357,19 +411,23 @@ class ConversationService:
         except CaseConflictError:
             # The case existed and was deleted; nothing can follow any more.
             await self._settle_with(message_id, "gone", Reply(kind="error", text=_GONE))
+        except AccountNotActiveError:
+            # The person was deleted or deactivated; their conversations follow the erasure.
+            await self._settle_with(message_id, "gone", Reply(kind="error", text=_GONE))
         except Exception as exc:  # the next round tries again
             log.error("starting a case failed error=%s", type(exc).__name__)
 
     async def _reply(
-        self, message_id: uuid.UUID, info: CaseInfo | None, approval: ApprovalInfo | None
+        self, message: Message, info: CaseInfo | None, approval: ApprovalInfo | None
     ) -> bool:
         if info is None:
-            return await self._settle_with(message_id, "gone", Reply(kind="error", text=_GONE))
+            return await self._settle_with(message.id, "gone", Reply(kind="error", text=_GONE))
         reply = reply_for(info, approval)
-        if reply is None:
-            return False
         stage = f"{info.status}:{info.code}"
-        return await self._write(message_id, stage, reply, settled=info.status in _FINAL)
+        if reply is None or stage == message.reported:
+            # Nothing new: no transaction and no lock for messages that wait for a decision.
+            return False
+        return await self._write(message.id, stage, reply, settled=info.status in _FINAL)
 
     async def _settle_with(self, message_id: uuid.UUID, stage: str, reply: Reply) -> bool:
         return await self._write(message_id, stage, reply, settled=True)
