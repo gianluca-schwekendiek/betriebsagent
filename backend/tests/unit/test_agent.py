@@ -48,7 +48,7 @@ from app.agent.providers import (
     model_id_for,
     scripted_model,
 )
-from app.approvals.interface import ACTION_RULES, CREATE_TICKET, validate_action
+from app.approvals.interface import ACTION_RULES, CREATE_TICKET, ActionPolicy, validate_action
 from app.connectors.interface import NotFoundError, PipelineError, Ticket
 from app.connectors.n8n_client import N8nReader
 from app.core.settings import Settings
@@ -165,7 +165,10 @@ async def test_proposal_matches_the_action_format_of_approvals() -> None:
     assert result.proposal is not None
     assert result.proposal.action == CREATE_TICKET
     rule = ACTION_RULES[CREATE_TICKET]
-    validate_action(CREATE_TICKET, rule.version, "mock-tickets", rule.area, result.proposal.args)
+    policy = ActionPolicy(ticket_system="mock-tickets")
+    validate_action(
+        CREATE_TICKET, rule.version, "mock-tickets", rule.area, result.proposal.args, policy=policy
+    )
 
 
 async def test_read_and_proposal_in_one_response() -> None:

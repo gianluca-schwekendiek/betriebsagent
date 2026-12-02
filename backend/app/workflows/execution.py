@@ -6,16 +6,25 @@ It is called through `ApprovalService.execute_once`, which calls `perform` at mo
 import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from typing import Final, cast
+from typing import Final, assert_never, cast
 
-from app.approvals.interface import CREATE_TICKET, ApprovedAction, PerformResult
+from app.approvals.interface import (
+    ApprovedAction,
+    AssignTicketAction,
+    CommentTicketAction,
+    CreateTicketAction,
+    PerformResult,
+    SetTicketStatusAction,
+)
 from app.connectors.interface import (
     ConnectorError,
     InvalidRequestError,
     NotFoundError,
     SourceSystem,
     SystemWriter,
+    Ticket,
     TicketDraft,
+    TicketUpdate,
     WriteNotExecutedError,
     open_writer,
 )
@@ -33,6 +42,31 @@ _NOT_EXECUTED: Final[tuple[tuple[type[ConnectorError], str], ...]] = (
 )
 
 
+async def _send(writer: SystemWriter, system: SourceSystem, action: ApprovedAction) -> Ticket:
+    """One write call for the approved action."""
+    match action.args:
+        case CreateTicketAction() as args:
+            draft = TicketDraft(
+                subject=args.subject,
+                description=args.description,
+                category=args.category,
+                urgency=args.urgency,
+                contact_id=args.contact_id,
+            )
+            return await writer.create_ticket(system, draft)
+        case CommentTicketAction() as args:
+            return await writer.comment_ticket(system, args.ticket_id, args.text)
+        case SetTicketStatusAction() as args:
+            return await writer.update_ticket(
+                system, args.ticket_id, TicketUpdate(status=args.status)
+            )
+        case AssignTicketAction() as args:
+            change = TicketUpdate(assignee=args.assignee_id)
+            return await writer.update_ticket(system, args.ticket_id, change)
+        case _:
+            assert_never(action.args)
+
+
 class ActionExecutor:
     def __init__(self, settings: Settings, open_: OpenWriter = open_writer) -> None:
         self._settings = settings
@@ -44,18 +78,9 @@ class ActionExecutor:
 
     async def perform(self, action: ApprovedAction) -> PerformResult:
         """Send exactly one write. `system` and `args` were checked against the approved format."""
-        if action.action != CREATE_TICKET:
-            return PerformResult(outcome="not_executed", code="unknown_action")
-        draft = TicketDraft(
-            subject=action.args.subject,
-            description=action.args.description,
-            category=action.args.category,
-            urgency=action.args.urgency,
-            contact_id=action.args.contact_id,
-        )
         async with self._open(self._settings) as writer:
             try:
-                ticket = await writer.create_ticket(cast("SourceSystem", action.system), draft)
+                ticket = await _send(writer, cast("SourceSystem", action.system), action)
             except ConnectorError as exc:
                 codes = (code for kind, code in _NOT_EXECUTED if isinstance(exc, kind))
                 code = next(codes, None)

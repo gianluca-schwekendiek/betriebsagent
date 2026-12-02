@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     login_lock_minutes: int = 15
     n8n_base_url: str = "http://n8n:5678"
     connector_timeout_seconds: float = 30.0
+    # The one ticket system that ticket actions write to and the agent reads tickets from.
+    ticket_system: Literal["mock-tickets", "jira"] = "mock-tickets"
+    # People tickets may be assigned to: comma-separated `name=id` pairs. Empty means the mock team
+    # for mock-tickets and nobody for Jira.
+    ticket_assignees: str = ""
     approval_valid_days: int = 7
     approval_execute_minutes: int = 60
     # Limit for the whole external call. Without a stored result after execution_claim_seconds,

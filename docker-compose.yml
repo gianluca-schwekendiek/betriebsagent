@@ -148,6 +148,10 @@ services:
       BEDROCK_MODEL: ${BEDROCK_MODEL:-eu.anthropic.claude-haiku-5-5}
       BEDROCK_MODEL_SUPPORT: ${BEDROCK_MODEL_SUPPORT:-}
       BEDROCK_ALLOWED_MODELS: ${BEDROCK_ALLOWED_MODELS:-}
+      # Ticket actions write only to this system: mock-tickets (default, CI) or jira.
+      TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
+      # name=id pairs, comma-separated. Empty: the mock team for mock-tickets, nobody for jira.
+      TICKET_ASSIGNEES: ${TICKET_ASSIGNEES:-}
     volumes:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.

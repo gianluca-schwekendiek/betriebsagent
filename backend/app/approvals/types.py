@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from app.approvals.actions import CreateTicketAction
+from app.approvals.actions import TicketAction
 
 ApprovalStatus = Literal["pending", "approved", "rejected", "expired", "cancelled"]
 DecisionKind = Literal["approve", "change", "reject"]
@@ -87,7 +87,7 @@ class ApprovedAction:
     case_id: uuid.UUID
     action: str
     system: str
-    args: CreateTicketAction
+    args: TicketAction
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

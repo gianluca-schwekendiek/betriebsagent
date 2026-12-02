@@ -88,6 +88,18 @@ class ResolutionCreateRequest(_Strict):
     external_id: str | None = Field(default=None, max_length=64)
 
 
+class AssigneeResponse(BaseModel):
+    name: str
+    id: str
+
+
+class TicketOptionsResponse(BaseModel):
+    """What the change forms may offer: the configured system and the people to assign to."""
+
+    ticket_system: str
+    assignees: list[AssigneeResponse]
+
+
 class ExecutionResponse(BaseModel):
     started_at: datetime
     deadline_at: datetime

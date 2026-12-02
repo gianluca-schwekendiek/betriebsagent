@@ -8,6 +8,7 @@ from fastapi import APIRouter, status
 
 from app.api.schemas import (
     ApprovalResponse,
+    AssigneeResponse,
     CaseCreateRequest,
     CaseDetailResponse,
     CaseResponse,
@@ -16,6 +17,7 @@ from app.api.schemas import (
     ExecutionResponse,
     ResolutionCreateRequest,
     SourceResponse,
+    TicketOptionsResponse,
 )
 from app.api.security import CurrentUser, StateDep, WritingUser, to_decider
 from app.api.state import AppState
@@ -192,6 +194,16 @@ async def list_approvals(
     approvals = await state.approvals.list_approvals(decider, scope)
     names = await _names(state, (u for info in approvals for u in _approval_users(info)))
     return [_approval(info, decider, names) for info in approvals]
+
+
+@router.get("/ticket-options")
+async def ticket_options(state: StateDep, _: CurrentUser) -> TicketOptionsResponse:
+    """The values the change forms may offer. The server checks every decision again."""
+    policy = state.approvals.policy
+    return TicketOptionsResponse(
+        ticket_system=policy.ticket_system,
+        assignees=[AssigneeResponse(name=n, id=i) for n, i in policy.assignees.items()],
+    )
 
 
 @router.get("/approvals/{approval_id}")

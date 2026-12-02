@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from app.agent.interface import (
     AgentAccess,
@@ -14,7 +14,7 @@ from app.agent.interface import (
     ProposedAction,
     RecordStep,
 )
-from app.connectors.interface import Ticket, TicketDraft
+from app.connectors.interface import SourceSystem, Ticket, TicketDraft, TicketUpdate
 from app.core.settings import Settings
 from app.workflows.interface import ProcessDefinition, Step, WorkflowState
 
@@ -110,14 +110,46 @@ class FakeModel:
         return self.result
 
 
+def _ticket(system: str, external_id: str, subject: str = "Ticket") -> Ticket:
+    return Ticket(
+        source_system=cast("SourceSystem", system),
+        external_id=external_id,
+        synced_at=datetime.now(UTC),
+        subject=subject,
+        description="",
+        category="general",
+        urgency="normal",
+        status="open",
+        contact_id=None,
+        assignee=None,
+        comments=(),
+    )
+
+
 class FakeWriter:
-    """Counts the writes; `before` runs inside the call and may raise."""
+    """Counts the writes; `before` runs inside the call and may raise.
+
+    `writes` holds created tickets, `changes` comments and updates of existing ones.
+    """
 
     def __init__(self) -> None:
         self.ready = True
         self.ready_checks = 0
         self.writes: list[tuple[str, TicketDraft]] = []
+        self.changes: list[tuple[str, str, str | TicketUpdate]] = []
         self.before: Callable[[], Awaitable[None]] | None = None
+
+    async def comment_ticket(self, system: str, external_id: str, text: str) -> Ticket:
+        self.changes.append((system, external_id, text))
+        if self.before is not None:
+            await self.before()
+        return _ticket(system, external_id)
+
+    async def update_ticket(self, system: str, external_id: str, change: TicketUpdate) -> Ticket:
+        self.changes.append((system, external_id, change))
+        if self.before is not None:
+            await self.before()
+        return _ticket(system, external_id)
 
     @asynccontextmanager
     async def open(self, _settings: Settings) -> AsyncIterator[Any]:

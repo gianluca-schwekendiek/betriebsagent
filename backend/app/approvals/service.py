@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.approvals.actions import (
     ACTION_RULES,
+    ActionPolicy,
     InvalidActionError,
     UnknownActionVersionError,
     fingerprint,
@@ -117,8 +118,10 @@ def _approval_info(row: Approval, execution: Execution | None) -> ApprovalInfo:
     )
 
 
-def _validated(row: Approval, args: dict[str, Any]) -> dict[str, Any]:
-    action = validate_action(row.action, row.action_version, row.system, row.area, args)
+def _validated(row: Approval, args: dict[str, Any], policy: ActionPolicy) -> dict[str, Any]:
+    action = validate_action(
+        row.action, row.action_version, row.system, row.area, args, policy=policy
+    )
     return action.model_dump(mode="json")
 
 
@@ -170,10 +173,16 @@ class ApprovalService:
             msg = "execution_claim_seconds must be longer than execution_timeout_seconds"
             raise ValueError(msg)
         self._db = db
+        self._policy = ActionPolicy.from_settings(settings)
         self._valid_for = timedelta(days=settings.approval_valid_days)
         self._executable_for = timedelta(minutes=settings.approval_execute_minutes)
         self._claim_for = timedelta(seconds=settings.execution_claim_seconds)
         self._timeout_seconds = settings.execution_timeout_seconds
+
+    @property
+    def policy(self) -> ActionPolicy:
+        """The ticket system and the people to assign to, as configured."""
+        return self._policy
 
     # ----- proposals ------------------------------------------------------------------
 
@@ -182,7 +191,9 @@ class ApprovalService:
         rule = ACTION_RULES.get(new.action)
         if rule is None:
             raise InvalidActionError("action")
-        action = validate_action(new.action, rule.version, new.system, new.area, new.args)
+        action = validate_action(
+            new.action, rule.version, new.system, new.area, new.args, policy=self._policy
+        )
         args = action.model_dump(mode="json")
         now = await _db_now(session)
         row = Approval(
@@ -285,10 +296,10 @@ class ApprovalService:
 
     def _requested_args(self, row: Approval, decision: Decision) -> dict[str, Any]:
         if decision.kind == "change":
-            return _validated(row, dict(decision.args or {}))
+            return _validated(row, dict(decision.args or {}), self._policy)
         if decision.args is not None:
             raise InvalidActionError("args")
-        return _validated(row, row.proposed_args)
+        return _validated(row, row.proposed_args, self._policy)
 
     def _apply(self, row: Approval, decision: Decision, now: datetime) -> str:
         if decision.kind == "reject":
@@ -344,7 +355,12 @@ class ApprovalService:
             return "execution_expired"
         try:
             args = validate_action(
-                row.action, row.action_version, row.system, row.area, row.approved_args
+                row.action,
+                row.action_version,
+                row.system,
+                row.area,
+                row.approved_args,
+                policy=self._policy,
             )
         except UnknownActionVersionError:
             return "unknown_action_version"

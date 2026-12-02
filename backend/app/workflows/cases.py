@@ -30,8 +30,7 @@ CaseStatus = Literal["new", "waiting", "unclear", "completed", "needs_human"]
 # All cases so far are test requests in support. Later workflows bring their own task.
 CASE_TASK: Final[AgentTask] = "support"
 
-# Fixed in the code: the model cannot choose another system.
-TARGET_SYSTEM: Final = "mock-tickets"
+
 MAX_REQUEST_LENGTH: Final = 10_000
 _MAX_ANSWER_LENGTH: Final = 20_000
 _MAX_REASON_LENGTH: Final = 2_000
@@ -327,7 +326,8 @@ class CaseService:
                 run_no=_RUN_NO,
                 area=row.area,
                 action=result.proposal.action,
-                system=TARGET_SYSTEM,
+                # From the configuration: the model cannot choose another system.
+                system=self._approvals.policy.ticket_system,
                 args=result.proposal.args,
                 reason=_storable(result.proposal.reason, _MAX_REASON_LENGTH),
                 requested_by=row.requested_by,
