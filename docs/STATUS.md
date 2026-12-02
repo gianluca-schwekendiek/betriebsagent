@@ -198,6 +198,29 @@ Unter einem Vorschlag im Web-Chat stehen die Werte, die Begründung der KI und *
 | Lint, Typprüfung | `… dev lint` · `… dev typecheck` | Exit 0 |
 | Backend | `… dev test` | 660 passed; danach wurde nur `web/` geändert |
 
+Auf deinen Wunsch sind die Buttons im Chat danach kleiner geworden: dieselbe Optik, aber klein und nebeneinander. Auf der Freigabeseite bleiben sie groß.
+
+### Markdown im Web-Chat (02.12.2026, nach PR #6)
+
+Antworten der KI erscheinen formatiert; nur Codeblöcke lassen sich kopieren (Entscheidung 0035). Getestet mit Bedrock: Haiku 4.5 für `triage`, ein langfristiger Schlüssel nach `docs/BEDROCK.md` Abschnitt 4. Nach dem Austausch der Rechte meldete `bedrock-check` `all destinations are in the EU`. Jede Zeile ist eine eigene Unterhaltung im Web-Chat.
+
+| Anfrage | Verlauf laut `audit.case_events` | Ergebnis im Chat |
+| --- | --- | --- |
+| Antwort an den Kunden zu T-5008 als Markdown-Codeblock | Haiku 4.5, `get_ticket`, Haiku 4.5; 0,006096 USD | Codeblock „markdown“ mit **Kopieren**, von dir ausprobiert |
+| T-5001 und T-5008 als Tabelle | Haiku 4.5, zweimal `get_ticket`, Haiku 4.5; 0,006051 USD | Tabelle |
+| Kulanzregeln als Liste mit fetten Beträgen | Haiku 4.5, Titan, `search_knowledge`, Haiku 4.5; 0,006515 USD | Liste mit Fettdruck und Quelle `[Q1]` |
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Pakete | `docker compose run --rm dev lock` | `react-markdown` 10.1.0 und `remark-gfm` 4.0.1; 95 neue Pakete im Lockfile, alle mit Hash, 94 MIT und 1 ISC; die vorhandenen Pakete behalten ihre Version |
+| Web-Tests | `… dev web-test` | 97 passed. Neu: Formatierung, HTML bleibt Text, keine Bilder, Links nicht klickbar und mit Adresse, unsichtbare Zeichen in fettem Text und in Code, ein Codeblock zeigt seinen Quelltext und kopiert genau ihn, eigene Nachrichten bleiben unformatiert, kleine Buttons im Chat und große auf der Freigabeseite |
+| Gegenproben | jeweils ein Teil entfernt, dann `… dev web-test` | ohne das Markieren unsichtbarer Zeichen und ohne die eigene Bilddarstellung ist je ein Test rot. Ohne die zusätzliche HTML-Umwandlung bleiben alle grün: `react-markdown` zeigt HTML schon von sich aus als Text. Die Umwandlung ist deshalb entfernt |
+| Lint, Typprüfung | `… dev lint` · `… dev typecheck` | Exit 0 |
+
+Im Test gefunden:
+- Ein langfristiger Schlüssel braucht am IAM-Nutzer `AmazonBedrockReadOnly` und eine Erlaubnis für `bearerTokenType` `LONG_TERM`. `bedrock-haiku-eu-test` erlaubt nur `SHORT_TERM`. Das ist jetzt in `docs/BEDROCK.md` ergänzt.
+- Ein kurzlebiger Schlüssel war nach 12 Stunden abgelaufen. So steht es auch in der Doku.
+
 Nicht geprüft: die CI für diesen Branch und die Bedienung am Handy.
 
 ## Offene Punkte
@@ -206,7 +229,7 @@ Nicht geprüft: die CI für diesen Branch und die Bedienung am Handy.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).
-- Antworten des Modells enthalten Markdown (`**…**`); Web-Chat und Slack zeigen es als reinen Text. Möglich ist eine Vorgabe im Prompt oder eine Darstellung von Markdown; das braucht einen eigenen Vorschlag.
+- Markdown: Der Web-Chat zeigt Antworten seit dem 02.12.2026 formatiert (Entscheidung 0035). Slack und die Vorgangsseite zeigen weiter reinen Text, die Sternchen bleiben dort sichtbar. Der Prompt sagt der KI nicht, wann sie einen Codeblock nutzen soll.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
