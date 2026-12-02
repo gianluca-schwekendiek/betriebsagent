@@ -12,6 +12,8 @@ from pathlib import Path
 
 APP_UID = 10001  # user "app" in backend/Dockerfile
 TARGET = Path("/run/slack-secrets")
+# api reads the tokens only at start; plain "up -d" leaves a running container as it is.
+RESTART = "docker compose up -d --wait --no-deps --force-recreate api"
 # File name, prompt and prefix of each token (docs/SLACK.md).
 TOKENS = (
     ("slack_bot_token", "Bot User OAuth Token (xoxb-…)", "xoxb-"),
@@ -46,7 +48,7 @@ def main(argv: Sequence[str] | None = None, target: Path = TARGET) -> int:
     if parser.parse_args(argv).command == "delete":
         for name, _, _ in TOKENS:
             (target / name).unlink(missing_ok=True)
-        sys.stdout.write("Slack tokens deleted; restart api to turn Slack off\n")
+        sys.stdout.write(f"Slack tokens deleted; to turn Slack off, run: {RESTART}\n")
         return 0
     if not sys.stdin.isatty():
         # Without a terminal, the input could be shown or recorded.
@@ -61,7 +63,7 @@ def main(argv: Sequence[str] | None = None, target: Path = TARGET) -> int:
         values.append((name, value))
     for name, value in values:
         store(target / name, value)
-    sys.stdout.write("Slack tokens stored; restart api to use them\n")
+    sys.stdout.write(f"Slack tokens stored; to use them, run: {RESTART}\n")
     return 0
 
 

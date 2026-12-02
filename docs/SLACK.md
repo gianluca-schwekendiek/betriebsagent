@@ -46,7 +46,7 @@ Die Felder unter `app_home` stehen in der [Manifest-Referenz](https://docs.slack
 
 ## 2. Tokens erzeugen
 
-1. **App-Level Token:** In **Basic Information** unter **App-Level Tokens** wählst du **Generate Token and Scopes**, fügst den Scope `connections:write` hinzu und speicherst. Das Token beginnt mit `xapp-`.
+1. **App-Level Token:** In **Basic Information** unter **App-Level Tokens** wählst du **Generate Token and Scopes**, fügst den Scope `connections:write` hinzu und speicherst. Das Token beginnt mit `xapp-`. 
 2. **Installieren:** In **OAuth & Permissions** wählst du **Install App to Workspace** und bestätigst. Danach steht dort das **Bot User OAuth Token**, es beginnt mit `xoxb-`.
 3. Prüfe in **Socket Mode**, dass Socket Mode eingeschaltet ist.
 
@@ -56,10 +56,13 @@ In PowerShell im Projektordner, in deinem eigenen Fenster:
 
 ```powershell
 docker compose run --rm slack-key
-docker compose up -d --wait --no-deps api
+docker compose up -d --wait --no-deps --force-recreate api
+docker compose logs api | Select-String "slack connected"
 ```
 
-`slack-key` fragt beide Tokens verdeckt ab und speichert sie im Volume `slack_secrets`. Nur `api` bindet es ein, und zwar nur lesend. Löschen: `docker compose run --rm slack-key delete`, danach `api` neu starten.
+`slack-key` fragt beide Tokens verdeckt ab und speichert sie im Volume `slack_secrets`. Nur `api` bindet es ein, und zwar nur lesend. `api` liest die Tokens nur beim Start. `--force-recreate` ist nötig, weil `up -d` einen laufenden Container ohne geänderte Konfiguration nicht neu startet. Die letzte Zeile muss `slack connected` zeigen, gegebenenfalls nach einigen Sekunden erneut ausführen. Steht dort weiter nichts, zeigt `docker compose logs api | Select-String slack` den Grund.
+
+Löschen: `docker compose run --rm slack-key delete`, danach `api` mit demselben Befehl neu starten.
 
 ## 4. Konto verknüpfen und testen
 
