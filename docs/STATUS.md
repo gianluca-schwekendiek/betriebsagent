@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
+Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
 
 ## Meilensteine
 
@@ -9,8 +9,8 @@ Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
-| 4 | Wissen | Abnahme belegt, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 als Entwurf | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | offen | – |
+| 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
+| 5 | Ticket-Triage | in Umsetzung | – |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -90,6 +90,8 @@ Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidun
 
 ## Nachweis Meilenstein 4
 
+**Abgeschlossen:** PR #5 gemergt am 02.12.2026.
+
 ### Echter Bedrock-Test (02.12.2026)
 
 Nach `docs/BEDROCK.md` Abschnitt 7, mit Testdaten und kurzlebigem API-Schlüssel. Embeddings mit Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) in `eu-central-1`, Antworten mit Claude Haiku 4.5 (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`) für die Aufgabe `support`:
@@ -123,12 +125,12 @@ Nicht geprüft: Haiku 5.5 mit Wissenssuche und die Bedienung am Handy.
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
-- M4: PR #5 als bereit markieren und mergen.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
-- Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
+- Tägliche Kostengrenze („Tagesgrenze im System“ im Plan): kommt in M5, am 02.12.2026 von dir entschieden. Der Betrag in USD ist noch offen. M3 begrenzt nur einzelne Läufe.
+- Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
