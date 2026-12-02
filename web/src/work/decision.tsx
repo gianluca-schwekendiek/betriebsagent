@@ -1,0 +1,266 @@
+import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
+import {
+  api,
+  type Approval,
+  type AssignArgs,
+  type CommentArgs,
+  type Decision,
+  type StatusArgs,
+  type TicketArgs,
+  type TicketStatus,
+} from '../api/client'
+import { Alert, Button } from '../components/ui'
+import { ActionValues, TicketValues } from './components'
+import { FIELD, TICKET_STATUS, URGENCY } from './labels'
+import { useReloadWork, useTicketOptions } from './queries'
+import { INPUT, LABEL } from './styles'
+
+/** Large buttons side by side on the approval page; small ones in a row in the chat. */
+function buttonRow(small: boolean, columns: string): string {
+  return small ? 'flex flex-wrap gap-2' : `grid gap-2 ${columns}`
+}
+
+function FormButtons(props: { small: boolean; disabled: boolean; onCancel: () => void }) {
+  return (
+    <div className={buttonRow(props.small, 'sm:grid-cols-2')}>
+      <Button type="submit" small={props.small} disabled={props.disabled}>
+        Geänderte Werte freigeben
+      </Button>
+      <Button type="button" small={props.small} disabled={props.disabled} onClick={props.onCancel}>
+        Abbrechen
+      </Button>
+    </div>
+  )
+}
+
+function EditForm(props: {
+  initial: TicketArgs
+  disabled: boolean
+  onSubmit: (args: TicketArgs) => void
+  onCancel: () => void
+  small: boolean
+}) {
+  const [args, setArgs] = useState(props.initial)
+  const set = (change: Partial<TicketArgs>) => setArgs((current) => ({ ...current, ...change }))
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit(args)
+      }}
+    >
+      <label className={LABEL}>
+        {FIELD.subject}
+        <input
+          className={INPUT}
+          value={args.subject}
+          maxLength={200}
+          required
+          onChange={(event) => set({ subject: event.target.value })}
+        />
+      </label>
+      <label className={LABEL}>
+        {FIELD.description}
+        <textarea
+          className={INPUT}
+          rows={6}
+          value={args.description}
+          maxLength={20000}
+          onChange={(event) => set({ description: event.target.value })}
+        />
+      </label>
+      <label className={LABEL}>
+        {FIELD.category}
+        <input
+          className={INPUT}
+          value={args.category}
+          maxLength={30}
+          required
+          onChange={(event) => set({ category: event.target.value })}
+        />
+      </label>
+      <label className={LABEL}>
+        {FIELD.urgency}
+        <select
+          className={INPUT}
+          value={args.urgency}
+          onChange={(event) => set({ urgency: event.target.value as TicketArgs['urgency'] })}
+        >
+          {Object.entries(URGENCY).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={LABEL}>
+        {FIELD.contact_id} (leer = kein Kontakt)
+        <input
+          className={INPUT}
+          value={args.contact_id ?? ''}
+          maxLength={64}
+          onChange={(event) => set({ contact_id: event.target.value === '' ? null : event.target.value })}
+        />
+      </label>
+      <div className="rounded-md border border-slate-300 p-3">
+        <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
+        <TicketValues args={args} before={props.initial} />
+      </div>
+      <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
+    </form>
+  )
+}
+
+type ChangeArgs = CommentArgs | StatusArgs | AssignArgs
+
+/** Change form for comments, status changes and assignments. */
+function ChangeForm(props: {
+  initial: ChangeArgs
+  disabled: boolean
+  onSubmit: (args: ChangeArgs) => void
+  onCancel: () => void
+  small: boolean
+}) {
+  const [args, setArgs] = useState<ChangeArgs>(props.initial)
+  const options = useTicketOptions()
+  const assignees = options.data?.assignees ?? []
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit(args)
+      }}
+    >
+      <label className={LABEL}>
+        Ticket
+        <input
+          className={INPUT}
+          value={args.ticket_id}
+          maxLength={64}
+          required
+          onChange={(event) => setArgs({ ...args, ticket_id: event.target.value })}
+        />
+      </label>
+      {'text' in args && (
+        <label className={LABEL}>
+          Kommentar
+          <textarea
+            className={INPUT}
+            rows={6}
+            value={args.text}
+            maxLength={20000}
+            required
+            onChange={(event) => setArgs({ ...args, text: event.target.value })}
+          />
+        </label>
+      )}
+      {'status' in args && (
+        <label className={LABEL}>
+          Neuer Status
+          <select
+            className={INPUT}
+            value={args.status}
+            onChange={(event) => setArgs({ ...args, status: event.target.value as TicketStatus })}
+          >
+            {Object.entries(TICKET_STATUS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {'assignee_id' in args && (
+        <label className={LABEL}>
+          Zuständig
+          <select
+            className={INPUT}
+            value={args.assignee_name}
+            onChange={(event) => {
+              const found = assignees.find((person) => person.name === event.target.value)
+              if (found !== undefined) setArgs({ ...args, assignee_name: found.name, assignee_id: found.id })
+            }}
+          >
+            {!assignees.some((person) => person.name === args.assignee_name) && (
+              <option value={args.assignee_name}>{args.assignee_name}</option>
+            )}
+            {assignees.map((person) => (
+              <option key={person.name} value={person.name}>
+                {person.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {options.error !== null && <Alert>{options.error.message}</Alert>}
+      <div className="rounded-md border border-slate-300 p-3">
+        <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
+        <ActionValues args={args} before={props.initial} />
+      </div>
+      <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
+    </form>
+  )
+}
+
+/** Approve, change or reject an open approval: on the approval page and in the chat, with the same rules.
+ * `small` keeps the buttons unobtrusive in the chat. */
+export function DecisionControls({ approval, small = false }: { approval: Approval; small?: boolean }) {
+  // The version on screen when editing started: a newer proposal is refused by the server.
+  const [editing, setEditing] = useState<Approval | null>(null)
+  const reload = useReloadWork()
+  const decide = useMutation({
+    mutationFn: (decision: Decision) => api.decide(approval.id, decision),
+    onSuccess: () => setEditing(null),
+    onSettled: reload,
+  })
+  // Also blocks a second click until the page shows the new state.
+  const disabled = decide.isPending || decide.isSuccess
+
+  return (
+    <>
+      {decide.isError && <Alert>{decide.error.message}</Alert>}
+      {editing === null ? (
+        <div className={`mt-3 ${buttonRow(small, 'sm:grid-cols-3')}`}>
+          <Button
+            small={small}
+            disabled={disabled}
+            onClick={() => decide.mutate({ kind: 'approve', fingerprint: approval.fingerprint })}
+          >
+            Freigeben
+          </Button>
+          <Button small={small} disabled={disabled} onClick={() => setEditing(approval)}>
+            Ändern
+          </Button>
+          <Button
+            small={small}
+            disabled={disabled}
+            onClick={() => decide.mutate({ kind: 'reject', fingerprint: approval.fingerprint })}
+          >
+            Ablehnen
+          </Button>
+        </div>
+      ) : editing.action === 'create_ticket' ? (
+        <EditForm
+          initial={editing.proposed_args}
+          disabled={disabled}
+          small={small}
+          onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
+          onCancel={() => setEditing(null)}
+        />
+      ) : (
+        <ChangeForm
+          initial={editing.proposed_args}
+          disabled={disabled}
+          small={small}
+          onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+    </>
+  )
+}

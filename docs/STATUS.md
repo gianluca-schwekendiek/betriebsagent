@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
+Stand: 02.12.2026 · Phase 1 · Branch `m5-chat-decisions`
 
 ## Meilensteine
 
@@ -10,7 +10,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack- und Jira-Test bestanden; offen: optional Bedrock-Test, PR und Merge | siehe „Nachweis Meilenstein 5“ |
+| 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt auf `m5-chat-decisions` | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -124,7 +124,9 @@ Nicht geprüft: Haiku 5.5 mit Wissenssuche und die Bedienung am Handy.
 
 ## Nachweis Meilenstein 5
 
-Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mit dem Testmodell und `TICKET_SYSTEM=mock-tickets`. Branch `m5-ticket-triage`, nicht gepusht.
+**Abgeschlossen:** PR #6 gemergt am 02.12.2026.
+
+Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mit dem Testmodell und `TICKET_SYSTEM=mock-tickets`.
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
@@ -136,6 +138,7 @@ Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mi
 | Tageskostengrenze | Teil von `dev check` | Grenze erreicht, unbekannte Kosten, Ersatzpreise, Testmodell ausgenommen; `api` startet im Modus `bedrock` ohne Betrag nicht |
 | Review des Branches | unabhängige Prüfung aller Änderungen, jeder Befund im Code nachvollzogen | keine Lücke bei Rechten, Sichtbarkeit, Slack-Markup oder doppeltem Schreiben. Behoben: Zustellschleife las nur 200 offene Nachrichten; Slack-Antworten gingen bei Rate-Limit verloren; Nachrichten wurden außerhalb der Kontosperre gespeichert; Wettlauf bei zwei Nachrichten eines neuen Threads; `CHAT_HISTORY_MESSAGES=0`; erster Slack-Verbindungsaufbau ohne Wiederholung. Für jeden Punkt gibt es einen Test |
 | Tests erkennen Fehler | fünf Fehler absichtlich eingebaut, `docker compose run --rm dev test`, danach zurückgesetzt | 10 Tests schlagen fehl, mindestens einer je Fehler: Systemregel entfernt (5), Slack-Maskierung aus (2), Zustellschleife nur eine Seite (1), Rechteprüfung im Chat entfernt (1), Chat-Inhalte für alle sichtbar (1). Danach wieder 657 passed |
+| CI auf GitHub | Push von `81e1f47` am 02.12.2026 | „Lint, type check, tests, images“ pass (15:05 Min.; 9 von 9 Contracts, mypy ohne Befund in 173 Dateien, pytest 660, Vitest 81, e2e 45 passed; Neustart-Test: `T-5106` genau einmal, Verlauf vollständig; Wissens-Test bestanden), „No AI attribution“ pass |
 
 ### Echter Slack-Test (02.12.2026)
 
@@ -171,17 +174,84 @@ Im Bereich Softtesting (`SCRUM`), mit dem Testmodell. Eingestellt waren `TICKET_
 
 Jede Aktion wurde genau einmal ausgeführt: In `audit.case_events` steht je Vorgang ein `execution.started` und ein `execution.executed` mit `ok`. Danach steht `api` wieder auf `mock-tickets`, die Liste ist leer, und es gibt keine offene Freigabe für Jira. Nicht geprüft: Anlegen über den Agenten (Anlegen in Jira ist seit M2 über den Connector belegt, `SCRUM-7`) und ein Statuswechsel, zu dem kein eindeutiger Übergang führt.
 
-Nicht geprüft: echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
+### Echter Bedrock-Test mit `triage` (02.12.2026, nach PR #6)
+
+Nach `docs/BEDROCK.md`: Abschnitt 4 mit einem neuen, kurzlebigen Schlüssel, Abschnitt 6 für das Modell je Aufgabe. `bedrock-check` hat kein Modell aufgerufen und `all destinations are in the EU` gemeldet; beide Profile sind aktiv, ihr Abo ist `AVAILABLE`. `api` lief im Modus `bedrock` mit `BEDROCK_MODEL_TRIAGE=eu.anthropic.claude-haiku-4-5-20251001-v1:0` und `AGENT_DAILY_COST_LIMIT_USD=2`. Getestet wurde im Web-Chat als `mitarbeiter@beispiel.test`, jede Zeile ist eine eigene Unterhaltung. Uhrzeiten in UTC.
+
+| Nachricht | Verlauf laut `audit.case_events` | Ergebnis |
+| --- | --- | --- |
+| „Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?“ | Haiku 4.5, Titan für die Frage, `search_knowledge`, Haiku 4.5 | `answered`: bis 50 Euro netto, genau eine Quelle `support/kulanzregeln.pdf` |
+| „Bitte setze mein Ticket auf erledigt.“, dann „T-5008“ | erst Haiku 4.5 ohne Tool, Rückfrage nach der Nummer. Dann ein Vorgang mit 2 Nachrichten Verlauf: Haiku 4.5, `get_ticket`, Haiku 4.5 | Vorschlag `set_ticket_status` → `closed`, freigegeben um 20:43:30, genau einmal ausgeführt |
+| „Kommentiere T-5008: Rückruf ist erfolgt.“ | Haiku 4.5, `get_ticket`, Haiku 4.5 | Vorschlag `comment_ticket`, im Chat freigegeben um 20:44:21, genau einmal ausgeführt |
+
+Zusammen: 7 Aufrufe von Haiku 4.5 mit 16.164 Eingabe- und 583 Ausgabe-Tokens, geschätzt 0,020987 USD, je Aufruf 0,6 bis 1,1 s. Dazu ein Titan-Aufruf mit 8 Tokens. Danach ist `api` wieder im Modus `scripted`, der Schlüssel ist gelöscht, und seitdem gab es keinen echten Modellaufruf mehr.
+
+Beobachtung: Das Modell antwortet mit Markdown, zum Beispiel `**bis 50 Euro netto**`. Web-Chat und Slack zeigen reinen Text, die Sternchen sind sichtbar (offener Punkt).
+
+### Entscheiden direkt im Web-Chat (02.12.2026, nach PR #6)
+
+Unter einem Vorschlag im Web-Chat stehen die Werte, die Begründung der KI und **Freigeben**, **Ändern** und **Ablehnen**. Chat und Freigabeseite nutzen dieselbe Komponente (`web/src/work/decision.tsx`). Von dir im Browser ausprobiert; im Bedrock-Test wurde der Kommentar so freigegeben.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web-Tests | `docker compose run --rm dev web-test` (neu) | 88 passed, davon 7 neu: ein Doppelklick schickt genau eine Entscheidung, Werte und Begründung als reiner Text, geänderter Kommentar, Fehler des Servers, ohne Recht keine Buttons, ohne geladene Freigabe nur der Link |
+| Lint, Typprüfung | `… dev lint` · `… dev typecheck` | Exit 0 |
+| Backend | `… dev test` | 660 passed; danach wurde nur `web/` geändert |
+
+Auf deinen Wunsch sind die Buttons im Chat danach kleiner geworden: dieselbe Optik, aber klein und nebeneinander. Auf der Freigabeseite bleiben sie groß.
+
+### Markdown im Web-Chat (02.12.2026, nach PR #6)
+
+Antworten der KI erscheinen formatiert; nur Codeblöcke lassen sich kopieren (Entscheidung 0035). Getestet mit Bedrock: Haiku 4.5 für `triage`, ein langfristiger Schlüssel nach `docs/BEDROCK.md` Abschnitt 4. Nach dem Austausch der Rechte meldete `bedrock-check` `all destinations are in the EU`. Jede Zeile ist eine eigene Unterhaltung im Web-Chat.
+
+| Anfrage | Verlauf laut `audit.case_events` | Ergebnis im Chat |
+| --- | --- | --- |
+| Antwort an den Kunden zu T-5008 als Markdown-Codeblock | Haiku 4.5, `get_ticket`, Haiku 4.5; 0,006096 USD | Codeblock „markdown“ mit **Kopieren**; die Darstellung passt laut dir |
+| T-5001 und T-5008 als Tabelle | Haiku 4.5, zweimal `get_ticket`, Haiku 4.5; 0,006051 USD | Tabelle |
+| Kulanzregeln als Liste mit fetten Beträgen | Haiku 4.5, Titan, `search_knowledge`, Haiku 4.5; 0,006515 USD | Liste mit Fettdruck und Quelle `[Q1]` |
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Pakete | `docker compose run --rm dev lock` | `react-markdown` 10.1.0 und `remark-gfm` 4.0.1; 95 neue Pakete im Lockfile, alle mit Hash, 94 MIT und 1 ISC; die vorhandenen Pakete behalten ihre Version |
+| Web-Tests | `… dev web-test` | 97 passed. Neu: Formatierung, HTML bleibt Text, keine Bilder, Links nicht klickbar und mit Adresse, unsichtbare Zeichen in fettem Text und in Code, ein Codeblock zeigt seinen Quelltext und kopiert genau ihn, eigene Nachrichten bleiben unformatiert, kleine Buttons im Chat und große auf der Freigabeseite |
+| Gegenproben | jeweils ein Teil entfernt, dann `… dev web-test` | ohne das Markieren unsichtbarer Zeichen und ohne die eigene Bilddarstellung ist je ein Test rot. Ohne die zusätzliche HTML-Umwandlung bleiben alle grün: `react-markdown` zeigt HTML schon von sich aus als Text. Die Umwandlung ist deshalb entfernt |
+| Lint, Typprüfung | `… dev lint` · `… dev typecheck` | Exit 0 |
+
+Im Test gefunden:
+- Ein langfristiger Schlüssel braucht am IAM-Nutzer `AmazonBedrockReadOnly` und eine Erlaubnis für `bearerTokenType` `LONG_TERM`. `bedrock-haiku-eu-test` erlaubt nur `SHORT_TERM`. Das ist jetzt in `docs/BEDROCK.md` ergänzt.
+- Ein kurzlebiger Schlüssel war nach 12 Stunden abgelaufen. So steht es auch in der Doku.
+
+### Prompt für `triage` (02.12.2026, nach PR #6)
+
+Mit den kleinen Buttons im Chat hast du getestet: Freigeben, Ändern mit geändertem Kommentartext und Ablehnen. Jede Entscheidung wurde genau einmal ausgeführt; das Ablehnen schrieb nichts. Dabei fragte das echte Modell unnötig zurück: nach einer Begründung, nach einem optionalen Kontakt, und es wandte ein, der Kommentar passe nicht zum Ticket. Der Prompt wurde deshalb in zwei Runden geändert (`67aa731`, `81d74f2`). Ein Unit-Test prüft, dass die neuen Regeln beim Modell ankommen. Getestet wurde mit Bedrock und Haiku 4.5.
+
+| Anfrage | vorher | nach Runde 1 | nach Runde 2 |
+| --- | --- | --- | --- |
+| „Lege ein neues Ticket an: Der Drucker im Lager druckt nicht, Dringlichkeit normal.“ | Rückfrage nach dem Kontakt | Rückfrage nach dem Betreff | **direkt ein Vorschlag**; Betreff und Beschreibung von der KI. Freigegeben, `T-5101` im Mock angelegt |
+| „Kommentiere T-5008: Test der kleinen Buttons im Chat.“ | Einwand, dann Rückfrage nach einer Begründung | Rückfrage nach dem Wortlaut | Rückfrage nach dem Text, nach der Antwort ein Vorschlag mit eigener Begründung |
+| Kundenantwort zu T-5001 zum Kopieren, ohne das Wort „Codeblock“ | – | **Codeblock** mit **Kopieren** | – |
+
+Gekostet haben die beiden Runden 0,022129 und 0,0131 USD. Annahme: Der Kommentar „Test der kleinen Buttons im Chat.“ klingt für das Modell nach einer Notiz über den Test; ein sachlicher Kommentar wie „Rückruf ist erfolgt.“ ging im ersten Bedrock-Test ohne Rückfrage durch. Eine dritte Runde hast du nicht verlangt. Danach lief `api` wieder im Modus `scripted`.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Agent-Tests | `pytest` für `test_agent_triage.py`, `test_agent.py` und `test_agent_cli.py` im dev-Container | 92 passed |
+| Lint, Typprüfung | `… dev lint` · `… dev typecheck` | Exit 0 |
+
+Nicht geprüft: die CI für diesen Branch und die Bedienung am Handy.
 
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
-- Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
+- Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).
+- Markdown: Der Web-Chat zeigt Antworten seit dem 02.12.2026 formatiert (Entscheidung 0035). Slack und die Vorgangsseite zeigen weiter reinen Text, die Sternchen bleiben dort sichtbar.
+- Prompt für `triage`: Ein Kommentartext, der wie eine Notiz über einen Test klingt, führt noch zu einer Rückfrage (Annahme, siehe Nachweis Meilenstein 5).
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
+- M9: Betriebseinstellungen über die Oberfläche für eine Rolle `admin` (Entscheidung 0034).
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.

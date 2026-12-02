@@ -238,3 +238,9 @@ it('names the status change when its outcome is unclear and knows the ticket num
   expect(screen.getByLabelText('Ticketnummer')).toHaveValue('T-5001')
   expect(screen.getByText('erledigt')).toBeInTheDocument()
 })
+it('keeps the decision buttons in full size on the approval page', async () => {
+  renderApproval(approval())
+  for (const name of ['Freigeben', 'Ändern', 'Ablehnen']) {
+    expect(await button(name)).toHaveClass('w-full')
+  }
+})

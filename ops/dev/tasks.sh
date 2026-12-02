@@ -46,6 +46,8 @@ case "$task" in
   format) py_sync; ruff format .; ruff check --fix . ;;
   typecheck) typecheck ;;
   test) tests ;;
+  # Only the tests of the web UI, for example after a change in web/ alone.
+  web-test) web_sync; (cd web && npm test) ;;
   check) lint; typecheck; tests ;;
   migrate) py_sync; alembic -c pyproject.toml upgrade head; python -m app.workflows.cli migrate ;;
   revision) py_sync; alembic -c pyproject.toml revision --autogenerate -m "$*" ;;
@@ -60,7 +62,7 @@ case "$task" in
   test-logins) py_sync; python -m app.auth.cli test-logins ;;
   shell) exec sh ;;
   help)
-    echo "tasks: lint | format | typecheck | test | check | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | knowledge-prepare | knowledge-change | knowledge-verify | lock | knowledge-files | test-logins | shell"
+    echo "tasks: lint | format | typecheck | test | web-test | check | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | knowledge-prepare | knowledge-change | knowledge-verify | lock | knowledge-files | test-logins | shell"
     ;;
   *)
     echo "unknown task: $task" >&2

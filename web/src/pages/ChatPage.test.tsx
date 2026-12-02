@@ -1,8 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ChatMessage, Conversation } from '../api/client'
-import { renderApp } from '../test/app'
+import type { Approval, ChatMessage, Conversation } from '../api/client'
+import { approval, changeApproval, renderApp } from '../test/app'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -69,6 +69,16 @@ it('shows the messages as plain text with their sources', async () => {
   expect(screen.getByText(/KI-Assistent/)).toBeInTheDocument()
 })
 
+it('formats only the answers of the AI as Markdown', async () => {
+  const own = message({ role: 'user', kind: 'request', text: 'Bitte **so** lassen' })
+  const answer = message({ text: 'Bis **50 Euro netto** [Q1]' })
+  renderApp('/chat/c1', {
+    'GET /api/conversations/c1': () => ({ body: conversation({ messages: [own, answer] }) }),
+  })
+  expect((await screen.findByText('50 Euro netto')).tagName).toBe('STRONG')
+  expect(screen.getByText('Bitte **so** lassen')).toBeInTheDocument()
+})
+
 it('waits while the AI is working', async () => {
   renderApp('/chat/c1', { 'GET /api/conversations/c1': () => ({ body: conversation({ busy: true }) }) })
   expect(await screen.findByRole('status')).toHaveTextContent('Die KI arbeitet')
@@ -124,4 +134,100 @@ it('hides the Slack part while Slack is not set up', async () => {
   })
   expect(await screen.findByText('Noch keine Unterhaltungen.')).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Slack' })).not.toBeInTheDocument()
+})
+
+// ----- deciding in the chat -------------------------------------------------------------
+
+const CHAT = '/chat/c1'
+const CONVERSATION = 'GET /api/conversations/c1'
+const APPROVAL = 'GET /api/approvals/a1'
+const DECIDE = 'POST /api/approvals/a1/decision'
+
+function renderChat(current: () => Approval, answers = {}) {
+  // The same message IDs on every load, like the server.
+  const chat = conversation()
+  return renderApp(CHAT, {
+    [CONVERSATION]: () => ({ body: chat }),
+    [APPROVAL]: () => ({ body: current() }),
+    ...answers,
+  })
+}
+
+it.each([
+  ['Freigeben', 'approve', 'approved', 'Freigegeben von Testnutzer Mitarbeiter'],
+  ['Ablehnen', 'reject', 'rejected', 'Abgelehnt von Testnutzer Mitarbeiter'],
+] as const)('sends one decision for a double click on %s in the chat', async (name, kind, status, label) => {
+  let current = approval()
+  const sent = renderChat(() => current, {
+    [DECIDE]: () => {
+      current = approval({ status, decided_by: 'Testnutzer Mitarbeiter', decided_at: '2026-12-02T10:05:00Z' })
+      return { body: current }
+    },
+  })
+  await userEvent.dblClick(await screen.findByRole('button', { name }))
+  expect(await screen.findByText(new RegExp(label))).toBeInTheDocument()
+  expect(sent).toEqual([{ path: '/api/approvals/a1/decision', body: { kind, fingerprint: 'f'.repeat(64) } }])
+  expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
+  // The link to the approval page stays for the details.
+  expect(screen.getByRole('link', { name: 'Zur Freigabe' })).toHaveAttribute('href', '/freigaben/a1')
+})
+
+it('shows the values and the reason of the AI before the buttons', async () => {
+  const html = '<img src=x onerror="alert(1)">'
+  renderChat(() => approval({ reason: html }))
+  // Small in the chat: the same look as the other buttons, but less prominent.
+  for (const name of ['Freigeben', 'Ändern', 'Ablehnen']) {
+    const button = await screen.findByRole('button', { name })
+    expect(button).toHaveClass('text-xs')
+    expect(button).not.toHaveClass('w-full')
+  }
+  expect(screen.getByText('Vorgeschlagene Werte')).toBeInTheDocument()
+  expect(screen.getByText('Drucker defekt')).toBeInTheDocument()
+  expect(screen.getByText('Begründung der KI (ungeprüft)')).toBeInTheDocument()
+  expect(screen.getByText(html)).toBeInTheDocument()
+  expect(document.querySelector('img')).toBeNull()
+})
+
+it('sends a changed comment from the chat', async () => {
+  const comment = changeApproval({
+    action: 'comment_ticket',
+    proposed_args: { ticket_id: 'T-5001', text: 'Wir prüfen das.' },
+    approved_args: null,
+  })
+  const sent = renderChat(() => comment, {
+    [DECIDE]: () => ({ body: comment }),
+    'GET /api/ticket-options': () => ({ body: { ticket_system: 'mock-tickets', assignees: [] } }),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Ändern' }))
+  const text = screen.getByLabelText('Kommentar')
+  await userEvent.clear(text)
+  await userEvent.type(text, 'Erledigt.')
+  await userEvent.click(screen.getByRole('button', { name: 'Geänderte Werte freigeben' }))
+  await waitFor(() =>
+    expect(sent[0]?.body).toEqual({
+      kind: 'change',
+      fingerprint: 'f'.repeat(64),
+      args: { ticket_id: 'T-5001', text: 'Erledigt.' },
+    }),
+  )
+})
+
+it('shows the error of the server, for example for an outdated proposal', async () => {
+  renderChat(() => approval(), {
+    [DECIDE]: () => ({ status: 409, body: { detail: 'Der Vorschlag hat sich geändert.' } }),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect(await screen.findByText('Der Vorschlag hat sich geändert.')).toBeInTheDocument()
+})
+
+it('offers no buttons without the right to decide', async () => {
+  renderChat(() => approval({ can_decide: false }))
+  expect(await screen.findByText('Mit deiner Rolle kannst du hier nicht entscheiden.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
+})
+
+it('shows only the link while the approval cannot be loaded', async () => {
+  renderApp(CHAT, { [CONVERSATION]: () => ({ body: conversation() }) })
+  expect(await screen.findByRole('link', { name: 'Zur Freigabe' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
 })

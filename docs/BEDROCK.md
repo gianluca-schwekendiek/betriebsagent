@@ -2,7 +2,7 @@
 
 Stand: 30.11.2026. „Du“ meint den Projektinhaber. Quelle ist die AWS-Doku, die Menünamen stehen wie in deren englischer Fassung.
 
-- Am 02.12.2026 getestet: Anmeldung, kurzlebiger Schlüssel, `bedrock-check`, die Policy in Abschnitt 2 und ein vollständiger Lauf mit Claude Haiku 4.5 (Abschnitt 6). Haiku 5.5 scheiterte am Kontingent, siehe „Bekannte Hürden“.
+- Am 02.12.2026 getestet: Anmeldung, kurzlebiger Schlüssel, `bedrock-check`, die Policy in Abschnitt 2 und ein vollständiger Lauf mit Claude Haiku 4.5 (Abschnitt 6). Haiku 5.5 scheiterte am Kontingent, siehe „Bekannte Hürden“. Am selben Tag mit einem langfristigen Schlüssel (Abschnitt 4) für die Aufgabe `triage` getestet.
 - **Nie in den Chat, ins Repo oder in `.env`:** Passwörter, Schlüssel und MFA-Codes. Auch die Konto-ID wird dort nicht gebraucht.
 - **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitte 4 und 5, sonst ist der Schlüssel schon abgelaufen.
 
@@ -147,6 +147,37 @@ Wähle **Users** → `bedrock-test` → **Security Credentials** → **Assign MF
    ```
 
    Nur bei `result: all destinations are in the EU` geht es weiter, und auch dann erst nach deiner Freigabe für den ersten Modellaufruf. Bei jedem anderen Ergebnis: anhalten und die Ursache klären.
+
+### Langfristiger Schlüssel für eine Testphase (seit 02.12.2026)
+
+Ein kurzlebiger Schlüssel gilt höchstens 12 Stunden. Wer mehrere Tage testen will, kann einen langfristigen Schlüssel mit Ablaufdatum nutzen. AWS empfiehlt ihn nur zum Ausprobieren ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html)); für den Echtbetrieb ist er nicht gedacht.
+
+Laut AWS legt ein langfristiger Schlüssel einen **eigenen IAM-Nutzer** an. Daran hängt zunächst `AmazonBedrockLimitedAccess`, das weiter reicht als `bedrock-haiku-eu-test` ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-generate.html)). Deshalb tauschst du die Rechte sofort aus:
+
+1. Bedrock-Konsole, Region `eu-central-1`: **API keys** → **Long-term API keys** → **Generate long-term API keys**. Unter **API key expiration** die kürzeste passende Frist wählen, zum Beispiel 7 Tage.
+2. Beim neuen Schlüssel **Manage in IAM Console** wählen. Am Nutzer:
+   - `AmazonBedrockLimitedAccess` entfernen.
+   - **Add permissions** → **Attach policies directly**: `bedrock-haiku-eu-test` und `AmazonBedrockReadOnly`. Das sind dieselben Rechte wie bei `bedrock-test`; die zweite Richtlinie braucht `bedrock-check`.
+   - **Add permissions** → **Create inline policy** → **JSON**, Name `bedrock-long-term-key`. `bedrock-haiku-eu-test` erlaubt Schlüssel nur mit `bearerTokenType` `SHORT_TERM`; ohne diesen Block lehnt AWS jeden Aufruf mit dem langfristigen Schlüssel ab (`AccessDeniedException`, im Test am 02.12.2026). Werte laut [AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-permissions.html):
+
+     ```json
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Sid": "UseLongTermApiKey",
+           "Effect": "Allow",
+           "Action": "bedrock:CallWithBearerToken",
+           "Resource": "*",
+           "Condition": { "StringEquals": { "bedrock:bearerTokenType": "LONG_TERM" } }
+         }
+       ]
+     }
+     ```
+
+3. Schlüssel eingeben und prüfen wie oben in Schritt 4 und 5 (`bedrock-key`, dann `bedrock-check`).
+4. Der Schlüssel bleibt im Volume. Für jeden Test stellst du nur `api` um (Abschnitt 5 oder 6) und danach zurück auf `scripted`. So bleiben E2E- und Neustart-Tests dazwischen möglich.
+5. Am Ende der Testphase oder bei Verdacht auf ein Leck: in der Bedrock-Konsole beim Schlüssel **Actions** → **Delete**, dazu `docker compose run --rm bedrock-key delete`. Den IAM-Nutzer des Schlüssels löschst du in der IAM-Konsole.
 
 ## 5. Testlauf (erst nach deiner Freigabe)
 
