@@ -1,4 +1,4 @@
-"""The only place that calls models: a support agent that reads and proposes, but never writes."""
+"""The only place that calls models: agents that read and propose, but never write."""
 
 import re
 import time
@@ -18,14 +18,21 @@ from pydantic_ai.exceptions import (
     UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    UserPromptPart,
+)
 from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
 from app.agent.embeddings import BedrockEmbedder, EmbeddingError, EmbedKind, ScriptedEmbedder
-from app.agent.prompts import SUPPORT_INSTRUCTIONS
+from app.agent.prompts import SUPPORT_INSTRUCTIONS, triage_instructions
 from app.agent.providers import (
     SCRIPTED_MODEL_NAME,
     build_model,
@@ -38,26 +45,34 @@ from app.agent.types import (
     AgentResult,
     AgentStep,
     AgentTask,
+    ChatTurn,
+    DayCosts,
     ProposedAction,
     RecordStep,
     SourceRef,
+    SpentToday,
 )
 from app.connectors.interface import (
     CanonicalBase,
     ConnectorError,
     InvalidRequestError,
     NotFoundError,
+    SourceSystem,
     SystemReader,
     open_reader,
 )
 from app.core.settings import Settings
 from app.knowledge.interface import KnowledgeError, KnowledgeService, Reader, SearchHit
 
-# The systems are fixed in the code; the model cannot choose them.
-TICKET_SYSTEM: Final = "mock-tickets"
+# The systems are fixed in the code and the configuration; the model cannot choose them.
 CONTACT_SYSTEM: Final = "mock-crm"
 CREATE_TICKET: Final = "create_ticket"
+COMMENT_TICKET: Final = "comment_ticket"
+SET_TICKET_STATUS: Final = "set_ticket_status"
+ASSIGN_TICKET: Final = "assign_ticket"
+HAND_OVER: Final = "hand_over"
 _CONTACT_LIMIT: Final = 5
+_MILLION: Final = Decimal(1_000_000)
 
 BuildModel = Callable[[Settings, AgentTask], Model]
 OpenReader = Callable[[Settings], AbstractAsyncContextManager[SystemReader]]
@@ -65,6 +80,18 @@ OpenReader = Callable[[Settings], AbstractAsyncContextManager[SystemReader]]
 
 class WriteToolCalledError(RuntimeError):
     """The body of a write tool was reached. It must never run: writes need an approval."""
+
+
+class _HandOverRequestedError(Exception):
+    """The model hands the request to a person. Ends the run; `reason` is unchecked model text."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__("hand_over")
+        self.reason = reason
+
+
+class _DailyLimitReachedError(Exception):
+    """The estimated model costs of the day have reached the limit; no model call is sent."""
 
 
 _SOURCE_MARK: Final = re.compile(r"\[(Q\d+)\]")
@@ -93,6 +120,7 @@ class _Deps:
     reader: SystemReader
     record: RecordStep
     search: Callable[[str], Awaitable[list[SearchHit]]] | None = None
+    ticket_system: SourceSystem = "mock-tickets"
     # Knowledge found in this run by label (Q1, Q2, ...). Answers may cite only these.
     sources: dict[str, SearchHit] = field(default_factory=dict)
 
@@ -112,6 +140,28 @@ def _model_error_code(error: Exception) -> str:
     return next((code for kind, code in codes if isinstance(error, kind)), "model_error")
 
 
+# Errors that end a run without a result; a person takes over.
+_RUN_ERRORS: Final = (
+    UsageLimitExceeded,
+    ModelAPIError,
+    UnexpectedModelBehavior,
+    WriteToolCalledError,
+    _DailyLimitReachedError,
+)
+
+
+def _run_error_code(error: Exception) -> str:
+    if isinstance(error, ModelAPIError):
+        return _model_error_code(error)
+    codes: tuple[tuple[type[Exception], str], ...] = (
+        (UsageLimitExceeded, "limit_reached"),
+        (UnexpectedModelBehavior, "unexpected_model_behavior"),
+        (WriteToolCalledError, "write_tool_called"),
+        (_DailyLimitReachedError, "daily_limit_reached"),
+    )
+    return next((code for kind, code in codes if isinstance(error, kind)), "agent_error")
+
+
 def _cost(response: ModelResponse) -> Decimal | None:
     if response.usage.cost is not None:
         return response.usage.cost
@@ -121,12 +171,32 @@ def _cost(response: ModelResponse) -> Decimal | None:
         return None
 
 
-class _RecordingModel(WrapperModel):
-    """Reports duration, tokens and cost of every model call, also of failed ones."""
+def day_estimate(costs: DayCosts, settings: Settings) -> Decimal | None:
+    """Estimated costs of the day in USD; None if a call has neither a price nor tokens."""
+    if costs.unmeasured_calls:
+        return None
+    unpriced = (
+        costs.unpriced_input_tokens * settings.agent_fallback_input_usd_per_mtok
+        + costs.unpriced_output_tokens * settings.agent_fallback_output_usd_per_mtok
+    ) / _MILLION
+    return costs.priced_usd + unpriced
 
-    def __init__(self, wrapped: Model, record: RecordStep) -> None:
+
+class _RecordingModel(WrapperModel):
+    """Reports duration, tokens and cost of every model call, also of failed ones.
+
+    `before` runs before every call and may stop it, for example at the daily cost limit.
+    """
+
+    def __init__(
+        self,
+        wrapped: Model,
+        record: RecordStep,
+        before: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         super().__init__(wrapped)
         self._record = record
+        self._before = before
 
     async def request(
         self,
@@ -134,6 +204,8 @@ class _RecordingModel(WrapperModel):
         model_settings: ModelSettings | None,
         model_request_parameters: ModelRequestParameters,
     ) -> ModelResponse:
+        if self._before is not None:
+            await self._before()
         started, name = time.monotonic(), self.wrapped.model_name
         try:
             response = await super().request(messages, model_settings, model_request_parameters)
@@ -187,9 +259,10 @@ async def get_ticket(ctx: RunContext[_Deps], ticket_id: str) -> dict[str, Any]:
     """Read one ticket.
 
     Args:
-        ticket_id: Ticket number, for example T-5001.
+        ticket_id: Ticket number, for example T-5001 or SCRUM-6.
     """
-    return await _read(ctx, "get_ticket", lambda r: r.get_ticket(TICKET_SYSTEM, ticket_id))
+    system = ctx.deps.ticket_system
+    return await _read(ctx, "get_ticket", lambda r: r.get_ticket(system, ticket_id))
 
 
 async def get_contact(ctx: RunContext[_Deps], contact_id: str) -> dict[str, Any]:
@@ -252,7 +325,17 @@ async def search_knowledge(ctx: RunContext[_Deps], query: str) -> dict[str, Any]
     return {"items": items}
 
 
-# The parameters are the schema for the model; the body must never use them.
+async def hand_over(ctx: RunContext[_Deps], reason: str) -> str:
+    """Hand the request to a person and end the conversation turn. Writes nothing.
+
+    Args:
+        reason: Why a person should take over, in one sentence.
+    """
+    await ctx.deps.record(AgentStep(kind="tool", tool=HAND_OVER, code="ok", duration_ms=0))
+    raise _HandOverRequestedError(reason)
+
+
+# The parameters are the schema for the model; the bodies must never use them.
 async def create_ticket(
     *,
     subject: str,  # noqa: ARG001
@@ -275,20 +358,71 @@ async def create_ticket(
     raise WriteToolCalledError
 
 
+async def comment_ticket(*, ticket_id: str, text: str, reason: str) -> str:  # noqa: ARG001
+    """Propose one comment on an existing ticket. A person decides; this tool writes nothing.
+
+    Args:
+        ticket_id: Ticket number, as read with get_ticket.
+        text: The comment.
+        reason: Why this comment is needed, in one or two sentences.
+    """
+    raise WriteToolCalledError
+
+
+async def set_ticket_status(
+    *,
+    ticket_id: str,  # noqa: ARG001
+    status: Literal["open", "in_progress", "closed"],  # noqa: ARG001
+    reason: str,  # noqa: ARG001
+) -> str:
+    """Propose a new status for an existing ticket. A person decides; this tool writes nothing.
+
+    Args:
+        ticket_id: Ticket number, as read with get_ticket.
+        status: open, in_progress or closed.
+        reason: Why the status should change, in one or two sentences.
+    """
+    raise WriteToolCalledError
+
+
+async def assign_ticket(*, ticket_id: str, assignee_name: str, reason: str) -> str:  # noqa: ARG001
+    """Propose who should work on an existing ticket. A person decides; this tool writes nothing.
+
+    Args:
+        ticket_id: Ticket number, as read with get_ticket.
+        assignee_name: Exactly one of the names allowed in the instructions.
+        reason: Why this person, in one or two sentences.
+    """
+    raise WriteToolCalledError
+
+
 READ_TOOLS: Final = (get_ticket, get_contact, search_contacts, search_knowledge)
 _READ_TOOL_NAMES: Final = frozenset(tool.__name__ for tool in READ_TOOLS)
+_WRITE_TOOLS: Final[dict[AgentTask, tuple[Callable[..., Awaitable[str]], ...]]] = {
+    "support": (create_ticket,),
+    "triage": (create_ticket, comment_ticket, set_ticket_status, assign_ticket),
+}
 
 
-def build_agent(model: Model, settings: Settings) -> Agent[_Deps, str | DeferredToolRequests]:
+def build_agent(
+    model: Model,
+    settings: Settings,
+    task: AgentTask = "support",
+    assignees: Sequence[str] = (),
+) -> Agent[_Deps, str | DeferredToolRequests]:
     tools: list[Tool[_Deps]] = [Tool(tool, takes_ctx=True) for tool in READ_TOOLS]
+    instructions = SUPPORT_INSTRUCTIONS
+    if task == "triage":
+        tools.append(Tool(hand_over, takes_ctx=True))
+        instructions = triage_instructions(assignees)
     # With requires_approval, the run stops before the body is called.
-    tools.append(Tool(create_ticket, takes_ctx=False, requires_approval=True))
+    tools.extend(Tool(tool, takes_ctx=False, requires_approval=True) for tool in _WRITE_TOOLS[task])
     return Agent(
         model,
-        name="support_agent",
+        name=f"{task}_agent",
         deps_type=_Deps,
         output_type=[str, DeferredToolRequests],
-        instructions=SUPPORT_INSTRUCTIONS,
+        instructions=instructions,
         tools=tools,
         model_settings=ModelSettings(
             max_tokens=settings.agent_max_output_tokens,
@@ -296,6 +430,38 @@ def build_agent(model: Model, settings: Settings) -> Agent[_Deps, str | Deferred
             thinking=False,
         ),
     )
+
+
+def _turns(history: Sequence[ChatTurn]) -> list[tuple[str, str]]:
+    """Alternating turns that start with the user. Earlier source labels are removed: they
+    belonged to another run, and an answer may only cite what this run found."""
+    turns: list[tuple[str, str]] = []
+    for turn in history:
+        text = turn.text if turn.role == "user" else _SOURCE_MARK.sub("", turn.text)
+        if not text.strip():
+            continue
+        if turns and turns[-1][0] == turn.role:
+            turns[-1] = (turn.role, f"{turns[-1][1]}\n\n{text}")
+        else:
+            turns.append((turn.role, text))
+    while turns and turns[0][0] == "agent":
+        turns.pop(0)
+    return turns
+
+
+def message_history(history: Sequence[ChatTurn], request: str) -> tuple[list[ModelMessage], str]:
+    """The earlier messages for the model, and the request. A last unanswered message of the user
+    is joined with the request, so user and model always take turns."""
+    turns = _turns(history)
+    if turns and turns[-1][0] == "user":
+        request = f"{turns.pop()[1]}\n\n{request}"
+    messages: list[ModelMessage] = [
+        ModelRequest(parts=[UserPromptPart(text)])
+        if role == "user"
+        else ModelResponse(parts=[TextPart(text)])
+        for role, text in turns
+    ]
+    return messages, request
 
 
 def _answer(model_name: str, output: str, found: dict[str, SearchHit]) -> AgentResult:
@@ -323,7 +489,11 @@ def _answer(model_name: str, output: str, found: dict[str, SearchHit]) -> AgentR
 
 
 class PydanticModelClient:
-    """Implements ModelClient. Tests replace the model and the reader."""
+    """Implements ModelClient. Tests replace the model and the reader.
+
+    `spent_today` reads the model costs of the day; it is needed for the daily limit, which applies
+    in bedrock mode. `assignees` are the names the triage agent may propose for an assignment.
+    """
 
     def __init__(
         self,
@@ -332,13 +502,21 @@ class PydanticModelClient:
         reader: OpenReader = open_reader,
         knowledge: KnowledgeService | None = None,
         embedder: AnyEmbedder | None = None,
+        *,
+        spent_today: SpentToday | None = None,
+        assignees: Sequence[str] = (),
     ) -> None:
         check_model_settings(settings)
+        if settings.agent_daily_cost_limit_usd is not None and spent_today is None:
+            msg = "agent_daily_cost_limit_usd needs the costs of the day"
+            raise AgentConfigurationError(msg)
         self._settings = settings
         self._build = build
         self._open_reader = reader
         self._knowledge = knowledge
         self._embedder = embedder
+        self._spent_today = spent_today
+        self._assignees = tuple(assignees)
 
     def _search(
         self, access: AgentAccess, record: RecordStep
@@ -354,6 +532,17 @@ class PydanticModelClient:
 
         return search
 
+    async def _check_daily_limit(self) -> None:
+        """Only real models cost money: the limit applies in bedrock mode."""
+        limit = self._settings.agent_daily_cost_limit_usd
+        if limit is None or self._settings.agent_model_mode != "bedrock":
+            return
+        if self._spent_today is None:
+            raise _DailyLimitReachedError
+        estimate = day_estimate(await self._spent_today(), self._settings)
+        if estimate is None or estimate >= limit:
+            raise _DailyLimitReachedError
+
     def model_name(self, task: AgentTask) -> str:
         match self._settings.agent_model_mode:
             case "bedrock":
@@ -364,12 +553,17 @@ class PydanticModelClient:
                 return "none"
 
     async def run(
-        self, task: AgentTask, request: str, record: RecordStep, access: AgentAccess
+        self,
+        task: AgentTask,
+        request: str,
+        record: RecordStep,
+        access: AgentAccess,
+        history: Sequence[ChatTurn] = (),
     ) -> AgentResult:
         model_name = self.model_name(task)
 
-        def needs_human(code: str) -> AgentResult:
-            return AgentResult(outcome="needs_human", code=code, model=model_name)
+        def needs_human(code: str, text: str | None = None) -> AgentResult:
+            return AgentResult(outcome="needs_human", code=code, model=model_name, text=text)
 
         try:
             model = self._build(self._settings, task)
@@ -379,24 +573,30 @@ class PydanticModelClient:
             request_limit=self._settings.agent_request_limit,
             tool_calls_limit=self._settings.agent_tool_call_limit,
         )
-        agent = build_agent(_RecordingModel(model, record), self._settings)
+        recording = _RecordingModel(model, record, self._check_daily_limit)
+        agent = build_agent(recording, self._settings, task, self._assignees)
+        earlier, prompt = message_history(history, request)
         async with self._open_reader(self._settings) as reader:
-            deps = _Deps(reader, record, self._search(access, record))
+            deps = _Deps(
+                reader,
+                record,
+                self._search(access, record),
+                ticket_system=self._settings.ticket_system,
+            )
             try:
-                # No message history: every run stands alone and is never resumed.
-                result = await agent.run(request, deps=deps, usage_limits=limits)
-            except UsageLimitExceeded:
-                return needs_human("limit_reached")
-            except ModelAPIError as exc:
-                return needs_human(_model_error_code(exc))
-            except UnexpectedModelBehavior:
-                return needs_human("unexpected_model_behavior")
-            except WriteToolCalledError:
-                return needs_human("write_tool_called")
-        return self._result(model_name, result.output, result.response, deps.sources)
+                # Earlier messages as text only: a run is never resumed.
+                result = await agent.run(
+                    prompt, deps=deps, usage_limits=limits, message_history=earlier or None
+                )
+            except _HandOverRequestedError as handover:
+                return needs_human("agent_handover", handover.reason)
+            except _RUN_ERRORS as exc:
+                return needs_human(_run_error_code(exc))
+        return self._result(task, model_name, result.output, result.response, deps.sources)
 
     def _result(
         self,
+        task: AgentTask,
         model_name: str,
         output: str | DeferredToolRequests,
         response: ModelResponse,
@@ -421,7 +621,8 @@ class PydanticModelClient:
         (call,) = output.approvals
         args = dict(output.validated_args.get(call.tool_call_id, {}))
         reason = args.pop("reason", None)
-        if call.tool_name != CREATE_TICKET or not isinstance(reason, str):
+        allowed = {tool.__name__ for tool in _WRITE_TOOLS[task]}
+        if call.tool_name not in allowed or not isinstance(reason, str):
             return needs_human("invalid_proposal")
-        proposal = ProposedAction(action=CREATE_TICKET, args=args, reason=reason)
+        proposal = ProposedAction(action=call.tool_name, args=args, reason=reason)
         return AgentResult(outcome="proposal", code="ok", model=model_name, proposal=proposal)

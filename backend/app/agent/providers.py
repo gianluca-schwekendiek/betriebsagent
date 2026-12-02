@@ -2,7 +2,7 @@
 
 import os
 import re
-from typing import Final
+from typing import Any, Final
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -34,6 +34,10 @@ DEFAULT_ALLOWED_MODELS: Final = frozenset(
 )
 
 _TICKET_ID: Final = re.compile(r"\bT-\d+\b")
+# Triage also knows Jira numbers; the code checks them against the configured system.
+_ANY_TICKET_ID: Final = re.compile(r"\b(?:T-\d+|SCRUM-\d+)\b")
+_ASSIGNEE: Final = re.compile(r"\ban\s+([A-Za-zÄÖÜäöüß0-9][A-Za-zÄÖÜäöüß0-9._-]*)")
+_SCRIPTED_REASON: Final = "Testmodell: Dieser Vorschlag ist fest programmiert."
 
 
 def _user_text(messages: list[ModelMessage]) -> str:
@@ -93,8 +97,117 @@ def _scripted_response(messages: list[ModelMessage], _info: AgentInfo) -> ModelR
     return ModelResponse(parts=[ToolCallPart("create_ticket", proposal)])
 
 
-def scripted_model() -> Model:
-    return FunctionModel(_scripted_response, model_name=SCRIPTED_MODEL_NAME)
+def _user_texts(messages: list[ModelMessage]) -> list[str]:
+    """All user messages, the earlier ones of the conversation first."""
+    return [
+        part.content
+        for message in messages
+        if isinstance(message, ModelRequest)
+        for part in message.parts
+        if isinstance(part, UserPromptPart) and isinstance(part.content, str)
+    ]
+
+
+def _call(tool: str, args: dict[str, Any]) -> ModelResponse:
+    return ModelResponse(parts=[ToolCallPart(tool, args)])
+
+
+def _text(text: str) -> ModelResponse:
+    return ModelResponse(parts=[TextPart(text)])
+
+
+_COMMENT: Final = re.compile(r"\bkommentar|\bkommentiere")
+_ASSIGN: Final = re.compile(r"\bzuweis|\bweise\b")
+_STATUS: Final = re.compile(r"\bstatus\b|\berledigt|\bschlie(?:ß|ss)|\bbearbeitung")
+
+
+def _intent(words: str) -> str:
+    if _COMMENT.search(words):
+        return "comment_ticket"
+    if _ASSIGN.search(words):
+        return "assign_ticket"
+    if _STATUS.search(words):
+        return "set_ticket_status"
+    return "create_ticket"
+
+
+def _status(words: str) -> str:
+    if "bearbeitung" in words:
+        return "in_progress"
+    if "öffne" in words or "offen" in words:
+        return "open"
+    return "closed"
+
+
+def _triage_answer(messages: list[ModelMessage], text: str) -> ModelResponse:
+    found = _knowledge_found(messages)
+    if found is None:
+        return _call("search_knowledge", {"query": text})
+    if found:
+        return _text("Testmodell: Diese Antwort ist fest programmiert. Quelle: [Q1]")
+    return _call("hand_over", {"reason": "Testmodell: Dazu gibt es keine belastbare Quelle."})
+
+
+def _create_proposal(current: str) -> ModelResponse:
+    return _call(
+        "create_ticket",
+        {
+            "subject": (current.splitlines() or [""])[0][:200] or "Ohne Betreff",
+            "description": current[:20_000],
+            "category": "general",
+            "urgency": "normal",
+            "contact_id": None,
+            "reason": _SCRIPTED_REASON,
+        },
+    )
+
+
+def _ticket_proposal(action: str, ticket: str, texts: list[str]) -> ModelResponse:
+    words = " ".join(texts).lower()
+    if action == "comment_ticket":
+        said = (t for t in reversed(texts) if ":" in t and _COMMENT.search(t.lower()))
+        source = next(said, texts[-1])
+        comment = source.partition(":")[2].strip() or source
+        return _call(
+            "comment_ticket", {"ticket_id": ticket, "text": comment, "reason": _SCRIPTED_REASON}
+        )
+    if action == "set_ticket_status":
+        args = {"ticket_id": ticket, "status": _status(words), "reason": _SCRIPTED_REASON}
+        return _call("set_ticket_status", args)
+    names = [found for text in texts for found in _ASSIGNEE.findall(text)]
+    if not names:
+        return _text("Testmodell: Wem soll ich das Ticket zuweisen?")
+    args = {"ticket_id": ticket, "assignee_name": names[-1], "reason": _SCRIPTED_REASON}
+    return _call("assign_ticket", args)
+
+
+def _triage_change(messages: list[ModelMessage], texts: list[str]) -> ModelResponse:
+    action = _intent(" ".join(texts).lower())
+    if action == "create_ticket":
+        return _create_proposal(texts[-1])
+    tickets = [found for text in texts for found in _ANY_TICKET_ID.findall(text)]
+    if not tickets:
+        return _text("Testmodell: Um welche Ticketnummer geht es?")
+    if not _has_tool_result(messages):
+        return _call("get_ticket", {"ticket_id": tickets[-1]})
+    return _ticket_proposal(action, tickets[-1], texts)
+
+
+def _scripted_triage(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+    """Test data, not a real model. Uses the whole conversation like a real model would: the
+    current message decides between question and change, earlier ones complete missing values."""
+    texts = [text.strip() for text in _user_texts(messages)] or [""]
+    current = texts[-1]
+    if "mensch" in current.lower():
+        return _call("hand_over", {"reason": "Testmodell: Ein Mensch wurde gewünscht."})
+    if current.endswith("?"):
+        return _triage_answer(messages, current)
+    return _triage_change(messages, texts)
+
+
+def scripted_model(task: AgentTask = "support") -> Model:
+    handler = _scripted_triage if task == "triage" else _scripted_response
+    return FunctionModel(handler, model_name=SCRIPTED_MODEL_NAME)
 
 
 def model_id_for(settings: Settings, task: AgentTask) -> str:
@@ -102,6 +215,8 @@ def model_id_for(settings: Settings, task: AgentTask) -> str:
     match task:
         case "support":
             return settings.bedrock_model_support or settings.bedrock_model
+        case "triage":
+            return settings.bedrock_model_triage or settings.bedrock_model
 
 
 def allowed_models(settings: Settings) -> frozenset[str]:
@@ -157,11 +272,27 @@ def check_model_settings(settings: Settings) -> None:
                 raise AgentConfigurationError(msg)
 
 
+def check_cost_limit(settings: Settings) -> None:
+    """In bedrock mode the API needs a daily cost limit; it does not start without one."""
+    if settings.agent_model_mode != "bedrock":
+        return
+    limit = settings.agent_daily_cost_limit_usd
+    if limit is None or limit <= 0:
+        msg = "agent_daily_cost_limit_usd must be set to an amount above 0 in bedrock mode"
+        raise AgentConfigurationError(msg)
+    if (
+        settings.agent_fallback_input_usd_per_mtok <= 0
+        or settings.agent_fallback_output_usd_per_mtok <= 0
+    ):
+        msg = "the fallback prices per million tokens must be above 0"
+        raise AgentConfigurationError(msg)
+
+
 def build_model(settings: Settings, task: AgentTask) -> Model:
     check_model_settings(settings)
     match settings.agent_model_mode:
         case "scripted":
-            return scripted_model()
+            return scripted_model(task)
         case "bedrock":
             return bedrock_model(settings, model_id_for(settings, task))
         case "disabled":

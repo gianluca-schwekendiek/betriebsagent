@@ -1,5 +1,6 @@
 """Settings from environment variables; secrets are read from files in the secrets directory."""
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -63,11 +64,19 @@ class Settings(BaseSettings):
     agent_request_limit: int = 6
     agent_tool_call_limit: int = 10
     agent_max_output_tokens: int = 2_000
+    # Estimated model costs per day (UTC) in USD. Required in bedrock mode: the API does not start
+    # without it. Reached: no further model call that day, a person takes over.
+    agent_daily_cost_limit_usd: Decimal | None = None
+    # Price per million tokens for calls without an estimate; default: Haiku 4.5 in the EU profile
+    # as measured on 02.12.2026 (docs/STATUS.md).
+    agent_fallback_input_usd_per_mtok: Decimal = Decimal("1.10")
+    agent_fallback_output_usd_per_mtok: Decimal = Decimal("5.50")
     bedrock_region: str = "eu-central-1"
     # Model for every task without its own entry.
     bedrock_model: str = "eu.anthropic.claude-haiku-5-5"
     # Model per task; empty means bedrock_model.
     bedrock_model_support: str = ""
+    bedrock_model_triage: str = ""
     # Comma-separated inference profiles that tasks may use; empty means the tested default list
     # in app.agent.providers.
     bedrock_allowed_models: str = ""
@@ -94,6 +103,12 @@ class Settings(BaseSettings):
     knowledge_search_candidates: int = 20
     # A chunk found only by meaning, not by words, counts up to this cosine distance.
     knowledge_max_distance: float = 0.6
+
+    # Chat (design values): earlier messages a new run sees, and their total length.
+    chat_history_messages: int = 10
+    chat_history_chars: int = 8_000
+    # How often the API looks for new states of the cases of all conversations.
+    chat_follow_seconds: float = 1.0
 
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""

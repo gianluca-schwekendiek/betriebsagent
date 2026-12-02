@@ -1,15 +1,16 @@
 """Data types of the agent module (re-exported by app.agent.interface), free of Pydantic AI."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 ModelMode = Literal["disabled", "scripted", "bedrock"]
 
-# What the agent is asked to do. Each task can use its own model (decision 0028).
-AgentTask = Literal["support"]
-AGENT_TASKS: tuple[AgentTask, ...] = ("support",)
+# What the agent is asked to do. Each task can use its own model (decision 0028). `support`: test
+# requests from the form; `triage`: ticket triage in the chat channels.
+AgentTask = Literal["support", "triage"]
+AGENT_TASKS: tuple[AgentTask, ...] = ("support", "triage")
 
 
 class AgentConfigurationError(Exception):
@@ -67,8 +68,36 @@ class SourceRef:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ChatTurn:
+    """An earlier message of the same conversation. Context for the model, never code input."""
+
+    role: Literal["user", "agent"]
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DayCosts:
+    """Model costs of the current day (UTC) from the history of all cases.
+
+    `priced_usd` sums known estimates. Calls without an estimate count with the fallback price of
+    their tokens; a call without tokens makes the limit count as reached.
+    """
+
+    priced_usd: Decimal
+    unpriced_input_tokens: int
+    unpriced_output_tokens: int
+    unmeasured_calls: int
+
+
+SpentToday = Callable[[], Awaitable[DayCosts]]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AgentResult:
-    """`answer` has a text, `proposal` an action; otherwise `code` says why a person takes over."""
+    """`answer` has a text, `proposal` an action; otherwise `code` says why a person takes over.
+
+    A hand-over by the agent itself (`agent_handover`) carries its reason in `text`.
+    """
 
     outcome: Literal["answer", "proposal", "needs_human"]
     code: str
@@ -82,10 +111,16 @@ class ModelClient(Protocol):
     """The only access to models."""
 
     async def run(
-        self, task: AgentTask, request: str, record: RecordStep, access: AgentAccess
+        self,
+        task: AgentTask,
+        request: str,
+        record: RecordStep,
+        access: AgentAccess,
+        history: Sequence[ChatTurn] = (),
     ) -> AgentResult:
         """Run the agent for a task with the task's model. It reads, but never writes.
 
-        Knowledge search uses `access`, the rights of the person who asked.
+        Knowledge search uses `access`, the rights of the person who asked. `history` holds the
+        earlier messages of a conversation, oldest first.
         """
         ...

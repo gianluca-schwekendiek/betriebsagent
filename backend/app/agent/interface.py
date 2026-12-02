@@ -4,7 +4,9 @@ Other modules import from this module only via this file. It exposes no Pydantic
 agent reads through the connectors and proposes actions; it never writes to external systems.
 """
 
-from app.agent.client import PydanticModelClient
+from collections.abc import Sequence
+
+from app.agent.client import PydanticModelClient, day_estimate
 from app.agent.embeddings import (
     BedrockEmbedder,
     EmbeddingError,
@@ -14,6 +16,7 @@ from app.agent.embeddings import (
     create_embedder,
 )
 from app.agent.local_embeddings import LOCAL_MODEL, LOCAL_REVISION, LocalEmbedder
+from app.agent.providers import SCRIPTED_MODEL_NAME, check_cost_limit
 from app.agent.types import (
     AGENT_TASKS,
     AgentAccess,
@@ -21,10 +24,13 @@ from app.agent.types import (
     AgentResult,
     AgentStep,
     AgentTask,
+    ChatTurn,
+    DayCosts,
     ModelClient,
     ProposedAction,
     RecordStep,
     SourceRef,
+    SpentToday,
 )
 from app.core.settings import Settings
 from app.knowledge.interface import KnowledgeService
@@ -34,25 +40,38 @@ def create_model_client(
     settings: Settings,
     knowledge: KnowledgeService | None = None,
     embedder: ScriptedEmbedder | BedrockEmbedder | None = None,
+    *,
+    spent_today: SpentToday | None = None,
+    assignees: Sequence[str] = (),
 ) -> ModelClient:
     """Raises AgentConfigurationError if the model settings are not allowed.
 
     With `knowledge`, the agent can search the knowledge base with the rights of the person who
-    asked; `embedder` adds the meaning of the query to the full-text search.
+    asked; `embedder` adds the meaning of the query to the full-text search. `spent_today`
+    reads the costs for the daily limit, `assignees` are the names an assignment may use.
     """
-    return PydanticModelClient(settings, knowledge=knowledge, embedder=embedder)
+    return PydanticModelClient(
+        settings,
+        knowledge=knowledge,
+        embedder=embedder,
+        spent_today=spent_today,
+        assignees=assignees,
+    )
 
 
 __all__ = [
     "AGENT_TASKS",
     "LOCAL_MODEL",
     "LOCAL_REVISION",
+    "SCRIPTED_MODEL_NAME",
     "AgentAccess",
     "AgentConfigurationError",
     "AgentResult",
     "AgentStep",
     "AgentTask",
     "BedrockEmbedder",
+    "ChatTurn",
+    "DayCosts",
     "EmbedKind",
     "EmbeddingError",
     "LocalEmbedder",
@@ -61,7 +80,10 @@ __all__ = [
     "RecordStep",
     "ScriptedEmbedder",
     "SourceRef",
+    "SpentToday",
+    "check_cost_limit",
     "check_embedding_settings",
     "create_embedder",
     "create_model_client",
+    "day_estimate",
 ]
