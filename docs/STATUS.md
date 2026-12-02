@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `model-per-task`
+Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
 
 ## Meilensteine
 
@@ -8,8 +8,8 @@ Stand: 02.12.2026 · Phase 1 · Branch `model-per-task`
 | --- | --- | --- | --- |
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
-| 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; es fehlt der PR | siehe „Nachweis Meilenstein 3“ |
-| 4 | Wissen | offen | – |
+| 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
+| 4 | Wissen | in Umsetzung | – |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
@@ -53,7 +53,7 @@ Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. D
 
 ## Nachweis Meilenstein 3
 
-**Noch offen:** Pull Request.
+**Abgeschlossen:** PR #3 gemergt am 02.12.2026.
 
 ### Echter Bedrock-Test (Pflicht, 02.12.2026)
 
@@ -91,7 +91,7 @@ Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidun
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
-- Modell je Aufgabe (Entscheidung 0028): umgesetzt auf Branch `model-per-task`, noch nicht gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
+- Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
