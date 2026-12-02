@@ -107,6 +107,7 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Alles zurücksetzen (löscht lokale Daten und Geheimnisse) | `docker compose --profile tools down -v` |
 | Alle Prüfungen: Lint, Typprüfung, Unit- und Integrationstests | `docker compose run --rm dev check` |
 | Einzeln: Lint, Formatieren, Typprüfung, Tests | `docker compose run --rm dev lint` · `… dev format` · `… dev typecheck` · `… dev test` |
+| Nur die Tests der Web-UI (Vitest), etwa nach Änderungen nur in `web/` | `docker compose run --rm dev web-test` |
 | End-to-End-Test über Caddy (Umgebung muss laufen) | `docker compose run --rm e2e` |
 | Migrationen anwenden (Alembic und DBOS) | `docker compose run --rm dev migrate` |
 | Neue Migration erzeugen | `docker compose run --rm dev revision "<titel>"` |
