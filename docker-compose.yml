@@ -143,6 +143,8 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       # scripted gives fixed test answers and is refused in production.
       AGENT_MODEL_MODE: ${AGENT_MODEL_MODE:-scripted}
+      # Only for tests with another model. The app refuses anything but an EU inference profile.
+      BEDROCK_MODEL: ${BEDROCK_MODEL:-eu.anthropic.claude-haiku-5-5}
     volumes:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.
