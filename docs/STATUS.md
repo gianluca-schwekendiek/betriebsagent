@@ -10,7 +10,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m5-chat-decisions`
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | abgenommen, echter Slack- und Jira-Test bestanden, CI grün; PR #6 gemergt; offen: Bedrock-Test mit `triage` | siehe „Nachweis Meilenstein 5“ |
+| 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat auf `m5-chat-decisions` | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -174,18 +174,42 @@ Im Bereich Softtesting (`SCRUM`), mit dem Testmodell. Eingestellt waren `TICKET_
 
 Jede Aktion wurde genau einmal ausgeführt: In `audit.case_events` steht je Vorgang ein `execution.started` und ein `execution.executed` mit `ok`. Danach steht `api` wieder auf `mock-tickets`, die Liste ist leer, und es gibt keine offene Freigabe für Jira. Nicht geprüft: Anlegen über den Agenten (Anlegen in Jira ist seit M2 über den Connector belegt, `SCRUM-7`) und ein Statuswechsel, zu dem kein eindeutiger Übergang führt.
 
-Nicht geprüft: echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
+### Echter Bedrock-Test mit `triage` (02.12.2026, nach PR #6)
+
+Nach `docs/BEDROCK.md`: Abschnitt 4 mit einem neuen, kurzlebigen Schlüssel, Abschnitt 6 für das Modell je Aufgabe. `bedrock-check` hat kein Modell aufgerufen und `all destinations are in the EU` gemeldet; beide Profile sind aktiv, ihr Abo ist `AVAILABLE`. `api` lief im Modus `bedrock` mit `BEDROCK_MODEL_TRIAGE=eu.anthropic.claude-haiku-4-5-20251001-v1:0` und `AGENT_DAILY_COST_LIMIT_USD=2`. Getestet wurde im Web-Chat als `mitarbeiter@beispiel.test`, jede Zeile ist eine eigene Unterhaltung. Uhrzeiten in UTC.
+
+| Nachricht | Verlauf laut `audit.case_events` | Ergebnis |
+| --- | --- | --- |
+| „Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?“ | Haiku 4.5, Titan für die Frage, `search_knowledge`, Haiku 4.5 | `answered`: bis 50 Euro netto, genau eine Quelle `support/kulanzregeln.pdf` |
+| „Bitte setze mein Ticket auf erledigt.“, dann „T-5008“ | erst Haiku 4.5 ohne Tool, Rückfrage nach der Nummer. Dann ein Vorgang mit 2 Nachrichten Verlauf: Haiku 4.5, `get_ticket`, Haiku 4.5 | Vorschlag `set_ticket_status` → `closed`, freigegeben um 20:43:30, genau einmal ausgeführt |
+| „Kommentiere T-5008: Rückruf ist erfolgt.“ | Haiku 4.5, `get_ticket`, Haiku 4.5 | Vorschlag `comment_ticket`, im Chat freigegeben um 20:44:21, genau einmal ausgeführt |
+
+Zusammen: 7 Aufrufe von Haiku 4.5 mit 16.164 Eingabe- und 583 Ausgabe-Tokens, geschätzt 0,020987 USD, je Aufruf 0,6 bis 1,1 s. Dazu ein Titan-Aufruf mit 8 Tokens. Danach ist `api` wieder im Modus `scripted`, der Schlüssel ist gelöscht, und seitdem gab es keinen echten Modellaufruf mehr.
+
+Beobachtung: Das Modell antwortet mit Markdown, zum Beispiel `**bis 50 Euro netto**`. Web-Chat und Slack zeigen reinen Text, die Sternchen sind sichtbar (offener Punkt).
+
+### Entscheiden direkt im Web-Chat (02.12.2026, nach PR #6)
+
+Unter einem Vorschlag im Web-Chat stehen die Werte, die Begründung der KI und **Freigeben**, **Ändern** und **Ablehnen**. Chat und Freigabeseite nutzen dieselbe Komponente (`web/src/work/decision.tsx`). Von dir im Browser ausprobiert; im Bedrock-Test wurde der Kommentar so freigegeben.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web-Tests | `docker compose run --rm dev web-test` (neu) | 88 passed, davon 7 neu: ein Doppelklick schickt genau eine Entscheidung, Werte und Begründung als reiner Text, geänderter Kommentar, Fehler des Servers, ohne Recht keine Buttons, ohne geladene Freigabe nur der Link |
+| Lint, Typprüfung | `… dev lint` · `… dev typecheck` | Exit 0 |
+| Backend | `… dev test` | 660 passed; danach wurde nur `web/` geändert |
+
+Nicht geprüft: die CI für diesen Branch und die Bedienung am Handy.
 
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
-- Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
+- Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).
+- Antworten des Modells enthalten Markdown (`**…**`); Web-Chat und Slack zeigen es als reinen Text. Möglich ist eine Vorgabe im Prompt oder eine Darstellung von Markdown; das braucht einen eigenen Vorschlag.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
-- M5: Bedrock-Test mit der Aufgabe `triage` steht noch aus. Du hast am 02.12.2026 entschieden, dass er folgt.
 - M9: Betriebseinstellungen über die Oberfläche für eine Rolle `admin` (Entscheidung 0034).
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
