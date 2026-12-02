@@ -175,7 +175,12 @@ it.each([
 it('shows the values and the reason of the AI before the buttons', async () => {
   const html = '<img src=x onerror="alert(1)">'
   renderChat(() => approval({ reason: html }))
-  expect(await screen.findByRole('button', { name: 'Ändern' })).toBeInTheDocument()
+  // Small in the chat: the same look as the other buttons, but less prominent.
+  for (const name of ['Freigeben', 'Ändern', 'Ablehnen']) {
+    const button = await screen.findByRole('button', { name })
+    expect(button).toHaveClass('text-xs')
+    expect(button).not.toHaveClass('w-full')
+  }
   expect(screen.getByText('Vorgeschlagene Werte')).toBeInTheDocument()
   expect(screen.getByText('Drucker defekt')).toBeInTheDocument()
   expect(screen.getByText('Begründung der KI (ungeprüft)')).toBeInTheDocument()

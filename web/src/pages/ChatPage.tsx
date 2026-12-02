@@ -94,7 +94,7 @@ function ProposalDecision({ approvalId }: { approvalId: string }) {
           {approval.decided_at !== null && `, ${formatTime(approval.decided_at)}`}
         </p>
       ) : approval.can_decide ? (
-        <DecisionControls key={approval.id} approval={approval} />
+        <DecisionControls key={approval.id} approval={approval} small />
       ) : (
         <p className="mt-3 text-sm text-slate-700">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
       )}

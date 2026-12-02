@@ -16,11 +16,30 @@ import { FIELD, TICKET_STATUS, URGENCY } from './labels'
 import { useReloadWork, useTicketOptions } from './queries'
 import { INPUT, LABEL } from './styles'
 
+/** Large buttons side by side on the approval page; small ones in a row in the chat. */
+function buttonRow(small: boolean, columns: string): string {
+  return small ? 'flex flex-wrap gap-2' : `grid gap-2 ${columns}`
+}
+
+function FormButtons(props: { small: boolean; disabled: boolean; onCancel: () => void }) {
+  return (
+    <div className={buttonRow(props.small, 'sm:grid-cols-2')}>
+      <Button type="submit" small={props.small} disabled={props.disabled}>
+        Geänderte Werte freigeben
+      </Button>
+      <Button type="button" small={props.small} disabled={props.disabled} onClick={props.onCancel}>
+        Abbrechen
+      </Button>
+    </div>
+  )
+}
+
 function EditForm(props: {
   initial: TicketArgs
   disabled: boolean
   onSubmit: (args: TicketArgs) => void
   onCancel: () => void
+  small: boolean
 }) {
   const [args, setArgs] = useState(props.initial)
   const set = (change: Partial<TicketArgs>) => setArgs((current) => ({ ...current, ...change }))
@@ -90,14 +109,7 @@ function EditForm(props: {
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <TicketValues args={args} before={props.initial} />
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Button type="submit" disabled={props.disabled}>
-          Geänderte Werte freigeben
-        </Button>
-        <Button type="button" disabled={props.disabled} onClick={props.onCancel}>
-          Abbrechen
-        </Button>
-      </div>
+      <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
     </form>
   )
 }
@@ -110,6 +122,7 @@ function ChangeForm(props: {
   disabled: boolean
   onSubmit: (args: ChangeArgs) => void
   onCancel: () => void
+  small: boolean
 }) {
   const [args, setArgs] = useState<ChangeArgs>(props.initial)
   const options = useTicketOptions()
@@ -189,20 +202,14 @@ function ChangeForm(props: {
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <ActionValues args={args} before={props.initial} />
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Button type="submit" disabled={props.disabled}>
-          Geänderte Werte freigeben
-        </Button>
-        <Button type="button" disabled={props.disabled} onClick={props.onCancel}>
-          Abbrechen
-        </Button>
-      </div>
+      <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
     </form>
   )
 }
 
-/** Approve, change or reject an open approval: on the approval page and in the chat, with the same rules. */
-export function DecisionControls({ approval }: { approval: Approval }) {
+/** Approve, change or reject an open approval: on the approval page and in the chat, with the same rules.
+ * `small` keeps the buttons unobtrusive in the chat. */
+export function DecisionControls({ approval, small = false }: { approval: Approval; small?: boolean }) {
   // The version on screen when editing started: a newer proposal is refused by the server.
   const [editing, setEditing] = useState<Approval | null>(null)
   const reload = useReloadWork()
@@ -218,17 +225,19 @@ export function DecisionControls({ approval }: { approval: Approval }) {
     <>
       {decide.isError && <Alert>{decide.error.message}</Alert>}
       {editing === null ? (
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className={`mt-3 ${buttonRow(small, 'sm:grid-cols-3')}`}>
           <Button
+            small={small}
             disabled={disabled}
             onClick={() => decide.mutate({ kind: 'approve', fingerprint: approval.fingerprint })}
           >
             Freigeben
           </Button>
-          <Button disabled={disabled} onClick={() => setEditing(approval)}>
+          <Button small={small} disabled={disabled} onClick={() => setEditing(approval)}>
             Ändern
           </Button>
           <Button
+            small={small}
             disabled={disabled}
             onClick={() => decide.mutate({ kind: 'reject', fingerprint: approval.fingerprint })}
           >
@@ -239,6 +248,7 @@ export function DecisionControls({ approval }: { approval: Approval }) {
         <EditForm
           initial={editing.proposed_args}
           disabled={disabled}
+          small={small}
           onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
           onCancel={() => setEditing(null)}
         />
@@ -246,6 +256,7 @@ export function DecisionControls({ approval }: { approval: Approval }) {
         <ChangeForm
           initial={editing.proposed_args}
           disabled={disabled}
+          small={small}
           onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
           onCancel={() => setEditing(null)}
         />

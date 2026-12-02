@@ -9,13 +9,11 @@ export function Card({ title, children }: { title: string; children: ReactNode }
   )
 }
 
-export function Button(props: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      {...props}
-      className="w-full rounded-md bg-slate-900 px-4 py-2 text-white hover:bg-slate-700 disabled:opacity-50"
-    />
-  )
+const BUTTON = 'rounded-md bg-slate-900 text-white hover:bg-slate-700 disabled:opacity-50'
+
+/** The same look everywhere; `small` for places where a button should be less prominent, for example in the chat. */
+export function Button({ small = false, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { small?: boolean }) {
+  return <button {...props} className={small ? `${BUTTON} px-3 py-1 text-xs` : `${BUTTON} w-full px-4 py-2`} />
 }
 
 export function TextField(props: {
