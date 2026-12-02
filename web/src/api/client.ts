@@ -191,6 +191,18 @@ export interface Conversation extends ConversationSummary {
   messages: ChatMessage[]
 }
 
+/** enabled: Slack is set up; linked: the Slack account of this person is linked. */
+export interface SlackLink {
+  enabled: boolean
+  linked: boolean
+  linked_at: string | null
+}
+
+export interface LinkCode {
+  code: string
+  expires_at: string
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -261,4 +273,7 @@ export const api = {
       request_id: requestId,
       text,
     }),
+  slackLink: () => request<SlackLink>('/api/slack/link'),
+  slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
+  slackUnlink: () => request<SlackLink>('/api/slack/unlink', 'POST'),
 }

@@ -54,6 +54,10 @@ export function useConversation(id: string) {
   return useWork(['conversation', id], () => api.conversation(id))
 }
 
+export function useSlackLink() {
+  return useWork(['slack-link'], api.slackLink)
+}
+
 /** What the change forms may offer; loaded when a form opens, not polled. */
 export function useTicketOptions() {
   return useQuery({ queryKey: [...WORK_KEY, 'ticket-options'], queryFn: api.ticketOptions, staleTime: 0, gcTime: 0 })

@@ -102,3 +102,26 @@ it('shows nothing of a conversation of another person', async () => {
   renderApp('/chat/c2', {})
   expect(await screen.findByText('Nicht gefunden.')).toBeInTheDocument()
 })
+
+it('creates a one-time code to link the Slack account', async () => {
+  const sent = renderApp('/chat', {
+    'GET /api/conversations': () => ({ body: [] }),
+    'GET /api/slack/link': () => ({ body: { enabled: true, linked: false, linked_at: null } }),
+    'POST /api/slack/link-code': () => ({
+      status: 201,
+      body: { code: 'ABCD-EFGH', expires_at: '2026-12-02T10:10:00Z' },
+    }),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Code erzeugen' }))
+  expect(await screen.findByText('verbinden ABCD-EFGH')).toBeInTheDocument()
+  expect(sent).toEqual([{ path: '/api/slack/link-code', body: undefined }])
+})
+
+it('hides the Slack part while Slack is not set up', async () => {
+  renderApp('/chat', {
+    'GET /api/conversations': () => ({ body: [] }),
+    'GET /api/slack/link': () => ({ body: { enabled: false, linked: false, linked_at: null } }),
+  })
+  expect(await screen.findByText('Noch keine Unterhaltungen.')).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Slack' })).not.toBeInTheDocument()
+})

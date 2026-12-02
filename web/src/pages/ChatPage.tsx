@@ -1,11 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, type ChatMessage, type Conversation } from '../api/client'
+import { api, type ChatMessage, type Conversation, type LinkCode } from '../api/client'
 import { Alert, Button } from '../components/ui'
 import { Panel, PlainText } from '../work/components'
 import { formatTime } from '../work/labels'
-import { useConversation, useConversations, useReloadWork } from '../work/queries'
+import { useConversation, useConversations, useReloadWork, useSlackLink } from '../work/queries'
 
 /** Shown before the first message: every channel says that an AI answers. */
 const AI_HINT =
@@ -143,6 +143,52 @@ export function ConversationPage() {
   )
 }
 
+/** Links the Slack account with a one-time code; here the second factor of the web UI applies. */
+function SlackPanel() {
+  const link = useSlackLink()
+  const reload = useReloadWork()
+  const [code, setCode] = useState<LinkCode | null>(null)
+  const create = useMutation({ mutationFn: api.slackLinkCode, onSuccess: setCode })
+  const unlink = useMutation({
+    mutationFn: api.slackUnlink,
+    onSuccess: () => setCode(null),
+    onSettled: reload,
+  })
+  if (link.data === undefined || !link.data.enabled) return null
+
+  return (
+    <Panel title="Slack">
+      {link.data.linked ? (
+        <p className="text-sm text-slate-700">
+          Dein Slack-Konto ist verknüpft{link.data.linked_at !== null && ` seit ${formatTime(link.data.linked_at)}`}.
+          Schreib der App in Slack eine Direktnachricht.
+        </p>
+      ) : (
+        <p className="text-sm text-slate-700">
+          Um in Slack mit der KI zu schreiben und dort freizugeben, verknüpfe dein Slack-Konto einmal mit einem Code.
+        </p>
+      )}
+      {code !== null && (
+        <p role="status" className="mt-3 rounded-md bg-slate-100 p-3 text-sm">
+          Schreib der App in Slack: <span className="font-mono font-semibold">verbinden {code.code}</span> (gültig bis{' '}
+          {formatTime(code.expires_at)}, nur einmal)
+        </p>
+      )}
+      {(create.isError || unlink.isError) && <Alert>{(create.error ?? unlink.error)?.message}</Alert>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button onClick={() => create.mutate()} disabled={create.isPending}>
+          {link.data.linked ? 'Anderes Slack-Konto verknüpfen' : 'Code erzeugen'}
+        </Button>
+        {link.data.linked && (
+          <Button onClick={() => unlink.mutate()} disabled={unlink.isPending}>
+            Verknüpfung lösen
+          </Button>
+        )}
+      </div>
+    </Panel>
+  )
+}
+
 export function ChatPage() {
   const conversations = useConversations()
   const navigate = useNavigate()
@@ -177,6 +223,7 @@ export function ChatPage() {
           ))}
         </ul>
       </Panel>
+      <SlackPanel />
     </>
   )
 }
