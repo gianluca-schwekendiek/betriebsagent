@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `m3-agent-approvals`
+Stand: 02.12.2026 · Phase 1 · Branch `model-per-task`
 
 ## Meilensteine
 
@@ -91,7 +91,7 @@ Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidun
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
-- Modell je Aufgabe (deine Wahl: Variante B): Vorschlag folgt als eigene Aufgabe. Bis dahin gilt ein Modell für alle Abläufe; für Tests lässt es sich mit `BEDROCK_MODEL` wechseln (`docs/BEDROCK.md`, Abschnitt 6).
+- Modell je Aufgabe (Entscheidung 0028): umgesetzt auf Branch `model-per-task`, noch nicht gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
