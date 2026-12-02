@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Approval } from '../api/client'
 import { Alert } from '../components/ui'
-import { Panel, PlainText } from '../work/components'
-import { APPROVAL_STATUS, formatTime, OUTCOME } from '../work/labels'
+import { actionSummary, Panel, PlainText } from '../work/components'
+import { ACTION_TITLE, APPROVAL_STATUS, formatTime, OUTCOME } from '../work/labels'
 import { useApprovals } from '../work/queries'
 
 function state(approval: Approval): string {
@@ -36,10 +36,10 @@ export function ApprovalsPage() {
         {approvals.data?.map((approval) => (
           <li key={approval.id} className="py-3">
             <Link className="font-medium text-slate-900 underline" to={`/freigaben/${approval.id}`}>
-              <PlainText text={approval.proposed_args.subject} />
+              <PlainText text={actionSummary(approval)} />
             </Link>
             <p className="text-sm text-slate-700">
-              Ticket anlegen in {approval.system} · {state(approval)}
+              {ACTION_TITLE[approval.action]} in {approval.system} · {state(approval)}
             </p>
             <p className="text-xs text-slate-500">
               Vorgeschlagen am {formatTime(approval.created_at)}, angefragt von {approval.requested_by}

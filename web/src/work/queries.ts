@@ -46,6 +46,11 @@ export function useCase(id: string) {
   return useWork(['case', id], () => api.case(id))
 }
 
+/** What the change forms may offer; loaded when a form opens, not polled. */
+export function useTicketOptions() {
+  return useQuery({ queryKey: [...WORK_KEY, 'ticket-options'], queryFn: api.ticketOptions, staleTime: 0, gcTime: 0 })
+}
+
 /** Reloads everything after an own action, also after a conflict. */
 export function useReloadWork(): () => Promise<void> {
   const queryClient = useQueryClient()

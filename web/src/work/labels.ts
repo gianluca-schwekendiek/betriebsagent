@@ -1,4 +1,4 @@
-import type { Approval, CaseStatus, Outcome, TicketArgs } from '../api/client'
+import type { ActionName, Approval, CaseStatus, Outcome, TicketArgs, TicketStatus } from '../api/client'
 
 export const CASE_STATUS: Record<CaseStatus, string> = {
   new: 'In Arbeit',
@@ -34,6 +34,43 @@ export const URGENCY: Record<TicketArgs['urgency'], string> = {
   low: 'niedrig',
   normal: 'normal',
   high: 'hoch',
+}
+
+export const ACTION_TITLE: Record<ActionName, string> = {
+  create_ticket: 'Ticket anlegen',
+  comment_ticket: 'Ticket kommentieren',
+  set_ticket_status: 'Status ändern',
+  assign_ticket: 'Ticket zuweisen',
+}
+
+export const TICKET_STATUS: Record<TicketStatus, string> = {
+  open: 'offen',
+  in_progress: 'in Bearbeitung',
+  closed: 'erledigt',
+}
+
+/** For an unclear outcome: what to check, and the two possible findings. */
+export const ACTION_DONE: Record<ActionName, { check: string; done: string; notDone: string }> = {
+  create_ticket: {
+    check: 'ob das Ticket angelegt wurde',
+    done: 'Das Ticket wurde angelegt',
+    notDone: 'Das Ticket wurde nicht angelegt',
+  },
+  comment_ticket: {
+    check: 'ob der Kommentar gespeichert wurde',
+    done: 'Der Kommentar wurde gespeichert',
+    notDone: 'Der Kommentar wurde nicht gespeichert',
+  },
+  set_ticket_status: {
+    check: 'ob der Status geändert wurde',
+    done: 'Der Status wurde geändert',
+    notDone: 'Der Status wurde nicht geändert',
+  },
+  assign_ticket: {
+    check: 'ob das Ticket zugewiesen wurde',
+    done: 'Das Ticket wurde zugewiesen',
+    notDone: 'Das Ticket wurde nicht zugewiesen',
+  },
 }
 
 const EVENT: Record<string, string> = {

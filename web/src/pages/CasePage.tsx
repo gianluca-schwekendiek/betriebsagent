@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router'
 import type { CaseEvent } from '../api/client'
 import { Alert } from '../components/ui'
-import { Field, Panel, PlainText, TestDataNote } from '../work/components'
+import { actionSummary, Field, Panel, PlainText, TestDataNote } from '../work/components'
 import { APPROVAL_STATUS, CASE_STATUS, eventLabel, formatTime } from '../work/labels'
 import { useCase } from '../work/queries'
 
@@ -74,7 +74,7 @@ export function CasePage() {
         {item.approvals.map((approval) => (
           <p key={approval.id} className="mt-3 text-sm">
             <Link className="underline" to={`/freigaben/${approval.id}`}>
-              Freigabe: <PlainText text={approval.proposed_args.subject} />
+              Freigabe: <PlainText text={actionSummary(approval)} />
             </Link>{' '}
             · {APPROVAL_STATUS[approval.status]}
           </p>
