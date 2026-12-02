@@ -24,7 +24,12 @@ from app.auth.interface import AuthService, SessionStageError
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
-from app.knowledge.interface import KnowledgeRuntime, KnowledgeService, file_source
+from app.knowledge.interface import (
+    KnowledgeRuntime,
+    KnowledgeService,
+    file_source,
+    ticket_source,
+)
 from app.privacy.interface import PrivacyRuntime, PrivacyService
 from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
 
@@ -52,7 +57,10 @@ def create_app(
         knowledge_service = KnowledgeService(db, cfg, embedder)
         knowledge = KnowledgeRuntime(
             knowledge_service,
-            [(file_source(cfg), cfg.knowledge_sync_minutes_files)]
+            [
+                (file_source(cfg), cfg.knowledge_sync_minutes_files),
+                (ticket_source(cfg), cfg.knowledge_sync_minutes_tickets),
+            ]
             if cfg.knowledge_sync_enabled
             else [],
         )

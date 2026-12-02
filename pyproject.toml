@@ -169,10 +169,10 @@ allowed_importers = ["app.agent"]
 
 [[tool.importlinter.contracts]]
 id = "connectors-importers"
-name = "Only agent (reads) and workflows import app.connectors"
+name = "Only agent and knowledge (reads) and workflows import app.connectors"
 type = "protected"
 protected_modules = ["app.connectors"]
-allowed_importers = ["app.agent", "app.workflows"]
+allowed_importers = ["app.agent", "app.knowledge", "app.workflows"]
 
 [[tool.importlinter.contracts]]
 id = "privacy-on-top"

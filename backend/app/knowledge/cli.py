@@ -3,24 +3,37 @@
 Calls no model: the sync stores documents and chunks; the API adds the embeddings. The search here
 uses full text only. Prints titles and headings, never chunk content.
 
+`sync --folder PATH --name NAME` indexes another folder as its own source, for the acceptance test.
+
 Exit codes: 0 done, 1 a source failed or a document could not be read, 2 invalid arguments.
 """
 
 import argparse
 import asyncio
+import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from app.core.db import Database, database_url
 from app.core.settings import get_settings
-from app.knowledge.interface import KnowledgeService, Reader, file_source
+from app.knowledge.interface import (
+    FileSource,
+    KnowledgeService,
+    KnowledgeSource,
+    Reader,
+    file_source,
+    ticket_source,
+)
+
+_NAME = re.compile(r"^[a-z_]{1,32}$")
 
 
-async def _sync() -> int:
+async def _sync(source: KnowledgeSource) -> int:
     settings = get_settings()
     db = Database(database_url(settings))
     try:
-        report = await KnowledgeService(db, settings, None).sync(file_source(settings))
+        report = await KnowledgeService(db, settings, None).sync(source)
     finally:
         await db.dispose()
     sys.stdout.write(
@@ -47,7 +60,10 @@ async def _search(query: str, roles: list[str], areas: list[str], external: bool
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.knowledge.cli")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("sync", help="sync the files source once")
+    sync = commands.add_parser("sync", help="sync one source once")
+    sync.add_argument("--source", choices=["files", "tickets"], default="files")
+    sync.add_argument("--folder", type=Path, help="another folder, only with --name")
+    sync.add_argument("--name", help="source name for --folder, lower case letters and _")
     search = commands.add_parser("search", help="full-text search as a reader")
     search.add_argument("query")
     search.add_argument("--role", action="append", default=[], dest="roles")
@@ -55,7 +71,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     search.add_argument("--external", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "sync":
-        return asyncio.run(_sync())
+        settings = get_settings()
+        if args.folder is None and args.name is None:
+            source: KnowledgeSource = (
+                ticket_source(settings) if args.source == "tickets" else file_source(settings)
+            )
+            return asyncio.run(_sync(source))
+        if (
+            args.folder is None
+            or args.name is None
+            or not _NAME.match(args.name)
+            or args.name in {"files", "tickets"}
+        ):
+            sys.stderr.write("--folder and --name belong together; the name must be new\n")
+            return 2
+        folder = FileSource(args.folder, settings.knowledge_max_file_bytes, args.name)
+        return asyncio.run(_sync(folder))
     return asyncio.run(_search(args.query, args.roles, args.areas, args.external))
 
 

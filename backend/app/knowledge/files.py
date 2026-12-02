@@ -40,13 +40,14 @@ def _access(entry: Any) -> AccessTags:
 class FileSource:
     """Reads the folder on every call; there is no cursor because files have no history."""
 
-    def __init__(self, root: Path, max_bytes: int) -> None:
+    def __init__(self, root: Path, max_bytes: int, name: str = "files") -> None:
         self._root = root
         self._max_bytes = max_bytes
+        self._name = name
 
     @property
     def name(self) -> str:
-        return "files"
+        return self._name
 
     def _path(self, external_id: str) -> Path | None:
         """The file for an entry, only inside the folder and only a supported type."""

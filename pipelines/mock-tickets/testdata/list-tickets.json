@@ -1,0 +1,17 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "list", "params": { "after": "T-5010", "limit": 2 } },
+  "status": 200,
+  "response": { "items": [
+    {
+      "source_system": "mock-tickets", "external_id": "T-5011", "subject": "Allgemeine Anfrage",
+      "description": "Welche Zahlungsarten bieten Sie an?", "category": "billing", "urgency": "low", "status": "open",
+      "contact_id": null, "assignee": null, "comments": []
+    },
+    {
+      "source_system": "mock-tickets", "external_id": "T-5012", "subject": "Tastatur defekt",
+      "description": "Bei einer neuen Tastatur klemmt die Eingabetaste.", "category": "technical", "urgency": "normal",
+      "status": "open", "contact_id": "K-1001", "assignee": null, "comments": []
+    }
+  ] }
+}

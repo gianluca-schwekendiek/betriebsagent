@@ -152,6 +152,9 @@ services:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.
       - bedrock_secrets:/run/bedrock-secrets:ro
+      # Knowledge base: the example documents, and a folder only for the acceptance test.
+      - ./data/knowledge:/srv/knowledge:ro
+      - knowledge_test:/knowledge-test:ro
     depends_on:
       seed-test-users:
         condition: service_completed_successfully
@@ -328,6 +331,7 @@ services:
       - uv_cache:/root/.cache/uv
       - secrets:/run/secrets:ro
       - caddy_data:/caddy-data:ro
+      - knowledge_test:/knowledge-test
     depends_on:
       caddy:
         condition: service_healthy
@@ -339,6 +343,7 @@ services:
 volumes:
   secrets:
   bedrock_secrets:
+  knowledge_test:
   pgdata:
   caddy_data:
   caddy_config:
