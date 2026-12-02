@@ -1,0 +1,80 @@
+"""Tables of the channels module. All of them live in the Postgres schema "channels"."""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from app.core.db import module_metadata
+
+SCHEMA = "channels"
+
+
+class ChannelsBase(DeclarativeBase):
+    metadata = module_metadata(SCHEMA)
+
+
+class Conversation(ChannelsBase):
+    """A conversation of exactly one person in one channel. Its content is personal data."""
+
+    __tablename__ = "conversations"
+    __table_args__ = (CheckConstraint("channel IN ('web', 'slack')", name="channel"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(16))
+    owner_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    area: Mapped[str] = mapped_column(String(32))
+    # Where the conversation lives in the channel, for example a Slack thread; unique per channel.
+    external_ref: Mapped[str | None] = mapped_column(String(200), unique=True)
+    title: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class Message(ChannelsBase):
+    """One message. A message of the person starts a case; the agent's messages report on it.
+
+    `reported` is the last state of the case that has been answered, `settled` says that nothing
+    follows any more. Agent messages for Slack are sent until `delivered_at` is set.
+    """
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        CheckConstraint("role IN ('user', 'agent')", name="role"),
+        CheckConstraint("kind ~ '^[a-z_]+$'", name="kind_format"),
+        UniqueConstraint("conversation_id", "external_ts", name="uq_messages_external_ts"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(f"{SCHEMA}.conversations.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(8))
+    kind: Mapped[str] = mapped_column(String(32))
+    text: Mapped[str] = mapped_column(Text)
+    # Knowledge sources of an answer: label, title, heading and source.
+    sources: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
+    case_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    approval_id: Mapped[uuid.UUID | None]
+    reported: Mapped[str | None] = mapped_column(String(80))
+    settled: Mapped[bool] = mapped_column(Boolean, server_default="false", index=True)
+    # Slack: the timestamp of the message in its channel, also against duplicate events.
+    external_ts: Mapped[str | None] = mapped_column(String(32))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

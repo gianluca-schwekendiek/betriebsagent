@@ -603,6 +603,20 @@ class ApprovalService:
             await _record(session, row, "cancelled", "approval.cancelled", "case_deleted")
         await session.execute(delete(Approval).where(Approval.case_id == case_id))
 
+    async def list_for_cases(self, case_ids: Collection[uuid.UUID]) -> list[ApprovalInfo]:
+        """The approvals of these cases without an area filter, for the requester's channel."""
+        if not case_ids:
+            return []
+        query = (
+            select(Approval, Execution)
+            .outerjoin(Execution, Execution.approval_id == Approval.id)
+            .where(Approval.case_id.in_(case_ids))
+            .order_by(Approval.created_at)
+        )
+        async with self._db.transaction() as s:
+            pairs = _pairs(await s.execute(query))
+            return [_approval_info(row, execution) for row, execution in pairs]
+
     async def export_for_cases(self, case_ids: Collection[uuid.UUID]) -> list[ApprovalInfo]:
         """Everything about the approvals of these cases, for the export per person."""
         query = (

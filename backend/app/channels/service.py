@@ -1,0 +1,453 @@
+"""Conversations: messages start triage cases, and the agent's replies follow their state.
+
+The database is the only queue: a message that is not settled is checked again until its case has
+reached a final state, also after a restart. Replies have fixed IDs per state, so a repeated round
+never writes a reply twice.
+"""
+
+import asyncio
+import contextlib
+import logging
+import uuid
+from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta
+from typing import Final, cast
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.interface import ChatTurn
+from app.approvals.interface import ApprovalInfo, ApprovalService
+from app.channels.models import Conversation, Message
+from app.channels.render import AI_NOTICE, Reply, reply_for
+from app.channels.types import (
+    Channel,
+    ConversationBusyError,
+    ConversationInfo,
+    ConversationNotFoundError,
+    ConversationSummary,
+    InvalidMessageError,
+    KeepAccount,
+    MessageConflictError,
+    MessageInfo,
+    MessageSource,
+    Role,
+)
+from app.core.db import Database
+from app.core.settings import Settings
+from app.workflows.interface import (
+    MAX_REQUEST_LENGTH,
+    CaseConflictError,
+    CaseInfo,
+    CaseRecords,
+    CaseService,
+)
+
+log = logging.getLogger("app.channels")
+
+_TITLE_LENGTH: Final = 120
+_FOLLOW_LIMIT: Final = 200
+_LIST_LIMIT: Final = 100
+# Earlier messages the agent sees; the notice and error replies are not part of the conversation.
+_HISTORY_KINDS: Final = frozenset({"request", "answer", "proposal", "result", "handover"})
+_FINAL: Final = frozenset({"completed", "needs_human"})
+
+
+def _valid(text: str) -> str:
+    if not text.strip() or len(text) > MAX_REQUEST_LENGTH or "\x00" in text:
+        raise InvalidMessageError
+    return text
+
+
+def _title(text: str) -> str:
+    return text.strip().splitlines()[0][:_TITLE_LENGTH]
+
+
+def _message_info(row: Message) -> MessageInfo:
+    return MessageInfo(
+        id=row.id,
+        role=cast("Role", row.role),
+        kind=row.kind,
+        text=row.text,
+        sources=tuple(MessageSource(**source) for source in row.sources or ()),
+        case_id=row.case_id,
+        approval_id=row.approval_id,
+        created_at=row.created_at,
+    )
+
+
+def _summary(row: Conversation) -> ConversationSummary:
+    return ConversationSummary(
+        id=row.id,
+        channel=cast("Channel", row.channel),
+        title=row.title,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _busy(messages: Sequence[Message]) -> bool:
+    """The last message of the person still waits for its first reply."""
+    requests = [m for m in messages if m.role == "user"]
+    return bool(requests) and not requests[-1].settled and requests[-1].reported is None
+
+
+def history_of(messages: Sequence[Message], before_seq: int, settings: Settings) -> list[ChatTurn]:
+    """The last messages before one message, within the configured number and length."""
+    turns = [
+        ChatTurn(role="agent" if m.role == "agent" else "user", text=m.text)
+        for m in messages
+        if m.seq < before_seq and m.kind in _HISTORY_KINDS
+    ][-settings.chat_history_messages :]
+    while turns and sum(len(turn.text) for turn in turns) > settings.chat_history_chars:
+        turns.pop(0)
+    return turns
+
+
+async def _db_now(session: AsyncSession) -> datetime:
+    now: datetime = (await session.execute(select(func.clock_timestamp()))).scalar_one()
+    return now
+
+
+class ConversationService:
+    """Conversations of the person who is signed in; nobody else sees their content."""
+
+    def __init__(
+        self,
+        db: Database,
+        settings: Settings,
+        cases: CaseService,
+        approvals: ApprovalService,
+        *,
+        wake: Callable[[], None],
+        keep_account: KeepAccount,
+        area: str = "support",
+    ) -> None:
+        self._db = db
+        self._settings = settings
+        self._cases = cases
+        self._records = CaseRecords(db)
+        self._approvals = approvals
+        self._wake = wake
+        self._keep_account = keep_account
+        self._area = area
+
+    # ----- reading --------------------------------------------------------------------
+
+    async def list_for(self, owner_id: uuid.UUID) -> list[ConversationSummary]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Conversation)
+                .where(Conversation.owner_id == owner_id)
+                .order_by(Conversation.updated_at.desc())
+                .limit(_LIST_LIMIT)
+            )
+            return [_summary(row) for row in rows]
+
+    async def _messages(self, session: AsyncSession, conversation_id: uuid.UUID) -> list[Message]:
+        rows = await session.scalars(
+            select(Message).where(Message.conversation_id == conversation_id).order_by(Message.seq)
+        )
+        return list(rows)
+
+    async def get(self, owner_id: uuid.UUID, conversation_id: uuid.UUID) -> ConversationInfo:
+        async with self._db.transaction() as s:
+            row = await s.get(Conversation, conversation_id)
+            if row is None or row.owner_id != owner_id:
+                raise ConversationNotFoundError
+            messages = await self._messages(s, conversation_id)
+            return ConversationInfo(
+                id=row.id,
+                channel=cast("Channel", row.channel),
+                title=row.title,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+                busy=_busy(messages),
+                messages=tuple(_message_info(m) for m in messages),
+            )
+
+    # ----- writing --------------------------------------------------------------------
+
+    async def start(
+        self,
+        *,
+        owner_id: uuid.UUID,
+        request_id: uuid.UUID,
+        text: str,
+        channel: Channel = "web",
+        external_ref: str | None = None,
+        external_ts: str | None = None,
+    ) -> ConversationInfo:
+        """A new conversation: the notice that an AI answers, then the first message."""
+        _valid(text)
+        conversation_id = uuid.uuid5(owner_id, f"conversation:{request_id}")
+        async with self._db.transaction() as s:
+            created = await s.scalar(
+                insert(Conversation)
+                .values(
+                    id=conversation_id,
+                    channel=channel,
+                    owner_id=owner_id,
+                    area=self._area,
+                    external_ref=external_ref,
+                    title=_title(text),
+                )
+                .on_conflict_do_nothing(index_elements=[Conversation.id])
+                .returning(Conversation.id)
+            )
+            if created is not None:
+                s.add(
+                    Message(
+                        id=uuid.uuid5(conversation_id, "notice"),
+                        conversation_id=conversation_id,
+                        role="agent",
+                        kind="notice",
+                        text=AI_NOTICE,
+                        settled=True,
+                    )
+                )
+        return await self.post(
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+            request_id=request_id,
+            text=text,
+            external_ts=external_ts,
+        )
+
+    async def post(
+        self,
+        *,
+        owner_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        request_id: uuid.UUID,
+        text: str,
+        external_ts: str | None = None,
+    ) -> ConversationInfo:
+        """Add a message and start its case. The same request ID never adds a second message."""
+        _valid(text)
+        message_id = uuid.uuid5(owner_id, f"message:{request_id}")
+        async with self._db.transaction() as s:
+            conversation = await s.get(Conversation, conversation_id, with_for_update=True)
+            if conversation is None or conversation.owner_id != owner_id:
+                raise ConversationNotFoundError
+            existing = await s.get(Message, message_id)
+            if existing is not None:
+                if (existing.conversation_id, existing.text) != (conversation_id, text):
+                    raise MessageConflictError
+            else:
+                if _busy(await self._messages(s, conversation_id)):
+                    raise ConversationBusyError
+                s.add(
+                    Message(
+                        id=message_id,
+                        conversation_id=conversation_id,
+                        role="user",
+                        kind="request",
+                        text=text,
+                        external_ts=external_ts,
+                    )
+                )
+                conversation.updated_at = await _db_now(s)
+        await self._start_case(message_id)
+        return await self.get(owner_id, conversation_id)
+
+    async def _start_case(self, message_id: uuid.UUID) -> None:
+        """Create the case of a message, also again after a crash: creating is idempotent."""
+        async with self._db.transaction() as s:
+            message = await s.get(Message, message_id)
+            if message is None or message.case_id is not None or message.settled:
+                return
+            conversation = await s.get_one(Conversation, message.conversation_id)
+            history = history_of(
+                await self._messages(s, conversation.id), message.seq, self._settings
+            )
+            owner_id, text = conversation.owner_id, message.text
+        async with self._keep_account(owner_id):
+            info = await self._cases.create(
+                user_id=owner_id,
+                request_id=message_id,
+                area=self._area,
+                text=text,
+                task="triage",
+                history=history,
+            )
+        async with self._db.transaction() as s:
+            await s.execute(update(Message).where(Message.id == message_id).values(case_id=info.id))
+        self._wake()
+
+    # ----- replies --------------------------------------------------------------------
+
+    async def follow_once(self) -> int:
+        """Write the replies for all cases whose state changed. Returns the number of replies."""
+        async with self._db.transaction() as s:
+            pending = list(
+                await s.scalars(
+                    select(Message)
+                    .where(Message.role == "user", Message.settled.is_(False))
+                    .order_by(Message.seq)
+                    .limit(_FOLLOW_LIMIT)
+                )
+            )
+        for message in pending:
+            if message.case_id is None:
+                await self._recover(message.id)
+        case_ids = [m.case_id for m in pending if m.case_id is not None]
+        cases = await self._records.get_many(case_ids)
+        approvals = _by_case(await self._approvals.list_for_cases(case_ids))
+        written = 0
+        for message in pending:
+            if message.case_id is None:
+                continue
+            info = cases.get(message.case_id)
+            if await self._reply(message.id, info, approvals.get(message.case_id)):
+                written += 1
+        return written
+
+    async def _recover(self, message_id: uuid.UUID) -> None:
+        try:
+            await self._start_case(message_id)
+        except CaseConflictError:
+            # The case existed and was deleted; nothing can follow any more.
+            await self._settle_with(message_id, "gone", Reply(kind="error", text=_GONE))
+        except Exception as exc:  # the next round tries again
+            log.error("starting a case failed error=%s", type(exc).__name__)
+
+    async def _reply(
+        self, message_id: uuid.UUID, info: CaseInfo | None, approval: ApprovalInfo | None
+    ) -> bool:
+        if info is None:
+            return await self._settle_with(message_id, "gone", Reply(kind="error", text=_GONE))
+        reply = reply_for(info, approval)
+        if reply is None:
+            return False
+        stage = f"{info.status}:{info.code}"
+        return await self._write(message_id, stage, reply, settled=info.status in _FINAL)
+
+    async def _settle_with(self, message_id: uuid.UUID, stage: str, reply: Reply) -> bool:
+        return await self._write(message_id, stage, reply, settled=True)
+
+    async def _write(
+        self, message_id: uuid.UUID, stage: str, reply: Reply, *, settled: bool
+    ) -> bool:
+        """Store one reply per state of the case, together with the new state of the message."""
+        async with self._db.transaction() as s:
+            message = await s.get(Message, message_id, with_for_update=True)
+            if message is None or message.settled or message.reported == stage:
+                return False
+            s.add(
+                Message(
+                    id=uuid.uuid5(message_id, f"reply:{stage}"),
+                    conversation_id=message.conversation_id,
+                    role="agent",
+                    kind=reply.kind,
+                    text=reply.text,
+                    sources=reply.sources,
+                    case_id=message.case_id,
+                    approval_id=reply.approval_id,
+                    settled=True,
+                )
+            )
+            message.reported = stage
+            message.settled = settled
+            await s.execute(
+                update(Conversation)
+                .where(Conversation.id == message.conversation_id)
+                .values(updated_at=await _db_now(s))
+            )
+            return True
+
+
+_GONE: Final = "Zu dieser Nachricht gibt es keinen Vorgang mehr."
+
+
+def _by_case(approvals: Sequence[ApprovalInfo]) -> dict[uuid.UUID, ApprovalInfo]:
+    """One approval per case: there is at most one run with one proposal."""
+    return {approval.case_id: approval for approval in approvals}
+
+
+class ConversationRecords:
+    """Export and deletion of conversations for the privacy module; needs no other service."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    async def export_by_owner(self, owner_id: uuid.UUID) -> list[dict[str, object]]:
+        async with self._db.transaction() as s:
+            rows = list(
+                await s.scalars(
+                    select(Conversation)
+                    .where(Conversation.owner_id == owner_id)
+                    .order_by(Conversation.created_at)
+                )
+            )
+            result: list[dict[str, object]] = []
+            for row in rows:
+                messages = await s.scalars(
+                    select(Message).where(Message.conversation_id == row.id).order_by(Message.seq)
+                )
+                result.append(
+                    {
+                        "id": row.id,
+                        "channel": row.channel,
+                        "title": row.title,
+                        "created_at": row.created_at,
+                        "messages": [
+                            {
+                                "role": m.role,
+                                "kind": m.kind,
+                                "text": m.text,
+                                "case_id": m.case_id,
+                                "created_at": m.created_at,
+                            }
+                            for m in messages
+                        ],
+                    }
+                )
+            return result
+
+    async def delete_by_owner(self, owner_id: uuid.UUID) -> int:
+        """Delete all conversations of a person with their messages."""
+        async with self._db.transaction() as s:
+            result = await s.execute(
+                delete(Conversation)
+                .where(Conversation.owner_id == owner_id)
+                .returning(Conversation.id)
+            )
+            return len(result.all())
+
+    async def delete_inactive(self, older_than: timedelta) -> int:
+        """Delete conversations without a message for longer than the period."""
+        async with self._db.transaction() as s:
+            result = await s.execute(
+                delete(Conversation)
+                .where(Conversation.updated_at <= func.clock_timestamp() - older_than)
+                .returning(Conversation.id)
+            )
+            return len(result.all())
+
+
+class ConversationRuntime:
+    """Follows the cases of all conversations in the API process."""
+
+    def __init__(self, service: ConversationService, interval_seconds: float) -> None:
+        self._service = service
+        self._interval_seconds = interval_seconds
+        self._task: asyncio.Task[None] | None = None
+
+    async def start(self) -> None:
+        self._task = asyncio.create_task(self._run_forever())
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+
+    async def _run_forever(self) -> None:
+        while True:
+            try:
+                await self._service.follow_once()
+            except Exception as exc:  # try again in the next round
+                log.error("following the conversations failed error=%s", type(exc).__name__)
+            await asyncio.sleep(self._interval_seconds)
