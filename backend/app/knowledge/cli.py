@@ -1,0 +1,63 @@
+"""Sync and search from the command line: `python -m app.knowledge.cli sync | search`.
+
+Calls no model: the sync stores documents and chunks; the API adds the embeddings. The search here
+uses full text only. Prints titles and headings, never chunk content.
+
+Exit codes: 0 done, 1 a source failed or a document could not be read, 2 invalid arguments.
+"""
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Sequence
+
+from app.core.db import Database, database_url
+from app.core.settings import get_settings
+from app.knowledge.interface import KnowledgeService, Reader, file_source
+
+
+async def _sync() -> int:
+    settings = get_settings()
+    db = Database(database_url(settings))
+    try:
+        report = await KnowledgeService(db, settings, None).sync(file_source(settings))
+    finally:
+        await db.dispose()
+    sys.stdout.write(
+        f"source: {report.source}\nupdated: {report.updated}\ndeleted: {report.deleted}\n"
+        f"failed: {report.failed}\nresult: {report.code or 'ok'}\n"
+    )
+    return 0 if report.code is None else 1
+
+
+async def _search(query: str, roles: list[str], areas: list[str], external: bool) -> int:
+    settings = get_settings()
+    db = Database(database_url(settings))
+    reader = Reader(roles=tuple(roles), areas=tuple(areas), external=external)
+    try:
+        hits = await KnowledgeService(db, settings, None).search(query, reader)
+    finally:
+        await db.dispose()
+    for hit in hits:
+        sys.stdout.write(f"{hit.source}:{hit.external_id} | {hit.heading}\n")
+    sys.stdout.write(f"hits: {len(hits)}\n")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.knowledge.cli")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("sync", help="sync the files source once")
+    search = commands.add_parser("search", help="full-text search as a reader")
+    search.add_argument("query")
+    search.add_argument("--role", action="append", default=[], dest="roles")
+    search.add_argument("--area", action="append", default=[], dest="areas")
+    search.add_argument("--external", action="store_true")
+    args = parser.parse_args(argv)
+    if args.command == "sync":
+        return asyncio.run(_sync())
+    return asyncio.run(_search(args.query, args.roles, args.areas, args.external))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -70,6 +70,18 @@ class Settings(BaseSettings):
     bedrock_secrets_dir: Path = Path("/run/bedrock-secrets")
     bedrock_connect_timeout_seconds: float = 5.0
     bedrock_read_timeout_seconds: float = 60.0
+    # Knowledge base (design values). The files are mounted read-only into api.
+    knowledge_files_dir: Path = Path("/srv/knowledge")
+    knowledge_sync_minutes_files: float = 5.0
+    knowledge_sync_minutes_tickets: float = 5.0
+    knowledge_max_file_bytes: int = 5_000_000
+    knowledge_chunk_chars: int = 1_200
+    knowledge_embed_batch: int = 16
+    knowledge_search_limit: int = 5
+    # Candidates per search part before both are combined (Reciprocal Rank Fusion).
+    knowledge_search_candidates: int = 20
+    # A chunk found only by meaning, not by words, counts up to this cosine distance.
+    knowledge_max_distance: float = 0.6
 
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""
