@@ -149,6 +149,46 @@ async def test_a_question_back_is_answered_with_the_history() -> None:
     assert second.proposal.args == {"ticket_id": "T-5001", "status": "closed"}
 
 
+DONE_COMMENT = [
+    _user("Kommentiere T-5008: Test aus Slack"),
+    _agent("Mein Vorschlag: Ticket T-5008 kommentieren: „Test aus Slack“."),
+    _agent("Erledigt: Ticket T-5008 kommentieren: „Test aus Slack“ (Ticket T-5008)."),
+]
+
+
+async def test_a_finished_request_does_not_decide_the_next_one() -> None:
+    """Found in the Slack test: a reply in the thread got the comment of the request before."""
+    triage = Triage()
+    first = await triage.run("Weise T-5008 zu", DONE_COMMENT)
+    assert (first.outcome, first.text) == (
+        "answer",
+        "Testmodell: Wem soll ich das Ticket zuweisen?",
+    )
+    history = [*DONE_COMMENT, _user("Weise T-5008 zu"), _agent(first.text or "")]
+    second = await triage.run("an support-1", history)
+    assert second.proposal is not None
+    assert second.proposal.action == "assign_ticket"
+    assert second.proposal.args == {"ticket_id": "T-5008", "assignee_name": "support-1"}
+
+
+async def test_a_new_request_after_a_finished_one_stands_alone() -> None:
+    result = await Triage().run("Der Drucker druckt nicht.", DONE_COMMENT)
+    assert result.proposal is not None
+    assert result.proposal.action == "create_ticket"
+    assert result.proposal.args["subject"] == "Der Drucker druckt nicht."
+
+
+async def test_several_questions_back_complete_one_request() -> None:
+    triage = Triage()
+    history = [_user("Weise mein Ticket zu"), _agent("Testmodell: Um welche Ticketnummer geht es?")]
+    first = await triage.run("T-5001", history)
+    assert first.text == "Testmodell: Wem soll ich das Ticket zuweisen?"
+    history += [_user("T-5001"), _agent(first.text or "")]
+    second = await triage.run("an support-2", history)
+    assert second.proposal is not None
+    assert second.proposal.args == {"ticket_id": "T-5001", "assignee_name": "support-2"}
+
+
 async def test_assignment_names_the_person_only() -> None:
     result = await Triage().run("Weise T-5001 an support-2 zu.")
     assert result.proposal is not None

@@ -97,15 +97,33 @@ def _scripted_response(messages: list[ModelMessage], _info: AgentInfo) -> ModelR
     return ModelResponse(parts=[ToolCallPart("create_ticket", proposal)])
 
 
-def _user_texts(messages: list[ModelMessage]) -> list[str]:
-    """All user messages, the earlier ones of the conversation first."""
-    return [
-        part.content
-        for message in messages
-        if isinstance(message, ModelRequest)
-        for part in message.parts
-        if isinstance(part, UserPromptPart) and isinstance(part.content, str)
-    ]
+_ASK_TICKET: Final = "Testmodell: Um welche Ticketnummer geht es?"
+_ASK_ASSIGNEE: Final = "Testmodell: Wem soll ich das Ticket zuweisen?"
+_QUESTIONS_BACK: Final = frozenset({_ASK_TICKET, _ASK_ASSIGNEE})
+
+
+def _turns_of(messages: list[ModelMessage]) -> list[tuple[str, str]]:
+    """User messages and text answers in order; tool calls and their results left out."""
+    turns: list[tuple[str, str]] = []
+    for message in messages:
+        for part in message.parts:
+            if isinstance(part, UserPromptPart) and isinstance(part.content, str):
+                turns.append(("user", part.content.strip()))
+            elif isinstance(part, TextPart):
+                turns.append(("agent", part.content.strip()))
+    return turns
+
+
+def _open_request(messages: list[ModelMessage]) -> list[str]:
+    """The user messages of the open request, the earlier ones first: the current message and
+    those the test model only answered with a question back. Finished requests do not count."""
+    texts: list[str] = []
+    for role, text in reversed(_turns_of(messages)):
+        if role == "user":
+            texts.insert(0, text)
+        elif text not in _QUESTIONS_BACK:
+            break
+    return texts or [""]
 
 
 def _call(tool: str, args: dict[str, Any]) -> ModelResponse:
@@ -176,7 +194,7 @@ def _ticket_proposal(action: str, ticket: str, texts: list[str]) -> ModelRespons
         return _call("set_ticket_status", args)
     names = [found for text in texts for found in _ASSIGNEE.findall(text)]
     if not names:
-        return _text("Testmodell: Wem soll ich das Ticket zuweisen?")
+        return _text(_ASK_ASSIGNEE)
     args = {"ticket_id": ticket, "assignee_name": names[-1], "reason": _SCRIPTED_REASON}
     return _call("assign_ticket", args)
 
@@ -187,16 +205,17 @@ def _triage_change(messages: list[ModelMessage], texts: list[str]) -> ModelRespo
         return _create_proposal(texts[-1])
     tickets = [found for text in texts for found in _ANY_TICKET_ID.findall(text)]
     if not tickets:
-        return _text("Testmodell: Um welche Ticketnummer geht es?")
+        return _text(_ASK_TICKET)
     if not _has_tool_result(messages):
         return _call("get_ticket", {"ticket_id": tickets[-1]})
     return _ticket_proposal(action, tickets[-1], texts)
 
 
 def _scripted_triage(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-    """Test data, not a real model. Uses the whole conversation like a real model would: the
-    current message decides between question and change, earlier ones complete missing values."""
-    texts = [text.strip() for text in _user_texts(messages)] or [""]
+    """Test data, not a real model. Reads the conversation like a real model would: the current
+    message decides between question and change; the messages before it complete missing values
+    only while they belong to the open request, so a finished request never decides the next."""
+    texts = _open_request(messages)
     current = texts[-1]
     if "mensch" in current.lower():
         return _call("hand_over", {"reason": "Testmodell: Ein Mensch wurde gewünscht."})
