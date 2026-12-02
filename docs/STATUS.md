@@ -10,7 +10,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack-Test bestanden; offen: echter Jira- und Bedrock-Test, Push und PR | siehe „Nachweis Meilenstein 5“ |
+| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack- und Jira-Test bestanden; offen: Betrag der Kostengrenze, optional Bedrock-Test, Push und PR | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -158,7 +158,20 @@ Im Test gefunden und behoben:
 
 In echtem Slack nicht geprüft: der Dialog **Ändern** (keine Freigabe mit geänderten Werten), ein veralteter Button und ein Konto ohne Rechte. Diese Fälle decken die Tests in `test_slack.py` ohne echtes Slack ab.
 
-Nicht geprüft: echtes Jira mit `TICKET_SYSTEM=jira` (Kommentar, Status, Zuweisung), echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
+### Echter Jira-Test (02.12.2026)
+
+Im Bereich Softtesting (`SCRUM`), mit dem Testmodell. Eingestellt waren `TICKET_SYSTEM=jira` und `TICKET_ASSIGNEES` mit einem Eintrag `tester` (Jira-Account-ID). Jede Änderung ist eine eigene Unterhaltung im **Web-Chat**, freigegeben auf der Freigabeseite der Web-UI. Danach wurde `SCRUM-7` („M2-Abnahme“) mit `docker compose exec api python -m app.connectors.cli get-ticket --system jira SCRUM-7` aus Jira gelesen. Vorher war es offen, niemandem zugewiesen und ohne Kommentar. Uhrzeiten in UTC.
+
+| Nachricht im Web-Chat | Freigabe | Jira danach |
+| --- | --- | --- |
+| „Kommentiere SCRUM-7: Kommentar aus dem M5-Test“ | `comment_ticket`, Text vor der Freigabe geändert (`approved_with_changes`), 19:28:10 | genau ein Kommentar: „Kommentar aus dem M5-Test + Änderung“ |
+| „Setze SCRUM-7 auf in Bearbeitung“ | `set_ticket_status` → `in_progress`, 19:29:54 | Status `in_progress` |
+| „Weise SCRUM-7 an tester zu“ | `assign_ticket` an `tester`, 19:31:27 | zugewiesen; die ID ist dieselbe wie in `TICKET_ASSIGNEES` (im Container verglichen, nicht ausgegeben) |
+| „Setze SCRUM-7 auf erledigt“ | `set_ticket_status` → `closed`, 19:32:52 | Status `closed`; Zuweisung und Kommentar bleiben |
+
+Jede Aktion wurde genau einmal ausgeführt: In `audit.case_events` steht je Vorgang ein `execution.started` und ein `execution.executed` mit `ok`. Danach steht `api` wieder auf `mock-tickets`, die Liste ist leer, und es gibt keine offene Freigabe für Jira. Nicht geprüft: Anlegen über den Agenten (Anlegen in Jira ist seit M2 über den Connector belegt, `SCRUM-7`) und ein Statuswechsel, zu dem kein eindeutiger Übergang führt.
+
+Nicht geprüft: echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
 
 ## Offene Punkte
 
@@ -176,7 +189,7 @@ Nicht geprüft: echtes Jira mit `TICKET_SYSTEM=jira` (Kommentar, Status, Zuweisu
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).
 - Prüfung auf bekannte Lücken in Abhängigkeiten (Dependabot, pip-audit oder uv audit) ist noch nicht eingerichtet.
-- Jira: Seit M5 schreiben Aktionen nach Jira, wenn `TICKET_SYSTEM=jira` gesetzt ist (Entscheidung 0030). Kommentare, Zuweisungen und Statuswechsel sind mit dem echten Jira noch nicht getestet; für Zuweisungen braucht `TICKET_ASSIGNEES` die Account-IDs. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
+- Jira: Seit M5 schreiben Aktionen nach Jira, wenn `TICKET_SYSTEM=jira` gesetzt ist (Entscheidung 0030). Kommentar, Zuweisung und Statuswechsel sind am 02.12.2026 mit dem echten Jira getestet (Nachweis Meilenstein 5). Für Zuweisungen braucht `TICKET_ASSIGNEES` die Account-IDs. Solange `TICKET_SYSTEM=jira` gilt, keine E2E- und Neustart-Tests starten: Sie würden Tickets in Jira anlegen. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
 - Slack: Nachrichten, die schon in Slack stehen, löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidung 0033).
 - Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.
 - n8n: Ob die weiter aktiven Module, zum Beispiel `chat-hub` und `workflow-builder`, Modelle aufrufen können, ist nicht geklärt. Aus dem Repo entfernte Workflows bleiben in n8n aktiv; nur die Jira-Workflows gehen bei leerer `JIRA_SITE_URL` offline.
