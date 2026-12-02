@@ -8,7 +8,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m3-agent-approvals`
 | --- | --- | --- | --- |
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
-| 3 | Agent-Core und Freigaben | lokal abgenommen, Bedrock-Test mit Haiku 4.5; es fehlen CI-Lauf und PR | siehe „Nachweis Meilenstein 3“ |
+| 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; es fehlt der PR | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | offen | – |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
@@ -53,7 +53,7 @@ Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. D
 
 ## Nachweis Meilenstein 3
 
-**Noch offen:** CI-Lauf und Pull Request.
+**Noch offen:** Pull Request.
 
 ### Echter Bedrock-Test (Pflicht, 02.12.2026)
 
@@ -84,12 +84,13 @@ Abnahmekriterium laut Plan: Eine Schreibaktion wartet auf Freigabe und läuft na
 | Importregeln greifen | jede neue Regel einmal absichtlich verletzt | jeweils gemeldet, danach zurückgenommen |
 | Review vor dem Bedrock-Test | Review des Branches, jeder Befund im Code nachvollzogen | Kein Weg zu doppeltem Schreiben gefunden. Die Befunde sind behoben oder als Testlücke geschlossen, bis auf zwei offene Punkte (Modus bei E2E- und Neustart-Tests, Werte im Export). Wieder eingebaute alte Fehler ließen die dafür geschriebenen Tests fehlschlagen |
 | Modell-Modus umschalten | Befehle aus `docs/BEDROCK.md`, Abschnitt 5, ohne Schlüssel und ohne Anfrage | `bedrock` und wieder `scripted`. Ohne Schlüssel endet `bedrock-check` mit Exit 2, ohne AWS zu kontaktieren |
+| CI auf GitHub | Push von `9c4025c` am 02.12.2026 | „Lint, type check, tests, images“ pass (11:43 Min.; 8 von 8 Contracts, mypy ohne Befund in 132 Dateien, pytest 456, Vitest 68, e2e 34 passed; Neustart-Test: `T-5105` genau einmal, Verlauf vollständig), „No AI attribution“ pass |
 
-Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidung 0023, die Bedienung am Handy und die CI für diesen Branch.
+Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidung 0023 und die Bedienung am Handy.
 
 ## Offene Punkte
 
-- M3: CI-Lauf, Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
+- M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Modell je Aufgabe (deine Wahl: Variante B): Vorschlag folgt als eigene Aufgabe. Bis dahin gilt ein Modell für alle Abläufe; für Tests lässt es sich mit `BEDROCK_MODEL` wechseln (`docs/BEDROCK.md`, Abschnitt 6).
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
