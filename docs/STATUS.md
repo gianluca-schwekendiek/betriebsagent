@@ -9,7 +9,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
-| 4 | Wissen | in Umsetzung | – |
+| 4 | Wissen | in Umsetzung; es fehlen der Bedrock-Test mit Titan und der CI-Lauf | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
@@ -88,9 +88,30 @@ Abnahmekriterium laut Plan: Eine Schreibaktion wartet auf Freigabe und läuft na
 
 Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidung 0023 und die Bedienung am Handy.
 
+## Nachweis Meilenstein 4
+
+**Noch nicht abgeschlossen:** Es fehlen der echte Bedrock-Test mit Titan (nach Freigabe, `docs/BEDROCK.md` Abschnitt 7) und der CI-Lauf.
+
+Abnahmekriterium laut Plan: Geänderte und gelöschte Dokumente stimmen nach einem Sync-Lauf; eine Rolle ohne Recht findet nichts. Lokal belegt am 02.12.2026, mit dem Testmodell:
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| **Wissens-Test** | Befehlsfolge „Wissens-Test“ in `CLAUDE.md` | Alle 6 Befehle mit Exit 0. Erster Sync: 3 Dokumente; zweiter Sync: 2 aktualisiert, 1 gelöscht. Danach ist der geänderte Text auffindbar, der alte und der gelöschte nicht, das entzogene Recht übernommen, und Buchhaltung, Support und Anrufer finden das Finanzdokument nicht mehr |
+| Gegenprobe | dieselbe Folge ohne zweiten Sync | `verify` schlägt fehl (`deleted file still indexed`) |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0 nach 330 s; 8 von 8 Contracts; mypy ohne Befund (153 Dateien); pytest 531 passed; oxlint 0/0; Vitest 70 passed |
+| End-to-End | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 36 passed, auch `ticket.list` über die Pipeline |
+| Rechtefilter in der Abfrage | `test_the_filter_is_part_of_the_query` | Mit einem Kandidaten je Teilabfrage findet Support trotzdem einen erlaubten Treffer. Mit dem Filter nur am Ende schlägt der Test fehl (absichtlich geprüft) |
+| Quellen im echten Stack | `… knowledge.cli sync`, `… sync --source tickets`, `… search` | 13 Dokumente und 12 Tickets eingelesen; „Skonto“ findet als Support nichts, als Buchhaltung den Finanzabschnitt |
+| Embedding-Benchmark lokal | `docker compose run --rm benchmark embeddings --embedder local` | `jina-embeddings-v2-base-de` (CPU): Treffer auf Platz 1 nach Vektor 17/20, unter den ersten 3 nach Vektor 18/20 und hybrid 18/20; 47 Abschnitte in 42 s; Abfrage Median 13,5 ms, 95. Perzentil 34,8 ms |
+| Vergleichswert ohne Modell | `… benchmark.cli embeddings --embedder scripted` | Testvektoren aus Wörtern: hybrid 15/20, nach Vektor 2/20. Mit UND-Verknüpfung im Volltext waren es hybrid nur 3/20 |
+
+Nicht geprüft: Titan V2 mit echtem Aufruf (Qualität auf Deutsch, Kosten), Antworten mit Quellen über Bedrock, die CI für diesen Branch.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
+- M4: Bedrock-Test mit Titan nach `docs/BEDROCK.md` Abschnitt 7 und CI-Lauf.
+- Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
