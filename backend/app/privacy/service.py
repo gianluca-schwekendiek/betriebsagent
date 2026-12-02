@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
+from app.channels.interface import ConversationRecords
 from app.core.db import Database
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
 from app.workflows.interface import CaseDeletionBlockedError, CaseRecords
@@ -80,6 +81,7 @@ class PrivacyService:
         self._audit = audit
         self._approvals = approvals
         self._records = CaseRecords(db)
+        self._conversations = ConversationRecords(db)
         # Creating a case and deleting the account exclude each other. A lock in this process is
         # enough, because both only happen in the API.
         self._account_lock = asyncio.Lock()
@@ -134,6 +136,7 @@ class PrivacyService:
         return {
             "account": account,
             "cases": [asdict(case) for case in cases],
+            "conversations": await self._conversations.export_by_owner(user_id),
             "approvals": [_without_others(asdict(a), user_id) for a in approvals],
             "decisions_for_others": await self._approvals.export_decisions(user_id),
             "events": [_without_others(asdict(event), user_id) for event in events],
@@ -195,7 +198,8 @@ class PrivacyService:
                 row.finished_at = now
 
     async def _delete_cases(self, user_id: uuid.UUID, delete_case: DeleteCase) -> bool:
-        """Delete all cases of a person. If one of them is blocked, nothing is deleted."""
+        """Delete all cases and conversations of a person. If a case is blocked, nothing is
+        deleted."""
         case_ids = await self._records.list_ids_by_user(user_id)
         if not await self._approvals.blocks_deletion(case_ids):
             try:
@@ -204,6 +208,7 @@ class PrivacyService:
             except CaseDeletionBlockedError:
                 pass  # an execution has started in the meantime; the rest follows later
             else:
+                await self._conversations.delete_by_owner(user_id)
                 return True
         # Until then, nothing else of this person may be approved or executed.
         await self._approvals.withdraw_open(case_ids)
@@ -260,6 +265,8 @@ class PrivacyService:
                     blocked += 1
                 else:
                     await self._count(run_date, cases=1)
+            # Conversations follow the same period, counted from their last message.
+            await self._conversations.delete_inactive(timedelta(days=days))
         async with self._db.transaction() as s:
             now: datetime = (await s.execute(select(func.clock_timestamp()))).scalar_one()
             run = await s.get_one(RetentionRun, run_date, with_for_update=True)
