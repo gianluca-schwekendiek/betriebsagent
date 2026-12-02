@@ -1,0 +1,402 @@
+"""Cases: a request, the agent run for it and the state that follows from its approval."""
+
+import logging
+import uuid
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Final, Literal, cast
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.interface import AgentResult, AgentStep, ModelClient
+from app.approvals.interface import (
+    ApprovalService,
+    DeletionBlockedError,
+    InvalidActionError,
+    NewApproval,
+    UnsettledApproval,
+    approval_id_for,
+)
+from app.audit.interface import Actor, NewEvent, append_event, event_id
+from app.core.db import Database
+from app.workflows.models import Case
+
+log = logging.getLogger("app.workflows")
+
+CaseStatus = Literal["new", "waiting", "unclear", "completed", "needs_human"]
+
+# Fixed in the code: the model cannot choose another system.
+TARGET_SYSTEM: Final = "mock-tickets"
+MAX_REQUEST_LENGTH: Final = 10_000
+_MAX_ANSWER_LENGTH: Final = 20_000
+_MAX_REASON_LENGTH: Final = 2_000
+_RUN_NO: Final = 1
+# Only in the database: such cases have no content and are never shown.
+_DELETING: Final = "deleting"
+_LIST_LIMIT: Final = 200
+_CLOSED: Final = frozenset({"completed", "needs_human"})
+_EVENT_KINDS: Final[dict[str, str]] = {
+    "waiting": "case.waiting",
+    "unclear": "case.unclear",
+    "completed": "case.completed",
+    "needs_human": "case.handed_over",
+}
+
+
+class CaseNotFoundError(Exception):
+    """The case does not exist or belongs to an area of other users."""
+
+
+class CaseConflictError(Exception):
+    """The same request ID was already used for another text or a deleted case."""
+
+
+class CaseDeletionBlockedError(Exception):
+    """An execution is running, or its outcome is unknown and not resolved."""
+
+
+class InvalidRequestTextError(Exception):
+    """The text is empty, too long or contains characters that cannot be stored."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseInfo:
+    id: uuid.UUID
+    area: str
+    status: CaseStatus
+    code: str | None
+    requested_by: uuid.UUID
+    request_text: str
+    answer_text: str | None
+    model: str | None
+    created_at: datetime
+    closed_at: datetime | None
+
+
+def _info(row: Case) -> CaseInfo:
+    return CaseInfo(
+        id=row.id,
+        area=row.area,
+        status=cast("CaseStatus", row.status),
+        code=row.code,
+        requested_by=row.requested_by,
+        request_text=row.request_text,
+        answer_text=row.answer_text,
+        model=row.model,
+        created_at=row.created_at,
+        closed_at=row.closed_at,
+    )
+
+
+def approval_ids(case_id: uuid.UUID) -> list[uuid.UUID]:
+    """All approvals the case can have had, also after their deletion."""
+    return [approval_id_for(case_id, run_no) for run_no in range(1, _RUN_NO + 1)]
+
+
+def _storable(text: str, limit: int) -> str:
+    """Model text: Postgres cannot store null characters."""
+    return text.replace("\x00", "")[:limit]
+
+
+def _settled_status(seen: UnsettledApproval) -> tuple[CaseStatus, str]:
+    if seen.status != "approved":
+        return "needs_human", seen.status
+    match seen.final_outcome:
+        case "executed":
+            return "completed", "executed"
+        case "not_executed":
+            return "needs_human", "not_executed"
+        case _:
+            return "unclear", "unknown"
+
+
+class CaseRecords:
+    """Read access to cases for export and deletion; needs no model and no engine."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    async def list_by_user(self, user_id: uuid.UUID) -> list[CaseInfo]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Case)
+                .where(Case.requested_by == user_id, Case.status != _DELETING)
+                .order_by(Case.created_at)
+            )
+            return [_info(row) for row in rows]
+
+    async def list_ids_by_user(self, user_id: uuid.UUID) -> list[uuid.UUID]:
+        """Also cases that are being deleted, so an interrupted deletion can continue."""
+        async with self._db.transaction() as s:
+            rows = await s.scalars(select(Case.id).where(Case.requested_by == user_id))
+            return list(rows)
+
+    async def list_closed(self, older_than: timedelta) -> list[uuid.UUID]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Case.id)
+                .where(Case.closed_at <= func.clock_timestamp() - older_than)
+                .order_by(Case.closed_at)
+            )
+            return list(rows)
+
+
+class CaseService:
+    def __init__(self, db: Database, approvals: ApprovalService, model_client: ModelClient) -> None:
+        self._db = db
+        self._approvals = approvals
+        self._model_client = model_client
+
+    # ----- requests -------------------------------------------------------------------
+
+    async def create(
+        self, *, user_id: uuid.UUID, request_id: uuid.UUID, area: str, text: str
+    ) -> CaseInfo:
+        """Create a case. The same request ID of a user never creates a second case."""
+        if not text.strip() or len(text) > MAX_REQUEST_LENGTH or "\x00" in text:
+            raise InvalidRequestTextError
+        case_id = uuid.uuid5(user_id, str(request_id))
+        async with self._db.transaction() as s:
+            created = await s.scalar(
+                insert(Case)
+                .values(
+                    id=case_id,
+                    area=area,
+                    status="new",
+                    requested_by=user_id,
+                    request_text=text,
+                )
+                .on_conflict_do_nothing(index_elements=[Case.id])
+                .returning(Case.id)
+            )
+            row = await s.get_one(Case, case_id)
+            if created is None:
+                if row.status == _DELETING or (row.request_text, row.area) != (text, area):
+                    raise CaseConflictError
+                return _info(row)
+            is_new = await append_event(
+                s,
+                NewEvent(
+                    id=event_id(case_id, "created"),
+                    case_id=case_id,
+                    area=area,
+                    kind="case.created",
+                    actor="user",
+                    actor_user_id=user_id,
+                ),
+            )
+            if not is_new:
+                # The history of a deleted case remains; a new case must not continue it.
+                raise CaseConflictError
+            return _info(row)
+
+    async def list_cases(self, areas: Collection[str]) -> list[CaseInfo]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Case)
+                .where(Case.area.in_(areas), Case.status != _DELETING)
+                .order_by(Case.created_at.desc())
+                .limit(_LIST_LIMIT)
+            )
+            return [_info(row) for row in rows]
+
+    async def get(self, case_id: uuid.UUID, areas: Collection[str]) -> CaseInfo:
+        async with self._db.transaction() as s:
+            row = await s.scalar(
+                select(Case).where(
+                    Case.id == case_id, Case.area.in_(areas), Case.status != _DELETING
+                )
+            )
+            if row is None:
+                raise CaseNotFoundError
+            return _info(row)
+
+    # ----- agent run ------------------------------------------------------------------
+
+    async def run_agent(self, case_id: uuid.UUID) -> str:
+        """Run the agent and store its result once. It may run again after a crash.
+
+        The agent never writes to external systems, so repeating the run only costs tokens.
+        """
+        async with self._db.transaction() as s:
+            row = await s.get(Case, case_id)
+            if row is None:
+                return "deleted"
+            if row.status != "new":
+                return row.status
+            area, text = row.area, row.request_text
+
+        async def record(step: AgentStep) -> None:
+            await self._record_step(case_id, area, step)
+
+        try:
+            result = await self._model_client.run(text, record)
+        except Exception as exc:  # whatever happens, a person takes over
+            # Only the type: the message could contain content.
+            log.error("agent run failed case_id=%s error=%s", case_id, type(exc).__name__)
+            result = AgentResult(outcome="needs_human", code="agent_error", model="unknown")
+        return await self._save_result(case_id, result)
+
+    async def _record_step(self, case_id: uuid.UUID, area: str, step: AgentStep) -> None:
+        """Every attempt is a separate event, so repeated costs stay visible."""
+        event = NewEvent(
+            id=uuid.uuid4(),
+            case_id=case_id,
+            area=area,
+            kind=f"{step.kind}.called",
+            actor="agent",
+            code=step.code,
+            tool=step.tool,
+            model=step.model,
+            duration_ms=step.duration_ms,
+            input_tokens=step.input_tokens,
+            output_tokens=step.output_tokens,
+            cost_usd=step.cost_usd,
+        )
+        async with self._db.transaction() as s:
+            await append_event(s, event)
+
+    async def _save_result(self, case_id: uuid.UUID, result: AgentResult) -> str:
+        """Proposal, case status and event are stored together, only for a new case."""
+        async with self._db.transaction() as s:
+            row = await s.get(Case, case_id, with_for_update=True)
+            if row is None:
+                return "deleted"
+            if row.status != "new":
+                return row.status
+            status, code = await self._apply_result(s, row, result)
+            row.model = result.model
+            await self._set_status(s, row, status, code, key="result", actor="agent")
+            return status
+
+    async def _apply_result(
+        self, session: AsyncSession, row: Case, result: AgentResult
+    ) -> tuple[CaseStatus, str]:
+        if result.outcome == "answer" and result.text is not None:
+            row.answer_text = _storable(result.text, _MAX_ANSWER_LENGTH)
+            return "completed", "answered"
+        if result.outcome == "proposal" and result.proposal is not None:
+            new = NewApproval(
+                case_id=row.id,
+                run_no=_RUN_NO,
+                area=row.area,
+                action=result.proposal.action,
+                system=TARGET_SYSTEM,
+                args=result.proposal.args,
+                reason=_storable(result.proposal.reason, _MAX_REASON_LENGTH),
+                requested_by=row.requested_by,
+            )
+            try:
+                await self._approvals.create(session, new)
+            except InvalidActionError:
+                return "needs_human", "invalid_proposal"
+            return "waiting", "approval_requested"
+        return "needs_human", result.code
+
+    async def _set_status(
+        self,
+        session: AsyncSession,
+        row: Case,
+        status: CaseStatus,
+        code: str,
+        *,
+        key: str,
+        actor: Actor = "system",
+    ) -> None:
+        # First the time: a query would flush a half-changed row, which the checks reject.
+        now: datetime = (await session.execute(select(func.clock_timestamp()))).scalar_one()
+        row.status = status
+        row.code = code
+        row.closed_at = now if status in _CLOSED else None
+        event = NewEvent(
+            id=event_id(row.id, key),
+            case_id=row.id,
+            area=row.area,
+            kind=_EVENT_KINDS[status],
+            actor=actor,
+            code=code,
+        )
+        await append_event(session, event)
+
+    # ----- deletion -------------------------------------------------------------------
+
+    async def start_deletion(self, case_id: uuid.UUID, code: str) -> bool:
+        """Erase all content in one transaction. False: there is no such case.
+
+        The empty case remains as a marker until `finish_deletion`, so the deletion of the workflow
+        data can continue after a crash.
+        """
+        async with self._db.transaction() as s:
+            row = await s.get(Case, case_id, with_for_update=True)
+            if row is None:
+                return False
+            if row.status == _DELETING:
+                return True
+            try:
+                await self._approvals.delete_for_case(s, case_id)
+            except DeletionBlockedError:
+                raise CaseDeletionBlockedError from None
+            row.status = _DELETING
+            row.code = None
+            row.closed_at = None
+            row.request_text = ""
+            row.answer_text = None
+            row.model = None
+            event = NewEvent(
+                id=event_id(case_id, "deleted"),
+                case_id=case_id,
+                area=row.area,
+                kind="case.deleted",
+                actor="system",
+                code=code,
+            )
+            await append_event(s, event)
+            return True
+
+    async def finish_deletion(self, case_id: uuid.UUID) -> None:
+        async with self._db.transaction() as s:
+            await s.execute(delete(Case).where(Case.id == case_id, Case.status == _DELETING))
+
+    async def list_deleting(self) -> list[uuid.UUID]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(select(Case.id).where(Case.status == _DELETING))
+            return list(rows)
+
+    # ----- follow-up work (dispatcher) ------------------------------------------------
+
+    async def list_new(self) -> list[uuid.UUID]:
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Case.id)
+                .where(Case.status == "new")
+                .order_by(Case.created_at)
+                .limit(_LIST_LIMIT)
+            )
+            return list(rows)
+
+    async def hand_over(self, case_id: uuid.UUID, code: str) -> bool:
+        """Hand a case to a person if its agent run ended without a result."""
+        async with self._db.transaction() as s:
+            row = await s.get(Case, case_id, with_for_update=True)
+            if row is None or row.status != "new":
+                return False
+            await self._set_status(s, row, "needs_human", code, key="result")
+            return True
+
+    async def settle(self, seen: UnsettledApproval) -> bool:
+        """Bring the case in line with its approval, in one transaction.
+
+        Not for approved actions that still wait for their execution.
+        """
+        status, code = _settled_status(seen)
+        async with self._db.transaction() as s:
+            row = await s.get(Case, seen.case_id, with_for_update=True)
+            if not await self._approvals.settle(s, seen):
+                return False
+            if row is not None:
+                key = f"settled:{seen.id}:{seen.status}:{seen.final_outcome}"
+                await self._set_status(s, row, status, code, key=key)
+            return True

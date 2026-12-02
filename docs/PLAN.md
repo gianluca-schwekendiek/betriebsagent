@@ -1,6 +1,6 @@
 # Business-Agent: Umsetzungsplan Prototyp
 
-Stand: 25.11.2026 · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
+Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
 
 ## Ziel, Scope und Entscheidungen
 
@@ -70,10 +70,11 @@ Kanäle sprechen nur mit dem Agent-Core. Fremdsysteme erreicht er ausschließlic
 | `workflows` | Geschäftsprozesse als DBOS-Workflows mit Zustand, Pausen und Wiederanlauf | `WorkflowEngine` |
 | `approvals` | Freigabe-Queue, Entscheidungen, Autonomie-Regeln je Prozessklasse | REST, Slack-Buttons |
 | `knowledge` | Ingestion, Sync und Suche mit Rechtefilter | `KnowledgeSource` |
-| `connectors` | Aufruf der n8n-Pipelines, kanonisches Datenmodell, Mock-Systeme | `SystemConnector` |
+| `connectors` | Aufruf der n8n-Pipelines, kanonisches Datenmodell | `SystemReader`, `SystemWriter` |
 | `benchmark` | Testfälle, Läufe und Auswertung je Modell | CLI und Dashboard |
-| `audit` | Lückenloser Verlauf je Vorgang, Quelle des Live-Verlaufs | Ereignis-Tabelle, WebSocket-Stream |
+| `audit` | Lückenloser Verlauf je Vorgang, Quelle des Live-Verlaufs | Ereignis-Tabelle, WebSocket-Stream ab Meilenstein 8 |
 | `auth` | Nutzer, Rollen und Bereiche | Sitzungen, OIDC-fähig |
+| `privacy` | Löschfristen, täglicher Löschlauf, Export und Löschung je Person über alle Module | CLI, Löschläufe im Prozess von `api` |
 | `web` | React-Oberfläche mit Chat, Dashboard, Freigaben und Verlauf |  |
 
 Vier Regeln halten die Module austauschbar:
@@ -104,16 +105,16 @@ Jedes Objekt trägt `source_system`, `external_id` und `synced_at`. So lassen si
 | --- | --- |
 | `users`, `roles`, `areas` | Nutzer, Rollen und Bereiche für die Rechte |
 | `conversations`, `messages` | Unterhaltungen je Kanal, auch Telefon-Transkripte |
-| `cases` | Ein Vorgang, etwa ein Ticket oder ein Beleg, mit Status und Workflow-ID |
+| `cases` | Ein Vorgang, etwa ein Ticket oder ein Beleg, mit Status; gehört zu `workflows`. Die Workflow-IDs ergeben sich aus den IDs des Vorgangs und der Freigabe |
 | `case_events` | Jeder Schritt eines Vorgangs: Tool-Aufruf, Ergebnis, Modell, Dauer, Kosten |
-| `approvals` | Freigabe-Anfragen mit Vorschlag, Entscheidung, Entscheider und Zeit |
+| `approvals`, `executions` | Freigabe-Anfragen mit Vorschlag, Entscheidung, Entscheider und Zeit; dazu je Freigabe höchstens eine Ausführung mit Ergebnis |
 | `documents`, `chunks` | Wissensquellen, Abschnitte, Embeddings, Rollen- und Bereichs-Tags |
 | `sync_state` | Stand je Quelle: Cursor, letzter Lauf, Fehler |
 | `canonical_*` | Die sechs kanonischen Objekte |
 | `benchmark_cases`, `benchmark_runs`, `benchmark_results` | Testfälle, Läufe und Messwerte je Modell |
-| `retention_rules` | Löschfristen je Datenart |
+| `retention_rules`, `retention_runs`, `erasure_jobs` | Löschfristen je Datenart, tägliche Löschläufe und Löschaufträge je Person; gehören zu `privacy` |
 
-DBOS legt seine Workflow-Zustände in eigenen Tabellen derselben Postgres ab. Migrationen laufen über Alembic, jede Tabelle gehört genau einem Modul.
+DBOS legt seine Workflow-Zustände in einer eigenen Datenbank (`business_agent_dbos`) auf demselben Postgres-Server ab und migriert sie selbst, bevor `api` startet. Alle anderen Migrationen laufen über Alembic. Jede Tabelle gehört genau einem Modul.
 
 ## Workflows Phase 1
 
@@ -122,10 +123,10 @@ Beide Workflows folgen demselben Muster: Lesen und vorschlagen darf der Agent al
 ### Freigabe-Mechanik
 
 1. Jedes Tool, das nach außen schreibt, ist in Pydantic AI mit `requires_approval=True` registriert.
-2. Ruft das Modell ein solches Tool auf, hält der Lauf an und liefert eine Freigabe-Anfrage ([Deferred Tools](https://pydantic.dev/docs/ai/tools-toolsets/deferred-tools/)).
-3. Der Workflow legt die Anfrage in `approvals` ab und pausiert in DBOS, bei Bedarf über Tage.
-4. Die Entscheidung kommt aus der Web-UI oder aus Slack: freigeben, ändern oder ablehnen.
-5. Der Workflow läuft weiter, führt die Aktion über die n8n-Pipeline aus und protokolliert das Ergebnis.
+2. Ruft das Modell ein solches Tool auf, endet der Lauf mit einer Freigabe-Anfrage ([Deferred Tools](https://pydantic.dev/docs/ai/tools-toolsets/deferred-tools/)). Er wird nicht fortgesetzt.
+3. Der Workflow legt die Anfrage in `approvals` ab und endet. Während der Wartezeit, bei Bedarf über Tage, läuft kein Workflow.
+4. Die Entscheidung kommt aus der Web-UI oder ab Meilenstein 5 aus Slack: freigeben, ändern oder ablehnen.
+5. Nach dem Ja startet ein neuer Workflow ohne Modellaufruf. Er reserviert die Ausführung, ruft die n8n-Pipeline höchstens einmal auf und protokolliert das Ergebnis. Ist es unklar, klärt ein Mensch es im Zielsystem (Entscheidung 0021).
 
 Die Autonomie-Stufen kommen später über Regeln je Prozessklasse, zum Beispiel: Jira-Kommentar ohne Freigabe, Statuswechsel mit Freigabe.
 
@@ -292,7 +293,7 @@ Die Web-Oberfläche macht jeden Vorgang sichtbar: was der Agent gerade tut, was 
 | Workflow-Graph | Jeder Agent-Workflow als Graph mit markiertem aktuellen Schritt, nur lesend | 2 |
 | Workflow-Editor | Agent-Abläufe grafisch bauen und ändern | 3 |
 
-Die Live-Daten kommen per WebSocket aus dem Modul `audit`: Jeder Schritt eines Vorgangs erscheint in der Zeitleiste, sobald er geschrieben ist.
+Die Live-Daten kommen ab Meilenstein 8 per WebSocket aus dem Modul `audit`: Jeder Schritt eines Vorgangs erscheint in der Zeitleiste, sobald er geschrieben ist. Bis dahin laden die Seiten ihre Daten alle 5 Sekunden neu; ohne Eingabe pausiert das (Entscheidung 0026).
 
 Der visuelle Editor kommt in drei Stufen. In Phase 1 werden Pipelines im Editor von n8n gebaut. Phase 2 bringt die Graph-Ansicht der Agent-Workflows. Ein eigener Editor ist ein großes Zusatzprojekt und braucht vor Phase 3 eine eigene Entscheidung.
 
@@ -325,10 +326,10 @@ Der Agent arbeitet in einer eigenen, abgeschotteten Umgebung und tritt nach auß
 
 ### Sandbox
 
-- Grundlage ist der Workspace-Baustein von Pydantic AI mit Docker-Sandbox ([Workspaces](https://pydantic.dev/docs/ai/core-concepts/workspace/), [Docker-Sandbox](https://pydantic.dev/docs/ai/harness/docker-sandbox/)).
-- Jeder Vorgang bekommt einen eigenen Container mit eigenem Arbeitsverzeichnis, festen Limits für CPU und Speicher und ohne Zugang zum Internet.
+- Die Sandbox läuft in einem getrennten Runner. `api` hat keinen Zugriff auf Docker, und Bubblewrap wird nicht als Sandbox verwendet. Welches Produkt dafür geeignet ist, wird nach Tests vor Meilenstein 6 entschieden (Entscheidung 0027).
+- Jeder Vorgang bekommt eine eigene, isolierte Umgebung mit eigenem Arbeitsverzeichnis, festen Limits für CPU und Speicher und ohne Zugang zum Internet.
 - Einsatz: Belege zerlegen, Tabellen auswerten, Berichte erzeugen.
-- Nach Abschluss wandern die Ergebnisse in den Vorgang, der Container wird gelöscht.
+- Nach Abschluss wandern die Ergebnisse in den Vorgang, die Umgebung wird gelöscht.
 - Ein Browser in der Sandbox ist für Phase 1 nicht nötig, weil alle Systeme per API angebunden sind.
 
 ### Dienstkonten
@@ -355,8 +356,8 @@ Phase 1 verarbeitet nur Testdaten. Die Schutzmaßnahmen werden trotzdem von Anfa
 | Datensparsamkeit | Nur benötigte Felder im kanonischen Modell; Prompts enthalten nur Daten des jeweiligen Vorgangs |
 | Protokoll | Jeder Schritt in `case_events`: wer, was, wann, mit welchem Modell; nur anfügbar |
 | Freigabe | Schreibaktionen nur nach Entscheidung eines angemeldeten Menschen |
-| Löschkonzept | Fristen je Datenart in `retention_rules`, täglicher Löschlauf |
-| Auskunft und Löschung | Export und Löschung aller Daten zu einer Person per Befehl |
+| Löschkonzept | Fristen je Datenart in `retention_rules`, täglicher Löschlauf (Modul `privacy`). Für Vorgänge gibt es noch keine Frist |
+| Auskunft und Löschung | Export und Löschung je Person per Befehl (Modul `privacy`); Grenzen und offene Rechtsfragen stehen in Entscheidung 0024 |
 | Telefon | KI-Hinweis und Einwilligung zu Beginn; gespeichert wird das Transkript, kein Audio |
 | Modelle | Verarbeitung über das EU-Inferenzprofil von Bedrock ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)) |
 | Prompt-Injection | Inhalte aus Dokumenten, Mails und Tickets gelten als Daten, nie als Anweisung |
@@ -435,6 +436,7 @@ business-agent/
       benchmark/
       audit/
       auth/
+      privacy/           Fristen, Export und Löschung
     migrations/          Alembic
     tests/
   web/                   React, TypeScript, Vite
@@ -479,12 +481,12 @@ Phase 2 beginnt erst nach Abnahme 1. Der erste Echtbetrieb ist an Verträge und 
 
 1. **Fundament:** Repo, Compose, Postgres mit Migrationen, Anmeldung mit Rollen, leere Web-UI, CI. Abnahme: Ein Befehl startet alles, die Anmeldung funktioniert.
 2. **Mock-Systeme und Pipelines:** Vier Mock-Systeme mit Seed-Daten, n8n mit Lese- und Schreib-Pipelines, Jira angebunden. Abnahme: Der Connector liefert einen Kontakt und legt ein Ticket an.
-3. **Agent-Core und Freigaben:** Agent mit Tools, Workflow-Gerüst in DBOS, Freigabe-Queue, Verlauf. Abnahme: Eine Schreibaktion wartet auf Freigabe und läuft nach dem Ja durch, auch über einen Neustart hinweg.
+3. **Agent-Core und Freigaben:** Agent mit Tools, Workflow-Gerüst in DBOS, Freigabe-Queue, Verlauf, Löschlauf sowie Export und Löschung je Person. Zusätzlich verlangt: ein echter Bedrock-Test. Abnahme: Eine Schreibaktion wartet auf Freigabe und läuft nach dem Ja durch, auch über einen Neustart hinweg.
 4. **Wissen:** Ingestion der Beispieldaten, Sync, Suche mit Rechtefilter, Antworten mit Quellen. Abnahme: Geänderte und gelöschte Dokumente stimmen nach einem Sync-Lauf; eine Rolle ohne Recht findet nichts.
 5. **Ticket-Triage:** Workflow über Web-Chat und Slack bis zur Aktion in Jira. Abnahme: End-to-End-Test grün.
 6. **Eingangsrechnungen:** Workflow vom Postfach oder Upload bis zur Buchung im Mock. Abnahme: End-to-End-Test mit XML, ZUGFeRD und PDF grün.
 7. **Telefon:** sipgate Flow eingehend mit Ansage, Einwilligung, Auskunft und Übergabe. Abnahme: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch.
-8. **Dashboard und Benchmark:** Alle Ansichten der Phase 1, Benchmark-Läufe für drei Modelle. Abnahme: Der Modellvergleich steht im Dashboard.
+8. **Dashboard und Benchmark:** Alle Ansichten der Phase 1, Live-Daten per WebSocket, Benchmark-Läufe für drei Modelle. Abnahme: Der Modellvergleich steht im Dashboard.
 9. **Betrieb:** Deploy auf dem VPS, Backups, Überwachung, Doku. Abnahme: Die Wiederherstellung aus dem Backup ist getestet.
 
 Jeder Meilenstein endet mit einem Pull Request und deiner Freigabe.
@@ -498,7 +500,7 @@ Die zwei größten Unbekannten sind der Preis von sipgate Flow und die Verfügba
 | Preis und eingesetzte Sprachdienste von sipgate Flow | Budget und Datenschutz-Bewertung des Telefon-Kanals | Bei sipgate anfragen, vor Meilenstein 7 |
 | Server-Verfügbarkeit | Start verzögert oder teurer | Bei der Bestellung prüfen, sonst anderer EU-Anbieter |
 | Kosten der Modelle | Budget | Benchmark misst Kosten je Vorgang; Tagesgrenze im System |
-| Betrieb der Sandbox | Die Docker-Sandbox braucht Zugriff auf Docker des Servers | In Meilenstein 3 zwischen Docker und [Bubblewrap](https://pydantic.dev/docs/ai/harness/bubblewrap-sandbox/) entscheiden |
+| Betrieb der Sandbox | Zugriff auf Docker gibt Rechte auf Root-Ebene, Bubblewrap ist keine Sandbox für nicht vertrauenswürdigen Code (Entscheidung 0027) | Produkt für den getrennten Runner nach Tests vor Meilenstein 6 wählen |
 | DBOS statt Temporal | Weniger Werkzeuge und Erfahrungswerte (Einschätzung) | Das Interface `WorkflowEngine` hält den Wechsel offen |
 | n8n-Lizenz | Kundeneinsatz kann eingeschränkt sein | Je Einsatz prüfen |
 | Community-Nodes für sevDesk und Lexware Office | Wartung und Sicherheit unklar | Vor Phase 2 prüfen, sonst HTTP-Request-Node |

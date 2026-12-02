@@ -1,6 +1,5 @@
 """Connector end to end: connector -> n8n -> mock systems (acceptance of milestone 2)."""
 
-import json
 import time
 from decimal import Decimal
 
@@ -10,10 +9,11 @@ from app.connectors import cli
 from app.connectors.interface import (
     InvalidRequestError,
     NotFoundError,
-    PipelineError,
     TicketDraft,
     TicketUpdate,
-    open_connector,
+    WriteNotExecutedError,
+    open_reader,
+    open_writer,
 )
 from app.core.settings import Settings
 
@@ -37,7 +37,7 @@ def pipelines_active() -> None:
 
 @pytest.mark.anyio
 async def test_connector_reads_all_mock_systems() -> None:
-    async with open_connector(Settings()) as connector:
+    async with open_reader(Settings()) as connector:
         contact = await connector.get_contact("mock-crm", "K-1001")
         assert (contact.name, contact.type) == ("Musterbau Ahornweg GmbH", "customer")
         found = await connector.search_contacts("mock-crm", "ahornweg")
@@ -51,37 +51,36 @@ async def test_connector_reads_all_mock_systems() -> None:
 
 @pytest.mark.anyio
 async def test_connector_errors() -> None:
-    async with open_connector(Settings()) as connector:
+    async with open_reader(Settings()) as reader:
         with pytest.raises(NotFoundError):
-            await connector.get_contact("mock-crm", "K-9999")
+            await reader.get_contact("mock-crm", "K-9999")
         with pytest.raises(InvalidRequestError):
-            await connector.get_contact("mock-crm", "../contacts")
+            await reader.get_contact("mock-crm", "../contacts")
+    async with open_writer(Settings()) as writer:
         # There is no write pipeline for the CRM: nothing was executed.
-        with pytest.raises(PipelineError) as error:
-            await connector.create_ticket("mock-crm", TicketDraft(subject="Testticket"))
-        assert error.type is PipelineError
+        assert not await writer.is_ready("mock-crm")
+        with pytest.raises(WriteNotExecutedError):
+            await writer.create_ticket("mock-crm", TicketDraft(subject="Testticket"))
 
 
 @pytest.mark.anyio
 async def test_connector_writes_tickets() -> None:
-    async with open_connector(Settings()) as connector:
-        created = await connector.create_ticket(
+    async with open_writer(Settings()) as writer, open_reader(Settings()) as reader:
+        assert await writer.is_ready("mock-tickets")
+        created = await writer.create_ticket(
             "mock-tickets", TicketDraft(subject="Testticket", contact_id="K-1001")
         )
         ticket_id = created.external_id
-        await connector.comment_ticket("mock-tickets", ticket_id, "Hallo")
-        await connector.update_ticket("mock-tickets", ticket_id, TicketUpdate(status="closed"))
-        ticket = await connector.get_ticket("mock-tickets", ticket_id)
+        await writer.comment_ticket("mock-tickets", ticket_id, "Hallo")
+        await writer.update_ticket("mock-tickets", ticket_id, TicketUpdate(status="closed"))
+        ticket = await reader.get_ticket("mock-tickets", ticket_id)
         assert (ticket.status, ticket.contact_id) == ("closed", "K-1001")
         assert [comment.text for comment in ticket.comments] == ["Hallo"]
 
 
-def test_cli_creates_a_ticket_only_with_confirm(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("confirm", [[], ["--confirm"]])
+def test_cli_cannot_create_a_ticket(confirm: list[str]) -> None:
     argv = ["create-ticket", "--system", "mock-tickets", "--subject", "CLI-Testticket"]
-    assert cli.main(argv) == 2
-    assert json.loads(capsys.readouterr().out)["change"]["subject"] == "CLI-Testticket"
-
-    assert cli.main([*argv, "--confirm"]) == 0
-    ticket_id = json.loads(capsys.readouterr().out)["external_id"]
-    assert cli.main(["get-ticket", "--system", "mock-tickets", ticket_id]) == 0
-    assert json.loads(capsys.readouterr().out)["subject"] == "CLI-Testticket"
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main([*argv, *confirm])
+    assert exit_info.value.code == 2

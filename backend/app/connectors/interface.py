@@ -1,8 +1,7 @@
 """Public interface of the connectors module.
 
-Write methods change external systems. Until milestone 3 they are reachable only from the
-human-run CLI (`python -m app.connectors.cli … --confirm`); an import-linter contract keeps other
-modules away from this module. From milestone 3 on, writes run only via approvals (decision 0019).
+Reading and writing are separate. Only app/workflows/execution.py may call `open_writer`, after an
+approval; Ruff (TID251) and import-linter check this.
 """
 
 from collections.abc import AsyncIterator
@@ -30,16 +29,17 @@ from app.connectors.errors import (
     InvalidRequestError,
     NotFoundError,
     PipelineError,
+    WriteNotExecutedError,
     WriteOutcomeUnknownError,
 )
-from app.connectors.n8n_client import N8nConnector
+from app.connectors.n8n_client import N8nReader, N8nWriter
 from app.connectors.systems import SourceSystem
 from app.core.settings import Settings
 
 CONNECT_TIMEOUT_SECONDS: Final = 5.0
 
 
-class SystemConnector(Protocol):
+class SystemReader(Protocol):
     async def get_contact(self, system: SourceSystem, external_id: str) -> Contact: ...
 
     async def search_contacts(
@@ -52,7 +52,11 @@ class SystemConnector(Protocol):
 
     async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket: ...
 
-    # Write methods (restricted, see module docstring).
+
+class SystemWriter(Protocol):
+    """Changes external systems. Every call is sent at most once and never retried."""
+
+    async def is_ready(self, system: SourceSystem) -> bool: ...
 
     async def create_ticket(self, system: SourceSystem, draft: TicketDraft) -> Ticket: ...
 
@@ -64,8 +68,7 @@ class SystemConnector(Protocol):
 
 
 @asynccontextmanager
-async def open_connector(settings: Settings) -> AsyncIterator[SystemConnector]:
-    """Open a connector and close its connections at the end."""
+async def _http_client(settings: Settings) -> AsyncIterator[httpx2.AsyncClient]:
     token = settings.read_secret("n8n_webhook_token").get_secret_value()
     async with httpx2.AsyncClient(
         base_url=settings.n8n_base_url,
@@ -74,7 +77,21 @@ async def open_connector(settings: Settings) -> AsyncIterator[SystemConnector]:
         # No proxy settings from the environment: the token stays inside the compose network.
         trust_env=False,
     ) as http:
-        yield N8nConnector(http)
+        yield http
+
+
+@asynccontextmanager
+async def open_reader(settings: Settings) -> AsyncIterator[SystemReader]:
+    """Open a read-only connector and close its connections at the end."""
+    async with _http_client(settings) as http:
+        yield N8nReader(http)
+
+
+@asynccontextmanager
+async def open_writer(settings: Settings) -> AsyncIterator[SystemWriter]:
+    """Open a writing connector. Only for the execution of approved actions."""
+    async with _http_client(settings) as http:
+        yield N8nWriter(http)
 
 
 __all__ = [
@@ -90,12 +107,15 @@ __all__ = [
     "NotFoundError",
     "PipelineError",
     "SourceSystem",
-    "SystemConnector",
+    "SystemReader",
+    "SystemWriter",
     "Task",
     "Ticket",
     "TicketComment",
     "TicketDraft",
     "TicketUpdate",
+    "WriteNotExecutedError",
     "WriteOutcomeUnknownError",
-    "open_connector",
+    "open_reader",
+    "open_writer",
 ]

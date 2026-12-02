@@ -1,9 +1,11 @@
-"""User administration from the command line: `python -m app.auth.cli <command>`."""
+"""User administration from the command line: `python -m app.auth.cli <command>`.
+
+Export and deletion per person cover all modules: `python -m app.privacy.cli`.
+"""
 
 import argparse
 import asyncio
 import getpass
-import json
 import sys
 from collections.abc import Awaitable, Callable
 
@@ -50,24 +52,6 @@ async def _reset_second_factor(
     return _report(ok=await service.reset_second_factor(args.email), message="second factor reset")
 
 
-async def _export_person(
-    service: AuthService, _settings: Settings, args: argparse.Namespace
-) -> int:
-    data = await service.export_person(args.email)
-    if data is not None:
-        _write(json.dumps(data, ensure_ascii=False, indent=2))
-    return _report(ok=data is not None, message="export complete")
-
-
-async def _delete_person(
-    service: AuthService, _settings: Settings, args: argparse.Namespace
-) -> int:
-    if not args.yes:
-        _write("refusing to delete without --yes")
-        return 2
-    return _report(ok=await service.delete_person(args.email), message="deleted")
-
-
 async def _purge_sessions(
     service: AuthService, _settings: Settings, _args: argparse.Namespace
 ) -> int:
@@ -99,8 +83,6 @@ HANDLERS: dict[str, Handler] = {
     "create-user": _create_user,
     "set-password": _set_password,
     "reset-second-factor": _reset_second_factor,
-    "export-person": _export_person,
-    "delete-person": _delete_person,
     "purge-sessions": _purge_sessions,
     "seed-test-users": _seed_test_users,
     "test-logins": _test_logins,
@@ -134,13 +116,8 @@ def main() -> int:
     set_pw.add_argument("--email", required=True)
     set_pw.add_argument("--password-stdin", action="store_true")
 
-    for name in ("reset-second-factor", "export-person"):
-        cmd = sub.add_parser(name)
-        cmd.add_argument("--email", required=True)
-
-    delete = sub.add_parser("delete-person")
-    delete.add_argument("--email", required=True)
-    delete.add_argument("--yes", action="store_true")
+    reset = sub.add_parser("reset-second-factor")
+    reset.add_argument("--email", required=True)
 
     sub.add_parser("purge-sessions")
     sub.add_parser("seed-test-users")

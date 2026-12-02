@@ -2,7 +2,17 @@
 
 from sqlalchemy import MetaData
 
+from app.approvals.models import ApprovalsBase
+from app.audit.models import AuditBase
 from app.auth.models import AuthBase
+from app.privacy.models import PrivacyBase
+from app.workflows.models import WorkflowsBase
 
-TARGET_METADATA: list[MetaData] = [AuthBase.metadata]
+TARGET_METADATA: list[MetaData] = [
+    AuthBase.metadata,
+    AuditBase.metadata,
+    ApprovalsBase.metadata,
+    WorkflowsBase.metadata,
+    PrivacyBase.metadata,
+]
 MODULE_SCHEMAS: frozenset[str] = frozenset(m.schema for m in TARGET_METADATA if m.schema)

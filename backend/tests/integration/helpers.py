@@ -1,7 +1,11 @@
 """Shared helpers for integration tests."""
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Final
 
+import pytest
 from alembic.config import Config
 
 from app.core.db import database_url
@@ -9,6 +13,16 @@ from app.core.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[3]
 ORIGIN = "https://testserver"
+_POLL_SECONDS: Final = 0.05
+
+
+async def wait_until(condition: Callable[[], Awaitable[bool]], seconds: float = 20.0) -> None:
+    """Wait for a state that cannot signal its changes, for example in the database."""
+    for _ in range(round(seconds / _POLL_SECONDS)):
+        if await condition():
+            return
+        await asyncio.sleep(_POLL_SECONDS)
+    pytest.fail(f"condition not met within {seconds} seconds")
 
 
 def alembic_config(settings: Settings) -> Config:

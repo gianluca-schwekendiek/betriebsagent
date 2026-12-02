@@ -1,0 +1,72 @@
+"""Translates errors of the modules into HTTP responses without internal details."""
+
+from typing import Final
+
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
+
+from app.approvals.interface import (
+    ApprovalConflictError,
+    ApprovalNotFoundError,
+    InvalidActionError,
+    NotAllowedError,
+)
+from app.privacy.interface import AccountNotAvailableError
+from app.workflows.interface import (
+    CaseConflictError,
+    CaseNotFoundError,
+    InvalidRequestTextError,
+)
+
+_CONFLICTS: Final[dict[str, str]] = {
+    "outdated": "Der Vorschlag hat sich geändert. Bitte die Seite neu laden.",
+    "expired": "Die Anfrage ist abgelaufen.",
+    "approved": "Die Anfrage wurde schon freigegeben.",
+    "rejected": "Die Anfrage wurde schon abgelehnt.",
+    "cancelled": "Die Anfrage wurde zurückgezogen.",
+    "unknown_action_version": "Die Anfrage passt nicht mehr zur Version der Anwendung.",
+    "not_unknown": "Für diese Ausführung gibt es nichts zu klären.",
+    "already_resolved": "Das Ergebnis wurde schon geklärt.",
+    "too_early": "Die Aktion kann noch laufen. Bitte später im Zielsystem prüfen.",
+}
+_DEFAULT_CONFLICT: Final = "Die Aktion ist gerade nicht möglich."
+
+
+def _response(status_code: int, detail: str, **extra: object) -> JSONResponse:
+    return JSONResponse({"detail": detail, **extra}, status_code=status_code)
+
+
+def add_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ApprovalNotFoundError)
+    @app.exception_handler(CaseNotFoundError)
+    async def not_found(_: Request, __: Exception) -> JSONResponse:
+        return _response(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
+
+    @app.exception_handler(AccountNotAvailableError)
+    async def no_account(_: Request, __: AccountNotAvailableError) -> JSONResponse:
+        return _response(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet.")
+
+    @app.exception_handler(NotAllowedError)
+    async def not_allowed(_: Request, __: NotAllowedError) -> JSONResponse:
+        return _response(status.HTTP_403_FORBIDDEN, "Keine Berechtigung.")
+
+    @app.exception_handler(ApprovalConflictError)
+    async def conflict(_: Request, error: ApprovalConflictError) -> JSONResponse:
+        detail = _CONFLICTS.get(error.code, _DEFAULT_CONFLICT)
+        return _response(status.HTTP_409_CONFLICT, detail, code=error.code)
+
+    @app.exception_handler(CaseConflictError)
+    async def case_conflict(_: Request, __: CaseConflictError) -> JSONResponse:
+        detail = "Diese Anfrage wurde schon mit einem anderen Text gesendet."
+        return _response(status.HTTP_409_CONFLICT, detail)
+
+    @app.exception_handler(InvalidActionError)
+    async def invalid_action(_: Request, error: InvalidActionError) -> JSONResponse:
+        fields = ", ".join(error.fields)
+        detail = f"Ungültige Angaben: {fields}."
+        return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail, fields=list(error.fields))
+
+    @app.exception_handler(InvalidRequestTextError)
+    async def invalid_text(_: Request, __: InvalidRequestTextError) -> JSONResponse:
+        detail = "Der Text ist leer, zu lang oder enthält ungültige Zeichen."
+        return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)

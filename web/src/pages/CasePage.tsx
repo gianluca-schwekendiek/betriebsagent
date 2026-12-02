@@ -1,0 +1,84 @@
+import { Link, useParams } from 'react-router'
+import type { CaseEvent } from '../api/client'
+import { Alert } from '../components/ui'
+import { Field, Panel, PlainText, TestDataNote } from '../work/components'
+import { APPROVAL_STATUS, CASE_STATUS, eventLabel, formatTime } from '../work/labels'
+import { useCase } from '../work/queries'
+
+const ACTOR = { user: 'Mensch', agent: 'KI-Agent', system: 'System' } as const
+
+function details(event: CaseEvent): string[] {
+  const result: string[] = []
+  if (event.tool !== null) result.push(`Tool ${event.tool}`)
+  if (event.model !== null) result.push(`Modell ${event.model}`)
+  if (event.code !== null) result.push(`Code ${event.code}`)
+  if (event.duration_ms !== null) result.push(`${event.duration_ms} ms`)
+  if (event.kind === 'model.called') {
+    result.push(`Tokens ${event.input_tokens ?? 'unbekannt'} / ${event.output_tokens ?? 'unbekannt'}`)
+    result.push(event.cost_usd === null ? 'Kosten unbekannt' : `geschätzt ${event.cost_usd} USD`)
+  }
+  return result
+}
+
+export function CasePage() {
+  const { id = '' } = useParams()
+  const query = useCase(id)
+  if (query.isPending) return <p className="p-6 text-slate-600">Lade …</p>
+  if (query.data === undefined) {
+    return (
+      <Panel title="Vorgang">
+        <Alert>{query.error?.message ?? 'Der Vorgang konnte nicht geladen werden.'}</Alert>
+      </Panel>
+    )
+  }
+  const item = query.data
+
+  return (
+    <>
+      <Panel title="Vorgang">
+        {query.error !== null && <Alert>Nicht aktuell: {query.error.message}</Alert>}
+        <TestDataNote model={item.model} />
+        <dl>
+          <Field label="Status">
+            {CASE_STATUS[item.status]}
+            {item.code !== null && ` (${item.code})`}
+          </Field>
+          <Field label="Angefragt von">
+            {item.requested_by}, {formatTime(item.created_at)}
+          </Field>
+          <Field label="Anfrage">
+            <PlainText text={item.request_text} />
+          </Field>
+          {item.answer_text !== null && (
+            <Field label="Antwort der KI">
+              <PlainText text={item.answer_text} />
+            </Field>
+          )}
+        </dl>
+        {item.approvals.map((approval) => (
+          <p key={approval.id} className="mt-3 text-sm">
+            <Link className="underline" to={`/freigaben/${approval.id}`}>
+              Freigabe: <PlainText text={approval.proposed_args.subject} />
+            </Link>{' '}
+            · {APPROVAL_STATUS[approval.status]}
+          </p>
+        ))}
+      </Panel>
+      <Panel title="Verlauf">
+        <ol className="space-y-3 border-l-2 border-slate-200 pl-4">
+          {item.events.map((event) => (
+            <li key={event.id}>
+              <p className="text-sm font-medium text-slate-900">{eventLabel(event.kind)}</p>
+              <p className="text-xs text-slate-600">
+                {formatTime(event.created_at)} · {event.actor_name ?? ACTOR[event.actor]}
+              </p>
+              {details(event).length > 0 && (
+                <p className="text-xs break-words text-slate-600">{details(event).join(' · ')}</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </Panel>
+    </>
+  )
+}

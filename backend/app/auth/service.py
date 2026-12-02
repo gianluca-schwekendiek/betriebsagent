@@ -327,6 +327,12 @@ class AuthService:
                 areas=tuple(areas),
             )
 
+    async def get_display_name(self, user_id: uuid.UUID) -> str | None:
+        """Also for inactive accounts, unlike get_user_info. None: there is no such account."""
+        async with self._db.transaction() as s:
+            name: str | None = await s.scalar(select(User.display_name).where(User.id == user_id))
+            return name
+
     async def create_user(
         self,
         email: str,

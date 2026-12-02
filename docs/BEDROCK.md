@@ -1,0 +1,231 @@
+# AWS Bedrock für den Test in Meilenstein 3 vorbereiten
+
+Stand: 30.11.2026. „Du“ meint den Projektinhaber. Quelle ist die AWS-Doku, die Menünamen stehen wie in deren englischer Fassung.
+
+- Am 02.12.2026 getestet: Anmeldung, kurzlebiger Schlüssel, `bedrock-check`, die Policy in Abschnitt 2 und ein vollständiger Lauf mit Claude Haiku 4.5 (Abschnitt 6). Haiku 5.5 scheiterte am Kontingent, siehe „Bekannte Hürden“.
+- **Nie in den Chat, ins Repo oder in `.env`:** Passwörter, Schlüssel und MFA-Codes. Auch die Konto-ID wird dort nicht gebraucht.
+- **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitte 4 und 5, sonst ist der Schlüssel schon abgelaufen.
+
+| Angabe für die App | Wert | Geheim? |
+| --- | --- | --- |
+| Region | `eu-central-1` (Frankfurt) | nein |
+| Modell | `eu.anthropic.claude-haiku-5-5` (vorläufig) | nein |
+| Kurzlebiger Bedrock-API-Schlüssel | entsteht erst am Testtag | **ja** |
+
+## 1. Konto und Zahlungsart
+
+1. **Konto anlegen (falls noch keins da ist):** Öffne [Sign up for AWS (advanced)](https://signin.aws.amazon.com/signup?request_type=register) und folge der [Anleitung](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html).
+   - Nimm nicht „Sign up for AWS (new)“. Laut [Vergleich](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html) fehlen dort AWS Marketplace und die freie Regionswahl.
+   - Hast du schon ein „new“-Konto, frag nach, bevor du etwas umstellst.
+2. **Tarif wählen:** Der [Free plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) schließt bestimmte Marketplace-Angebote aus. Im Paid plan sind alle Dienste verfügbar. Er kostet Geld, sobald das Guthaben verbraucht ist oder für einen Dienst nicht gilt. Nicht bekannt ist, ob Claude im Free plan läuft und ob das Guthaben für Claude gilt. Die Wahl triffst du.
+3. **Root-Nutzer absichern:** Melde dich als Root-Nutzer an. Klicke oben rechts auf den Kontonamen, dann auf **Security credentials** und unter **Multi-Factor Authentication (MFA)** auf **Assign MFA device** ([Anleitung](https://docs.aws.amazon.com/IAM/latest/UserGuide/enable-virt-mfa-for-root.html)). Lege keine Access Keys an.
+4. **Konto-ID notieren:** Auf derselben Seite steht unter **Account details** die **AWS account ID**. Du brauchst sie in Abschnitt 2.
+5. **Zahlungsart prüfen:** Das geht unter [Payment preferences](https://console.aws.amazon.com/billing/home#/paymentpreferences). Sie muss für AWS Marketplace gültig sein.
+6. **Kostenwarnung einrichten:** Öffne [Billing and Cost Management](https://console.aws.amazon.com/cost-management/). Weiter mit **Budgets** → **Create budget** → **Use a template (simplified)** → **Monthly cost budget** ([Anleitung](https://docs.aws.amazon.com/cost-management/latest/userguide/budget-templates.html)). Den Betrag legst du fest, zum Schluss **Create budget**.
+   - Filtere nicht nur nach „Amazon Bedrock“, denn Claude wird über AWS Marketplace abgerechnet.
+   - Das Budget warnt nur. Verlass dich nicht darauf, dass es weitere Kosten verhindert.
+
+## 2. IAM-Nutzer mit wenigen Rechten
+
+AWS empfiehlt für Menschen befristete Zugangsdaten. Für diesen einen Test genügt als einfachere Lösung ein IAM-Nutzer mit MFA und **ohne Access Keys**. Richte ihn mit einer Admin-Identität ein. Gibt es noch keine, geht es einmalig als Root-Nutzer. Für alltägliche Aufgaben soll Root laut AWS nicht verwendet werden.
+
+### Policy anlegen
+
+1. Öffne die [IAM-Konsole](https://console.aws.amazon.com/iam/) und wähle **Policies** → **Create policy** → **JSON** ([Anleitung](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_create-console.html)).
+2. Ersetze den vorhandenen Text durch die Policy unten. Ersetze darin `KONTO_ID` an **drei** Stellen durch deine Konto-ID.
+3. Behebe angezeigte Fehler und wähle **Next**. Gib als Namen `bedrock-haiku-eu-test` ein und wähle **Create policy**.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeEuProfile",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-central-1:KONTO_ID:project/*"
+      ]
+    },
+    {
+      "Sid": "InvokeModelOnlyThroughEuProfile",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:eu-central-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-south-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-south-2::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-west-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-west-3::foundation-model/anthropic.claude-haiku-5-5"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "bedrock:InferenceProfileArn": "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.anthropic.claude-haiku-5-5"
+        }
+      }
+    },
+    {
+      "Sid": "UseShortTermApiKeys",
+      "Effect": "Allow",
+      "Action": "bedrock:CallWithBearerToken",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "bedrock:bearerTokenType": "SHORT_TERM" } }
+    },
+    {
+      "Sid": "SubscribeOnlyThroughBedrock",
+      "Effect": "Allow",
+      "Action": "aws-marketplace:Subscribe",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:CalledViaLast": "bedrock.amazonaws.com" } }
+    },
+    {
+      "Sid": "ManageSubscriptionOnce",
+      "Effect": "Allow",
+      "Action": ["aws-marketplace:Unsubscribe", "aws-marketplace:ViewSubscriptions"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CreateAgreementOnce",
+      "Effect": "Allow",
+      "Action": "bedrock:CreateFoundationModelAgreement",
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+- Die sechs Regionen sind laut [Modellkarte](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html) die Ziele des EU-Profils, wenn es von Frankfurt aus aufgerufen wird.
+- Keine Bedingung `aws-marketplace:ProductId` bei `Subscribe`: Laut [Service Authorization Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsmarketplace.html) gilt sie für diese Aktion nicht. Im Test hat sie das Abo verhindert. `aws:CalledViaLast` erlaubt das Abo nur, wenn Bedrock es auslöst.
+- `project/*` ist enthalten, weil AWS auch Rechte am Standardprojekt verlangt und dessen ARN nicht bekannt ist.
+- Streaming ist nicht erlaubt, weil die App ein festes Token-Limit setzen soll.
+- Die letzten drei Blöcke (`SubscribeOnlyThroughBedrock`, `ManageSubscriptionOnce`, `CreateAgreementOnce`) entfernst du, sobald das Abo besteht (siehe „Bekannte Hürden“).
+- Meldet der Test `AccessDeniedException`, erweitere die Rechte nicht auf Verdacht. Zuerst wird die Ursache geklärt.
+
+### Nutzer anlegen
+
+Die Schritte folgen der [AWS-Anleitung für einen Notfallnutzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/getting-started-emergency-iam-user.html). **Zwei Dinge übernimmst du daraus nicht:** die Rechte `AdministratorAccess` und das Entfernen des Passwort-Häkchens.
+
+1. Wähle in der IAM-Konsole **Users** → **Create user** und gib als Namen `bedrock-test` ein.
+2. Wähle **Provide user access to the AWS Management Console** und danach **I want to create an IAM user**.
+3. Wähle **Autogenerated password**. Das Häkchen bei **User must create a new password at next sign-in (recommended)** bleibt gesetzt. Geh dann weiter zu **Set permissions**.
+4. Wähle **Add user to group** → **Create group** und gib als Gruppennamen `bedrock-test` ein.
+5. Wähle unter **Permissions policies** nur diese beiden Einträge aus:
+   - `bedrock-haiku-eu-test`
+   - `AmazonBedrockReadOnly` (für die Bedrock-Konsole)
+6. Wähle **Create user group**, dann die neue Gruppe, danach **Next** und **Create user**.
+7. Bewahre Anmeldeadresse, Nutzername und Passwort sicher auf, zum Beispiel in einem Passwortmanager. Wenn du die CSV-Datei herunterlädst, lösche sie danach.
+
+### MFA einrichten
+
+Wähle **Users** → `bedrock-test` → **Security Credentials** → **Assign MFA device**. Für eine Authenticator-App wählst du **Authenticator app** ([Anleitung](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_enable_virtual.html)). AWS empfiehlt Passkeys oder Sicherheitsschlüssel, wenn du sie nutzen kannst.
+
+## 3. Lizenzbedingungen
+
+1. Lies auf der Seite [Bedingungen für Drittanbieter-Modelle](https://aws.amazon.com/legal/bedrock/third-party-models/) den Abschnitt **Anthropic** (am 30.11.2026 in der Fassung vom 18.08.2025) und dazu die [AWS Service Terms](https://aws.amazon.com/service-terms/).
+2. Laut Anthropic sind die Dienste nicht für Verbraucher gedacht. Für Kunden im EWR ist Anthropic Ireland, Limited der Vertragspartner. Ob das zu deiner Nutzung passt, musst du selbst prüfen, im Zweifel mit rechtlichem Rat.
+3. **Rufe das Modell noch nicht auf, auch nicht im Playground.** Mit dem ersten Aufruf stimmst du den Bedingungen zu. Dieser Aufruf folgt erst im Test, nach deiner Freigabe. Die Freischaltung kann danach bis zu 15 Minuten dauern.
+4. Das Anthropic-Formular zum Verwendungszweck verlangt AWS [nur für Modelle vor Claude Opus 4.7](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html). Annahme: Für Haiku 5.5 ist es nicht nötig.
+
+## 4. Erst am Testtag: Schlüssel erzeugen
+
+1. Melde dich als Nutzer `bedrock-test` an und öffne die [Bedrock-Konsole](https://console.aws.amazon.com/bedrock).
+2. Stelle zuerst die Region `eu-central-1` (Frankfurt) ein. Der Schlüssel gilt nur in der Region, in der er erzeugt wurde.
+3. Wähle **API keys** → **Short-term API keys** → **Generate short-term API keys** ([Anleitung](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-generate.html)). Der Schlüssel gilt höchstens 12 Stunden und nur bis zum Ende der Konsolensitzung.
+4. Öffne ein **eigenes PowerShell-Fenster** im Projektordner, nicht Claude Code. Starte dort die verdeckte Eingabe, füge den Schlüssel ein und drücke Enter. Beim Einfügen ist nichts zu sehen:
+
+   ```powershell
+   docker compose run --rm bedrock-key
+   ```
+
+   Der Schlüssel liegt danach im Docker-Volume `bedrock_secrets`. Von den laufenden Diensten bindet nur `api` es ein, und zwar nur lesend.
+5. Prüfe den Zugang. Der Befehl ruft kein Modell auf. Er zeigt Region, Zielregionen des Profils und, falls lesbar, die Datenaufbewahrung, aber nie den Schlüssel:
+
+   ```powershell
+   docker compose exec api python -m app.agent.cli bedrock-check
+   ```
+
+   Nur bei `result: all destinations are in the EU` geht es weiter, und auch dann erst nach deiner Freigabe für den ersten Modellaufruf. Bei jedem anderen Ergebnis: anhalten und die Ursache klären.
+
+## 5. Testlauf (erst nach deiner Freigabe)
+
+Solange `api` im Modus `bedrock` läuft, wird **jede** neue Anfrage an das echte Modell gesendet. **Starte in dieser Zeit keine E2E- und Neustart-Tests** (`docker compose run … e2e …`). Sie prüfen den Modus nicht, bevor sie Anfragen senden, und würden das echte Modell aufrufen.
+
+1. Starte `api` im Modus `bedrock`. Die Variable gilt nur im PowerShell-Fenster und wird danach wieder entfernt. Der letzte Befehl muss `bedrock` ausgeben:
+
+   ```powershell
+   $env:AGENT_MODEL_MODE = "bedrock"
+   docker compose up -d --wait --no-deps api
+   Remove-Item Env:AGENT_MODEL_MODE
+   docker compose exec api printenv AGENT_MODEL_MODE
+   ```
+
+2. Öffne https://localhost:8443 und stelle unter **Vorgänge** genau eine Anfrage mit Testdaten. **Damit rufst du das Modell zum ersten Mal auf und stimmst den Bedingungen zu.** Beispiel:
+
+   ```text
+   Bitte lies das Ticket T-5001 und lege dazu ein neues Ticket für einen Rückruf an.
+   ```
+
+3. Im Verlauf muss ein lesender Tool-Aufruf stehen und unter **Freigaben** ein Vorschlag. Prüfe alle Werte und gib ihn frei. Danach muss im Mock genau ein neues Ticket liegen.
+4. Schalte zurück auf das Testmodell. Der zweite Befehl muss `scripted` ausgeben. Lösche dann den Schlüssel und melde dich in der AWS-Konsole ab:
+
+   ```powershell
+   docker compose up -d --wait --no-deps api
+   docker compose exec api printenv AGENT_MODEL_MODE
+   docker compose run --rm bedrock-key delete
+   ```
+
+Meldet der Verlauf einen Fehler, stelle keine weiteren Anfragen. Zuerst wird die Ursache geklärt.
+
+Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeldet, wird später entschieden.
+
+## 6. Anderes Modell testen
+
+Standard ist `eu.anthropic.claude-haiku-5-5`. Für einen Test lässt sich ein anderes EU-Inferenzprofil setzen; der Code lehnt alles andere ab. Der M3-Test lief so mit `eu.anthropic.claude-haiku-4-5-20251001-v1:0`.
+
+1. **Kontingent:** In [Service Quotas](https://console.aws.amazon.com/servicequotas/) → **Amazon Bedrock** (Frankfurt) muss „Cross-region model inference tokens per minute“ für das Modell über 0 liegen.
+2. **Formular:** Anthropic-Modelle vor Claude Opus 4.7 brauchen einmal je Konto das Formular zum Verwendungszweck ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)). Als Root: Bedrock-Konsole → **Model catalog** → Modell → Playground öffnen und das Formular ausfüllen. **Im Playground keine Nachricht senden.**
+3. **Prüfen ohne Modellaufruf:** Der Befehl zeigt die Ziele des anderen Profils:
+
+   ```powershell
+   docker compose exec -e BEDROCK_MODEL=<Profil-ID> api python -m app.agent.cli bedrock-check
+   ```
+
+4. **Policy:** Für das Modell zwei Blöcke wie in Abschnitt 2 ergänzen: das Profil und das Modell in jeder Zielregion, mit der Bedingung `bedrock:InferenceProfileArn`. Für das Abo zeitweise die drei Abo-Blöcke.
+5. **Abo:** wie unter „Bekannte Hürden“, nur nach deiner Freigabe.
+6. **Starten:** Beide Variablen gelten nur in diesem PowerShell-Fenster. Die letzten beiden Ausgaben müssen `bedrock` und die Profil-ID sein:
+
+   ```powershell
+   $env:AGENT_MODEL_MODE = "bedrock"
+   $env:BEDROCK_MODEL = "<Profil-ID>"
+   docker compose up -d --wait --no-deps api
+   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL
+   docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL
+   ```
+
+7. **Zurück:** `docker compose up -d --wait --no-deps api`, danach muss `printenv` wieder `scripted` und `eu.anthropic.claude-haiku-5-5` zeigen.
+
+Eine Anfrage muss alle Angaben enthalten, sonst stellt der Agent eine Rückfrage statt eines Vorschlags. Beispiel aus dem Test:
+
+```text
+Bitte lies das Ticket T-5001 und lege dazu ein neues Ticket an: Rückruf beim Kontakt wegen der unvollständigen Lieferung (18 statt 20 Packungen), Dringlichkeit normal.
+```
+
+## Bekannte Hürden
+
+Aus dem Test am 02.12.2026. Jeder Modellaufruf braucht eine eigene Freigabe; bei einem Fehler zuerst die Ursache klären.
+
+- **Kontingent auf 0:** Ein neues Konto im Free plan hatte für Haiku 5.5 bei „Cross-region model inference tokens per minute“ den Wert 0 (AWS-Standard: 10.000.000). AWS lehnt dann jeden Aufruf ab mit `AccessDeniedException: … is not available for this account`. Prüfe deshalb **vor dem Test** in [Service Quotas](https://console.aws.amazon.com/servicequotas/) → **Amazon Bedrock** (Region Frankfurt) den angewendeten Wert. Steht er auf 0: **Erhöhung auf Kontoebene beantragen** und auf die Antwort von AWS warten.
+- **Abo nicht angelegt:** Der Abo-Status lässt sich ohne Modellaufruf lesen (`GetFoundationModelAvailability`, Feld `agreementAvailability`). Bleibt er nach dem ersten Aufruf `NOT_AVAILABLE`, kann das Abo ausdrücklich abgeschlossen werden: `ListFoundationModelAgreementOffers` liefert das Angebot, `CreateFoundationModelAgreement` schließt es ab ([Anleitung](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)). Damit akzeptierst du das Angebot (Abrechnung pro Token, keine Erstattung), deshalb nur nach deiner Freigabe. Im Test stand der Status nach etwa einer Minute auf `AVAILABLE`.
+- **Fehlermeldung:** Der Verlauf speichert nur den Code `model_authentication`, nicht die Meldung von AWS. Abgelehnte Modellaufrufe standen nicht in der CloudTrail-Event-History.
+
+## Checkliste
+
+- [ ] Konto mit „advanced“ angelegt oder vorhandenes Konto geklärt
+- [ ] Tarif gewählt, Zahlungsart geprüft, Kostenwarnung eingerichtet
+- [ ] MFA für den Root-Nutzer eingerichtet, keine Access Keys angelegt
+- [ ] Policy `bedrock-haiku-eu-test` angelegt, `KONTO_ID` dreimal ersetzt
+- [ ] Nutzer `bedrock-test` nur mit den beiden genannten Policies angelegt, MFA eingerichtet
+- [ ] Lizenzbedingungen gelesen, Modell noch nicht aufgerufen
+- [ ] Kontingent für das Modell in Service Quotas über 0

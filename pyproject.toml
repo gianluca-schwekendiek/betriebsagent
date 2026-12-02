@@ -6,11 +6,14 @@ readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic==1.20.1",
+    "boto3==1.44.11",
     "cryptography==50.0.2",
+    "dbos==3.7.0",
     "fastapi==0.165.0",
     "httpx2==2.16.2",
     "psycopg[binary]==3.3.9",
     "pwdlib[argon2]==0.4.2",
+    "pydantic-ai-slim[bedrock]==2.77.0",
     "pydantic-settings==2.16.3",
     "pyotp==2.12.2",
     "segno==1.6.6",
@@ -29,6 +32,8 @@ dev = [
 [tool.uv]
 required-version = "==0.13.10"
 package = false
+# Transitive dependencies: newer releases were only hours old when these were locked (2026-11-30).
+constraint-dependencies = ["botocore==1.44.11", "logfire-api==6.0.1"]
 
 [tool.ruff]
 target-version = "py314"
@@ -47,10 +52,17 @@ select = [
 ignore = ["PLR0913"]
 
 [tool.ruff.lint.per-file-ignores]
-"backend/tests/**" = ["S101", "S105", "S106", "S603", "PLR2004"]
+# The only place that executes approved external writes.
+"backend/app/workflows/execution.py" = ["TID251"]
+"backend/tests/**" = ["S101", "S105", "S106", "S603", "PLR2004", "TID251"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"app.connectors.interface.open_writer".msg = "External writes run only in app/workflows/execution.py, after an approval."
+"pydantic_ai.durable_exec".msg = "It imports dbos, which only the workflow engine may use."
+"pydantic_ai_harness".msg = "Not a dependency; the sandbox is decided before milestone 6."
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "migrations", "mock_systems"]
@@ -63,7 +75,12 @@ enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "po
 plugins = ["pydantic.mypy"]
 mypy_path = "backend:mocks"
 explicit_package_bases = true
-files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/secretgen"]
+files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/secretgen", "ops/bedrock"]
+
+# boto3 and botocore ship no types; only app.agent may import them.
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -95,6 +112,7 @@ options = "format REVISION_SCRIPT_FILENAME"
 
 [tool.importlinter]
 root_packages = ["app", "mock_systems"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 id = "module-interfaces"
@@ -103,6 +121,7 @@ type = "protected"
 protected_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
+    "app.privacy",
 ]
 allowed_importers = []
 ignore_imports = ["app.** -> app.*.interface"]
@@ -115,6 +134,7 @@ source_modules = ["app.core"]
 forbidden_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
+    "app.privacy",
 ]
 
 [[tool.importlinter.contracts]]
@@ -124,11 +144,36 @@ type = "independence"
 modules = ["app", "mock_systems"]
 
 [[tool.importlinter.contracts]]
-id = "connectors-cli-only"
-name = "Until milestone 3 no other module uses app.connectors (decision 0019)"
-type = "forbidden"
-source_modules = [
-    "app.main", "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
-    "app.knowledge", "app.benchmark", "app.audit", "app.auth",
-]
-forbidden_modules = ["app.connectors"]
+id = "dbos-engine-only"
+name = "Only the workflow engine implementation imports dbos"
+type = "protected"
+protected_modules = ["dbos"]
+allowed_importers = ["app.workflows.dbos_engine"]
+
+[[tool.importlinter.contracts]]
+id = "models-agent-only"
+name = "Only the agent module calls models"
+type = "protected"
+protected_modules = ["pydantic_ai", "boto3", "botocore"]
+allowed_importers = ["app.agent"]
+
+[[tool.importlinter.contracts]]
+id = "connectors-importers"
+name = "Only agent (reads) and workflows import app.connectors"
+type = "protected"
+protected_modules = ["app.connectors"]
+allowed_importers = ["app.agent", "app.workflows"]
+
+[[tool.importlinter.contracts]]
+id = "privacy-on-top"
+name = "Only api starts privacy; no business module imports it"
+type = "protected"
+protected_modules = ["app.privacy"]
+allowed_importers = ["app.api"]
+
+[[tool.importlinter.contracts]]
+id = "no-module-cycles"
+name = "Modules do not import each other in cycles"
+type = "acyclic_siblings"
+ancestors = ["app"]
+depth = 0

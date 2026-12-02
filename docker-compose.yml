@@ -8,6 +8,7 @@ x-backend-env: &backend-env
   DB_PORT: "5432"
   DB_NAME: business_agent
   DB_USER: app
+  WORKFLOW_DB_NAME: business_agent_dbos
 
 x-api-build: &api-build
   context: .
@@ -108,6 +109,19 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
+  # DBOS manages its own schema; the API only checks it at startup.
+  migrate-workflows:
+    image: business-agent/api:local
+    build: *api-build
+    command: ["python", "-m", "app.workflows.cli", "migrate"]
+    environment: *backend-env
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
   seed-test-users:
     image: business-agent/api:local
     build: *api-build
@@ -127,10 +141,18 @@ services:
       <<: *backend-env
       # The API port is not published; only Caddy inside the compose network reaches it.
       FORWARDED_ALLOW_IPS: "*"
+      # scripted gives fixed test answers and is refused in production.
+      AGENT_MODEL_MODE: ${AGENT_MODEL_MODE:-scripted}
+      # Only for tests with another model. The app refuses anything but an EU inference profile.
+      BEDROCK_MODEL: ${BEDROCK_MODEL:-eu.anthropic.claude-haiku-5-5}
     volumes:
       - secrets:/run/secrets:ro
+      # No other running service mounts the Bedrock API key.
+      - bedrock_secrets:/run/bedrock-secrets:ro
     depends_on:
       seed-test-users:
+        condition: service_completed_successfully
+      migrate-workflows:
         condition: service_completed_successfully
     healthcheck:
       test:
@@ -142,6 +164,8 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    # Open requests (10 s), a running external write (45 s) and the workflow engine.
+    stop_grace_period: 90s
     restart: unless-stopped
     develop:
       watch:
@@ -246,6 +270,20 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Hidden input of the Bedrock API key, for people only: docker compose run --rm bedrock-key
+  bedrock-key:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/api_key.py"]
+    command: ["set"]
+    volumes:
+      - bedrock_secrets:/run/bedrock-secrets
+      - ./ops/bedrock:/ops:ro
+    restart: "no"
+
   dev:
     image: business-agent/dev:local
     build: *dev-build
@@ -256,6 +294,7 @@ services:
     environment:
       <<: *backend-env
       DB_NAME_TEST: business_agent_test
+      WORKFLOW_DB_NAME_TEST: business_agent_dbos_test
     volumes:
       - .:/srv
       - web_node_modules:/srv/web/node_modules
@@ -296,6 +335,7 @@ services:
 
 volumes:
   secrets:
+  bedrock_secrets:
   pgdata:
   caddy_data:
   caddy_config:

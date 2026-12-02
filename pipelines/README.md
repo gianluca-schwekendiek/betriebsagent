@@ -19,6 +19,10 @@ Je Programm ein Ordner: `workflows/` (n8n-JSON), `mapping.md` (Feldzuordnung), `
 
 Ein fehlendes oder falsches Token liefert 401 oder 403, ein Fehler im Workflow selbst 500.
 
+Beim Schreiben beweisen nur diese Fälle, dass nichts geändert wurde: keine Verbindung zu n8n, 401, 403, 400 mit `invalid_request`, 404 mit `not_found` und 404 ohne Fehlercode. Alles andere gilt als unklar.
+
+Ob eine Schreib-Pipeline bereit ist, prüft der Connector mit einer leeren Anfrage (`{}`). Nur 400 mit `invalid_request` heißt „bereit“. Deshalb muss jede Schreib-Pipeline eine leere Anfrage ablehnen, ohne das Fremdsystem aufzurufen. Ein Test prüft das.
+
 ## Kanonische Objekte
 
 Alle haben `source_system`, `external_id` und `synced_at` (UTC, ISO 8601). Beträge und Mengen sind Strings, fehlende Werte `null`.
