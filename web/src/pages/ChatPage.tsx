@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, type ChatMessage, type Conversation, type LinkCode } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { Panel, PlainText } from '../work/components'
-import { formatTime } from '../work/labels'
-import { useConversation, useConversations, useReloadWork, useSlackLink } from '../work/queries'
+import { ActionValues, Panel, PlainText } from '../work/components'
+import { DecisionControls } from '../work/decision'
+import { APPROVAL_STATUS, formatTime } from '../work/labels'
+import { useApproval, useConversation, useConversations, useReloadWork, useSlackLink } from '../work/queries'
 
 /** Shown before the first message: every channel says that an AI answers. */
 const AI_HINT =
@@ -69,6 +70,37 @@ function MessageForm(props: {
   )
 }
 
+/** Decide on a proposal right in the chat: the values and the reason first, then the same buttons as on the
+ * approval page. Without the approval (not loaded, no access), only the link below remains. */
+function ProposalDecision({ approvalId }: { approvalId: string }) {
+  const { data: approval } = useApproval(approvalId)
+  if (approval === undefined) return null
+
+  return (
+    <div className="mt-3 border-t border-slate-200 pt-3">
+      <h3 className="text-sm font-semibold">
+        {approval.approved_args === null ? 'Vorgeschlagene Werte' : 'Freigegebene Werte'}
+      </h3>
+      <ActionValues args={approval.approved_args ?? approval.proposed_args} before={approval.proposed_args} />
+      <h3 className="mt-3 text-sm font-semibold">Begründung der KI (ungeprüft)</h3>
+      <p className="text-sm">
+        <PlainText text={approval.reason} />
+      </p>
+      {approval.status !== 'pending' ? (
+        <p className="mt-3 text-sm font-semibold">
+          {APPROVAL_STATUS[approval.status]}
+          {approval.decided_by !== null && ` von ${approval.decided_by}`}
+          {approval.decided_at !== null && `, ${formatTime(approval.decided_at)}`}
+        </p>
+      ) : approval.can_decide ? (
+        <DecisionControls key={approval.id} approval={approval} />
+      ) : (
+        <p className="mt-3 text-sm text-slate-700">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
+      )}
+    </div>
+  )
+}
+
 function Message({ message }: { message: ChatMessage }) {
   const own = message.role === 'user'
   const label = KIND_LABEL[message.kind]
@@ -89,6 +121,9 @@ function Message({ message }: { message: ChatMessage }) {
             </li>
           ))}
         </ul>
+      )}
+      {message.kind === 'proposal' && message.approval_id !== null && (
+        <ProposalDecision approvalId={message.approval_id} />
       )}
       {message.approval_id !== null && (
         <Link className="mt-2 inline-block text-sm underline" to={`/freigaben/${message.approval_id}`}>
