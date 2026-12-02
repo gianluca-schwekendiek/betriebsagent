@@ -206,7 +206,7 @@ Antworten der KI erscheinen formatiert; nur Codeblöcke lassen sich kopieren (En
 
 | Anfrage | Verlauf laut `audit.case_events` | Ergebnis im Chat |
 | --- | --- | --- |
-| Antwort an den Kunden zu T-5008 als Markdown-Codeblock | Haiku 4.5, `get_ticket`, Haiku 4.5; 0,006096 USD | Codeblock „markdown“ mit **Kopieren**, von dir ausprobiert |
+| Antwort an den Kunden zu T-5008 als Markdown-Codeblock | Haiku 4.5, `get_ticket`, Haiku 4.5; 0,006096 USD | Codeblock „markdown“ mit **Kopieren**; die Darstellung passt laut dir |
 | T-5001 und T-5008 als Tabelle | Haiku 4.5, zweimal `get_ticket`, Haiku 4.5; 0,006051 USD | Tabelle |
 | Kulanzregeln als Liste mit fetten Beträgen | Haiku 4.5, Titan, `search_knowledge`, Haiku 4.5; 0,006515 USD | Liste mit Fettdruck und Quelle `[Q1]` |
 
