@@ -89,7 +89,7 @@ files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/sec
 
 # boto3 and botocore ship no types; only app.agent may import them.
 [[tool.mypy.overrides]]
-module = ["boto3.*", "botocore.*"]
+module = ["boto3.*", "botocore.*", "fastembed", "fastembed.*", "huggingface_hub", "huggingface_hub.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -164,7 +164,7 @@ allowed_importers = ["app.workflows.dbos_engine"]
 id = "models-agent-only"
 name = "Only the agent module calls models"
 type = "protected"
-protected_modules = ["pydantic_ai", "boto3", "botocore"]
+protected_modules = ["pydantic_ai", "boto3", "botocore", "fastembed", "huggingface_hub"]
 allowed_importers = ["app.agent"]
 
 [[tool.importlinter.contracts]]

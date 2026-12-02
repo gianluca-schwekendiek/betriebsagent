@@ -53,7 +53,9 @@ keyword AS (
     SELECT c.id, RANK() OVER (ORDER BY ts_rank_cd(c.search, q) DESC) AS rank
     FROM knowledge.chunks c
     JOIN knowledge.documents d ON d.id = c.document_id,
-         websearch_to_tsquery('german', :query) q
+         -- Any word may match (OR), the rank prefers chunks with more of them: a question
+         -- rarely contains only words of one section.
+         CAST(replace(plainto_tsquery('german', :query)::text, '&', '|') AS tsquery) q
     WHERE c.search @@ q AND ACCESS_FILTER
     ORDER BY ts_rank_cd(c.search, q) DESC
     LIMIT :candidates
@@ -251,15 +253,31 @@ class KnowledgeService:
                 await s.execute(statement.on_conflict_do_nothing())
             done += len(batch)
 
+    async def chunk_count(self) -> int:
+        async with self._db.transaction() as s:
+            return int((await s.execute(select(func.count()).select_from(Chunk))).scalar_one())
+
+    async def drop_embeddings(self, model: str) -> int:
+        """Removes the embeddings of one model, for example after a benchmark."""
+        async with self._db.transaction() as s:
+            result = await s.execute(delete(ChunkEmbedding).where(ChunkEmbedding.model == model))
+            return int(getattr(result, "rowcount", 0) or 0)
+
     # ----- search -------------------------------------------------------------------
 
     async def search(
-        self, query: str, reader: Reader, embedder: Embedder | None = None
+        self,
+        query: str,
+        reader: Reader,
+        embedder: Embedder | None = None,
+        *,
+        use_keyword: bool = True,
     ) -> list[SearchHit]:
         """Chunks the reader may see, best first. Empty if nothing fits.
 
         `embedder` replaces the service's embedder for this query, for example one that reports
-        the call in the history of a case. It must use the same model.
+        the call in the history of a case. It must use the same model. Without `use_keyword`,
+        only the vectors count (for the benchmark).
         """
         embedder = embedder or self._embedder
         vector: list[float] | None = None
@@ -279,7 +297,7 @@ class KnowledgeService:
                     "external": reader.external,
                     "roles": list(reader.roles),
                     "areas": list(reader.areas),
-                    "query": query,
+                    "query": query if use_keyword else "",
                     "candidates": settings.knowledge_search_candidates,
                     "max_distance": settings.knowledge_max_distance,
                     "k": _RRF_K,

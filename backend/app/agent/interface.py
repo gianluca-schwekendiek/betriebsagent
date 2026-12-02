@@ -8,10 +8,12 @@ from app.agent.client import PydanticModelClient
 from app.agent.embeddings import (
     BedrockEmbedder,
     EmbeddingError,
+    EmbedKind,
     ScriptedEmbedder,
     check_embedding_settings,
     create_embedder,
 )
+from app.agent.local_embeddings import LOCAL_MODEL, LOCAL_REVISION, LocalEmbedder
 from app.agent.types import (
     AGENT_TASKS,
     AgentAccess,
@@ -43,13 +45,17 @@ def create_model_client(
 
 __all__ = [
     "AGENT_TASKS",
+    "LOCAL_MODEL",
+    "LOCAL_REVISION",
     "AgentAccess",
     "AgentConfigurationError",
     "AgentResult",
     "AgentStep",
     "AgentTask",
     "BedrockEmbedder",
+    "EmbedKind",
     "EmbeddingError",
+    "LocalEmbedder",
     "ModelClient",
     "ProposedAction",
     "RecordStep",

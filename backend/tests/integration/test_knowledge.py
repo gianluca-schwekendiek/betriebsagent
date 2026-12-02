@@ -233,7 +233,12 @@ async def test_a_role_without_the_right_finds_nothing(
     for reader in (EMPLOYEE_SUPPORT, CALLER, Reader(roles=("accounting",), areas=("support",))):
         found = await _titles(service, query, reader)
         assert not any(name.startswith(("finanzen/", "leitung/")) for name in found)
-    assert await _titles(service, "Preiserhöhung Kopierpapier", ACCOUNTING) == set()
+    # Words of the management document may find public chunks, never the document itself.
+    found = await _titles(service, "Preiserhöhung Kopierpapier", ACCOUNTING)
+    assert "leitung/preisstrategie-2027.docx" not in found
+    assert "leitung/preisstrategie-2027.docx" in await _titles(
+        service, "Preiserhöhung Kopierpapier", MANAGEMENT
+    )
     # External callers see public documents only, whatever roles they claim.
     claimed = Reader(roles=("management",), areas=("support", "finance"), external=True)
     assert all(name.startswith("oeffentlich/") for name in await _titles(service, "Toner", claimed))
