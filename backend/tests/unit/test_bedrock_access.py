@@ -84,7 +84,7 @@ def _denied(operation: str) -> ClientError:
 
 
 class FakeBedrock:
-    """Only has the two read operations: any other call would fail."""
+    """Only has the three read operations: any other call would fail."""
 
     def __init__(
         self, regions: list[str], *, profile_denied: bool = False, retention_denied: bool = False
@@ -100,6 +100,10 @@ class FakeBedrock:
         arn = "arn:aws:bedrock:{}::foundation-model/anthropic.claude-haiku-5-5"
         models = [{"modelArn": arn.format(region)} for region in self.regions]
         return {"status": "ACTIVE", "models": models}
+
+    def get_foundation_model_availability(self, **arguments: str) -> dict[str, Any]:
+        assert arguments == {"modelId": "anthropic.claude-haiku-5-5"}
+        return {"agreementAvailability": {"status": "AVAILABLE"}}
 
     def get_account_data_retention(self) -> dict[str, str]:
         if self.retention_denied:

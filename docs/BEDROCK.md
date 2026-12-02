@@ -180,31 +180,44 @@ Meldet der Verlauf einen Fehler, stelle keine weiteren Anfragen. Zuerst wird die
 
 Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeldet, wird später entschieden.
 
-## 6. Anderes Modell testen
+## 6. Modell wechseln
 
-Standard ist `eu.anthropic.claude-haiku-5-5`. Für einen Test lässt sich ein anderes EU-Inferenzprofil setzen; der Code lehnt alles andere ab. Der M3-Test lief so mit `eu.anthropic.claude-haiku-4-5-20251001-v1:0`.
+Jede Aufgabe des Agenten kann ein eigenes Modell nutzen (Entscheidung 0028). Bisher gibt es nur die Aufgabe `support`.
+
+| Variable | Bedeutung | Leer |
+| --- | --- | --- |
+| `BEDROCK_MODEL` | Modell für alle Aufgaben ohne eigenen Eintrag | `eu.anthropic.claude-haiku-5-5` |
+| `BEDROCK_MODEL_SUPPORT` | Modell nur für die Aufgabe `support` | `BEDROCK_MODEL` |
+| `BEDROCK_ALLOWED_MODELS` | erlaubte Modelle, durch Kommas getrennt | getestete Liste im Code: Haiku 5.5 und Haiku 4.5 |
+
+`api` startet nicht, wenn das Modell einer Aufgabe nicht in der Liste steht oder kein EU-Inferenzprofil ist. Ein neues Modell kommt erst nach einem Test in die Liste, ab M8 nach einem Benchmark-Lauf. Der M3-Test lief mit `eu.anthropic.claude-haiku-4-5-20251001-v1:0`.
+
+Für ein Modell, das bei AWS noch nicht eingerichtet ist:
 
 1. **Kontingent:** In [Service Quotas](https://console.aws.amazon.com/servicequotas/) → **Amazon Bedrock** (Frankfurt) muss „Cross-region model inference tokens per minute“ für das Modell über 0 liegen.
 2. **Formular:** Anthropic-Modelle vor Claude Opus 4.7 brauchen einmal je Konto das Formular zum Verwendungszweck ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)). Als Root: Bedrock-Konsole → **Model catalog** → Modell → Playground öffnen und das Formular ausfüllen. **Im Playground keine Nachricht senden.**
-3. **Prüfen ohne Modellaufruf:** Der Befehl zeigt die Ziele des anderen Profils:
+3. **Prüfen ohne Modellaufruf:** Der Befehl zeigt für das Modell jeder Aufgabe die Ziele und den Abo-Status (`agreement`):
 
    ```powershell
-   docker compose exec -e BEDROCK_MODEL=<Profil-ID> api python -m app.agent.cli bedrock-check
+   docker compose exec -e BEDROCK_MODEL_SUPPORT=<Profil-ID> api python -m app.agent.cli bedrock-check
    ```
 
 4. **Policy:** Für das Modell zwei Blöcke wie in Abschnitt 2 ergänzen: das Profil und das Modell in jeder Zielregion, mit der Bedingung `bedrock:InferenceProfileArn`. Für das Abo zeitweise die drei Abo-Blöcke.
 5. **Abo:** wie unter „Bekannte Hürden“, nur nach deiner Freigabe.
-6. **Starten:** Beide Variablen gelten nur in diesem PowerShell-Fenster. Die letzten beiden Ausgaben müssen `bedrock` und die Profil-ID sein:
+6. **Liste:** Steht das Modell nicht in der getesteten Liste, setze für den Test zusätzlich `BEDROCK_ALLOWED_MODELS` mit allen Modellen, die erlaubt sein sollen.
+7. **Starten:** Die Variablen gelten nur in diesem PowerShell-Fenster. Die letzten beiden Ausgaben müssen `bedrock` und die Profil-ID sein:
 
    ```powershell
    $env:AGENT_MODEL_MODE = "bedrock"
-   $env:BEDROCK_MODEL = "<Profil-ID>"
+   $env:BEDROCK_MODEL_SUPPORT = "<Profil-ID>"
    docker compose up -d --wait --no-deps api
-   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL
-   docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL
+   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT
+   docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL_SUPPORT
    ```
 
-7. **Zurück:** `docker compose up -d --wait --no-deps api`, danach muss `printenv` wieder `scripted` und `eu.anthropic.claude-haiku-5-5` zeigen.
+8. **Zurück:** `docker compose up -d --wait --no-deps api`, danach muss `printenv` wieder `scripted` und eine leere Zeile zeigen.
+
+Soll ein Modell dauerhaft gelten, trägst du die Variable in `.env` ein (nur Modellnamen, nie Schlüssel).
 
 Eine Anfrage muss alle Angaben enthalten, sonst stellt der Agent eine Rückfrage statt eines Vorschlags. Beispiel aus dem Test:
 

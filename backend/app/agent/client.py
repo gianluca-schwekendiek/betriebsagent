@@ -24,11 +24,17 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
 from app.agent.prompts import SUPPORT_INSTRUCTIONS
-from app.agent.providers import SCRIPTED_MODEL_NAME, build_model, check_model_settings
+from app.agent.providers import (
+    SCRIPTED_MODEL_NAME,
+    build_model,
+    check_model_settings,
+    model_id_for,
+)
 from app.agent.types import (
     AgentConfigurationError,
     AgentResult,
     AgentStep,
+    AgentTask,
     ProposedAction,
     RecordStep,
 )
@@ -48,7 +54,7 @@ CONTACT_SYSTEM: Final = "mock-crm"
 CREATE_TICKET: Final = "create_ticket"
 _CONTACT_LIMIT: Final = 5
 
-BuildModel = Callable[[Settings], Model]
+BuildModel = Callable[[Settings, AgentTask], Model]
 OpenReader = Callable[[Settings], AbstractAsyncContextManager[SystemReader]]
 
 
@@ -242,24 +248,25 @@ class PydanticModelClient:
         self._build = build
         self._open_reader = reader
 
-    @property
-    def model_name(self) -> str:
+    def model_name(self, task: AgentTask) -> str:
         match self._settings.agent_model_mode:
             case "bedrock":
-                return self._settings.bedrock_model
+                return model_id_for(self._settings, task)
             case "scripted":
                 return SCRIPTED_MODEL_NAME
             case "disabled":
                 return "none"
 
-    def _needs_human(self, code: str) -> AgentResult:
-        return AgentResult(outcome="needs_human", code=code, model=self.model_name)
+    async def run(self, task: AgentTask, request: str, record: RecordStep) -> AgentResult:
+        model_name = self.model_name(task)
 
-    async def run(self, request: str, record: RecordStep) -> AgentResult:
+        def needs_human(code: str) -> AgentResult:
+            return AgentResult(outcome="needs_human", code=code, model=model_name)
+
         try:
-            model = self._build(self._settings)
+            model = self._build(self._settings, task)
         except AgentConfigurationError:
-            return self._needs_human("model_not_available")
+            return needs_human("model_not_available")
         limits = UsageLimits(
             request_limit=self._settings.agent_request_limit,
             tool_calls_limit=self._settings.agent_tool_call_limit,
@@ -270,23 +277,28 @@ class PydanticModelClient:
                 # No message history: every run stands alone and is never resumed.
                 result = await agent.run(request, deps=_Deps(reader, record), usage_limits=limits)
             except UsageLimitExceeded:
-                return self._needs_human("limit_reached")
+                return needs_human("limit_reached")
             except ModelAPIError as exc:
-                return self._needs_human(_model_error_code(exc))
+                return needs_human(_model_error_code(exc))
             except UnexpectedModelBehavior:
-                return self._needs_human("unexpected_model_behavior")
+                return needs_human("unexpected_model_behavior")
             except WriteToolCalledError:
-                return self._needs_human("write_tool_called")
-        return self._result(result.output, result.response)
+                return needs_human("write_tool_called")
+        return self._result(model_name, result.output, result.response)
 
-    def _result(self, output: str | DeferredToolRequests, response: ModelResponse) -> AgentResult:
+    def _result(
+        self, model_name: str, output: str | DeferredToolRequests, response: ModelResponse
+    ) -> AgentResult:
+        def needs_human(code: str) -> AgentResult:
+            return AgentResult(outcome="needs_human", code=code, model=model_name)
+
         if response.finish_reason == "length":
             # The end is missing, so neither an answer nor a proposal can be trusted.
-            return self._needs_human("limit_reached")
+            return needs_human("limit_reached")
         if isinstance(output, str):
             if not output.strip():
-                return self._needs_human("empty_answer")
-            return AgentResult(outcome="answer", code="ok", model=self.model_name, text=output)
+                return needs_human("empty_answer")
+            return AgentResult(outcome="answer", code="ok", model=model_name, text=output)
         # `approvals` leaves out invalid calls, so the calls in the response count as well.
         actions = [
             part
@@ -294,11 +306,11 @@ class PydanticModelClient:
             if isinstance(part, ToolCallPart) and part.tool_name not in _READ_TOOL_NAMES
         ]
         if output.calls or len(output.approvals) != 1 or len(actions) != 1:
-            return self._needs_human("too_many_actions")
+            return needs_human("too_many_actions")
         (call,) = output.approvals
         args = dict(output.validated_args.get(call.tool_call_id, {}))
         reason = args.pop("reason", None)
         if call.tool_name != CREATE_TICKET or not isinstance(reason, str):
-            return self._needs_human("invalid_proposal")
+            return needs_human("invalid_proposal")
         proposal = ProposedAction(action=CREATE_TICKET, args=args, reason=reason)
-        return AgentResult(outcome="proposal", code="ok", model=self.model_name, proposal=proposal)
+        return AgentResult(outcome="proposal", code="ok", model=model_name, proposal=proposal)

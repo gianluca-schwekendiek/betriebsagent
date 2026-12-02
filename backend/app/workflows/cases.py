@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.interface import AgentResult, AgentStep, ModelClient
+from app.agent.interface import AgentResult, AgentStep, AgentTask, ModelClient
 from app.approvals.interface import (
     ApprovalService,
     DeletionBlockedError,
@@ -27,6 +27,8 @@ from app.workflows.models import Case
 log = logging.getLogger("app.workflows")
 
 CaseStatus = Literal["new", "waiting", "unclear", "completed", "needs_human"]
+# All cases so far are test requests in support. Later workflows bring their own task.
+CASE_TASK: Final[AgentTask] = "support"
 
 # Fixed in the code: the model cannot choose another system.
 TARGET_SYSTEM: Final = "mock-tickets"
@@ -233,7 +235,7 @@ class CaseService:
             await self._record_step(case_id, area, step)
 
         try:
-            result = await self._model_client.run(text, record)
+            result = await self._model_client.run(CASE_TASK, text, record)
         except Exception as exc:  # whatever happens, a person takes over
             # Only the type: the message could contain content.
             log.error("agent run failed case_id=%s error=%s", case_id, type(exc).__name__)

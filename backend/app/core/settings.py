@@ -59,7 +59,13 @@ class Settings(BaseSettings):
     agent_tool_call_limit: int = 10
     agent_max_output_tokens: int = 2_000
     bedrock_region: str = "eu-central-1"
+    # Model for every task without its own entry.
     bedrock_model: str = "eu.anthropic.claude-haiku-5-5"
+    # Model per task; empty means bedrock_model.
+    bedrock_model_support: str = ""
+    # Comma-separated inference profiles that tasks may use; empty means the tested default list
+    # in app.agent.providers.
+    bedrock_allowed_models: str = ""
     # Separate from app_secrets_dir, which other services can read too.
     bedrock_secrets_dir: Path = Path("/run/bedrock-secrets")
     bedrock_connect_timeout_seconds: float = 5.0
