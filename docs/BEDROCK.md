@@ -2,7 +2,7 @@
 
 Stand: 30.11.2026. „Du“ meint den Projektinhaber. Quelle ist die AWS-Doku, die Menünamen stehen wie in deren englischer Fassung.
 
-- Am 02.12.2026 getestet: Anmeldung, kurzlebiger Schlüssel, `bedrock-check` und die Policy in Abschnitt 2 (Modellaufruf im Policy Simulator erlaubt). Ein Modellaufruf ist noch nicht gelungen, siehe „Bekannte Hürden“.
+- Am 02.12.2026 getestet: Anmeldung, kurzlebiger Schlüssel, `bedrock-check`, die Policy in Abschnitt 2 und ein vollständiger Lauf mit Claude Haiku 4.5 (Abschnitt 6). Haiku 5.5 scheiterte am Kontingent, siehe „Bekannte Hürden“.
 - **Nie in den Chat, ins Repo oder in `.env`:** Passwörter, Schlüssel und MFA-Codes. Auch die Konto-ID wird dort nicht gebraucht.
 - **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitte 4 und 5, sonst ist der Schlüssel schon abgelaufen.
 
@@ -179,6 +179,38 @@ Solange `api` im Modus `bedrock` läuft, wird **jede** neue Anfrage an das echte
 Meldet der Verlauf einen Fehler, stelle keine weiteren Anfragen. Zuerst wird die Ursache geklärt.
 
 Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeldet, wird später entschieden.
+
+## 6. Anderes Modell testen
+
+Standard ist `eu.anthropic.claude-haiku-5-5`. Für einen Test lässt sich ein anderes EU-Inferenzprofil setzen; der Code lehnt alles andere ab. Der M3-Test lief so mit `eu.anthropic.claude-haiku-4-5-20251001-v1:0`.
+
+1. **Kontingent:** In [Service Quotas](https://console.aws.amazon.com/servicequotas/) → **Amazon Bedrock** (Frankfurt) muss „Cross-region model inference tokens per minute“ für das Modell über 0 liegen.
+2. **Formular:** Anthropic-Modelle vor Claude Opus 4.7 brauchen einmal je Konto das Formular zum Verwendungszweck ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)). Als Root: Bedrock-Konsole → **Model catalog** → Modell → Playground öffnen und das Formular ausfüllen. **Im Playground keine Nachricht senden.**
+3. **Prüfen ohne Modellaufruf:** Der Befehl zeigt die Ziele des anderen Profils:
+
+   ```powershell
+   docker compose exec -e BEDROCK_MODEL=<Profil-ID> api python -m app.agent.cli bedrock-check
+   ```
+
+4. **Policy:** Für das Modell zwei Blöcke wie in Abschnitt 2 ergänzen: das Profil und das Modell in jeder Zielregion, mit der Bedingung `bedrock:InferenceProfileArn`. Für das Abo zeitweise die drei Abo-Blöcke.
+5. **Abo:** wie unter „Bekannte Hürden“, nur nach deiner Freigabe.
+6. **Starten:** Beide Variablen gelten nur in diesem PowerShell-Fenster. Die letzten beiden Ausgaben müssen `bedrock` und die Profil-ID sein:
+
+   ```powershell
+   $env:AGENT_MODEL_MODE = "bedrock"
+   $env:BEDROCK_MODEL = "<Profil-ID>"
+   docker compose up -d --wait --no-deps api
+   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL
+   docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL
+   ```
+
+7. **Zurück:** `docker compose up -d --wait --no-deps api`, danach muss `printenv` wieder `scripted` und `eu.anthropic.claude-haiku-5-5` zeigen.
+
+Eine Anfrage muss alle Angaben enthalten, sonst stellt der Agent eine Rückfrage statt eines Vorschlags. Beispiel aus dem Test:
+
+```text
+Bitte lies das Ticket T-5001 und lege dazu ein neues Ticket an: Rückruf beim Kontakt wegen der unvollständigen Lieferung (18 statt 20 Packungen), Dringlichkeit normal.
+```
 
 ## Bekannte Hürden
 

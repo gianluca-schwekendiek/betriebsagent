@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 30.11.2026 · Phase 1 · Branch `m3-agent-approvals`
+Stand: 02.12.2026 · Phase 1 · Branch `m3-agent-approvals`
 
 ## Meilensteine
 
@@ -8,7 +8,7 @@ Stand: 30.11.2026 · Phase 1 · Branch `m3-agent-approvals`
 | --- | --- | --- | --- |
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
-| 3 | Agent-Core und Freigaben | in Umsetzung; es fehlen der echte Bedrock-Test und der CI-Lauf | siehe „Nachweis Meilenstein 3“ |
+| 3 | Agent-Core und Freigaben | lokal abgenommen, Bedrock-Test mit Haiku 4.5; es fehlen CI-Lauf und PR | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | offen | – |
 | 5 | Ticket-Triage | offen | – |
 | 6 | Eingangsrechnungen | offen | – |
@@ -53,9 +53,20 @@ Mit dem echten Jira nicht getestet: Kommentare, Zuweisungen und Statuswechsel. D
 
 ## Nachweis Meilenstein 3
 
-**Noch nicht abgeschlossen:** Es fehlen der echte Bedrock-Test (Pflicht) und der CI-Lauf.
+**Noch offen:** CI-Lauf und Pull Request.
 
-Bedrock-Test am 02.12.2026, bisher ohne Erfolg: Anmeldung, kurzlebiger Schlüssel und `bedrock-check` funktionieren (alle Ziele in der EU, Aufbewahrung `inherit`). Das Marketplace-Abo für Haiku 5.5 ist `AVAILABLE`. Alle 4 freigegebenen Modellaufrufe lehnte AWS ab (`AccessDeniedException: … is not available for this account`), ohne Tokens, Kosten oder Ticket. Ursache: Das Kontingent „Cross-region model inference tokens per minute“ für Haiku 5.5 steht im Konto auf 0. Eine Erhöhung ist beantragt. Die App hat sich dabei wie vorgesehen verhalten: je Anfrage genau ein Aufruf, danach Übergabe an einen Menschen.
+### Echter Bedrock-Test (Pflicht, 02.12.2026)
+
+Bestanden mit **Claude Haiku 4.5** (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`, Region `eu-central-1`) statt des geplanten Haiku 5.5. Diese Abweichung hast du am 02.12.2026 als Abnahme für M3 akzeptiert. Mit Testdaten, kurzlebigem API-Schlüssel und je Modellaufruf deiner Freigabe:
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `bedrock-check` für Haiku 5.5 und Haiku 4.5 | Profil `ACTIVE`, alle Ziele in der EU (eu-central-1, eu-north-1, eu-south-1, eu-south-2, eu-west-1, eu-west-3), Aufbewahrung `inherit` |
+| Anfrage, Vorschlag, Freigabe, Ausführung | 2 Modellaufrufe (892 ms und 1.518 ms) mit dem lesenden Tool `get_ticket` dazwischen; Vorschlag `create_ticket`, von dir freigegeben; Ausführung `executed` mit `T-5103`. In der Mock-Datenbank gibt es genau ein neues Ticket (von 14 auf 15) |
+| Tokens und Kosten | 2.857 Eingabe- und 367 Ausgabe-Tokens, geschätzt 0,005161 USD. Die Schätzung passt zum Marketplace-Angebot (1,10 und 5,50 USD je Million Tokens) |
+| Lauf davor mit unvollständiger Anfrage | Der Agent las das Ticket und stellte eine Rückfrage statt eines Vorschlags (`answered`, 2 Aufrufe, 0,004521 USD). Bis zum Chat in M5 lassen sich Rückfragen nicht beantworten |
+
+Haiku 5.5 nicht getestet: Alle 4 freigegebenen Aufrufe lehnte AWS ab (`AccessDeniedException: … is not available for this account`), ohne Tokens und ohne Ticket. Ursache ist das Kontingent „Cross-region model inference tokens per minute“ für Haiku 5.5, das im Konto auf 0 steht. Eine Erhöhung ist beantragt. Die App hat sich wie vorgesehen verhalten: je Anfrage genau ein Aufruf, danach Übergabe an einen Menschen. Weitere Hürden und ihre Lösung stehen unter „Bekannte Hürden“ in `docs/BEDROCK.md`.
 
 Abnahmekriterium laut Plan: Eine Schreibaktion wartet auf Freigabe und läuft nach dem Ja durch, auch über einen Neustart hinweg. Mit dem Testmodell lokal belegt am 30.11.2026:
 
@@ -74,11 +85,12 @@ Abnahmekriterium laut Plan: Eine Schreibaktion wartet auf Freigabe und läuft na
 | Review vor dem Bedrock-Test | Review des Branches, jeder Befund im Code nachvollzogen | Kein Weg zu doppeltem Schreiben gefunden. Die Befunde sind behoben oder als Testlücke geschlossen, bis auf zwei offene Punkte (Modus bei E2E- und Neustart-Tests, Werte im Export). Wieder eingebaute alte Fehler ließen die dafür geschriebenen Tests fehlschlagen |
 | Modell-Modus umschalten | Befehle aus `docs/BEDROCK.md`, Abschnitt 5, ohne Schlüssel und ohne Anfrage | `bedrock` und wieder `scripted`. Ohne Schlüssel endet `bedrock-check` mit Exit 2, ohne AWS zu kontaktieren |
 
-Nicht geprüft: der echte Bedrock-Test mit allem, was davon abhängt (Liste in Entscheidung 0023), die Bedienung am Handy und die CI für diesen Branch.
+Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidung 0023, die Bedienung am Handy und die CI für diesen Branch.
 
 ## Offene Punkte
 
-- M3: echter Bedrock-Test nach `docs/BEDROCK.md` (wartet auf die Erhöhung des Kontingents bei AWS), Bedienung am Handy und CI-Lauf.
+- M3: CI-Lauf, Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
+- Modell je Aufgabe (deine Wahl: Variante B): Vorschlag folgt als eigene Aufgabe. Bis dahin gilt ein Modell für alle Abläufe; für Tests lässt es sich mit `BEDROCK_MODEL` wechseln (`docs/BEDROCK.md`, Abschnitt 6).
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
