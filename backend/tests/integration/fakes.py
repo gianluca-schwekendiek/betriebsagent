@@ -11,6 +11,7 @@ from app.agent.interface import (
     AgentResult,
     AgentStep,
     AgentTask,
+    ChatTurn,
     ProposedAction,
     RecordStep,
 )
@@ -97,13 +98,20 @@ class FakeModel:
         self.requests: list[str] = []
         self.tasks: list[str] = []
         self.accesses: list[AgentAccess] = []
+        self.histories: list[tuple[ChatTurn, ...]] = []
 
     async def run(
-        self, task: AgentTask, request: str, record: RecordStep, access: AgentAccess
+        self,
+        task: AgentTask,
+        request: str,
+        record: RecordStep,
+        access: AgentAccess,
+        history: Sequence[ChatTurn] = (),
     ) -> AgentResult:
         self.requests.append(request)
         self.tasks.append(task)
         self.accesses.append(access)
+        self.histories.append(tuple(history))
         await record(AgentStep(kind="model", model="fake", code="ok", duration_ms=1))
         if isinstance(self.result, Exception):
             raise self.result
