@@ -128,15 +128,16 @@ Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mi
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
-| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 9 von 9 Contracts (neu: nur `channels` importiert Slack); mypy ohne Befund (172 Dateien); pytest 653 passed ohne Warnungen; oxlint 0/0; Vitest 81 passed |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 9 von 9 Contracts (neu: nur `channels` importiert Slack); mypy ohne Befund (173 Dateien); pytest 657 passed ohne Warnungen; oxlint 0/0; Vitest 81 passed |
 | **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 45 passed, davon 9 neu im Web-Chat: Wissensfrage mit Quelle `[Q1]`; Rückfrage, Ticketnummer, Statuswechsel nach Freigabe; Kommentar genau einmal; Zuweisung mit ID aus der Liste; neues Ticket genau einmal; Ablehnung ohne Schreiben; Mensch auf Wunsch; Inhalte für andere unsichtbar; Löschung der Person entfernt die Unterhaltungen |
 | Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 10 Befehle mit Exit 0; `T-5106` genau einmal, Verlauf vollständig (vor den Korrekturen aus dem Review, die nur `channels` betreffen) |
 | Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0 (ebenso) |
 | Slack ohne Slack | Teil von `dev check` (`test_slack.py`) | Bolt bekommt Ereignisse wie im Socket Mode, ein lokaler Server spielt die Web-API: Verknüpfen per Code, Direktnachricht, Antwort im Thread als reiner Text (`<!channel>` wird maskiert), doppeltes Ereignis, Fortsetzung im Thread, Freigeben, Ablehnen, Dialog mit ungültigem und gültigem Wert, Klick ohne Verknüpfung, veralteter Fingerabdruck, Rate-Limit ohne Verlust, endgültige Ablehnung durch Slack |
 | Tageskostengrenze | Teil von `dev check` | Grenze erreicht, unbekannte Kosten, Ersatzpreise, Testmodell ausgenommen; `api` startet im Modus `bedrock` ohne Betrag nicht |
 | Review des Branches | unabhängige Prüfung aller Änderungen, jeder Befund im Code nachvollzogen | keine Lücke bei Rechten, Sichtbarkeit, Slack-Markup oder doppeltem Schreiben. Behoben: Zustellschleife las nur 200 offene Nachrichten; Slack-Antworten gingen bei Rate-Limit verloren; Nachrichten wurden außerhalb der Kontosperre gespeichert; Wettlauf bei zwei Nachrichten eines neuen Threads; `CHAT_HISTORY_MESSAGES=0`; erster Slack-Verbindungsaufbau ohne Wiederholung. Für jeden Punkt gibt es einen Test |
+| Tests erkennen Fehler | fünf Fehler absichtlich eingebaut, `docker compose run --rm dev test`, danach zurückgesetzt | 10 Tests schlagen fehl, mindestens einer je Fehler: Systemregel entfernt (5), Slack-Maskierung aus (2), Zustellschleife nur eine Seite (1), Rechteprüfung im Chat entfernt (1), Chat-Inhalte für alle sichtbar (1). Danach wieder 657 passed |
 
-Nicht geprüft: echtes Slack (`docs/SLACK.md`), echtes Jira mit `TICKET_SYSTEM=jira` (Kommentar, Status, Zuweisung), echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy. Nicht geprüft ist auch, ob die neuen Tests mit wieder eingebauten Fehlern fehlschlagen.
+Nicht geprüft: echtes Slack (`docs/SLACK.md`), echtes Jira mit `TICKET_SYSTEM=jira` (Kommentar, Status, Zuweisung), echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
 
 ## Offene Punkte
 
