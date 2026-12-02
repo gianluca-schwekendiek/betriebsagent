@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import Literal
 
 from fastapi import APIRouter, status
@@ -37,6 +38,17 @@ router = APIRouter(tags=["work"])
 
 DELETED_USER = "gelöschter Nutzer"
 _TITLE_LENGTH = 120
+_HIDDEN = "Chat-Nachricht, nur für die fragende Person sichtbar"
+
+
+def _for_viewer(info: CaseInfo, viewer: uuid.UUID) -> CaseInfo:
+    """Chat cases are answered with the rights of the person who asked; only they see the content.
+
+    Others in the area see the state and the approval.
+    """
+    if info.task != "triage" or info.requested_by == viewer:
+        return info
+    return replace(info, request_text=_HIDDEN, answer_text=None, answer_sources=(), history=())
 
 
 async def _names(state: AppState, user_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
@@ -135,13 +147,13 @@ async def create_case(body: CaseCreateRequest, state: StateDep, user: WritingUse
 async def list_cases(state: StateDep, user: CurrentUser) -> list[CaseResponse]:
     cases = await state.workflows.cases.list_cases(user.areas)
     names = await _names(state, (info.requested_by for info in cases))
-    return [_case(info, names) for info in cases]
+    return [_case(_for_viewer(info, user.id), names) for info in cases]
 
 
 @router.get("/cases/{case_id}")
 async def get_case(case_id: uuid.UUID, state: StateDep, user: CurrentUser) -> CaseDetailResponse:
     decider = to_decider(user)
-    info = await state.workflows.cases.get(case_id, user.areas)
+    info = _for_viewer(await state.workflows.cases.get(case_id, user.areas), user.id)
     approvals = await state.approvals.list_for_case(case_id, decider)
     events = await state.audit.list_events(case_id, user.areas)
     users = [info.requested_by, *(event.actor_user_id for event in events)]

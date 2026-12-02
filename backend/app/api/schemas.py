@@ -179,3 +179,41 @@ class CaseDetailResponse(CaseResponse):
     answer_sources: list[SourceResponse]
     approvals: list[ApprovalResponse]
     events: list[EventResponse]
+
+
+class MessageCreateRequest(_Strict):
+    # Chosen by the client, so sending the message twice adds it only once.
+    request_id: uuid.UUID
+    text: str = Field(min_length=1, max_length=MAX_REQUEST_LENGTH)
+
+
+class MessageSourceResponse(BaseModel):
+    label: str
+    title: str
+    heading: str
+    source: str
+
+
+class MessageResponse(BaseModel):
+    id: uuid.UUID
+    role: Literal["user", "agent"]
+    # user: request; agent: notice, answer, proposal, result, handover or error.
+    kind: str
+    text: str
+    sources: list[MessageSourceResponse]
+    case_id: uuid.UUID | None
+    approval_id: uuid.UUID | None
+    created_at: datetime
+
+
+class ConversationSummaryResponse(BaseModel):
+    id: uuid.UUID
+    channel: Literal["web", "slack"]
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConversationResponse(ConversationSummaryResponse):
+    busy: bool
+    messages: list[MessageResponse]

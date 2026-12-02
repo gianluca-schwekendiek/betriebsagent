@@ -11,6 +11,12 @@ from app.approvals.interface import (
     InvalidActionError,
     NotAllowedError,
 )
+from app.channels.interface import (
+    ConversationBusyError,
+    ConversationNotFoundError,
+    InvalidMessageError,
+    MessageConflictError,
+)
 from app.privacy.interface import AccountNotAvailableError
 from app.workflows.interface import (
     CaseConflictError,
@@ -39,6 +45,7 @@ def _response(status_code: int, detail: str, **extra: object) -> JSONResponse:
 def add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApprovalNotFoundError)
     @app.exception_handler(CaseNotFoundError)
+    @app.exception_handler(ConversationNotFoundError)
     async def not_found(_: Request, __: Exception) -> JSONResponse:
         return _response(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
 
@@ -68,5 +75,20 @@ def add_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(InvalidRequestTextError)
     async def invalid_text(_: Request, __: InvalidRequestTextError) -> JSONResponse:
+        detail = "Der Text ist leer, zu lang oder enthält ungültige Zeichen."
+        return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
+
+    @app.exception_handler(ConversationBusyError)
+    async def busy(_: Request, __: ConversationBusyError) -> JSONResponse:
+        detail = "Die KI arbeitet noch an deiner letzten Nachricht. Bitte kurz warten."
+        return _response(status.HTTP_409_CONFLICT, detail, code="busy")
+
+    @app.exception_handler(MessageConflictError)
+    async def message_conflict(_: Request, __: MessageConflictError) -> JSONResponse:
+        detail = "Diese Nachricht wurde schon mit einem anderen Text gesendet."
+        return _response(status.HTTP_409_CONFLICT, detail)
+
+    @app.exception_handler(InvalidMessageError)
+    async def invalid_message(_: Request, __: InvalidMessageError) -> JSONResponse:
         detail = "Der Text ist leer, zu lang oder enthält ungültige Zeichen."
         return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)

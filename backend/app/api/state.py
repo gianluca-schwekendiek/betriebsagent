@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
+from app.channels.interface import ConversationService
 from app.core.db import Database
 from app.core.settings import Settings
 from app.privacy.interface import PrivacyService
@@ -20,3 +21,4 @@ class AppState:
     approvals: ApprovalService
     workflows: WorkflowRuntime
     privacy: PrivacyService
+    conversations: ConversationService
