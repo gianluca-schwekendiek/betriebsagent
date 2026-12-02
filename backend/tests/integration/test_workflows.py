@@ -179,6 +179,7 @@ async def test_result_is_stored_only_once(world: World) -> None:
     results = await asyncio.gather(*(world.runtime.cases.run_agent(case.id) for _ in range(3)))
     assert results == ["waiting"] * 3
     calls = len(world.model.requests)
+    assert set(world.model.tasks) == {"support"}
     assert await world.runtime.cases.run_agent(case.id) == "waiting"
     assert len(world.model.requests) == calls
     assert len(await world.approvals.list_for_case(case.id, DECIDER)) == 1

@@ -37,9 +37,16 @@ from app.agent.interface import (
     AgentConfigurationError,
     AgentResult,
     AgentStep,
+    AgentTask,
     create_model_client,
 )
-from app.agent.providers import build_model, scripted_model
+from app.agent.providers import (
+    DEFAULT_ALLOWED_MODELS,
+    allowed_models,
+    build_model,
+    model_id_for,
+    scripted_model,
+)
 from app.approvals.interface import ACTION_RULES, CREATE_TICKET, validate_action
 from app.connectors.interface import NotFoundError, PipelineError, Ticket
 from app.connectors.n8n_client import N8nReader
@@ -101,8 +108,8 @@ class Run:
         yield self.reader
 
     async def with_model(self, model: Model) -> AgentResult:
-        client = PydanticModelClient(self.settings, lambda _settings: model, self._open)
-        return await client.run("Der Drucker druckt nicht.", self._record)
+        client = PydanticModelClient(self.settings, lambda _settings, _task: model, self._open)
+        return await client.run("support", "Der Drucker druckt nicht.", self._record)
 
     async def respond(
         self, *responses: Sequence[ModelResponsePart] | Exception, repeat: bool = False
@@ -270,7 +277,9 @@ async def test_bedrock_request_has_limits_and_no_thinking(
     """The real Bedrock model builds the request; only the call to AWS is replaced."""
     (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
     run = Run(bedrock_secrets_dir=tmp_path)
-    model: Any = build_model(run.settings.model_copy(update={"agent_model_mode": "bedrock"}))
+    model: Any = build_model(
+        run.settings.model_copy(update={"agent_model_mode": "bedrock"}), "support"
+    )
     sent: list[dict[str, Any]] = []
 
     def converse(**request: Any) -> dict[str, Any]:
@@ -303,7 +312,9 @@ async def test_bedrock_sends_a_request_only_once(
     monkeypatch.setenv("AWS_MAX_ATTEMPTS", "3")
     (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
     run = Run(bedrock_secrets_dir=tmp_path)
-    model: Any = build_model(run.settings.model_copy(update={"agent_model_mode": "bedrock"}))
+    model: Any = build_model(
+        run.settings.model_copy(update={"agent_model_mode": "bedrock"}), "support"
+    )
     sent: list[str] = []
 
     def time_out(request: Any, **_options: Any) -> None:
@@ -449,7 +460,7 @@ async def test_disabled_is_the_default_and_calls_no_model() -> None:
     async def record(step: AgentStep) -> None:
         steps.append(step)
 
-    result = await create_model_client(settings).run("Hallo", record)
+    result = await create_model_client(settings).run("support", "Hallo", record)
     assert (result.outcome, result.code) == ("needs_human", "model_not_available")
     assert (result.model, steps) == ("none", [])
 
@@ -462,6 +473,14 @@ async def test_disabled_is_the_default_and_calls_no_model() -> None:
         {"agent_model_mode": "bedrock", "bedrock_region": "us-east-1"},
         {"agent_model_mode": "bedrock", "bedrock_model": "global.anthropic.claude-haiku-5-5"},
         {"agent_model_mode": "bedrock", "bedrock_model": "anthropic.claude-haiku-5-5"},
+        {"agent_model_mode": "bedrock", "bedrock_model": "eu.anthropic.untested-model"},
+        {"agent_model_mode": "bedrock", "bedrock_model_support": "eu.anthropic.untested-model"},
+        {"agent_model_mode": "bedrock", "bedrock_allowed_models": "eu.anthropic.untested-model"},
+        {
+            "agent_model_mode": "bedrock",
+            "bedrock_allowed_models": "global.anthropic.claude-haiku-5-5",
+            "bedrock_model": "global.anthropic.claude-haiku-5-5",
+        },
     ],
     ids=str,
 )
@@ -476,7 +495,7 @@ async def test_bedrock_without_key_needs_a_person(tmp_path: Path) -> None:
     async def record(_step: AgentStep) -> None:
         pytest.fail("no model may be called")
 
-    result = await create_model_client(settings).run("Hallo", record)
+    result = await create_model_client(settings).run("support", "Hallo", record)
     assert (result.outcome, result.code) == ("needs_human", "model_not_available")
     assert result.model == "eu.anthropic.claude-haiku-5-5"
 
@@ -487,11 +506,57 @@ def test_bedrock_uses_the_stored_key_not_the_environment(
     monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "from-environment")
     (tmp_path / "bedrock_api_key").write_text("from-file\n", encoding="utf-8")
     settings = Settings(agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path)
-    model: Any = build_model(settings)
+    model: Any = build_model(settings, "support")
     assert model.model_name == "eu.anthropic.claude-haiku-5-5"
     assert model.client.meta.region_name == "eu-central-1"
     assert model.client.meta.config.read_timeout == 60
     assert model.client._request_signer._auth_token.token == "from-file"
+
+
+HAIKU_45 = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+
+def test_a_task_uses_the_default_model_without_its_own_entry() -> None:
+    assert model_id_for(Settings(), "support") == "eu.anthropic.claude-haiku-5-5"
+    assert model_id_for(Settings(bedrock_model=HAIKU_45), "support") == HAIKU_45
+    assert model_id_for(Settings(bedrock_model_support=HAIKU_45), "support") == HAIKU_45
+
+
+async def test_each_task_runs_with_its_own_model(tmp_path: Path) -> None:
+    (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
+    settings = Settings(
+        agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path, bedrock_model_support=HAIKU_45
+    )
+    model: Any = build_model(settings, "support")
+    assert model.model_name == HAIKU_45
+    built: list[str] = []
+
+    def build(_settings: Settings, task: AgentTask) -> Model:
+        built.append(task)
+        raise AgentConfigurationError
+
+    async def record(_step: AgentStep) -> None:
+        pytest.fail("no model may be called")
+
+    result = await PydanticModelClient(settings, build).run("support", "Hallo", record)
+    assert (built, result.model, result.code) == (["support"], HAIKU_45, "model_not_available")
+
+
+def test_allowed_models_default_to_the_tested_list() -> None:
+    assert allowed_models(Settings()) == DEFAULT_ALLOWED_MODELS
+    assert allowed_models(Settings(bedrock_allowed_models=" , ")) == DEFAULT_ALLOWED_MODELS
+    custom = Settings(bedrock_allowed_models=f" {HAIKU_45} , eu.anthropic.other ")
+    assert allowed_models(custom) == {HAIKU_45, "eu.anthropic.other"}
+
+
+def test_a_model_from_the_allowed_list_is_accepted() -> None:
+    settings = Settings(
+        agent_model_mode="bedrock",
+        bedrock_allowed_models=f"{HAIKU_45},eu.anthropic.other",
+        bedrock_model="eu.anthropic.other",
+        bedrock_model_support=HAIKU_45,
+    )
+    create_model_client(settings)
 
 
 @pytest.mark.parametrize(
@@ -504,10 +569,10 @@ def test_bedrock_uses_the_stored_key_not_the_environment(
 )
 async def test_scripted_model_is_repeatable(text: str, outcome: str, tools: list[str]) -> None:
     run = Run()
-    client = PydanticModelClient(run.settings, lambda _settings: scripted_model(), run._open)
+    client = PydanticModelClient(run.settings, lambda _settings, _task: scripted_model(), run._open)
     for _ in range(2):
         run.steps.clear()
-        result = await client.run(text, run._record)
+        result = await client.run("support", text, run._record)
         assert (result.outcome, result.model) == (outcome, "scripted")
         assert [step.tool for step in run.steps if step.kind == "tool"] == tools
         assert {step.cost_usd for step in run.steps} == {None}

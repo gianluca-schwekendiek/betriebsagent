@@ -7,6 +7,10 @@ from typing import Any, Literal, Protocol
 
 ModelMode = Literal["disabled", "scripted", "bedrock"]
 
+# What the agent is asked to do. Each task can use its own model (decision 0028).
+AgentTask = Literal["support"]
+AGENT_TASKS: tuple[AgentTask, ...] = ("support",)
+
 
 class AgentConfigurationError(Exception):
     """The model settings are not allowed. Names settings, never secrets."""
@@ -53,6 +57,6 @@ class AgentResult:
 class ModelClient(Protocol):
     """The only access to models."""
 
-    async def run(self, request: str, record: RecordStep) -> AgentResult:
-        """Run the support agent. It reads, but it never writes to external systems."""
+    async def run(self, task: AgentTask, request: str, record: RecordStep) -> AgentResult:
+        """Run the agent for a task with the task's model. It reads, but never writes."""
         ...

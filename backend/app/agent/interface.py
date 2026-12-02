@@ -6,9 +6,11 @@ agent reads through the connectors and proposes actions; it never writes to exte
 
 from app.agent.client import PydanticModelClient
 from app.agent.types import (
+    AGENT_TASKS,
     AgentConfigurationError,
     AgentResult,
     AgentStep,
+    AgentTask,
     ModelClient,
     ProposedAction,
     RecordStep,
@@ -22,9 +24,11 @@ def create_model_client(settings: Settings) -> ModelClient:
 
 
 __all__ = [
+    "AGENT_TASKS",
     "AgentConfigurationError",
     "AgentResult",
     "AgentStep",
+    "AgentTask",
     "ModelClient",
     "ProposedAction",
     "RecordStep",

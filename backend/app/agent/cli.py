@@ -15,8 +15,8 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from app.agent.providers import BEDROCK_KEY_NAME, check_model_settings
-from app.agent.types import AgentConfigurationError
+from app.agent.providers import BEDROCK_KEY_NAME, check_model_settings, model_id_for
+from app.agent.types import AGENT_TASKS, AgentConfigurationError
 from app.core.settings import SecretNotFoundError, Settings, get_settings
 
 # AWS regions in EU member states. Zurich (eu-central-2) and London (eu-west-2) are not in the EU.
@@ -43,22 +43,48 @@ def _error_code(error: Exception) -> str:
     return type(error).__name__
 
 
-def check(settings: Settings, client: Any, write: Callable[[str], object]) -> int:
-    write(f"region: {settings.bedrock_region}\nprofile: {settings.bedrock_model}\n")
+def _agreement(client: Any, model_ids: set[str]) -> str:
+    """Whether the Marketplace agreement exists. Without it, AWS refuses every call."""
+    states: list[str] = []
+    for model_id in sorted(model_ids):
+        try:
+            availability = client.get_foundation_model_availability(modelId=model_id)
+            states.append(str(availability["agreementAvailability"]["status"]))
+        except (ClientError, BotoCoreError) as exc:
+            states.append(f"not readable ({_error_code(exc)})")
+    return ", ".join(sorted(set(states)))
+
+
+def _check_profile(client: Any, profile_id: str, write: Callable[[str], object]) -> bool:
+    """True if the profile is readable and routes only to regions in the EU."""
     try:
-        profile = client.get_inference_profile(inferenceProfileIdentifier=settings.bedrock_model)
+        profile = client.get_inference_profile(inferenceProfileIdentifier=profile_id)
     except (ClientError, BotoCoreError) as exc:
         write(f"destinations: not readable ({_error_code(exc)})\n")
-        return 1
+        return False
     arns = [str(model["modelArn"]) for model in profile["models"]]
     regions = {arn.split(":")[_ARN_REGION_INDEX] for arn in arns}
     write(f"status: {profile['status']}\ndestinations: {', '.join(sorted(regions))}\n")
+    write(f"agreement: {_agreement(client, {arn.split('/', 1)[1] for arn in arns})}\n")
+    return bool(regions) and regions <= EU_REGIONS
+
+
+def check(settings: Settings, client: Any, write: Callable[[str], object]) -> int:
+    """Checks the model of every task. Exit code 0 only if all of them stay in the EU."""
+    write(f"region: {settings.bedrock_region}\n")
+    tasks_of: dict[str, list[str]] = {}
+    for task in AGENT_TASKS:
+        tasks_of.setdefault(model_id_for(settings, task), []).append(task)
+    in_eu = True
+    for profile_id, tasks in sorted(tasks_of.items()):
+        write(f"profile: {profile_id} (tasks: {', '.join(tasks)})\n")
+        in_eu = _check_profile(client, profile_id, write) and in_eu
     try:
         retention = str(client.get_account_data_retention()["mode"])
     except (ClientError, BotoCoreError) as exc:
         retention = f"not readable ({_error_code(exc)})"
     write(f"data retention of the account in this region: {retention}\n")
-    if not regions or not regions <= EU_REGIONS:
+    if not in_eu:
         write("result: STOP, not all destinations are in the EU\n")
         return 1
     write("result: all destinations are in the EU\n")
