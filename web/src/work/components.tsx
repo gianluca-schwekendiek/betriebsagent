@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import type { ActionArgs, ApprovalAction, TicketArgs } from '../api/client'
+import type { ActionArgs, TicketArgs } from '../api/client'
+import { changeRows } from './actions'
 import { revealHidden } from './hidden'
-import { FIELD, TICKET_STATUS, URGENCY } from './labels'
+import { FIELD, URGENCY } from './labels'
 
 /** Shows a complete text, never as HTML. Hidden characters are shown as their code. */
 export function PlainText({ text }: { text: string }) {
@@ -58,27 +59,7 @@ export function TicketValues({ args, before }: { args: TicketArgs; before?: Tick
   )
 }
 
-/** Label and shown value of every field of an action other than creating a ticket. */
-function changeRows(args: Exclude<ActionArgs, TicketArgs>): [string, string][] {
-  if ('text' in args) {
-    return [
-      ['Ticket', args.ticket_id],
-      ['Kommentar', args.text],
-    ]
-  }
-  if ('status' in args) {
-    return [
-      ['Ticket', args.ticket_id],
-      ['Neuer Status', TICKET_STATUS[args.status]],
-    ]
-  }
-  return [
-    ['Ticket', args.ticket_id],
-    ['Zuständig', `${args.assignee_name} (${args.assignee_id})`],
-  ]
-}
-
-/** All values of an action. With efore, changed values also show the proposed value. */
+/** All values of an action. With `before`, changed values also show the proposed value. */
 export function ActionValues({ args, before }: { args: ActionArgs; before?: ActionArgs | undefined }) {
   if ('subject' in args) {
     return <TicketValues args={args} before={before !== undefined && 'subject' in before ? before : undefined} />
@@ -102,15 +83,6 @@ export function ActionValues({ args, before }: { args: ActionArgs; before?: Acti
       })}
     </dl>
   )
-}
-
-/** One line about the action, for lists. */
-export function actionSummary(approval: ApprovalAction): string {
-  const args = approval.proposed_args
-  if ('subject' in args) return args.subject
-  return changeRows(args)
-    .map(([label, shown]) => `${label}: ${shown}`)
-    .join(' · ')
 }
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {

@@ -1,7 +1,8 @@
 import { Link, useParams } from 'react-router'
 import type { CaseEvent } from '../api/client'
 import { Alert } from '../components/ui'
-import { actionSummary, Field, Panel, PlainText, TestDataNote } from '../work/components'
+import { actionSummary } from '../work/actions'
+import { Field, Panel, PlainText, TestDataNote } from '../work/components'
 import { APPROVAL_STATUS, CASE_STATUS, eventLabel, formatTime } from '../work/labels'
 import { useCase } from '../work/queries'
 
