@@ -69,6 +69,16 @@ it('shows the messages as plain text with their sources', async () => {
   expect(screen.getByText(/KI-Assistent/)).toBeInTheDocument()
 })
 
+it('formats only the answers of the AI as Markdown', async () => {
+  const own = message({ role: 'user', kind: 'request', text: 'Bitte **so** lassen' })
+  const answer = message({ text: 'Bis **50 Euro netto** [Q1]' })
+  renderApp('/chat/c1', {
+    'GET /api/conversations/c1': () => ({ body: conversation({ messages: [own, answer] }) }),
+  })
+  expect((await screen.findByText('50 Euro netto')).tagName).toBe('STRONG')
+  expect(screen.getByText('Bitte **so** lassen')).toBeInTheDocument()
+})
+
 it('waits while the AI is working', async () => {
   renderApp('/chat/c1', { 'GET /api/conversations/c1': () => ({ body: conversation({ busy: true }) }) })
   expect(await screen.findByRole('status')).toHaveTextContent('Die KI arbeitet')

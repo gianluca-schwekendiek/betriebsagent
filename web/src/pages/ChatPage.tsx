@@ -6,6 +6,7 @@ import { Alert, Button } from '../components/ui'
 import { ActionValues, Panel, PlainText } from '../work/components'
 import { DecisionControls } from '../work/decision'
 import { APPROVAL_STATUS, formatTime } from '../work/labels'
+import { MarkdownText } from '../work/markdown'
 import { useApproval, useConversation, useConversations, useReloadWork, useSlackLink } from '../work/queries'
 
 /** Shown before the first message: every channel says that an AI answers. */
@@ -110,9 +111,14 @@ function Message({ message }: { message: ChatMessage }) {
         {own ? 'Du' : 'KI-Assistent'}
         {label !== undefined && ` · ${label}`} · {formatTime(message.created_at)}
       </p>
-      <p className="mt-1 text-sm">
-        <PlainText text={message.text} />
-      </p>
+      {/* Only answers of the model are Markdown; own messages and fixed texts are shown as they are. */}
+      {message.role === 'agent' && message.kind === 'answer' ? (
+        <MarkdownText text={message.text} />
+      ) : (
+        <p className="mt-1 text-sm">
+          <PlainText text={message.text} />
+        </p>
+      )}
       {message.sources.length > 0 && (
         <ul className="mt-2 text-xs text-slate-600">
           {message.sources.map((source) => (
