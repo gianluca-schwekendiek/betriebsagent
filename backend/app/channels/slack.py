@@ -11,6 +11,7 @@ import contextlib
 import json
 import logging
 import re
+import time
 import unicodedata
 import uuid
 from collections.abc import Callable
@@ -39,6 +40,7 @@ from app.channels.links import SlackLinks
 from app.channels.render import AI_NOTICE, describe
 from app.channels.service import ConversationService
 from app.channels.types import (
+    AccountNotActiveError,
     ConversationBusyError,
     ConversationNotFoundError,
     InvalidMessageError,
@@ -58,6 +60,16 @@ CHANGE: Final = "approval_change"
 CHANGE_VIEW: Final = "approval_change"
 
 _SECTION_LIMIT: Final = 3_000
+# Delivery: at most this many replies per round; Slack allows about one message per second and
+# channel. Temporary errors pause the delivery.
+_DELIVERY_BATCH: Final = 10
+_RATE_LIMITED: Final = 429
+_SERVER_ERROR: Final = 500
+_DEFAULT_PAUSE: Final = 30.0
+_TEMPORARY_ERRORS: Final = frozenset(
+    {"ratelimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout"}
+)
+_RECONNECT_SECONDS: Final = 30.0
 _REF_PARTS: Final = 4
 _INPUT_LIMIT: Final = 3_000
 _LINK_COMMAND: Final = re.compile(r"^\s*verbinden\s+([A-Za-z0-9 -]{8,12})\s*$", re.IGNORECASE)
@@ -325,6 +337,7 @@ class SlackChannel:
         self._auth = auth
         self._approvals = approvals
         self._wake = wake
+        self._paused_until = 0.0
         app.event("message")(self._on_message)
         app.action(APPROVE)(self._on_approve)
         app.action(REJECT)(self._on_reject)
@@ -434,15 +447,22 @@ class SlackChannel:
                 place.thread,
                 "Die Nachricht ist leer, zu lang oder enthält ungültige Zeichen.",
             )
+        except AccountNotActiveError:
+            await self._say(place.channel, place.thread, "Dein Konto ist nicht aktiv.")
         except MessageConflictError, ConversationNotFoundError:
             log.warning("slack message not accepted")
 
     # ----- delivery -----------------------------------------------------------------
 
     async def deliver_once(self) -> int:
-        """Send the replies that are not in Slack yet. At least once: after a crash, again."""
+        """Send the replies that are not in Slack yet. At least once: after a crash, again.
+
+        A rate limit or a server error of Slack pauses the delivery; the replies stay queued.
+        """
+        if time.monotonic() < self._paused_until:
+            return 0
         sent = 0
-        for outgoing in await self._conversations.undelivered("slack"):
+        for outgoing in await self._conversations.undelivered("slack", _DELIVERY_BATCH):
             place = SlackPlace.parse(outgoing.external_ref)
             if place is None:
                 await self._conversations.mark_delivered(outgoing.message_id, None)
@@ -456,6 +476,11 @@ class SlackChannel:
                     blocks=message_blocks(outgoing, approval, self._origin),
                 )
             except SlackApiError as exc:
+                pause = _retry_after(exc)
+                if pause is not None:
+                    log.warning("slack delivery paused seconds=%s", pause)
+                    self._paused_until = time.monotonic() + pause
+                    break
                 # Slack refused the message itself; sending it again would not help.
                 log.error("slack delivery refused error=%s", exc.response.get("error"))
                 await self._conversations.mark_delivered(outgoing.message_id, None)
@@ -652,6 +677,22 @@ class SlackChannel:
                 )
 
 
+def _retry_after(error: SlackApiError) -> float | None:
+    """Seconds to wait for a temporary error of Slack; None if Slack refused the message."""
+    status = error.response.status_code
+    if status == _RATE_LIMITED:
+        header = error.response.headers.get("Retry-After") or error.response.headers.get(
+            "retry-after"
+        )
+        try:
+            return max(float(header), 1.0) if header is not None else _DEFAULT_PAUSE
+        except ValueError:
+            return _DEFAULT_PAUSE
+    if status >= _SERVER_ERROR or error.response.get("error") in _TEMPORARY_ERRORS:
+        return _DEFAULT_PAUSE
+    return None
+
+
 def _may_chat(decider: Decider) -> bool:
     """The same people as in the web chat (0026, 0031)."""
     return may_decide(CREATE_TICKET, decider)
@@ -700,6 +741,7 @@ class SlackRuntime:
         self._wake = wake
         self._interval_seconds = interval_seconds
         self._handler: AsyncSocketModeHandler | None = None
+        self._connecting: asyncio.Task[None] | None = None
         self._task: asyncio.Task[None] | None = None
 
     @property
@@ -723,19 +765,29 @@ class SlackRuntime:
             wake=self._wake,
         )
         self._handler = AsyncSocketModeHandler(app, app_token)
-        # Without a connection, the API still starts; the handler keeps trying to connect.
-        try:
-            # Bolt declares no types for these two methods.
-            await self._handler.connect_async()  # type: ignore[no-untyped-call]
-        except Exception as exc:  # Slack not reachable or token refused
-            log.error("slack connection failed error=%s", type(exc).__name__)
+        # Without a connection, the API still starts; the connection is tried again in the
+        # background until it works. Sending replies does not need it.
+        self._connecting = asyncio.create_task(self._connect_forever(self._handler))
         self._task = asyncio.create_task(self._deliver_forever(channel))
 
+    async def _connect_forever(self, handler: AsyncSocketModeHandler) -> None:
+        while True:
+            try:
+                # Bolt declares no types for these two methods.
+                await handler.connect_async()  # type: ignore[no-untyped-call]
+            except Exception as exc:  # Slack not reachable or token refused
+                log.error("slack connection failed error=%s", type(exc).__name__)
+                await asyncio.sleep(_RECONNECT_SECONDS)
+            else:
+                log.info("slack connected")
+                return
+
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
+        for task in (self._connecting, self._task):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         if self._handler is not None:
             with contextlib.suppress(Exception):
                 await self._handler.close_async()  # type: ignore[no-untyped-call]

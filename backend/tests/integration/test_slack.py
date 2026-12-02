@@ -43,6 +43,8 @@ class FakeSlack:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self._ts = 0
+        # Answers for the next calls of chat.postMessage: HTTP status and Slack error code.
+        self.failures: list[tuple[int, str]] = []
 
     async def handle(self, request: web.Request) -> web.Response:
         method = request.match_info["method"]
@@ -55,6 +57,10 @@ class FakeSlack:
             return web.json_response(
                 {"ok": True, "user_id": "UBOT", "bot_id": "BBOT", "team_id": TEAM, "user": "bot"}
             )
+        if method == "chat.postMessage" and self.failures:
+            status, error = self.failures.pop(0)
+            headers = {"Retry-After": "1"} if status == 429 else {}
+            return web.json_response({"ok": False, "error": error}, status=status, headers=headers)
         self._ts += 1
         return web.json_response({"ok": True, "ts": f"1700000001.{self._ts:06d}"})
 
@@ -398,3 +404,33 @@ async def test_change_by_dialog(slack: Slack, fake: tuple[FakeSlack, AsyncWebCli
         "Neuer Betreff",
         "low",
     )
+
+
+async def test_a_rate_limit_pauses_the_delivery_without_losing_replies(
+    slack: Slack, fake: tuple[FakeSlack, AsyncWebClient]
+) -> None:
+    await slack.link(await slack.person())
+    slack.world.model.result = ANSWER
+    await slack.message("Frage?", ts="8.1")
+    await slack.world.step()
+    await slack.conversations.follow_once()
+    fake[0].failures = [(429, "ratelimited")]
+    assert await slack.channel.deliver_once() == 0
+    assert len(await slack.conversations.undelivered("slack")) == 2
+    # Still paused: nothing is sent.
+    assert await slack.channel.deliver_once() == 0
+    slack.channel._paused_until = 0.0
+    assert await slack.channel.deliver_once() == 2
+    assert await slack.conversations.undelivered("slack") == []
+
+
+async def test_a_refused_reply_is_given_up(
+    slack: Slack, fake: tuple[FakeSlack, AsyncWebClient]
+) -> None:
+    await slack.link(await slack.person())
+    await slack.message("Hallo", ts="9.1")
+    await slack.world.step()
+    await slack.conversations.follow_once()
+    fake[0].failures = [(200, "channel_not_found")]
+    assert await slack.channel.deliver_once() == 1
+    assert await slack.conversations.undelivered("slack") == []
