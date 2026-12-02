@@ -6,6 +6,7 @@ import { ApprovalPage } from './pages/ApprovalPage'
 import { ApprovalsPage } from './pages/ApprovalsPage'
 import { CasePage } from './pages/CasePage'
 import { CasesPage } from './pages/CasesPage'
+import { ChatPage, ConversationPage } from './pages/ChatPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -38,6 +39,8 @@ export const routes: RouteObject[] = [
         ),
       },
       { path: '/', element: signedIn(<HomePage />) },
+      { path: '/chat', element: signedIn(<ChatPage />) },
+      { path: '/chat/:id', element: signedIn(<ConversationPage />) },
       { path: '/freigaben', element: signedIn(<ApprovalsPage />) },
       { path: '/freigaben/:id', element: signedIn(<ApprovalPage />) },
       { path: '/vorgaenge', element: signedIn(<CasesPage />) },

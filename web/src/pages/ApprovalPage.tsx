@@ -1,11 +1,30 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { api, type Approval, type Decision, type Execution, type TicketArgs } from '../api/client'
+import {
+  api,
+  type Approval,
+  type AssignArgs,
+  type CommentArgs,
+  type Decision,
+  type Execution,
+  type StatusArgs,
+  type TicketArgs,
+  type TicketStatus,
+} from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { Field, Panel, PlainText, TicketValues } from '../work/components'
-import { APPROVAL_STATUS, FIELD, formatTime, OUTCOME, URGENCY } from '../work/labels'
-import { useApproval, useReloadWork } from '../work/queries'
+import { ActionValues, Field, Panel, PlainText, TicketValues } from '../work/components'
+import {
+  ACTION_DONE,
+  ACTION_TITLE,
+  APPROVAL_STATUS,
+  FIELD,
+  formatTime,
+  OUTCOME,
+  TICKET_STATUS,
+  URGENCY,
+} from '../work/labels'
+import { useApproval, useReloadWork, useTicketOptions } from '../work/queries'
 
 const INPUT = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2'
 const LABEL = 'block text-sm text-slate-700'
@@ -96,6 +115,105 @@ function EditForm(props: {
   )
 }
 
+type ChangeArgs = CommentArgs | StatusArgs | AssignArgs
+
+/** Change form for comments, status changes and assignments. */
+function ChangeForm(props: {
+  initial: ChangeArgs
+  disabled: boolean
+  onSubmit: (args: ChangeArgs) => void
+  onCancel: () => void
+}) {
+  const [args, setArgs] = useState<ChangeArgs>(props.initial)
+  const options = useTicketOptions()
+  const assignees = options.data?.assignees ?? []
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit(args)
+      }}
+    >
+      <label className={LABEL}>
+        Ticket
+        <input
+          className={INPUT}
+          value={args.ticket_id}
+          maxLength={64}
+          required
+          onChange={(event) => setArgs({ ...args, ticket_id: event.target.value })}
+        />
+      </label>
+      {'text' in args && (
+        <label className={LABEL}>
+          Kommentar
+          <textarea
+            className={INPUT}
+            rows={6}
+            value={args.text}
+            maxLength={20000}
+            required
+            onChange={(event) => setArgs({ ...args, text: event.target.value })}
+          />
+        </label>
+      )}
+      {'status' in args && (
+        <label className={LABEL}>
+          Neuer Status
+          <select
+            className={INPUT}
+            value={args.status}
+            onChange={(event) => setArgs({ ...args, status: event.target.value as TicketStatus })}
+          >
+            {Object.entries(TICKET_STATUS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {'assignee_id' in args && (
+        <label className={LABEL}>
+          Zuständig
+          <select
+            className={INPUT}
+            value={args.assignee_name}
+            onChange={(event) => {
+              const found = assignees.find((person) => person.name === event.target.value)
+              if (found !== undefined) setArgs({ ...args, assignee_name: found.name, assignee_id: found.id })
+            }}
+          >
+            {!assignees.some((person) => person.name === args.assignee_name) && (
+              <option value={args.assignee_name}>{args.assignee_name}</option>
+            )}
+            {assignees.map((person) => (
+              <option key={person.name} value={person.name}>
+                {person.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {options.error !== null && <Alert>{options.error.message}</Alert>}
+      <div className="rounded-md border border-slate-300 p-3">
+        <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
+        <ActionValues args={args} before={props.initial} />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button type="submit" disabled={props.disabled}>
+          Geänderte Werte freigeben
+        </Button>
+        <Button type="button" disabled={props.disabled} onClick={props.onCancel}>
+          Abbrechen
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 function DecisionPanel({ approval }: { approval: Approval }) {
   // The version on screen when editing started: a newer proposal is refused by the server.
   const [editing, setEditing] = useState<Approval | null>(null)
@@ -129,8 +247,15 @@ function DecisionPanel({ approval }: { approval: Approval }) {
             Ablehnen
           </Button>
         </div>
-      ) : (
+      ) : editing.action === 'create_ticket' ? (
         <EditForm
+          initial={editing.proposed_args}
+          disabled={disabled}
+          onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
+          onCancel={() => setEditing(null)}
+        />
+      ) : (
+        <ChangeForm
           initial={editing.proposed_args}
           disabled={disabled}
           onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
@@ -142,8 +267,11 @@ function DecisionPanel({ approval }: { approval: Approval }) {
 }
 
 function ResolutionPanel({ approval, execution }: { approval: Approval; execution: Execution }) {
+  const args = approval.approved_args ?? approval.proposed_args
+  const done = ACTION_DONE[approval.action]
   const [resolution, setResolution] = useState<'executed' | 'not_executed'>('executed')
-  const [externalId, setExternalId] = useState('')
+  // Changes of an existing ticket: its number is already known.
+  const [externalId, setExternalId] = useState('ticket_id' in args ? args.ticket_id : '')
   const [reason, setReason] = useState('')
   const reload = useReloadWork()
   const resolve = useMutation({
@@ -159,7 +287,7 @@ function ResolutionPanel({ approval, execution }: { approval: Approval; executio
   return (
     <Panel title="Unklares Ergebnis klären">
       <p className="mb-3 text-sm text-slate-700">
-        Es ist nicht sicher, ob das Ticket angelegt wurde. Bitte in {approval.system} nachsehen, frühestens ab{' '}
+        Es ist nicht sicher, {done.check}. Bitte in {approval.system} nachsehen, frühestens ab{' '}
         {formatTime(execution.deadline_at)}. Deine Angabe schreibt nichts in das System. Für einen neuen Versuch ist
         eine neue Anfrage nötig.
       </p>
@@ -178,8 +306,8 @@ function ResolutionPanel({ approval, execution }: { approval: Approval; executio
             value={resolution}
             onChange={(event) => setResolution(event.target.value as typeof resolution)}
           >
-            <option value="executed">Das Ticket wurde angelegt</option>
-            <option value="not_executed">Das Ticket wurde nicht angelegt</option>
+            <option value="executed">{done.done}</option>
+            <option value="not_executed">{done.notDone}</option>
           </select>
         </label>
         {resolution === 'executed' && (
@@ -264,7 +392,7 @@ export function ApprovalPage() {
 
   return (
     <>
-      <Panel title="Ticket anlegen">
+      <Panel title={ACTION_TITLE[approval.action]}>
         {query.error !== null && <Alert>Nicht aktuell: {query.error.message}</Alert>}
         <dl className="grid gap-x-4 sm:grid-cols-2">
           <Field label="Zielsystem">{approval.system}</Field>
@@ -285,7 +413,7 @@ export function ApprovalPage() {
         <h3 className="mt-4 text-sm font-semibold">
           {approval.approved_args === null ? 'Vorgeschlagene Werte' : 'Freigegebene Werte'}
         </h3>
-        <TicketValues args={approval.approved_args ?? approval.proposed_args} before={approval.proposed_args} />
+        <ActionValues args={approval.approved_args ?? approval.proposed_args} before={approval.proposed_args} />
         <h3 className="mt-4 text-sm font-semibold">Begründung der KI (ungeprüft)</h3>
         <p className="text-sm">
           <PlainText text={approval.reason} />

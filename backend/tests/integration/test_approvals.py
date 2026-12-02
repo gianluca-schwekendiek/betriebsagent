@@ -141,10 +141,11 @@ async def _unknown(database: Database, approvals: ApprovalService) -> ApprovalIn
 
 
 def test_rules_use_the_codes_of_the_auth_module() -> None:
-    rule = ACTION_RULES[CREATE_TICKET]
-    assert rule.area == AREA_SUPPORT
-    assert rule.roles == {ROLE_EMPLOYEE, ROLE_MANAGEMENT}
-    assert rule.systems == {"mock-tickets"}
+    for rule in ACTION_RULES.values():
+        assert rule.area == AREA_SUPPORT
+        assert rule.roles == {ROLE_EMPLOYEE, ROLE_MANAGEMENT}
+        # Only one of them at a time: the one in TICKET_SYSTEM (tests in test_ticket_actions.py).
+        assert rule.systems == {"mock-tickets", "jira"}
 
 
 async def test_proposal_is_stored_with_an_event(

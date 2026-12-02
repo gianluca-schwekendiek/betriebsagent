@@ -3,6 +3,7 @@ import { useSession } from '../auth/session'
 
 const PAGES = [
   { to: '/', label: 'Start' },
+  { to: '/chat', label: 'Chat' },
   { to: '/freigaben', label: 'Freigaben' },
   { to: '/vorgaenge', label: 'Vorgänge' },
 ]

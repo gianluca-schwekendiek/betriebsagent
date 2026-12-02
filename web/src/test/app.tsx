@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
-import type { Approval, CaseDetail, Execution, TicketArgs } from '../api/client'
+import type { Approval, ApprovalAction, ApprovalCommon, CaseDetail, Execution, TicketArgs } from '../api/client'
 import { routes } from '../router'
 
 export const ARGS: TicketArgs = {
@@ -14,15 +14,27 @@ export const ARGS: TicketArgs = {
   contact_id: null,
 }
 
-export function approval(changes: Partial<Approval> = {}): Approval {
+type CreateApproval = Extract<Approval, { action: 'create_ticket' }>
+
+/** An approval to create a ticket. */
+export function approval(changes: Partial<CreateApproval> = {}): Approval {
+  return { ...common(), action: 'create_ticket', proposed_args: ARGS, approved_args: null, ...changes }
+}
+
+/** An approval of another action, given with its arguments. */
+export function changeApproval(
+  action: Exclude<ApprovalAction, { action: 'create_ticket' }>,
+  changes: Partial<ApprovalCommon> = {},
+): Approval {
+  return { ...common(), ...action, ...changes }
+}
+
+function common(): ApprovalCommon {
   return {
     id: 'a1',
     case_id: 'c1',
-    action: 'create_ticket',
     action_version: 1,
     system: 'mock-tickets',
-    proposed_args: ARGS,
-    approved_args: null,
     fingerprint: 'f'.repeat(64),
     reason: 'Es gibt noch kein Ticket.',
     status: 'pending',
@@ -34,7 +46,6 @@ export function approval(changes: Partial<Approval> = {}): Approval {
     execute_until: null,
     execution: null,
     can_decide: true,
-    ...changes,
   }
 }
 

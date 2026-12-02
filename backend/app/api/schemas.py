@@ -88,6 +88,18 @@ class ResolutionCreateRequest(_Strict):
     external_id: str | None = Field(default=None, max_length=64)
 
 
+class AssigneeResponse(BaseModel):
+    name: str
+    id: str
+
+
+class TicketOptionsResponse(BaseModel):
+    """What the change forms may offer: the configured system and the people to assign to."""
+
+    ticket_system: str
+    assignees: list[AssigneeResponse]
+
+
 class ExecutionResponse(BaseModel):
     started_at: datetime
     deadline_at: datetime
@@ -167,3 +179,54 @@ class CaseDetailResponse(CaseResponse):
     answer_sources: list[SourceResponse]
     approvals: list[ApprovalResponse]
     events: list[EventResponse]
+
+
+class MessageCreateRequest(_Strict):
+    # Chosen by the client, so sending the message twice adds it only once.
+    request_id: uuid.UUID
+    text: str = Field(min_length=1, max_length=MAX_REQUEST_LENGTH)
+
+
+class MessageSourceResponse(BaseModel):
+    label: str
+    title: str
+    heading: str
+    source: str
+
+
+class MessageResponse(BaseModel):
+    id: uuid.UUID
+    role: Literal["user", "agent"]
+    # user: request; agent: notice, answer, proposal, result, handover or error.
+    kind: str
+    text: str
+    sources: list[MessageSourceResponse]
+    case_id: uuid.UUID | None
+    approval_id: uuid.UUID | None
+    created_at: datetime
+
+
+class ConversationSummaryResponse(BaseModel):
+    id: uuid.UUID
+    channel: Literal["web", "slack"]
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConversationResponse(ConversationSummaryResponse):
+    busy: bool
+    messages: list[MessageResponse]
+
+
+class SlackLinkResponse(BaseModel):
+    """`enabled`: Slack is set up; `linked`: the Slack account of this person is linked."""
+
+    enabled: bool
+    linked: bool
+    linked_at: datetime | None
+
+
+class LinkCodeResponse(BaseModel):
+    code: str
+    expires_at: datetime

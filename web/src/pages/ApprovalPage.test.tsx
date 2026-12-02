@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Approval } from '../api/client'
-import { approval, ARGS, execution, renderApp } from '../test/app'
+import { approval, ARGS, changeApproval, execution, renderApp } from '../test/app'
 
 const PATH = '/freigaben/a1'
 const GET = 'GET /api/approvals/a1'
@@ -167,4 +167,74 @@ it('shows a late result next to the resolution and nothing left to resolve', asy
   expect(screen.getByText(/Nach der Klärung kam noch ein Ergebnis/)).toBeInTheDocument()
   expect(screen.getByText('T-9')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Ergebnis eintragen' })).not.toBeInTheDocument()
+})
+
+const OPTIONS = 'GET /api/ticket-options'
+const PEOPLE = {
+  ticket_system: 'mock-tickets',
+  assignees: [
+    { name: 'support-1', id: 'support-1' },
+    { name: 'support-2', id: 'support-2' },
+  ],
+}
+
+it('shows a comment with its title and sends a changed text', async () => {
+  const comment = changeApproval({
+    action: 'comment_ticket',
+    proposed_args: { ticket_id: 'T-5001', text: 'Wir prüfen das.' },
+    approved_args: null,
+  })
+  const sent = renderApproval(comment, { [DECIDE]: () => ({ body: comment }), [OPTIONS]: () => ({ body: PEOPLE }) })
+  expect(await screen.findByRole('heading', { name: 'Ticket kommentieren' })).toBeInTheDocument()
+  expect(screen.getByText('Wir prüfen das.')).toBeInTheDocument()
+  await userEvent.click(await button('Ändern'))
+  const text = screen.getByLabelText('Kommentar')
+  await userEvent.clear(text)
+  await userEvent.type(text, 'Erledigt.')
+  const preview = screen.getByText('Genau diese Werte werden freigegeben').parentElement as HTMLElement
+  expect(within(preview).getByText('Kommentar (geändert)')).toBeInTheDocument()
+  await userEvent.click(await button('Geänderte Werte freigeben'))
+  await waitFor(() =>
+    expect(sent[0]?.body).toEqual({
+      kind: 'change',
+      fingerprint: 'f'.repeat(64),
+      args: { ticket_id: 'T-5001', text: 'Erledigt.' },
+    }),
+  )
+})
+
+it('offers only listed people and sends name and id together', async () => {
+  const assign = changeApproval({
+    action: 'assign_ticket',
+    proposed_args: { ticket_id: 'T-5001', assignee_name: 'support-1', assignee_id: 'support-1' },
+    approved_args: null,
+  })
+  const sent = renderApproval(assign, { [DECIDE]: () => ({ body: assign }), [OPTIONS]: () => ({ body: PEOPLE }) })
+  expect(await screen.findByText('support-1 (support-1)')).toBeInTheDocument()
+  await userEvent.click(await button('Ändern'))
+  const person = screen.getByLabelText('Zuständig')
+  await waitFor(() => expect(within(person).getAllByRole('option')).toHaveLength(2))
+  await userEvent.selectOptions(person, 'support-2')
+  await userEvent.click(await button('Geänderte Werte freigeben'))
+  await waitFor(() =>
+    expect(sent[0]?.body).toMatchObject({
+      args: { ticket_id: 'T-5001', assignee_name: 'support-2', assignee_id: 'support-2' },
+    }),
+  )
+})
+
+it('names the status change when its outcome is unclear and knows the ticket number', async () => {
+  const status = changeApproval(
+    {
+      action: 'set_ticket_status',
+      proposed_args: { ticket_id: 'T-5001', status: 'closed' },
+      approved_args: { ticket_id: 'T-5001', status: 'closed' },
+    },
+    { status: 'approved', execution: execution() },
+  )
+  renderApproval(status)
+  expect(await screen.findByText(/ob der Status geändert wurde/)).toBeInTheDocument()
+  expect(screen.getByRole('option', { name: 'Der Status wurde geändert' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Ticketnummer')).toHaveValue('T-5001')
+  expect(screen.getByText('erledigt')).toBeInTheDocument()
 })

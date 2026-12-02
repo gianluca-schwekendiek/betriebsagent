@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
+Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
 
 ## Meilensteine
 
@@ -9,8 +9,8 @@ Stand: 02.12.2026 · Phase 1 · Branch `m4-knowledge`
 | 1 | Fundament | abgeschlossen; PR #1 gemergt | siehe „Nachweis Meilenstein 1“ |
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
-| 4 | Wissen | Abnahme belegt, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 als Entwurf | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | offen | – |
+| 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
+| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack- und Jira-Test bestanden; offen: optional Bedrock-Test, PR und Merge | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -90,6 +90,8 @@ Nicht geprüft: Haiku 5.5 mit echtem Aufruf, die übrigen Punkte aus Entscheidun
 
 ## Nachweis Meilenstein 4
 
+**Abgeschlossen:** PR #5 gemergt am 02.12.2026.
+
 ### Echter Bedrock-Test (02.12.2026)
 
 Nach `docs/BEDROCK.md` Abschnitt 7, mit Testdaten und kurzlebigem API-Schlüssel. Embeddings mit Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) in `eu-central-1`, Antworten mit Claude Haiku 4.5 (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`) für die Aufgabe `support`:
@@ -120,15 +122,66 @@ Abnahmekriterium laut Plan: Geänderte und gelöschte Dokumente stimmen nach ein
 
 Nicht geprüft: Haiku 5.5 mit Wissenssuche und die Bedienung am Handy.
 
+## Nachweis Meilenstein 5
+
+Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mit dem Testmodell und `TICKET_SYSTEM=mock-tickets`. Branch `m5-ticket-triage`, nicht gepusht.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 9 von 9 Contracts (neu: nur `channels` importiert Slack); mypy ohne Befund (173 Dateien); pytest 657 passed ohne Warnungen; oxlint 0/0; Vitest 81 passed |
+| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 45 passed, davon 9 neu im Web-Chat: Wissensfrage mit Quelle `[Q1]`; Rückfrage, Ticketnummer, Statuswechsel nach Freigabe; Kommentar genau einmal; Zuweisung mit ID aus der Liste; neues Ticket genau einmal; Ablehnung ohne Schreiben; Mensch auf Wunsch; Inhalte für andere unsichtbar; Löschung der Person entfernt die Unterhaltungen |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 10 Befehle mit Exit 0; `T-5106` genau einmal, Verlauf vollständig (vor den Korrekturen aus dem Review, die nur `channels` betreffen) |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0 (ebenso) |
+| Slack ohne Slack | Teil von `dev check` (`test_slack.py`) | Bolt bekommt Ereignisse wie im Socket Mode, ein lokaler Server spielt die Web-API: Verknüpfen per Code, Direktnachricht, Antwort im Thread als reiner Text (`<!channel>` wird maskiert), doppeltes Ereignis, Fortsetzung im Thread, Freigeben, Ablehnen, Dialog mit ungültigem und gültigem Wert, Klick ohne Verknüpfung, veralteter Fingerabdruck, Rate-Limit ohne Verlust, endgültige Ablehnung durch Slack |
+| Tageskostengrenze | Teil von `dev check` | Grenze erreicht, unbekannte Kosten, Ersatzpreise, Testmodell ausgenommen; `api` startet im Modus `bedrock` ohne Betrag nicht |
+| Review des Branches | unabhängige Prüfung aller Änderungen, jeder Befund im Code nachvollzogen | keine Lücke bei Rechten, Sichtbarkeit, Slack-Markup oder doppeltem Schreiben. Behoben: Zustellschleife las nur 200 offene Nachrichten; Slack-Antworten gingen bei Rate-Limit verloren; Nachrichten wurden außerhalb der Kontosperre gespeichert; Wettlauf bei zwei Nachrichten eines neuen Threads; `CHAT_HISTORY_MESSAGES=0`; erster Slack-Verbindungsaufbau ohne Wiederholung. Für jeden Punkt gibt es einen Test |
+| Tests erkennen Fehler | fünf Fehler absichtlich eingebaut, `docker compose run --rm dev test`, danach zurückgesetzt | 10 Tests schlagen fehl, mindestens einer je Fehler: Systemregel entfernt (5), Slack-Maskierung aus (2), Zustellschleife nur eine Seite (1), Rechteprüfung im Chat entfernt (1), Chat-Inhalte für alle sichtbar (1). Danach wieder 657 passed |
+
+### Echter Slack-Test (02.12.2026)
+
+Nach `docs/SLACK.md`, in deinem Workspace, mit dem Testmodell und `TICKET_SYSTEM=mock-tickets`. Die App ist aus dem Manifest angelegt, die Tokens sind mit `slack-key` eingegeben. Belegt mit dem Log von `api` und den Tabellen `channels.messages`, `approvals.approvals` und `audit.case_events`. Uhrzeiten in UTC.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Verbindung | Nach dem Neustart von `api` zeigt das Log `slack connected` (16:42, nach dem Neubau wieder um 17:04) |
+| Konto verknüpfen | Code aus der Web-UI als `mitarbeiter@beispiel.test`, in Slack `verbinden <Code>`: genau eine Verknüpfung in `channels.slack_links`, die App bestätigt sie mit dem KI-Hinweis |
+| Frage | „Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?“: Die App antwortet im Thread zuerst mit dem KI-Hinweis, dann mit der Antwort des Testmodells mit `[Q1]`. Vorgang `answered` |
+| Freigeben per Button | „Kommentiere T-5008: Test aus Slack“: Das Testmodell liest das Ticket, schlägt `comment_ticket` für `mock-tickets` vor, freigegeben um 16:50:06. Danach ist der Kommentar genau einmal ausgeführt (`execution.executed` ok), und im Thread steht „Erledigt: …“ |
+| Ablehnen per Button | zwei Vorschläge abgelehnt (16:53): Status `rejected`, keine Ausführung, im Thread steht die Übergabe an einen Menschen |
+| Rückfrage im Thread | „Weise T-5008 zu“ führt zur Rückfrage „Wem soll ich das Ticket zuweisen?“. „an support-1“ im selben Thread führt zum Vorschlag `assign_ticket`, freigegeben um 17:05:29 und genau einmal ausgeführt. Seit dem Neubau steht kein `POST /api/approvals` im Log von `api`: Die Freigabe kam aus Slack |
+| Zustellung | alle 12 Antworten der App in Slack zugestellt (`delivered_at` gesetzt) |
+
+Im Test gefunden und behoben:
+- `92f9124`: Nach `slack-key` startete `docker compose up -d --wait --no-deps api` den laufenden Container nicht neu. `api` lief deshalb ohne Tokens weiter. `docs/SLACK.md`, die Befehlstabelle und die Ausgabe von `slack-key` nennen jetzt `… up -d --wait --no-deps --force-recreate api`.
+- `febd518`: Das Testmodell bestimmte die Absicht aus allen Nachrichten der Unterhaltung. Eine Antwort im Thread („Weise T-5008 zu“) bekam deshalb den Kommentar der erledigten Anfrage davor. Es liest jetzt nur die offene Anfrage. Drei neue Unit-Tests decken das ab, darunter genau dieser Ablauf. Ein echtes Modell war nicht betroffen.
+- Prüfung nach den Korrekturen: `docker compose run --rm dev lint`, `… dev typecheck` und `… dev test` mit Exit 0; pytest 660 passed, Vitest 81 passed. Danach `docker compose up -d --wait --build` und `docker compose run --rm e2e` mit Exit 0, 45 passed; Slack danach wieder verbunden.
+
+In echtem Slack nicht geprüft: der Dialog **Ändern** (keine Freigabe mit geänderten Werten), ein veralteter Button und ein Konto ohne Rechte. Diese Fälle decken die Tests in `test_slack.py` ohne echtes Slack ab.
+
+### Echter Jira-Test (02.12.2026)
+
+Im Bereich Softtesting (`SCRUM`), mit dem Testmodell. Eingestellt waren `TICKET_SYSTEM=jira` und `TICKET_ASSIGNEES` mit einem Eintrag `tester` (Jira-Account-ID). Jede Änderung ist eine eigene Unterhaltung im **Web-Chat**, freigegeben auf der Freigabeseite der Web-UI. Danach wurde `SCRUM-7` („M2-Abnahme“) mit `docker compose exec api python -m app.connectors.cli get-ticket --system jira SCRUM-7` aus Jira gelesen. Vorher war es offen, niemandem zugewiesen und ohne Kommentar. Uhrzeiten in UTC.
+
+| Nachricht im Web-Chat | Freigabe | Jira danach |
+| --- | --- | --- |
+| „Kommentiere SCRUM-7: Kommentar aus dem M5-Test“ | `comment_ticket`, Text vor der Freigabe geändert (`approved_with_changes`), 19:28:10 | genau ein Kommentar: „Kommentar aus dem M5-Test + Änderung“ |
+| „Setze SCRUM-7 auf in Bearbeitung“ | `set_ticket_status` → `in_progress`, 19:29:54 | Status `in_progress` |
+| „Weise SCRUM-7 an tester zu“ | `assign_ticket` an `tester`, 19:31:27 | zugewiesen; die ID ist dieselbe wie in `TICKET_ASSIGNEES` (im Container verglichen, nicht ausgegeben) |
+| „Setze SCRUM-7 auf erledigt“ | `set_ticket_status` → `closed`, 19:32:52 | Status `closed`; Zuweisung und Kommentar bleiben |
+
+Jede Aktion wurde genau einmal ausgeführt: In `audit.case_events` steht je Vorgang ein `execution.started` und ein `execution.executed` mit `ok`. Danach steht `api` wieder auf `mock-tickets`, die Liste ist leer, und es gibt keine offene Freigabe für Jira. Nicht geprüft: Anlegen über den Agenten (Anlegen in Jira ist seit M2 über den Connector belegt, `SCRUM-7`) und ein Statuswechsel, zu dem kein eindeutiger Übergang führt.
+
+Nicht geprüft: echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
-- M4: PR #5 als bereit markieren und mergen.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Ein echter Modellaufruf damit ist nicht getestet; geprüft ist es mit dem Testmodell und mit nachgebildeten AWS-Antworten.
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
-- Vor M5 festlegen: in welchem Meilenstein die tägliche Kostengrenze kommt („Tagesgrenze im System“ im Plan). M3 begrenzt nur einzelne Läufe.
+- Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
+- Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
@@ -136,7 +189,9 @@ Nicht geprüft: Haiku 5.5 mit Wissenssuche und die Bedienung am Handy.
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).
 - Prüfung auf bekannte Lücken in Abhängigkeiten (Dependabot, pip-audit oder uv audit) ist noch nicht eingerichtet.
-- Jira: Kommentare, Zuweisungen und Statuswechsel sind mit dem echten Jira noch nicht getestet; das folgt mit der Jira-Anbindung. Bis dahin ist Schreiben nach Jira im Code gesperrt. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
+- Jira: Seit M5 schreiben Aktionen nach Jira, wenn `TICKET_SYSTEM=jira` gesetzt ist (Entscheidung 0030). Kommentar, Zuweisung und Statuswechsel sind am 02.12.2026 mit dem echten Jira getestet (Nachweis Meilenstein 5). Für Zuweisungen braucht `TICKET_ASSIGNEES` die Account-IDs. Solange `TICKET_SYSTEM=jira` gilt, keine E2E- und Neustart-Tests starten: Sie würden Tickets in Jira anlegen. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
+- Slack: Nachrichten, die schon in Slack stehen, löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidung 0033).
+- Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.
 - n8n: Ob die weiter aktiven Module, zum Beispiel `chat-hub` und `workflow-builder`, Modelle aufrufen können, ist nicht geklärt. Aus dem Repo entfernte Workflows bleiben in n8n aktiv; nur die Jira-Workflows gehen bei leerer `JIRA_SITE_URL` offline.
 - n8n: Dass `mock-token` für andere Hosts blockiert wird, ist nicht getestet.
 - M9: getrennte DB-Rollen für `case_events` und die DBOS-Datenbank, Backup von App- und DBOS-Datenbank, Umgang mit Reservierungen, die nach dem Einspielen eines Backups fehlen, Löschung in n8n-Daten und Backups, dauerhafte AWS-Anmeldung.

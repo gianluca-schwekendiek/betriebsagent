@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import type { TicketArgs } from '../api/client'
+import type { ActionArgs, TicketArgs } from '../api/client'
+import { changeRows } from './actions'
 import { revealHidden } from './hidden'
 import { FIELD, URGENCY } from './labels'
 
@@ -49,6 +50,32 @@ export function TicketValues({ args, before }: { args: TicketArgs; before?: Tick
             {changed && (
               <span className="mt-1 block text-xs text-slate-600">
                 Vorschlag: <PlainText text={value(before, field)} />
+              </span>
+            )}
+          </Field>
+        )
+      })}
+    </dl>
+  )
+}
+
+/** All values of an action. With `before`, changed values also show the proposed value. */
+export function ActionValues({ args, before }: { args: ActionArgs; before?: ActionArgs | undefined }) {
+  if ('subject' in args) {
+    return <TicketValues args={args} before={before !== undefined && 'subject' in before ? before : undefined} />
+  }
+  const previous = before !== undefined && !('subject' in before) ? new Map(changeRows(before)) : undefined
+  return (
+    <dl>
+      {changeRows(args).map(([label, shown]) => {
+        const proposed = previous?.get(label)
+        const changed = proposed !== undefined && proposed !== shown
+        return (
+          <Field key={label} label={changed ? `${label} (geändert)` : label}>
+            <PlainText text={shown} />
+            {changed && (
+              <span className="mt-1 block text-xs text-slate-600">
+                Vorschlag: <PlainText text={proposed} />
               </span>
             )}
           </Field>

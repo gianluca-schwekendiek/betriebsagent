@@ -38,6 +38,11 @@ export function HomePage() {
       )}
       <ul className="mb-4 space-y-1 text-sm">
         <li>
+          <Link className="underline" to="/chat">
+            Mit der KI chatten
+          </Link>
+        </li>
+        <li>
           <Link className="underline" to="/freigaben">
             Freigaben prüfen
           </Link>

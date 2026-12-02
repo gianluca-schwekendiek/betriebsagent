@@ -1,10 +1,11 @@
 """Settings from environment variables; secrets are read from files in the secrets directory."""
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +44,11 @@ class Settings(BaseSettings):
     login_lock_minutes: int = 15
     n8n_base_url: str = "http://n8n:5678"
     connector_timeout_seconds: float = 30.0
+    # The one ticket system that ticket actions write to and the agent reads tickets from.
+    ticket_system: Literal["mock-tickets", "jira"] = "mock-tickets"
+    # People tickets may be assigned to: comma-separated `name=id` pairs. Empty means the mock team
+    # for mock-tickets and nobody for Jira.
+    ticket_assignees: str = ""
     approval_valid_days: int = 7
     approval_execute_minutes: int = 60
     # Limit for the whole external call. Without a stored result after execution_claim_seconds,
@@ -58,11 +64,19 @@ class Settings(BaseSettings):
     agent_request_limit: int = 6
     agent_tool_call_limit: int = 10
     agent_max_output_tokens: int = 2_000
+    # Estimated model costs per day (UTC) in USD. Required in bedrock mode: the API does not start
+    # without it. Reached: no further model call that day, a person takes over.
+    agent_daily_cost_limit_usd: Decimal | None = None
+    # Price per million tokens for calls without an estimate; default: Haiku 4.5 in the EU profile
+    # as measured on 02.12.2026 (docs/STATUS.md).
+    agent_fallback_input_usd_per_mtok: Decimal = Decimal("1.10")
+    agent_fallback_output_usd_per_mtok: Decimal = Decimal("5.50")
     bedrock_region: str = "eu-central-1"
     # Model for every task without its own entry.
     bedrock_model: str = "eu.anthropic.claude-haiku-5-5"
     # Model per task; empty means bedrock_model.
     bedrock_model_support: str = ""
+    bedrock_model_triage: str = ""
     # Comma-separated inference profiles that tasks may use; empty means the tested default list
     # in app.agent.providers.
     bedrock_allowed_models: str = ""
@@ -73,6 +87,9 @@ class Settings(BaseSettings):
     bedrock_embedding_dimensions: int = 1_024
     # Separate from app_secrets_dir, which other services can read too.
     bedrock_secrets_dir: Path = Path("/run/bedrock-secrets")
+    # Slack bot and app token, entered with the short-lived service slack-key; only api reads them.
+    # Without both tokens, the Slack channel is off.
+    slack_secrets_dir: Path = Path("/run/slack-secrets")
     bedrock_connect_timeout_seconds: float = 5.0
     bedrock_read_timeout_seconds: float = 60.0
     # Knowledge base (design values). The files are mounted read-only into api.
@@ -90,6 +107,18 @@ class Settings(BaseSettings):
     # A chunk found only by meaning, not by words, counts up to this cosine distance.
     knowledge_max_distance: float = 0.6
 
+    # Chat (design values): earlier messages a new run sees, and their total length.
+    chat_history_messages: int = 10
+    chat_history_chars: int = 8_000
+    # How often the API looks for new states of the cases of all conversations.
+    chat_follow_seconds: float = 1.0
+
+    @field_validator("agent_daily_cost_limit_usd", mode="before")
+    @classmethod
+    def _empty_means_no_limit(cls, value: object) -> object:
+        """Compose passes an unset variable as an empty text."""
+        return None if value == "" else value
+
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""
         return _read_secret_file(self.app_secrets_dir, name)
@@ -97,6 +126,10 @@ class Settings(BaseSettings):
     def read_bedrock_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<bedrock_secrets_dir>/<name>`."""
         return _read_secret_file(self.bedrock_secrets_dir, name)
+
+    def read_slack_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<slack_secrets_dir>/<name>`."""
+        return _read_secret_file(self.slack_secrets_dir, name)
 
 
 @lru_cache(maxsize=1)

@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal, cast
@@ -11,7 +11,14 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.interface import AgentAccess, AgentResult, AgentStep, AgentTask, ModelClient
+from app.agent.interface import (
+    AgentAccess,
+    AgentResult,
+    AgentStep,
+    AgentTask,
+    ChatTurn,
+    ModelClient,
+)
 from app.approvals.interface import (
     ApprovalService,
     DeletionBlockedError,
@@ -27,11 +34,11 @@ from app.workflows.models import Case
 log = logging.getLogger("app.workflows")
 
 CaseStatus = Literal["new", "waiting", "unclear", "completed", "needs_human"]
-# All cases so far are test requests in support. Later workflows bring their own task.
+# Test requests from the form; chat messages are ticket triage (`triage`).
 CASE_TASK: Final[AgentTask] = "support"
+_ASSIGN_TICKET: Final = "assign_ticket"
 
-# Fixed in the code: the model cannot choose another system.
-TARGET_SYSTEM: Final = "mock-tickets"
+
 MAX_REQUEST_LENGTH: Final = 10_000
 _MAX_ANSWER_LENGTH: Final = 20_000
 _MAX_REASON_LENGTH: Final = 2_000
@@ -92,6 +99,9 @@ class CaseInfo:
     created_at: datetime
     closed_at: datetime | None
     answer_sources: tuple[CaseSource, ...] = ()
+    task: str = CASE_TASK
+    # Earlier messages of the conversation that the agent saw, oldest first.
+    history: tuple[ChatTurn, ...] = ()
 
 
 def _info(row: Case) -> CaseInfo:
@@ -107,6 +117,15 @@ def _info(row: Case) -> CaseInfo:
         created_at=row.created_at,
         closed_at=row.closed_at,
         answer_sources=tuple(CaseSource(**source) for source in row.answer_sources or ()),
+        task=row.task,
+        history=_turns(row.history),
+    )
+
+
+def _turns(stored: list[dict[str, str]] | None) -> tuple[ChatTurn, ...]:
+    return tuple(
+        ChatTurn(role="agent" if turn.get("role") == "agent" else "user", text=turn.get("text", ""))
+        for turn in stored or ()
     )
 
 
@@ -147,6 +166,19 @@ class CaseRecords:
             )
             return [_info(row) for row in rows]
 
+    async def get_many(self, case_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, CaseInfo]:
+        """The cases with these IDs, without an area filter: for the channel that asked.
+
+        Missing IDs were never created or are deleted.
+        """
+        if not case_ids:
+            return {}
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Case).where(Case.id.in_(case_ids), Case.status != _DELETING)
+            )
+            return {row.id: _info(row) for row in rows}
+
     async def list_ids_by_user(self, user_id: uuid.UUID) -> list[uuid.UUID]:
         """Also cases that are being deleted, so an interrupted deletion can continue."""
         async with self._db.transaction() as s:
@@ -185,11 +217,22 @@ class CaseService:
     # ----- requests -------------------------------------------------------------------
 
     async def create(
-        self, *, user_id: uuid.UUID, request_id: uuid.UUID, area: str, text: str
+        self,
+        *,
+        user_id: uuid.UUID,
+        request_id: uuid.UUID,
+        area: str,
+        text: str,
+        task: AgentTask = CASE_TASK,
+        history: Sequence[ChatTurn] = (),
     ) -> CaseInfo:
-        """Create a case. The same request ID of a user never creates a second case."""
+        """Create a case. The same request ID of a user never creates a second case.
+
+        `history` is a copy of the earlier messages of a conversation; it stays with the case.
+        """
         if not text.strip() or len(text) > MAX_REQUEST_LENGTH or "\x00" in text:
             raise InvalidRequestTextError
+        stored = [{"role": turn.role, "text": turn.text.replace("\x00", "")} for turn in history]
         case_id = uuid.uuid5(user_id, str(request_id))
         async with self._db.transaction() as s:
             created = await s.scalar(
@@ -200,13 +243,16 @@ class CaseService:
                     status="new",
                     requested_by=user_id,
                     request_text=text,
+                    task=task,
+                    history=stored or None,
                 )
                 .on_conflict_do_nothing(index_elements=[Case.id])
                 .returning(Case.id)
             )
             row = await s.get_one(Case, case_id)
             if created is None:
-                if row.status == _DELETING or (row.request_text, row.area) != (text, area):
+                same = (row.request_text, row.area, row.task) == (text, area, task)
+                if row.status == _DELETING or not same:
                     raise CaseConflictError
                 return _info(row)
             is_new = await append_event(
@@ -260,13 +306,15 @@ class CaseService:
             if row.status != "new":
                 return row.status
             area, text, requested_by = row.area, row.request_text, row.requested_by
+            task = cast("AgentTask", row.task)
+            history = _turns(row.history)
 
         async def record(step: AgentStep) -> None:
             await self._record_step(case_id, area, step)
 
         try:
             access = await self._access(requested_by)
-            result = await self._model_client.run(CASE_TASK, text, record, access)
+            result = await self._model_client.run(task, text, record, access, history)
         except Exception as exc:  # whatever happens, a person takes over
             # Only the type: the message could contain content.
             log.error("agent run failed case_id=%s error=%s", case_id, type(exc).__name__)
@@ -322,13 +370,19 @@ class CaseService:
             ]
             return "completed", "answered"
         if result.outcome == "proposal" and result.proposal is not None:
+            policy = self._approvals.policy
+            args = dict(result.proposal.args)
+            if result.proposal.action == _ASSIGN_TICKET:
+                # The model names the person; the id comes only from the configured list.
+                args["assignee_id"] = policy.assignees.get(str(args.get("assignee_name")))
             new = NewApproval(
                 case_id=row.id,
                 run_no=_RUN_NO,
                 area=row.area,
                 action=result.proposal.action,
-                system=TARGET_SYSTEM,
-                args=result.proposal.args,
+                # From the configuration: the model cannot choose another system.
+                system=policy.ticket_system,
+                args=args,
                 reason=_storable(result.proposal.reason, _MAX_REASON_LENGTH),
                 requested_by=row.requested_by,
             )
@@ -337,6 +391,9 @@ class CaseService:
             except InvalidActionError:
                 return "needs_human", "invalid_proposal"
             return "waiting", "approval_requested"
+        if result.text is not None:
+            # Why the agent handed over: unchecked model text for the person who takes over.
+            row.answer_text = _storable(result.text, _MAX_REASON_LENGTH)
         return "needs_human", result.code
 
     async def _set_status(
@@ -388,6 +445,7 @@ class CaseService:
             row.request_text = ""
             row.answer_text = None
             row.answer_sources = None
+            row.history = None
             row.model = None
             event = NewEvent(
                 id=event_id(case_id, "deleted"),

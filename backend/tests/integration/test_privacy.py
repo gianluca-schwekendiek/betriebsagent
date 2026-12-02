@@ -183,6 +183,15 @@ async def test_erasure_deletes_everything_except_events_without_content(world: P
     await world.approvals.decide(foreign_approval.id, person.decider, decision)
     own_approval = await world.approval(own)
     events_before = await world.events(own)
+    async with world.database.transaction() as session:
+        for owner in (person.id, other.id):
+            await session.execute(
+                text(
+                    "INSERT INTO channels.conversations (id, channel, owner_id, area, title)"
+                    " VALUES (gen_random_uuid(), 'web', :owner, 'support', :title)"
+                ),
+                {"owner": owner, "title": MARKER},
+            )
 
     job = await world.request(person)
     assert await world.request(person) == job
@@ -198,6 +207,10 @@ async def test_erasure_deletes_everything_except_events_without_content(world: P
 
     assert await world.events(own) == [*events_before, ("case.deleted", "person")]
     assert MARKER not in str(await world.audit.list_events(own.id, ["support"]))
+    # Conversations of the person are gone, those of others remain.
+    async with world.database.transaction() as session:
+        query = text("SELECT owner_id FROM channels.conversations")
+        assert list((await session.execute(query)).scalars()) == [other.id]
     # The case of another person remains, with the decision.
     assert (await world.approval(foreign)).decided_by == person.id
     assert (await world.case(foreign)).requested_by == other.id

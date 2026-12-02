@@ -47,14 +47,44 @@ export interface Execution {
   late_external_id: string | null
 }
 
-export interface Approval {
+export type TicketStatus = 'open' | 'in_progress' | 'closed'
+
+export interface CommentArgs {
+  ticket_id: string
+  text: string
+}
+
+export interface StatusArgs {
+  ticket_id: string
+  status: TicketStatus
+}
+
+/** Name and id belong together: the server checks both against its list. */
+export interface AssignArgs {
+  ticket_id: string
+  assignee_name: string
+  assignee_id: string
+}
+
+interface ActionOf<A extends string, T> {
+  action: A
+  proposed_args: T
+  approved_args: T | null
+}
+
+export type ApprovalAction =
+  | ActionOf<'create_ticket', TicketArgs>
+  | ActionOf<'comment_ticket', CommentArgs>
+  | ActionOf<'set_ticket_status', StatusArgs>
+  | ActionOf<'assign_ticket', AssignArgs>
+export type ActionName = ApprovalAction['action']
+export type ActionArgs = ApprovalAction['proposed_args']
+
+export interface ApprovalCommon {
   id: string
   case_id: string
-  action: string
   action_version: number
   system: string
-  proposed_args: TicketArgs
-  approved_args: TicketArgs | null
   fingerprint: string
   reason: string
   status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'
@@ -68,10 +98,17 @@ export interface Approval {
   can_decide: boolean
 }
 
+export type Approval = ApprovalCommon & ApprovalAction
+
+export interface TicketOptions {
+  ticket_system: string
+  assignees: { name: string; id: string }[]
+}
+
 /** The fingerprint identifies the proposal the user saw; the server refuses any other one. */
 export type Decision =
   | { kind: 'approve' | 'reject'; fingerprint: string }
-  | { kind: 'change'; fingerprint: string; args: TicketArgs }
+  | { kind: 'change'; fingerprint: string; args: ActionArgs }
 
 export interface ResolutionInput {
   resolution: Resolution
@@ -119,6 +156,51 @@ export interface CaseDetail extends CaseSummary {
   answer_sources: AnswerSource[]
   approvals: Approval[]
   events: CaseEvent[]
+}
+
+export interface ChatSource {
+  label: string
+  title: string
+  heading: string
+  source: string
+}
+
+/** user: request; agent: notice, answer, proposal, result, handover or error. */
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'agent'
+  kind: string
+  text: string
+  sources: ChatSource[]
+  case_id: string | null
+  approval_id: string | null
+  created_at: string
+}
+
+export interface ConversationSummary {
+  id: string
+  channel: 'web' | 'slack'
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+/** busy: the AI still works on the last message; the next one has to wait. */
+export interface Conversation extends ConversationSummary {
+  busy: boolean
+  messages: ChatMessage[]
+}
+
+/** enabled: Slack is set up; linked: the Slack account of this person is linked. */
+export interface SlackLink {
+  enabled: boolean
+  linked: boolean
+  linked_at: string | null
+}
+
+export interface LinkCode {
+  code: string
+  expires_at: string
 }
 
 export class ApiError extends Error {
@@ -181,4 +263,17 @@ export const api = {
     request<Approval>(`/api/approvals/${encodeURIComponent(id)}/decision`, 'POST', decision),
   resolve: (id: string, input: ResolutionInput) =>
     request<Approval>(`/api/approvals/${encodeURIComponent(id)}/resolution`, 'POST', input),
+  ticketOptions: () => request<TicketOptions>('/api/ticket-options'),
+  conversations: () => request<ConversationSummary[]>('/api/conversations'),
+  conversation: (id: string) => request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`),
+  startConversation: (requestId: string, text: string) =>
+    request<Conversation>('/api/conversations', 'POST', { request_id: requestId, text }),
+  postMessage: (id: string, requestId: string, text: string) =>
+    request<Conversation>(`/api/conversations/${encodeURIComponent(id)}/messages`, 'POST', {
+      request_id: requestId,
+      text,
+    }),
+  slackLink: () => request<SlackLink>('/api/slack/link'),
+  slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
+  slackUnlink: () => request<SlackLink>('/api/slack/unlink', 'POST'),
 }

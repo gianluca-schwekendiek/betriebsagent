@@ -59,4 +59,7 @@ class CaseEvent(AuditBase):
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     # Estimate in USD; unknown costs are NULL, never 0.
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Indexed for the daily cost limit, which sums the model calls of the current day.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )

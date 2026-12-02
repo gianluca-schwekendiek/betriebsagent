@@ -7,7 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Final, Literal
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, case, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -103,9 +103,55 @@ def _recorded(row: CaseEvent) -> RecordedEvent:
     )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelCosts:
+    """Successful model calls since the start of the day (UTC), summed without content.
+
+    Calls without a cost estimate are counted by their tokens; calls without input tokens are
+    counted on their own, because their costs cannot be estimated at all.
+    """
+
+    priced_usd: Decimal
+    unpriced_input_tokens: int
+    unpriced_output_tokens: int
+    unmeasured_calls: int
+
+
 class AuditService:
     def __init__(self, db: Database) -> None:
         self._db = db
+
+    async def model_costs_today(self, free_models: Collection[str] = ()) -> ModelCosts:
+        """Costs of all model calls of the current day (UTC, database clock), in all cases.
+
+        `free_models` are left out, for example the scripted test model, which costs nothing.
+        """
+        unpriced = CaseEvent.cost_usd.is_(None)
+        unmeasured = and_(unpriced, CaseEvent.input_tokens.is_(None))
+        day_start = func.timezone(
+            literal_column("'UTC'"),
+            func.date_trunc("day", func.timezone(literal_column("'UTC'"), func.clock_timestamp())),
+        )
+        query = select(
+            func.coalesce(func.sum(CaseEvent.cost_usd), 0),
+            func.coalesce(func.sum(case((unpriced, CaseEvent.input_tokens), else_=0)), 0),
+            func.coalesce(func.sum(case((unpriced, CaseEvent.output_tokens), else_=0)), 0),
+            func.count().filter(unmeasured),
+        ).where(
+            CaseEvent.kind == "model.called",
+            CaseEvent.code == "ok",
+            CaseEvent.created_at >= day_start,
+        )
+        if free_models:
+            query = query.where(or_(CaseEvent.model.is_(None), CaseEvent.model.not_in(free_models)))
+        async with self._db.transaction() as s:
+            priced, unpriced_in, unpriced_out, calls = (await s.execute(query)).one()
+        return ModelCosts(
+            priced_usd=Decimal(priced),
+            unpriced_input_tokens=int(unpriced_in),
+            unpriced_output_tokens=int(unpriced_out),
+            unmeasured_calls=int(calls),
+        )
 
     async def list_events(self, case_id: uuid.UUID, areas: Collection[str]) -> list[RecordedEvent]:
         """The whole history of a case, if it belongs to one of the given areas."""

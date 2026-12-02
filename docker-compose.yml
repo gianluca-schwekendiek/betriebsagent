@@ -147,11 +147,20 @@ services:
       # not in the allowed list or not an EU inference profile.
       BEDROCK_MODEL: ${BEDROCK_MODEL:-eu.anthropic.claude-haiku-5-5}
       BEDROCK_MODEL_SUPPORT: ${BEDROCK_MODEL_SUPPORT:-}
+      BEDROCK_MODEL_TRIAGE: ${BEDROCK_MODEL_TRIAGE:-}
       BEDROCK_ALLOWED_MODELS: ${BEDROCK_ALLOWED_MODELS:-}
+      # Daily limit of the estimated model costs in USD; required in bedrock mode (decision 0032).
+      AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}
+      # Ticket actions write only to this system: mock-tickets (default, CI) or jira.
+      TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
+      # name=id pairs, comma-separated. Empty: the mock team for mock-tickets, nobody for jira.
+      TICKET_ASSIGNEES: ${TICKET_ASSIGNEES:-}
     volumes:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.
       - bedrock_secrets:/run/bedrock-secrets:ro
+      # Slack tokens (docs/SLACK.md); without them, Slack stays off.
+      - slack_secrets:/run/slack-secrets:ro
       # Knowledge base: the example documents, and a folder only for the acceptance test.
       - ./data/knowledge:/srv/knowledge:ro
       - knowledge_test:/knowledge-test:ro
@@ -290,6 +299,20 @@ services:
       - ./ops/bedrock:/ops:ro
     restart: "no"
 
+  # Hidden input of the Slack tokens, for people only: docker compose run --rm slack-key
+  slack-key:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/slack_key.py"]
+    command: ["set"]
+    volumes:
+      - slack_secrets:/run/slack-secrets
+      - ./ops/slack:/ops:ro
+    restart: "no"
+
   dev:
     image: business-agent/dev:local
     build: *dev-build
@@ -361,6 +384,7 @@ services:
 volumes:
   secrets:
   bedrock_secrets:
+  slack_secrets:
   knowledge_test:
   benchmark_models:
   pgdata:
