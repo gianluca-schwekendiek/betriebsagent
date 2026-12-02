@@ -10,7 +10,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m5-ticket-triage`
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | umgesetzt und lokal geprüft; offen: echter Slack-, Jira- und Bedrock-Test, Push und PR | siehe „Nachweis Meilenstein 5“ |
+| 5 | Ticket-Triage | umgesetzt und lokal geprüft, echter Slack-Test bestanden; offen: echter Jira- und Bedrock-Test, Push und PR | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -137,7 +137,28 @@ Abnahmekriterium laut Plan: End-to-End-Test grün. Lokal belegt am 02.12.2026 mi
 | Review des Branches | unabhängige Prüfung aller Änderungen, jeder Befund im Code nachvollzogen | keine Lücke bei Rechten, Sichtbarkeit, Slack-Markup oder doppeltem Schreiben. Behoben: Zustellschleife las nur 200 offene Nachrichten; Slack-Antworten gingen bei Rate-Limit verloren; Nachrichten wurden außerhalb der Kontosperre gespeichert; Wettlauf bei zwei Nachrichten eines neuen Threads; `CHAT_HISTORY_MESSAGES=0`; erster Slack-Verbindungsaufbau ohne Wiederholung. Für jeden Punkt gibt es einen Test |
 | Tests erkennen Fehler | fünf Fehler absichtlich eingebaut, `docker compose run --rm dev test`, danach zurückgesetzt | 10 Tests schlagen fehl, mindestens einer je Fehler: Systemregel entfernt (5), Slack-Maskierung aus (2), Zustellschleife nur eine Seite (1), Rechteprüfung im Chat entfernt (1), Chat-Inhalte für alle sichtbar (1). Danach wieder 657 passed |
 
-Nicht geprüft: echtes Slack (`docs/SLACK.md`), echtes Jira mit `TICKET_SYSTEM=jira` (Kommentar, Status, Zuweisung), echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
+### Echter Slack-Test (02.12.2026)
+
+Nach `docs/SLACK.md`, in deinem Workspace, mit dem Testmodell und `TICKET_SYSTEM=mock-tickets`. Die App ist aus dem Manifest angelegt, die Tokens sind mit `slack-key` eingegeben. Belegt mit dem Log von `api` und den Tabellen `channels.messages`, `approvals.approvals` und `audit.case_events`. Uhrzeiten in UTC.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Verbindung | Nach dem Neustart von `api` zeigt das Log `slack connected` (16:42, nach dem Neubau wieder um 17:04) |
+| Konto verknüpfen | Code aus der Web-UI als `mitarbeiter@beispiel.test`, in Slack `verbinden <Code>`: genau eine Verknüpfung in `channels.slack_links`, die App bestätigt sie mit dem KI-Hinweis |
+| Frage | „Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?“: Die App antwortet im Thread zuerst mit dem KI-Hinweis, dann mit der Antwort des Testmodells mit `[Q1]`. Vorgang `answered` |
+| Freigeben per Button | „Kommentiere T-5008: Test aus Slack“: Das Testmodell liest das Ticket, schlägt `comment_ticket` für `mock-tickets` vor, freigegeben um 16:50:06. Danach ist der Kommentar genau einmal ausgeführt (`execution.executed` ok), und im Thread steht „Erledigt: …“ |
+| Ablehnen per Button | zwei Vorschläge abgelehnt (16:53): Status `rejected`, keine Ausführung, im Thread steht die Übergabe an einen Menschen |
+| Rückfrage im Thread | „Weise T-5008 zu“ führt zur Rückfrage „Wem soll ich das Ticket zuweisen?“. „an support-1“ im selben Thread führt zum Vorschlag `assign_ticket`, freigegeben um 17:05:29 und genau einmal ausgeführt. Seit dem Neubau steht kein `POST /api/approvals` im Log von `api`: Die Freigabe kam aus Slack |
+| Zustellung | alle 12 Antworten der App in Slack zugestellt (`delivered_at` gesetzt) |
+
+Im Test gefunden und behoben:
+- `92f9124`: Nach `slack-key` startete `docker compose up -d --wait --no-deps api` den laufenden Container nicht neu. `api` lief deshalb ohne Tokens weiter. `docs/SLACK.md`, die Befehlstabelle und die Ausgabe von `slack-key` nennen jetzt `… up -d --wait --no-deps --force-recreate api`.
+- `febd518`: Das Testmodell bestimmte die Absicht aus allen Nachrichten der Unterhaltung. Eine Antwort im Thread („Weise T-5008 zu“) bekam deshalb den Kommentar der erledigten Anfrage davor. Es liest jetzt nur die offene Anfrage. Drei neue Unit-Tests decken das ab, darunter genau dieser Ablauf. Ein echtes Modell war nicht betroffen.
+- Prüfung nach den Korrekturen: `docker compose run --rm dev lint`, `… dev typecheck` und `… dev test` mit Exit 0; pytest 660 passed, Vitest 81 passed. Danach `docker compose up -d --wait --build` und `docker compose run --rm e2e` mit Exit 0, 45 passed; Slack danach wieder verbunden.
+
+In echtem Slack nicht geprüft: der Dialog **Ändern** (keine Freigabe mit geänderten Werten), ein veralteter Button und ein Konto ohne Rechte. Diese Fälle decken die Tests in `test_slack.py` ohne echtes Slack ab.
+
+Nicht geprüft: echtes Jira mit `TICKET_SYSTEM=jira` (Kommentar, Status, Zuweisung), echtes Modell mit der Aufgabe `triage`, die CI auf GitHub, die Bedienung am Handy.
 
 ## Offene Punkte
 
