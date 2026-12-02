@@ -150,15 +150,18 @@ Wähle **Users** → `bedrock-test` → **Security Credentials** → **Assign MF
 
 ## 5. Testlauf (erst nach deiner Freigabe)
 
+Seit M5 braucht der Modus `bedrock` eine Tagesgrenze für die geschätzten Modellkosten in USD (`AGENT_DAILY_COST_LIMIT_USD`, Entscheidung 0032). Ohne sie startet `api` nicht. Den Betrag legst du fest; ist er erreicht, ruft die App an diesem Tag (UTC) kein Modell mehr auf.
+
 Solange `api` im Modus `bedrock` läuft, wird **jede** neue Anfrage an das echte Modell gesendet. **Starte in dieser Zeit keine E2E- und Neustart-Tests** (`docker compose run … e2e …`). Sie prüfen den Modus nicht, bevor sie Anfragen senden, und würden das echte Modell aufrufen.
 
-1. Starte `api` im Modus `bedrock`. Die Variable gilt nur im PowerShell-Fenster und wird danach wieder entfernt. Der letzte Befehl muss `bedrock` ausgeben:
+1. Starte `api` im Modus `bedrock`. Die Variablen gelten nur im PowerShell-Fenster und werden danach wieder entfernt. Der letzte Befehl muss `bedrock` und deinen Betrag ausgeben:
 
    ```powershell
    $env:AGENT_MODEL_MODE = "bedrock"
+   $env:AGENT_DAILY_COST_LIMIT_USD = "<Betrag in USD>"
    docker compose up -d --wait --no-deps api
-   Remove-Item Env:AGENT_MODEL_MODE
-   docker compose exec api printenv AGENT_MODEL_MODE
+   Remove-Item Env:AGENT_MODEL_MODE, Env:AGENT_DAILY_COST_LIMIT_USD
+   docker compose exec api printenv AGENT_MODEL_MODE AGENT_DAILY_COST_LIMIT_USD
    ```
 
 2. Öffne https://localhost:8443 und stelle unter **Vorgänge** genau eine Anfrage mit Testdaten. **Damit rufst du das Modell zum ersten Mal auf und stimmst den Bedingungen zu.** Beispiel:
@@ -182,12 +185,14 @@ Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeld
 
 ## 6. Modell wechseln
 
-Jede Aufgabe des Agenten kann ein eigenes Modell nutzen (Entscheidung 0028). Bisher gibt es nur die Aufgabe `support`.
+Jede Aufgabe des Agenten kann ein eigenes Modell nutzen (Entscheidung 0028). Es gibt die Aufgaben `support` (Testanfragen) und seit M5 `triage` (Chat und Slack).
 
 | Variable | Bedeutung | Leer |
 | --- | --- | --- |
 | `BEDROCK_MODEL` | Modell für alle Aufgaben ohne eigenen Eintrag | `eu.anthropic.claude-haiku-5-5` |
 | `BEDROCK_MODEL_SUPPORT` | Modell nur für die Aufgabe `support` | `BEDROCK_MODEL` |
+| `BEDROCK_MODEL_TRIAGE` | Modell nur für die Aufgabe `triage` | `BEDROCK_MODEL` |
+| `AGENT_DAILY_COST_LIMIT_USD` | Tagesgrenze der geschätzten Kosten in USD, im Modus `bedrock` Pflicht | keine Grenze; `api` startet im Modus `bedrock` nicht |
 | `BEDROCK_ALLOWED_MODELS` | erlaubte Modelle, durch Kommas getrennt | getestete Liste im Code: Haiku 5.5 und Haiku 4.5 |
 
 `api` startet nicht, wenn das Modell einer Aufgabe nicht in der Liste steht oder kein EU-Inferenzprofil ist. Ein neues Modell kommt erst nach einem Test in die Liste, ab M8 nach einem Benchmark-Lauf. Der M3-Test lief mit `eu.anthropic.claude-haiku-4-5-20251001-v1:0`.
@@ -210,8 +215,9 @@ Für ein Modell, das bei AWS noch nicht eingerichtet ist:
    ```powershell
    $env:AGENT_MODEL_MODE = "bedrock"
    $env:BEDROCK_MODEL_SUPPORT = "<Profil-ID>"
+   $env:AGENT_DAILY_COST_LIMIT_USD = "<Betrag in USD>"
    docker compose up -d --wait --no-deps api
-   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT
+   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT, Env:AGENT_DAILY_COST_LIMIT_USD
    docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL_SUPPORT
    ```
 
@@ -246,8 +252,9 @@ Embeddings kommen von Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) 
    ```powershell
    $env:AGENT_MODEL_MODE = "bedrock"
    $env:BEDROCK_MODEL_SUPPORT = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+   $env:AGENT_DAILY_COST_LIMIT_USD = "<Betrag in USD>"
    docker compose up -d --wait --no-deps api
-   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT
+   Remove-Item Env:AGENT_MODEL_MODE, Env:BEDROCK_MODEL_SUPPORT, Env:AGENT_DAILY_COST_LIMIT_USD
    docker compose exec api printenv AGENT_MODEL_MODE BEDROCK_MODEL_SUPPORT
    ```
 
