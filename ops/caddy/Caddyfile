@@ -14,6 +14,11 @@
 		max_size 6MB
 	}
 
+	# Events of sipgate Flow are small (decision 0038).
+	request_body /api/phone/* {
+		max_size 64KB
+	}
+
 	handle /api/* {
 		header Cache-Control "no-store"
 		reverse_proxy api:8000
@@ -29,6 +34,25 @@
 		root * /srv/web
 		try_files {path} /index.html
 		file_server
+	}
+}
+
+# The only public path: sipgate Flow through the phone tunnel (decision 0039). The tunnel shares
+# Caddy's network namespace and is the only one that reaches 127.0.0.1:8081. Tailscale sends the
+# public name as Host, so the site is bound to the port, not to a name. Everything but the phone
+# webhook is 404; the Tailscale identity headers of requests from inside the tailnet are removed.
+http://:8081 {
+	bind 127.0.0.1
+	request_body {
+		max_size 64KB
+	}
+	handle /api/phone/* {
+		request_header -Tailscale-*
+		header Cache-Control "no-store"
+		reverse_proxy api:8000
+	}
+	handle {
+		respond 404
 	}
 }
 
