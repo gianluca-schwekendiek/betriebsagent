@@ -170,6 +170,32 @@ class CaseRecords:
             )
             return [_info(row) for row in rows]
 
+    async def invoices_of(self, case_ids: Collection[uuid.UUID]) -> list[dict[str, object]]:
+        """For the export of a person: the invoices they uploaded, with what was read and checked.
+
+        The file itself is not part of it: it is the supplier's document, not data about the person.
+        """
+        if not case_ids:
+            return []
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Invoice).where(Invoice.case_id.in_(case_ids)).order_by(Invoice.created_at)
+            )
+            return [
+                {
+                    "case_id": str(row.case_id),
+                    "file_name": row.file_name,
+                    "media_type": row.media_type,
+                    "size": row.size,
+                    "sha256": row.sha256,
+                    "fields": row.fields,
+                    "fields_source": row.fields_source,
+                    "issues": row.issues,
+                    "proposal": row.proposal,
+                }
+                for row in rows
+            ]
+
     async def get_many(self, case_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, CaseInfo]:
         """The cases with these IDs, without an area filter: for the channel that asked.
 
