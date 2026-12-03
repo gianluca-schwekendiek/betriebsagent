@@ -288,8 +288,12 @@ def parse_xml(content: bytes) -> tuple[str, dict[str, Any]]:
     tree = root.getroottree()
     if tree.docinfo.doctype or tree.docinfo.internalDTD is not None:
         raise Rejected("dtd_not_allowed")
-    if root.tag in {f"{{{UBL['inv']}}}Invoice", f"{{{UBL['cn']}}}CreditNote"}:
+    if root.tag == f"{{{UBL['inv']}}}Invoice":
         return "ubl", _ubl(root)
+    if root.tag == f"{{{UBL['cn']}}}CreditNote":
+        # A credit note stays one, also without its type code.
+        fields = _ubl(root)
+        return "ubl", fields | {"type_code": fields["type_code"] or "381"}
     if root.tag == f"{{{CII['rsm']}}}CrossIndustryInvoice":
         return "cii", _cii(root)
     raise Rejected("not_an_invoice")

@@ -33,6 +33,8 @@ ISSUE_TEXTS: Final[dict[str, str]] = {
     "order_other_supplier": "Die angegebene Bestellung stammt von einem anderen Lieferanten.",
     "order_closed": "Die angegebene Bestellung ist bereits abgeschlossen.",
     "amount_differs": "Der Rechnungsbetrag weicht von unserer Bestellung ab.",
+    "invalid_amounts": "Beträge sind mit mehr als zwei Nachkommastellen angegeben.",
+    "invalid_number": "Die Rechnungsnummer ist länger als 50 Zeichen.",
 }
 REJECTED_TEXT: Final = (
     "Die Rechnung wurde bei der Prüfung nicht freigegeben. [Bitte den Grund vor dem Versand "
@@ -74,11 +76,23 @@ class Order:
     total: Decimal | None
 
 
+def money(value: Any) -> str | None:
+    """An amount with exactly two decimals; None if it is missing or has more decimals."""
+    number = decimal(value)
+    if number is None or number != number.quantize(CENT):
+        return None
+    return str(number.quantize(CENT))
+
+
 def gate(fields: dict[str, Any]) -> str | None:
-    """Invoices a person handles: credit notes and other currencies (decision 0037)."""
+    """Invoices a person handles: credit notes, negative totals and other currencies (decision
+    0037)."""
     type_code = fields.get("type_code")
     if type_code is not None and type_code not in INVOICE_TYPES:
         return "not_an_invoice_type"
+    totals = [decimal(fields.get(key)) for key in ("net_total", "gross_total")]
+    if any(value is not None and value < 0 for value in totals):
+        return "negative_amount"
     currency = fields.get("currency")
     if currency is not None and currency != "EUR":
         return "foreign_currency"
@@ -109,6 +123,9 @@ def required_fields(fields: dict[str, Any]) -> list[str]:
 def arithmetic(fields: dict[str, Any]) -> list[str]:
     net, tax, gross = (decimal(fields.get(k)) for k in ("net_total", "tax_total", "gross_total"))
     issues = []
+    totals = [value for value in (net, tax, gross) if value is not None]
+    if any(value != value.quantize(CENT) for value in totals):
+        issues.append("invalid_amounts")
     if net is not None and tax is not None and gross is not None and abs(net + tax - gross) > CENT:
         issues.append("sum_mismatch")
     rates = [decimal(rate) for rate in fields.get("tax_rates") or ()]

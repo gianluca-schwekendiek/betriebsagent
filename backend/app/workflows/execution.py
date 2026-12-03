@@ -12,6 +12,8 @@ from contextlib import AbstractAsyncContextManager
 from datetime import date
 from typing import Final, assert_never, cast
 
+from pydantic import ValidationError
+
 from app.approvals.interface import (
     ApprovedAction,
     AssignTicketAction,
@@ -55,8 +57,13 @@ class _FileNotSentError(Exception):
         self.code = code
 
 
-async def _approved_file(args: BookInvoiceAction, load: LoadFile | None) -> FileUpload:
-    stored = None if load is None else await load(uuid.UUID(args.invoice_id))
+async def _approved_file(
+    args: BookInvoiceAction, case_id: uuid.UUID, load: LoadFile | None
+) -> FileUpload:
+    # A booking files the original of its own case, never one of another case.
+    if uuid.UUID(args.invoice_id) != case_id:
+        raise _FileNotSentError("file_of_other_case")
+    stored = None if load is None else await load(case_id)
     if stored is None:
         raise _FileNotSentError("file_missing")
     digest = hashlib.sha256(stored.content).hexdigest()
@@ -116,8 +123,13 @@ async def _send(
             change = TicketUpdate(assignee=args.assignee_id)
             return await writer.update_ticket(system, args.ticket_id, change)
         case BookInvoiceAction() as args:
-            file = await _approved_file(args, load)
-            return await writer.create_document(system, _booking(args, file))
+            file = await _approved_file(args, action.case_id, load)
+            try:
+                booking = _booking(args, file)
+            except ValidationError, ValueError:
+                # Checked before anything is sent: nothing was written.
+                raise _FileNotSentError("invalid_booking") from None
+            return await writer.create_document(system, booking)
         case DraftQueryAction() as args:
             message = MessageDraft(recipient=args.recipient, subject=args.subject, text=args.text)
             return await writer.create_message(system, message)

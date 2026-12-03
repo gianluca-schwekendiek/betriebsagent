@@ -124,6 +124,8 @@ class ExtractedInvoice:
     None."""
 
     number: str | None
+    # A credit note or invoice correction, as far as the text says so.
+    credit_note: bool | None
     issue_date: date | None
     due_date: date | None
     service_date: date | None

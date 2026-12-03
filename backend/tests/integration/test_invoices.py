@@ -8,14 +8,14 @@ import hashlib
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.agent.interface import AgentStep, ExtractionResult, RecordStep
 from app.agent.invoice import InvoiceOutput, scripted_fields, to_extracted
@@ -392,7 +392,8 @@ async def test_the_same_invoice_is_not_proposed_for_booking_twice(stack: Stack) 
 
 async def test_the_same_file_twice_is_a_duplicate(stack: Stack) -> None:
     content = samples.ubl(samples.PO_4008)
-    await stack.upload(content)
+    first = await stack.upload(content)
+    await stack.intake(first)  # proposed for booking
     second = await stack.upload(content)
     await stack.intake(second)
     assert "duplicate" in ((await stack.invoice(second)).issues or [])
@@ -451,8 +452,6 @@ async def test_unreadable_files_go_to_a_person(stack: Stack, name: str, code: st
 
 
 async def test_credit_notes_go_to_a_person(stack: Stack) -> None:
-    from dataclasses import replace  # noqa: PLC0415
-
     case_id = await stack.upload(samples.ubl(replace(samples.PO_4007, type_code="381")))
     await stack.intake(case_id)
     assert (await stack.case(case_id)).code == "not_an_invoice_type"
@@ -502,3 +501,166 @@ async def test_deleting_the_case_deletes_the_file(stack: Stack) -> None:
     assert await stack.cases.start_deletion(case_id, "test")
     async with stack.db.transaction() as s:
         assert await s.get(Invoice, case_id) is None
+
+
+# ----- findings of the branch review (milestone 6) -------------------------------------
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"supplier_id": "L-2001"},
+        {"net_total": "1.00"},
+        {"invoice_id": str(uuid.uuid4())},
+        {"lines": []},
+    ],
+)
+async def test_only_the_account_of_a_booking_may_change(
+    stack: Stack, change: dict[str, Any]
+) -> None:
+    from app.approvals.interface import InvalidActionError  # noqa: PLC0415
+
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    await stack.intake(case_id)
+    args = (await stack.approval(case_id)).proposed_args
+    with pytest.raises(InvalidActionError):
+        await stack.decide(case_id, "change", args | change)
+    assert (await stack.approval(case_id)).status == "pending"
+
+
+async def test_only_subject_and_text_of_a_query_may_change(stack: Stack) -> None:
+    from app.approvals.interface import InvalidActionError  # noqa: PLC0415
+
+    case_id = await stack.upload(samples.SAMPLES["po-mismatch-po4007.xml"])
+    await stack.intake(case_id)
+    args = (await stack.approval(case_id)).proposed_args
+    with pytest.raises(InvalidActionError):
+        await stack.decide(case_id, "change", args | {"recipient": "fremd@beispiel.test"})
+    changed = await stack.decide(
+        case_id, "change", args | {"subject": "Frage", "text": "Bitte prüfen."}
+    )
+    assert changed.approved_args is not None
+    assert changed.approved_args["text"] == "Bitte prüfen."
+
+
+async def test_a_booking_never_files_the_original_of_another_case(stack: Stack) -> None:
+    from app.approvals.interface import ApprovedAction, BookInvoiceAction  # noqa: PLC0415
+
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    other = await stack.upload(samples.ubl(samples.PO_4008))
+    await stack.intake(case_id)
+    args = dict((await stack.approval(case_id)).proposed_args)
+    executor = ActionExecutor(stack.settings, stack.systems.open, files=stack.invoices.file)
+    for invoice_id, changes, code in (
+        (other, {}, "file_of_other_case"),
+        (case_id, {"due_date": "2026-02-30"}, "invalid_booking"),
+    ):
+        action = ApprovedAction(
+            approval_id=uuid.uuid4(),
+            case_id=case_id,
+            action="book_invoice",
+            system="mock-accounting",
+            args=BookInvoiceAction.model_validate(args | {"invoice_id": str(invoice_id)} | changes),
+        )
+        result = await executor.perform(action)
+        assert (result.outcome, result.code) == ("not_executed", code)
+    assert stack.systems.bookings == []
+
+
+class FlakySandbox(ParserSandbox):
+    def __init__(self, failures: int) -> None:
+        super().__init__()
+        self.failures = failures
+
+    async def read_invoice(self, content: bytes) -> SandboxResult:
+        from app.sandbox.interface import SandboxError  # noqa: PLC0415
+
+        if self.failures > 0:
+            self.failures -= 1
+            raise SandboxError("restarting")
+        return await super().read_invoice(content)
+
+
+@pytest.mark.parametrize(("failures", "first"), [(2, "structured"), (3, "rejected")])
+async def test_a_runner_failure_is_tried_again(stack: Stack, failures: int, first: str) -> None:
+    stack.invoices._sandbox = FlakySandbox(failures)
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    assert (await stack.intake(case_id))[0] == first
+
+
+async def test_a_file_sent_again_after_a_failure_is_no_duplicate(stack: Stack) -> None:
+    content = samples.ubl(samples.PO_4007)
+    stack.invoices._sandbox = FlakySandbox(3)
+    first = await stack.upload(content)
+    await stack.intake(first)
+    assert (await stack.case(first)).code == "file_sandbox_unavailable"
+    stack.invoices._sandbox = ParserSandbox()
+    again = await stack.upload(content)
+    await stack.intake(again)
+    assert (await stack.approval(again)).action == "book_invoice"
+
+
+async def test_totals_without_cents_are_booked_with_two_decimals(stack: Stack) -> None:
+    content = (
+        samples.ubl(samples.PO_4008).replace(b">520.00<", b">520<").replace(b">618.80<", b">618.8<")
+    )
+    case_id = await stack.upload(content)
+    assert await stack.intake(case_id) == ["structured", "skipped", "ok", "waiting"]
+    args = (await stack.approval(case_id)).proposed_args
+    assert (args["net_total"], args["gross_total"]) == ("520.00", "618.80")
+
+
+async def test_an_order_number_no_order_can_have_is_unknown(stack: Stack) -> None:
+    async def reject(_system: str, external_id: str) -> Document:
+        from app.connectors.interface import InvalidRequestError  # noqa: PLC0415
+
+        raise InvalidRequestError(external_id)
+
+    stack.systems.get_document = reject  # type: ignore[method-assign,assignment]
+    content = samples.ubl(replace(samples.PO_4007, order="PO 4007"))
+    case_id = await stack.upload(content)
+    assert (await stack.intake(case_id))[-1] == "waiting"
+    assert "unknown_order" in ((await stack.invoice(case_id)).issues or [])
+
+
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [
+        (
+            samples.ubl(samples.PO_4007)
+            .replace(b"<ubl:Invoice", b"<cn:CreditNote")
+            .replace(b"</ubl:Invoice>", b"</cn:CreditNote>")
+            .replace(
+                b'xmlns:ubl="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"',
+                b'xmlns:cn="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"',
+            )
+            .replace(b"<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", b""),
+            "not_an_invoice_type",
+        ),
+        (samples._pdf([*samples.text_lines(samples.PO_4010), "Gutschrift"]), "not_an_invoice_type"),
+        (samples.ubl(samples.PO_4007).replace(b">740.00<", b">-740.00<"), "negative_amount"),
+    ],
+    ids=["ubl-credit-note-without-type", "pdf-credit-note", "negative"],
+)
+async def test_credit_notes_and_negative_totals_go_to_a_person(
+    stack: Stack, content: bytes, code: str
+) -> None:
+    case_id = await stack.upload(content)
+    await stack.intake(case_id)
+    assert (await stack.case(case_id)).code == code
+
+
+async def test_mailbox_cases_are_created_by_the_system(stack: Stack) -> None:
+    # Its own number: events of a case stay, so a second test must not reuse a case ID.
+    number = f"M-{uuid.uuid4().int % 10**9}"
+    stack.systems.inbox = [_message(number, [("r.xml", samples.ubl(samples.PO_4007))])]
+    await stack.invoices.read_mailbox()
+    async with stack.db.transaction() as s:
+        (case_id,) = (await s.scalars(select(Invoice.case_id))).all()
+        row = (
+            await s.execute(
+                text("SELECT actor, actor_user_id FROM audit.case_events WHERE case_id = :id"),
+                {"id": case_id},
+            )
+        ).one()
+    assert (row.actor, row.actor_user_id) == ("system", None)

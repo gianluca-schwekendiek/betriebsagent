@@ -33,6 +33,7 @@ from app.audit.interface import NewEvent, append_event, event_id
 from app.connectors.interface import (
     MAX_FILE_BYTES,
     ConnectorError,
+    InvalidRequestError,
     Message,
     NotFoundError,
     SourceSystem,
@@ -66,6 +67,9 @@ ORDER_SYSTEM: Final[SourceSystem] = "mock-erp"
 ACCOUNTING: Final[SourceSystem] = "mock-accounting"
 _RUN_NO: Final = 1
 _READ_ATTEMPTS: Final = 3
+_SANDBOX_ATTEMPTS: Final = 3
+# The longest invoice number a booking can take (BookInvoiceAction, mock accounting).
+_MAX_NUMBER: Final = 50
 _READ_PAUSE_SECONDS: Final = 10.0
 _MAILBOX_PAGE: Final = 20
 _MAX_FILE_NAME: Final = 200
@@ -97,7 +101,8 @@ def _fields_from_model(found: ExtractedInvoice) -> dict[str, Any]:
 
     return {
         "number": found.number,
-        "type_code": None,
+        # 381: credit note (UNTDID 1001); a person takes it over.
+        "type_code": "381" if found.credit_note else "380",
         "issue_date": text(found.issue_date),
         "due_date": text(found.due_date),
         "service_date": text(found.service_date),
@@ -249,6 +254,8 @@ class InvoiceService:
             text=f"Eingangsrechnung: {name}",
             task=INVOICE_TASK,
             on_created=store,
+            # A mail comes in without any person doing something.
+            actor="system" if user_id == MAILBOX_USER else "user",
         )
 
     async def take_mail(self, message: Message) -> int:
@@ -259,15 +266,20 @@ class InvoiceService:
             if content is None or media_type(content) is None:
                 continue
             request_id = uuid.uuid5(MAILBOX_USER, f"{message.external_id}:{position}")
-            await self.create(
-                user_id=MAILBOX_USER,
-                request_id=request_id,
-                file_name=attachment.name,
-                content=content,
-                source="mail",
-                mail_message_id=message.external_id,
-                mail_sender=message.sender[:254],
-            )
+            try:
+                await self.create(
+                    user_id=MAILBOX_USER,
+                    request_id=request_id,
+                    file_name=attachment.name,
+                    content=content,
+                    source="mail",
+                    mail_message_id=message.external_id,
+                    mail_sender=message.sender[:254],
+                )
+            except InvalidInvoiceFileError:
+                # Too large or empty: skipped, so one attachment never blocks the mailbox.
+                log.warning("mail attachment skipped message=%r", message.external_id)
+                continue
             created += 1
         return created
 
@@ -304,12 +316,16 @@ class InvoiceService:
             if invoice.read_result is not None:
                 return str(invoice.read_result.get("kind"))
             content = invoice.content
-        try:
-            result: (
-                StructuredResult | TextResult | RejectedResult
-            ) = await self._sandbox.read_invoice(content)
-        except SandboxError:
-            result = RejectedResult(kind="rejected", reason="sandbox_unavailable")
+        result: StructuredResult | TextResult | RejectedResult = RejectedResult(
+            kind="rejected", reason="sandbox_unavailable"
+        )
+        for _attempt in range(_SANDBOX_ATTEMPTS):
+            try:
+                result = await self._sandbox.read_invoice(content)
+                break
+            except SandboxError:
+                # For example while the runner restarts; a person takes over after the last try.
+                continue
         async with self._db.transaction() as s:
             invoice = await self._invoice(s, case_id)
             if invoice is None:
@@ -370,7 +386,10 @@ class InvoiceService:
     async def _supplier(self, reader: SystemReader, vat_id: str | None) -> checks.Supplier | None:
         if not vat_id:
             return None
-        found = await reader.search_contacts(CONTACT_SYSTEM, vat_id, limit=5)
+        try:
+            found = await reader.search_contacts(CONTACT_SYSTEM, vat_id, limit=5)
+        except InvalidRequestError:
+            return None
         matches = [c for c in found if c.vat_id == vat_id and c.type == "supplier"]
         if len(matches) != 1:
             return None
@@ -384,7 +403,8 @@ class InvoiceService:
             return None
         try:
             order = await reader.get_document(ORDER_SYSTEM, number)
-        except NotFoundError:
+        except NotFoundError, InvalidRequestError:
+            # Unknown, or a value no order number can have.
             return None
         total = sum(
             (line.quantity * line.unit_price for line in order.lines), start=Decimal(0)
@@ -399,9 +419,12 @@ class InvoiceService:
     async def _booked(
         self, reader: SystemReader, number: str | None, supplier: checks.Supplier | None
     ) -> bool:
-        if not number or supplier is None:
+        if not number or supplier is None or len(number) > _MAX_NUMBER:
             return False
-        found = await reader.search_documents(ACCOUNTING, number)
+        try:
+            found = await reader.search_documents(ACCOUNTING, number)
+        except InvalidRequestError:
+            return False
         return any(document.partner_id == supplier.id for document in found)
 
     async def check(self, case_id: uuid.UUID) -> str:
@@ -429,12 +452,20 @@ class InvoiceService:
 
         supplier, order, booked = await self._with_reader(read)
         issues = checks.required_fields(fields) + checks.arithmetic(fields)
+        if len(str(fields.get("number") or "")) > _MAX_NUMBER:
+            issues.append("invalid_number")
         if supplier is None:
             issues.append("unknown_supplier")
         issues += checks.order_issues(fields, supplier, order, self._tolerance)
         async with self._db.transaction() as s:
+            # Only a file that is booked or proposed for booking: a rejected or unreadable one may
+            # be sent again.
             same_file = await s.scalar(
-                select(Invoice.case_id).where(Invoice.sha256 == sha256, Invoice.case_id != case_id)
+                select(Invoice.case_id).where(
+                    Invoice.sha256 == sha256,
+                    Invoice.case_id != case_id,
+                    Invoice.booking_key.is_not(None),
+                )
             )
             if booked or same_file is not None:
                 issues.append("duplicate")
@@ -514,9 +545,9 @@ class InvoiceService:
             "due_date": None if due is None else due.isoformat(),
             "order_reference": fields.get("order_reference"),
             "currency": fields.get("currency") or "EUR",
-            "net_total": str(checks.decimal(fields.get("net_total"))),
-            "tax_total": str(checks.decimal(fields.get("tax_total"))),
-            "gross_total": str(checks.decimal(fields.get("gross_total"))),
+            "net_total": checks.money(fields.get("net_total")),
+            "tax_total": checks.money(fields.get("tax_total")),
+            "gross_total": checks.money(fields.get("gross_total")),
             "account": account,
             "account_name": accounts[account],
             "lines": checks.booking_lines(fields),

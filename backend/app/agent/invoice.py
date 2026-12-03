@@ -43,6 +43,7 @@ class InvoiceOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     number: Short = Field(description="Rechnungsnummer")
+    credit_note: bool | None = Field(description="true bei Gutschrift oder Rechnungskorrektur")
     issue_date: Short = Field(description="Rechnungsdatum, YYYY-MM-DD")
     due_date: Short = Field(description="Fälligkeitsdatum, YYYY-MM-DD")
     service_date: Short = Field(description="Leistungs- oder Lieferdatum, YYYY-MM-DD")
@@ -94,6 +95,7 @@ def to_extracted(output: InvoiceOutput) -> ExtractedInvoice:
     """Values that do not parse become None; the workflow then reports a missing field."""
     return ExtractedInvoice(
         number=output.number,
+        credit_note=output.credit_note,
         issue_date=_date(output.issue_date),
         due_date=_date(output.due_date),
         service_date=_date(output.service_date),
@@ -164,6 +166,7 @@ def scripted_fields(text: str) -> dict[str, Any]:
     tax = re.search(r"Umsatzsteuer (?P<rate>[\d,]+) %:\s*(?P<amount>[^\n]+)", text)
     return {
         "number": _label(text, "Rechnungsnummer"),
+        "credit_note": "Gutschrift" in text,
         "issue_date": _iso(_label(text, "Rechnungsdatum")),
         "due_date": _iso(_label(text, "Fällig am")),
         "service_date": _iso(_label(text, "Leistungsdatum")),

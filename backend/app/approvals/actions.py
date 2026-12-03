@@ -203,6 +203,8 @@ class AssignTicketAction(BaseModel):
 TicketAction = CreateTicketAction | CommentTicketAction | SetTicketStatusAction | AssignTicketAction
 
 _Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
+# As long as the canonical booking allows (DocumentDraft.partner_id and .reference).
+_ShortId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,19}$")]
 _Money = Annotated[str, Field(pattern=r"^-?[0-9]{1,10}\.[0-9]{2}$")]
 _Rate = Annotated[str, Field(pattern=r"^[0-9]{1,3}(\.[0-9]{1,2})?$")]
 _Date = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
@@ -226,12 +228,12 @@ class BookInvoiceAction(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     invoice_id: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
-    supplier_id: _Id
+    supplier_id: _ShortId
     supplier_name: _Line
     invoice_number: Annotated[str, Field(min_length=1, max_length=50), AfterValidator(_single_line)]
     invoice_date: _Date
     due_date: _Date
-    order_reference: _Id | None
+    order_reference: _ShortId | None
     currency: Literal["EUR"]
     net_total: _Money
     tax_total: _Money
@@ -269,6 +271,8 @@ class ActionRule:
     roles: frozenset[str]
     # Ticket actions write only to the one ticket system of the configuration.
     follows_ticket_system: bool = False
+    # The fields a person may change when deciding; None: every field.
+    changeable: frozenset[str] | None = None
 
 
 def _ticket_rule(model: type[TicketAction]) -> ActionRule:
@@ -282,13 +286,14 @@ def _ticket_rule(model: type[TicketAction]) -> ActionRule:
     )
 
 
-def _invoice_rule(model: type[InvoiceAction], system: str) -> ActionRule:
+def _invoice_rule(model: type[InvoiceAction], system: str, changeable: set[str]) -> ActionRule:
     return ActionRule(
         model=model,
         version=1,
         systems=frozenset({system}),
         area="finance",
         roles=frozenset({"accounting", "management"}),
+        changeable=frozenset(changeable),
     )
 
 
@@ -299,8 +304,9 @@ ACTION_RULES: Final[Mapping[str, ActionRule]] = {
     COMMENT_TICKET: _ticket_rule(CommentTicketAction),
     SET_TICKET_STATUS: _ticket_rule(SetTicketStatusAction),
     ASSIGN_TICKET: _ticket_rule(AssignTicketAction),
-    BOOK_INVOICE: _invoice_rule(BookInvoiceAction, ACCOUNTING_SYSTEM),
-    DRAFT_QUERY: _invoice_rule(DraftQueryAction, MAIL_SYSTEM),
+    # The checks of the workflow stand behind every other value of a booking (decision 0037).
+    BOOK_INVOICE: _invoice_rule(BookInvoiceAction, ACCOUNTING_SYSTEM, {"account", "account_name"}),
+    DRAFT_QUERY: _invoice_rule(DraftQueryAction, MAIL_SYSTEM, {"subject", "text"}),
 }
 
 

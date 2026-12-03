@@ -258,6 +258,7 @@ class CaseService:
         task: AgentTask = CASE_TASK,
         history: Sequence[ChatTurn] = (),
         on_created: OnCreated | None = None,
+        actor: Actor = "user",
     ) -> CaseInfo:
         """Create a case. The same request ID of a user never creates a second case.
 
@@ -296,8 +297,8 @@ class CaseService:
                     case_id=case_id,
                     area=area,
                     kind="case.created",
-                    actor="user",
-                    actor_user_id=user_id,
+                    actor=actor,
+                    actor_user_id=user_id if actor == "user" else None,
                 ),
             )
             if not is_new:

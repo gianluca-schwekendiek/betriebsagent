@@ -296,7 +296,17 @@ class ApprovalService:
 
     def _requested_args(self, row: Approval, decision: Decision) -> dict[str, Any]:
         if decision.kind == "change":
-            return _validated(row, dict(decision.args or {}), self._policy)
+            args = _validated(row, dict(decision.args or {}), self._policy)
+            rule = ACTION_RULES.get(row.action)
+            if rule is not None and rule.changeable is not None:
+                fixed = sorted(
+                    key
+                    for key in args.keys() | row.proposed_args.keys()
+                    if key not in rule.changeable and args.get(key) != row.proposed_args.get(key)
+                )
+                if fixed:
+                    raise InvalidActionError(*fixed)
+            return args
         if decision.args is not None:
             raise InvalidActionError("args")
         return _validated(row, row.proposed_args, self._policy)
