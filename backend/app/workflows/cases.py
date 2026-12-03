@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal, cast
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +29,7 @@ from app.approvals.interface import (
 )
 from app.audit.interface import Actor, NewEvent, append_event, event_id
 from app.core.db import Database
-from app.workflows.models import Case
+from app.workflows.models import Case, Invoice
 
 log = logging.getLogger("app.workflows")
 
@@ -73,6 +73,10 @@ class InvalidRequestTextError(Exception):
 
 # Reads the current rights of a person; None if the account is gone or inactive.
 AccessOf = Callable[[uuid.UUID], Awaitable[AgentAccess | None]]
+# Stores what belongs to a new case, in the transaction that creates it.
+OnCreated = Callable[[AsyncSession, uuid.UUID], Awaitable[None]]
+# Follow-up work of a process when a case is brought in line with its approval (same transaction).
+AfterSettle = Callable[[AsyncSession, Case, UnsettledApproval], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -207,6 +211,8 @@ class CaseService:
         self._approvals = approvals
         self._model_client = model_client
         self._access_of = access_of
+        # Set by the invoice process (milestone 6).
+        self.after_settle: AfterSettle | None = None
 
     async def _access(self, user_id: uuid.UUID) -> AgentAccess:
         """Read for every run; without an account, only public knowledge is visible."""
@@ -225,10 +231,12 @@ class CaseService:
         text: str,
         task: AgentTask = CASE_TASK,
         history: Sequence[ChatTurn] = (),
+        on_created: OnCreated | None = None,
     ) -> CaseInfo:
         """Create a case. The same request ID of a user never creates a second case.
 
         `history` is a copy of the earlier messages of a conversation; it stays with the case.
+        `on_created` stores what belongs to a new case, in the same transaction.
         """
         if not text.strip() or len(text) > MAX_REQUEST_LENGTH or "\x00" in text:
             raise InvalidRequestTextError
@@ -269,6 +277,8 @@ class CaseService:
             if not is_new:
                 # The history of a deleted case remains; a new case must not continue it.
                 raise CaseConflictError
+            if on_created is not None:
+                await on_created(s, case_id)
             return _info(row)
 
     async def list_cases(self, areas: Collection[str]) -> list[CaseInfo]:
@@ -447,6 +457,11 @@ class CaseService:
             row.answer_sources = None
             row.history = None
             row.model = None
+            # An incoming invoice: the file and everything read from it.
+            await s.execute(delete(Invoice).where(Invoice.case_id == case_id))
+            await s.execute(
+                update(Invoice).where(Invoice.query_case_id == case_id).values(query_case_id=None)
+            )
             event = NewEvent(
                 id=event_id(case_id, "deleted"),
                 case_id=case_id,
@@ -479,6 +494,10 @@ class CaseService:
             )
             return list(rows)
 
+    async def task_of(self, case_id: uuid.UUID) -> str | None:
+        async with self._db.transaction() as s:
+            return await s.scalar(select(Case.task).where(Case.id == case_id))
+
     async def hand_over(self, case_id: uuid.UUID, code: str) -> bool:
         """Hand a case to a person if its agent run ended without a result."""
         async with self._db.transaction() as s:
@@ -501,4 +520,6 @@ class CaseService:
             if row is not None:
                 key = f"settled:{seen.id}:{seen.status}:{seen.final_outcome}"
                 await self._set_status(s, row, status, code, key=key)
+                if self.after_settle is not None:
+                    await self.after_settle(s, row, seen)
             return True

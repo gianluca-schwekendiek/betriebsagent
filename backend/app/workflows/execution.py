@@ -3,36 +3,86 @@
 It is called through `ApprovalService.execute_once`, which calls `perform` at most once.
 """
 
+import hashlib
+import hmac
 import logging
-from collections.abc import Callable
+import uuid
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
+from datetime import date
 from typing import Final, assert_never, cast
 
 from app.approvals.interface import (
     ApprovedAction,
     AssignTicketAction,
+    BookInvoiceAction,
     CommentTicketAction,
     CreateTicketAction,
+    DraftQueryAction,
     PerformResult,
     SetTicketStatusAction,
 )
 from app.connectors.interface import (
+    CanonicalBase,
     ConnectorError,
+    DocumentDraft,
+    FileUpload,
     InvalidRequestError,
+    MessageDraft,
     NotFoundError,
     SourceSystem,
     SystemWriter,
-    Ticket,
     TicketDraft,
     TicketUpdate,
     WriteNotExecutedError,
     open_writer,
 )
 from app.core.settings import Settings
+from app.workflows.invoices import InvoiceFile
 
 log = logging.getLogger("app.workflows")
 
 OpenWriter = Callable[[Settings], AbstractAsyncContextManager[SystemWriter]]
+# The stored file of an invoice case; None if the case is gone.
+LoadFile = Callable[[uuid.UUID], Awaitable[InvoiceFile | None]]
+
+
+class _FileNotSentError(Exception):
+    """The file to file with a booking is missing or not the approved one; nothing was sent."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+async def _approved_file(args: BookInvoiceAction, load: LoadFile | None) -> FileUpload:
+    stored = None if load is None else await load(uuid.UUID(args.invoice_id))
+    if stored is None:
+        raise _FileNotSentError("file_missing")
+    digest = hashlib.sha256(stored.content).hexdigest()
+    if not hmac.compare_digest(digest, args.file_sha256) or stored.sha256 != args.file_sha256:
+        raise _FileNotSentError("file_changed")
+    return FileUpload(name=args.file_name, media_type=stored.media_type, content=stored.content)
+
+
+def _booking(args: BookInvoiceAction, file: FileUpload) -> DocumentDraft:
+    return DocumentDraft.model_validate(
+        {
+            "number": args.invoice_number,
+            "partner_id": args.supplier_id,
+            "reference": args.order_reference,
+            "date": date.fromisoformat(args.invoice_date),
+            "due_date": date.fromisoformat(args.due_date),
+            "currency": args.currency,
+            "net_total": args.net_total,
+            "tax_total": args.tax_total,
+            "gross_total": args.gross_total,
+            "account": args.account,
+            "lines": [line.model_dump() for line in args.lines],
+            "file": file,
+        }
+    )
+
 
 # Only these errors prove that nothing was written. Every other error is an unknown outcome.
 _NOT_EXECUTED: Final[tuple[tuple[type[ConnectorError], str], ...]] = (
@@ -42,7 +92,9 @@ _NOT_EXECUTED: Final[tuple[tuple[type[ConnectorError], str], ...]] = (
 )
 
 
-async def _send(writer: SystemWriter, system: SourceSystem, action: ApprovedAction) -> Ticket:
+async def _send(
+    writer: SystemWriter, system: SourceSystem, action: ApprovedAction, load: LoadFile | None
+) -> CanonicalBase:
     """One write call for the approved action."""
     match action.args:
         case CreateTicketAction() as args:
@@ -63,14 +115,25 @@ async def _send(writer: SystemWriter, system: SourceSystem, action: ApprovedActi
         case AssignTicketAction() as args:
             change = TicketUpdate(assignee=args.assignee_id)
             return await writer.update_ticket(system, args.ticket_id, change)
+        case BookInvoiceAction() as args:
+            file = await _approved_file(args, load)
+            return await writer.create_document(system, _booking(args, file))
+        case DraftQueryAction() as args:
+            message = MessageDraft(recipient=args.recipient, subject=args.subject, text=args.text)
+            return await writer.create_message(system, message)
         case _:
             assert_never(action.args)
 
 
 class ActionExecutor:
-    def __init__(self, settings: Settings, open_: OpenWriter = open_writer) -> None:
+    """`files` loads the stored file of an invoice case, for bookings (milestone 6)."""
+
+    def __init__(
+        self, settings: Settings, open_: OpenWriter = open_writer, files: LoadFile | None = None
+    ) -> None:
         self._settings = settings
         self._open = open_
+        self._files = files
 
     async def is_ready(self, system: str) -> bool:
         async with self._open(self._settings) as writer:
@@ -80,7 +143,11 @@ class ActionExecutor:
         """Send exactly one write. `system` and `args` were checked against the approved format."""
         async with self._open(self._settings) as writer:
             try:
-                ticket = await _send(writer, cast("SourceSystem", action.system), action)
+                written = await _send(
+                    writer, cast("SourceSystem", action.system), action, self._files
+                )
+            except _FileNotSentError as exc:
+                return PerformResult(outcome="not_executed", code=exc.code)
             except ConnectorError as exc:
                 codes = (code for kind, code in _NOT_EXECUTED if isinstance(exc, kind))
                 code = next(codes, None)
@@ -88,4 +155,4 @@ class ActionExecutor:
                 if code is None:
                     return PerformResult(outcome="unknown", code="no_valid_response")
                 return PerformResult(outcome="not_executed", code=code)
-        return PerformResult(outcome="executed", code="ok", external_id=ticket.external_id)
+        return PerformResult(outcome="executed", code="ok", external_id=written.external_id)

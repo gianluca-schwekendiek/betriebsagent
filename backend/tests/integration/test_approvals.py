@@ -36,7 +36,13 @@ from app.approvals.interface import (
     ResolutionRequest,
 )
 from app.audit.interface import AuditService, NewEvent
-from app.auth.interface import AREA_SUPPORT, ROLE_EMPLOYEE, ROLE_MANAGEMENT
+from app.auth.interface import (
+    AREA_FINANCE,
+    AREA_SUPPORT,
+    ROLE_ACCOUNTING,
+    ROLE_EMPLOYEE,
+    ROLE_MANAGEMENT,
+)
 from app.core.db import Database, database_url
 from app.core.settings import Settings
 
@@ -141,11 +147,19 @@ async def _unknown(database: Database, approvals: ApprovalService) -> ApprovalIn
 
 
 def test_rules_use_the_codes_of_the_auth_module() -> None:
-    for rule in ACTION_RULES.values():
-        assert rule.area == AREA_SUPPORT
-        assert rule.roles == {ROLE_EMPLOYEE, ROLE_MANAGEMENT}
-        # Only one of them at a time: the one in TICKET_SYSTEM (tests in test_ticket_actions.py).
-        assert rule.systems == {"mock-tickets", "jira"}
+    for name, rule in ACTION_RULES.items():
+        if rule.follows_ticket_system:
+            assert rule.area == AREA_SUPPORT
+            assert rule.roles == {ROLE_EMPLOYEE, ROLE_MANAGEMENT}
+            # Only one of them at a time: the one in TICKET_SYSTEM (test_ticket_actions.py).
+            assert rule.systems == {"mock-tickets", "jira"}
+        else:
+            # Incoming invoices (milestone 6): one fixed system each, decided by accounting.
+            assert rule.area == AREA_FINANCE
+            assert rule.roles == {ROLE_ACCOUNTING, ROLE_MANAGEMENT}
+            assert rule.systems == {
+                {"book_invoice": "mock-accounting", "draft_query": "mock-mail"}[name]
+            }
 
 
 async def test_proposal_is_stored_with_an_event(

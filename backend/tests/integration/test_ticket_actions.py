@@ -161,4 +161,6 @@ async def test_a_switch_also_refuses_new_approvals_for_the_old_system(
 
 
 def test_every_ticket_action_has_a_rule() -> None:
-    assert set(ACTION_RULES) == {"create_ticket", COMMENT_TICKET, SET_TICKET_STATUS, ASSIGN_TICKET}
+    tickets = {name for name, rule in ACTION_RULES.items() if rule.follows_ticket_system}
+    assert tickets == {"create_ticket", COMMENT_TICKET, SET_TICKET_STATUS, ASSIGN_TICKET}
+    assert set(ACTION_RULES) == tickets | {"book_invoice", "draft_query"}

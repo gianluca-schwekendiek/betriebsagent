@@ -44,6 +44,7 @@ from app.knowledge.interface import (
     ticket_source,
 )
 from app.privacy.interface import AccountNotAvailableError, PrivacyRuntime, PrivacyService
+from app.sandbox.interface import create_sandbox
 from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
 
 
@@ -151,7 +152,18 @@ def create_app(
             user = await auth.get_user_info(user_id)
             return None if user is None else AgentAccess(roles=user.roles, areas=user.areas)
 
-        workflows = WorkflowRuntime(db, cfg, approvals, client, engine(cfg), access_of=access_of)
+        workflows = WorkflowRuntime(
+            db,
+            cfg,
+            approvals,
+            client,
+            engine(cfg),
+            access_of=access_of,
+            # Files of unknown origin go only to the separate runner (decision 0036).
+            sandbox=create_sandbox(cfg),
+            # Tests never reach the mailbox pipeline.
+            read_mailbox=cfg.app_env != "test",
+        )
         privacy_service = PrivacyService(db, auth, audit, approvals)
         privacy = PrivacyRuntime(
             privacy_service, workflows.delete_case, cfg.privacy_interval_seconds

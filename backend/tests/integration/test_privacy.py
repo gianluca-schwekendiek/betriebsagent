@@ -39,7 +39,7 @@ from app.workflows.interface import (
     CaseInfo,
     CaseNotFoundError,
 )
-from app.workflows.runtime import execute_id, propose_id
+from app.workflows.runtime import execute_id, intake_id, propose_id
 from tests.integration.helpers import wait_until
 from tests.integration.world import DECIDER, World
 
@@ -198,7 +198,11 @@ async def test_erasure_deletes_everything_except_events_without_content(world: P
     done = await world.process(job)
     assert (done.status, done.code) == ("done", None)
     assert await world.is_gone(own)
-    assert set(world.engine.deleted) == {propose_id(own.id), execute_id(own_approval.id)}
+    assert set(world.engine.deleted) == {
+        propose_id(own.id),
+        intake_id(own.id),
+        execute_id(own_approval.id),
+    }
     assert await world.auth.get_user_info(person.id) is None
     assert await world.service.request_erasure(person.email) is None
     async with world.database.transaction() as session:

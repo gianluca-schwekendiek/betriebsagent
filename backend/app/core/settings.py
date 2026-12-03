@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     # People tickets may be assigned to: comma-separated `name=id` pairs. Empty means the mock team
     # for mock-tickets and nobody for Jira.
     ticket_assignees: str = ""
+    # Incoming invoices (milestone 6): expense accounts as number=name pairs; empty: the accounts
+    # of the test company. Tolerance against the purchase order, and the payment term used when an
+    # invoice names no due date.
+    invoice_accounts: str = ""
+    invoice_po_tolerance_percent: Decimal = Decimal(2)
+    invoice_payment_days: int = 30
+    # How often the API reads the agent's mailbox.
+    mailbox_poll_seconds: float = 60.0
     approval_valid_days: int = 7
     approval_execute_minutes: int = 60
     # Limit for the whole external call. Without a stored result after execution_claim_seconds,
