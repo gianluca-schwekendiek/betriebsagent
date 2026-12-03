@@ -153,7 +153,7 @@ class Settings(BaseSettings):
     phone_stt_language: str = "de-DE"
     # Design values. How long a webhook waits for an answer before the caller hears a hold line
     # (sipgate allows about 5 s), hold lines in a row before a handover, and questions per call.
-    phone_wait_seconds: float = Field(default=3.0, gt=0, le=4.5)
+    phone_wait_seconds: float = Field(default=3.0, gt=0, le=4.0)
     phone_hold_lines_max: int = Field(default=3, ge=1, le=10)
     phone_questions_max: int = Field(default=10, ge=1, le=50)
 

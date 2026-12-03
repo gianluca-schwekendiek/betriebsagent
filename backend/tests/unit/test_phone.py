@@ -42,6 +42,10 @@ KEY = b"test-hmac-key"
         ("Lieber nicht", "no"),
         # Any "not" without a clear yes in front: no consent, nothing is stored.
         ("Ja, aber nicht speichern", "no"),
+        ("Ja, aber speichern Sie bitte nichts.", "no"),
+        ("Ja, auf keinen Fall speichern", "unclear"),
+        ("Ja, aber gerne", "unclear"),
+        ("Keinesfalls", "no"),
         ("Vielleicht", "unclear"),
         ("Was speichern Sie denn?", "unclear"),
         ("Ja?", "unclear"),
@@ -72,7 +76,13 @@ def test_the_number_is_only_stored_as_an_hmac() -> None:
     assert len(value) == 64
     assert "4930123456789" not in value
     # The same number in another notation gives the same value, so export and deletion find it.
-    assert caller_hmac(KEY, "+49 30 123456789") == value
+    for notation in (
+        "+49 30 123456789",
+        "030 123456789",
+        "0049 30 123456789",
+        "+49 (0)30 123456789",
+    ):
+        assert caller_hmac(KEY, notation) == value, notation
     assert caller_hmac(b"other-key", "4930123456789") != value
     assert caller_hmac(KEY, "4930123456780") != value
 

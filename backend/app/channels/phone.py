@@ -90,8 +90,16 @@ _YES: Final = frozenset(
     {"ja", "jawohl", "jo", "jep", "einverstanden", "okay", "ok", "gerne", "gern", "klar",
      "natürlich", "sicher", "genau", "passt"}
 )  # fmt: skip
-_NO: Final = frozenset({"nein", "nö", "nee", "ne", "nicht", "kein", "keine", "niemals"})
-_NO_FIRST: Final = frozenset({"nein", "nö", "nee", "ne", "niemals"})
+# Any of these words takes away a yes: "Ja, aber speichern Sie nichts" is no consent.
+_NO: Final = frozenset(
+    {"nein", "nö", "nee", "ne", "nicht", "nichts", "kein", "keine", "keinen", "keinem", "keiner",
+     "keines", "keinesfalls", "keineswegs", "nie", "niemals", "ohne"}
+)  # fmt: skip
+_NO_FIRST: Final = frozenset({"nein", "nö", "nee", "ne", "niemals", "keinesfalls"})
+# A yes with a reservation is asked again.
+_HEDGE: Final = frozenset({"aber", "vielleicht", "eventuell", "weiß", "kommt"})
+# National numbers are taken as German ones: sipgate is a German provider (Annahme, 0038).
+_COUNTRY: Final = "49"
 
 
 class InvalidPhoneEventError(Exception):
@@ -118,15 +126,12 @@ def consent_of(text: str) -> Consent:
         return "unclear"
     no = any(word in _NO for word in words)
     yes = any(word in _YES for word in words)
-    if words[0] in _NO_FIRST:
+    hedge = any(word in _HEDGE for word in words)
+    few = len(words) <= _FEW_WORDS
+    if words[0] in _NO_FIRST or (no and (few or hedge)):
         return "no"
-    if words[0] in _YES and not no:
+    if yes and not (no or hedge) and (words[0] in _YES or few):
         return "yes"
-    if len(words) <= _FEW_WORDS:
-        if no:
-            return "no"
-        if yes:
-            return "yes"
     return "unclear"
 
 
@@ -138,10 +143,21 @@ def consent_of_digit(digit: str) -> Consent:
     return "unclear"
 
 
+def normalized_number(number: str) -> str:
+    """The digits of a number in E.164 without "+", whichever way it was written: "+49 151 …",
+    "0049 151 …", "0151 …" and "+49 (0)151 …" give the same digits."""
+    digits = _DIGITS.sub("", number.replace("(0)", ""))
+    if digits.startswith("00"):
+        return digits[2:]
+    if digits.startswith("0"):
+        return _COUNTRY + digits[1:]
+    return digits
+
+
 def caller_hmac(key: bytes, number: str) -> str | None:
     """The caller's number as an HMAC: the same number gives the same value, the value never
     gives the number. None for suppressed or unknown numbers."""
-    digits = _DIGITS.sub("", number)
+    digits = normalized_number(number)
     if len(digits) < _MIN_NUMBER_DIGITS:
         return None
     return hmac.new(key, digits.encode("ascii"), hashlib.sha256).hexdigest()
@@ -396,7 +412,7 @@ class PhoneCalls:
             return None
 
     async def _spoken(self, event: PhoneEvent) -> Actions | None:
-        sid = event.session_id
+        sid, started = event.session_id, self._clock()
         async with self._locked(sid) as (_, call):
             step = self._next_step(call, event.text) if call is not None else None
         if not isinstance(step, _Question):
@@ -411,7 +427,7 @@ class PhoneCalls:
         async with self._locked(sid) as (_, call):
             if call is not None:
                 call.conversation_id, call.pending_message_id = conversation_id, message_id
-        return await self._answer_or_hold(sid)
+        return await self._answer_or_hold(sid, started)
 
     def _next_step(self, call: PhoneCall, text: str) -> Actions | _Question | None:
         """What the caller's sentence means in the state of the call."""
@@ -461,8 +477,9 @@ class PhoneCalls:
             )
         return info.id, uuid.uuid5(owner_id, f"message:{request_id}")
 
-    async def _answer_or_hold(self, session_id: str) -> Actions:
-        deadline = self._clock() + self._settings.phone_wait_seconds
+    async def _answer_or_hold(self, session_id: str, started: float) -> Actions:
+        """Wait for the answer, counted from the arrival of the event: sipgate waits about 5 s."""
+        deadline = started + self._settings.phone_wait_seconds
         while True:
             actions = await self._deliver(session_id)
             if actions is not None:
@@ -482,16 +499,23 @@ class PhoneCalls:
         return [self._speak(call.session_id, line)]
 
     async def _deliver(self, session_id: str) -> Actions | None:
-        """The replies of the open question, once each; None while there is none yet."""
-        async with self._locked(session_id) as (_, call):
-            if call is None or call.state != "waiting" or call.conversation_id is None:
+        """The replies of the open question, once each; None while there is none yet.
+
+        Replies to earlier questions, such as the result of an approval, are not spoken.
+        """
+        async with self._db.transaction() as s:
+            call = await s.get(PhoneCall, session_id)
+            if call is None or call.state != "waiting":
                 return []
-            await self._conversations.follow_conversation(call.conversation_id)
-            replies = [
-                reply
-                for reply in await self._conversations.undelivered_in(call.conversation_id)
-                if reply.kind != "notice"
-            ]
+            conversation_id, pending = call.conversation_id, call.pending_message_id
+        if conversation_id is None or pending is None:
+            return []  # the question is still being stored, or was lost in a crash
+        # Without the lock: writing the replies can take a moment.
+        await self._conversations.follow_conversation(conversation_id)
+        async with self._locked(session_id) as (_, call):
+            if call is None or call.state != "waiting" or call.pending_message_id != pending:
+                return []
+            replies = await self._conversations.undelivered_replies(pending)
             if not replies:
                 return None
             for reply in replies:
@@ -517,7 +541,7 @@ class PhoneCalls:
             return self._hand_over(call, "", outcome)
 
     async def _speech_ended(self, event: PhoneEvent) -> Actions | None:
-        sid = event.session_id
+        sid, started = event.session_id, self._clock()
         async with self._locked(sid) as (_, call):
             if call is None:
                 return None
@@ -533,7 +557,7 @@ class PhoneCalls:
                     pass
                 case _:
                     return None
-        return await self._answer_or_hold(sid)
+        return await self._answer_or_hold(sid, started)
 
     async def _transfer_failed(self, event: PhoneEvent) -> Actions | None:
         async with self._locked(event.session_id) as (_, call):

@@ -549,3 +549,40 @@ async def test_the_command_line_finds_a_caller_by_number(world: World, migrated:
     assert code == 1
     assert "not finished yet" in output
     assert await _count(world, "SELECT count(*) FROM channels.phone_calls") == 1
+
+
+async def test_a_later_result_of_an_earlier_question_is_not_spoken(line: Line) -> None:
+    line.world.model.result = PROPOSAL
+    await line.agree()
+    assert _spoken(await line.say("Meine Lieferung ist beschädigt angekommen")) == [ANSWERED]
+    (case_id,) = [
+        row[0]
+        for row in await _rows(line.world, "SELECT id FROM workflows.cases WHERE task = 'phone'")
+    ]
+    case = await line.world.runtime.cases.get(case_id, ["support"])
+    await line.world.decide(case, "reject")
+    await line.world.step()
+    # The phone loop notes the decision in the transcript while the caller is still on the line.
+    assert await line.conversations.follow_once() == 1
+    line.world.model.result = ANSWER
+    assert _spoken(await line.say("Wie lange dauert die Lieferung?")) == [
+        "Die Lieferung dauert drei Tage. Quelle: Lieferbedingungen."
+    ]
+    assert (await line.row())["state"] == "talking"
+
+
+async def test_a_call_stays_findable_while_its_conversation_lasts(line: Line) -> None:
+    line.world.model.result = ANSWER
+    await line.agree()
+    await line.say("Wie lange dauert die Lieferung?")
+    # The call started long ago, but its conversation had a message recently.
+    await line.world.sql("UPDATE channels.phone_calls SET created_at = now() - interval '40 days'")
+    records = ConversationRecords(line.world.database)
+    await records.delete_inactive(timedelta(days=30))
+    assert await _count(line.world, "SELECT count(*) FROM channels.phone_calls") == 1
+    await line.world.sql(
+        "UPDATE channels.conversations SET updated_at = now() - interval '40 days'"
+    )
+    await records.delete_inactive(timedelta(days=30))
+    assert await _count(line.world, "SELECT count(*) FROM channels.phone_calls") == 0
+    assert await _count(line.world, "SELECT count(*) FROM channels.conversations") == 0

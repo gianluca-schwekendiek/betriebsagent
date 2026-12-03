@@ -82,6 +82,13 @@ def downgrade() -> None:
         "channel IN ('web', 'slack')",
         schema=CHANNELS,
     )
+    # Approvals of calls hold what callers said; executions go with them (cascade).
+    op.execute(
+        sa.text(
+            "DELETE FROM approvals.approvals WHERE case_id IN"
+            " (SELECT id FROM workflows.cases WHERE task = 'phone')"
+        )
+    )
     op.execute(sa.text("DELETE FROM workflows.cases WHERE task = 'phone'"))
     op.drop_constraint(op.f("ck_cases_task"), "cases", schema=WORKFLOWS)
     op.create_check_constraint(

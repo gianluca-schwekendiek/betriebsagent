@@ -30,7 +30,8 @@ _SPACE: Final = re.compile(r"\s+")
 _SENTENCE_END: Final = re.compile(r"[.!?](?=\s|$)")
 
 ANSWERED: Final = "Ich habe Ihr Anliegen aufgenommen. Ein Mitarbeiter prüft es."
-HANDED_OVER: Final = "Ich verbinde Sie mit einem Mitarbeiter."
+# Not spoken: the call says whether it puts the caller through. A note in the transcript.
+HANDED_OVER: Final = "An einen Mitarbeiter übergeben."
 _UNCLEAR: Final = "Ob Ihr Anliegen gespeichert wurde, ist unklar. Ein Mitarbeiter prüft das."
 _NOT_CREATED: Final = "Ihr Anliegen wurde nicht als Ticket angelegt. Ein Mitarbeiter übernimmt es."
 # Codes of a proposal decided after the call; the caller does not hear them any more.

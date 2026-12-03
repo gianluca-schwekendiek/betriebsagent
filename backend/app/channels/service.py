@@ -424,15 +424,22 @@ class ConversationService:
             )
         return await self._follow(pending) if pending else 0
 
-    async def undelivered_in(self, conversation_id: uuid.UUID) -> list[Outgoing]:
-        """Replies of one conversation that have not been delivered yet, oldest first."""
+    async def undelivered_replies(self, message_id: uuid.UUID) -> list[Outgoing]:
+        """The replies to one message that have not been delivered yet, oldest first.
+
+        Replies to earlier messages, for example the result of an approval, are not among them.
+        """
         async with self._db.transaction() as s:
+            request = await s.get(Message, message_id)
+            if request is None or request.case_id is None:
+                return []
             rows = await s.execute(
                 select(Message, Conversation)
                 .join(Conversation, Conversation.id == Message.conversation_id)
                 .where(
-                    Conversation.id == conversation_id,
+                    Conversation.id == request.conversation_id,
                     Message.role == "agent",
+                    Message.case_id == request.case_id,
                     Message.delivered_at.is_(None),
                 )
                 .order_by(Message.seq)
@@ -633,16 +640,24 @@ class ConversationRecords:
             return len(result.all())
 
     async def delete_inactive(self, older_than: timedelta) -> int:
-        """Delete conversations without a message for longer than the period, and calls that
-        started before it, with the HMAC of the caller's number."""
+        """Delete conversations without a message for longer than the period. A call goes, with
+        the HMAC of the caller's number, once its conversation is gone and it started before the
+        period; until then, export and erasure per number still find the content.
+
+        A later state of a case, for example its approval, adds a message, so the conversation
+        lasts about as long as its cases.
+        """
         async with self._db.transaction() as s:
-            await s.execute(
-                delete(PhoneCall).where(PhoneCall.created_at <= func.clock_timestamp() - older_than)
-            )
+            cutoff = func.clock_timestamp() - older_than
             result = await s.execute(
                 delete(Conversation)
-                .where(Conversation.updated_at <= func.clock_timestamp() - older_than)
+                .where(Conversation.updated_at <= cutoff)
                 .returning(Conversation.id)
+            )
+            await s.execute(
+                delete(PhoneCall).where(
+                    PhoneCall.conversation_id.is_(None), PhoneCall.created_at <= cutoff
+                )
             )
             return len(result.all())
 
