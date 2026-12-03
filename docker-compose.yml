@@ -148,6 +148,7 @@ services:
       BEDROCK_MODEL: ${BEDROCK_MODEL:-eu.anthropic.claude-haiku-5-5}
       BEDROCK_MODEL_SUPPORT: ${BEDROCK_MODEL_SUPPORT:-}
       BEDROCK_MODEL_TRIAGE: ${BEDROCK_MODEL_TRIAGE:-}
+      BEDROCK_MODEL_INVOICE: ${BEDROCK_MODEL_INVOICE:-}
       BEDROCK_ALLOWED_MODELS: ${BEDROCK_ALLOWED_MODELS:-}
       # Daily limit of the estimated model costs in USD; required in bedrock mode (decision 0032).
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}

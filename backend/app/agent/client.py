@@ -32,7 +32,8 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
 from app.agent.embeddings import BedrockEmbedder, EmbeddingError, EmbedKind, ScriptedEmbedder
-from app.agent.prompts import SUPPORT_INSTRUCTIONS, triage_instructions
+from app.agent.invoice import InvoiceOutput, prompt, to_extracted
+from app.agent.prompts import INVOICE_INSTRUCTIONS, SUPPORT_INSTRUCTIONS, triage_instructions
 from app.agent.providers import (
     SCRIPTED_MODEL_NAME,
     build_model,
@@ -47,6 +48,7 @@ from app.agent.types import (
     AgentTask,
     ChatTurn,
     DayCosts,
+    ExtractionResult,
     ProposedAction,
     RecordStep,
     SourceRef,
@@ -593,6 +595,37 @@ class PydanticModelClient:
             except _RUN_ERRORS as exc:
                 return needs_human(_run_error_code(exc))
         return self._result(task, model_name, result.output, result.response, deps.sources)
+
+    async def extract_invoice(self, text: str, record: RecordStep) -> ExtractionResult:
+        task: AgentTask = "invoice"
+        model_name = self.model_name(task)
+
+        def needs_human(code: str) -> ExtractionResult:
+            return ExtractionResult(outcome="needs_human", code=code, model=model_name)
+
+        try:
+            model = self._build(self._settings, task)
+        except AgentConfigurationError:
+            return needs_human("model_not_available")
+        agent = Agent(
+            _RecordingModel(model, record, self._check_daily_limit),
+            name="invoice_agent",
+            output_type=InvoiceOutput,
+            instructions=INVOICE_INSTRUCTIONS,
+            model_settings=ModelSettings(
+                max_tokens=self._settings.agent_max_output_tokens, thinking=False
+            ),
+        )
+        # One answer, and one more if it did not fit the schema; no tools.
+        limits = UsageLimits(request_limit=min(2, self._settings.agent_request_limit))
+        try:
+            result = await agent.run(prompt(text), usage_limits=limits)
+        except _RUN_ERRORS as exc:
+            return needs_human(_run_error_code(exc))
+        if result.response.finish_reason == "length":
+            return needs_human("limit_reached")
+        fields = to_extracted(result.output)
+        return ExtractionResult(outcome="fields", code="ok", model=model_name, fields=fields)
 
     def _result(
         self,

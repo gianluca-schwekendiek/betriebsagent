@@ -12,6 +12,7 @@ from app.agent.interface import (
     AgentStep,
     AgentTask,
     ChatTurn,
+    ExtractionResult,
     ProposedAction,
     RecordStep,
 )
@@ -116,6 +117,12 @@ class FakeModel:
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
+
+    async def extract_invoice(self, text: str, record: RecordStep) -> ExtractionResult:
+        """Not used by these tests; the invoice workflow has its own fake."""
+        self.requests.append(text)
+        await record(AgentStep(kind="model", model="fake", code="ok", duration_ms=1))
+        return ExtractionResult(outcome="needs_human", code="not_configured", model="fake")
 
 
 def _ticket(system: str, external_id: str, subject: str = "Ticket") -> Ticket:
