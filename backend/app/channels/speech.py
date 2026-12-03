@@ -15,7 +15,10 @@ from app.workflows.interface import CaseInfo
 
 # A spoken answer is cut after this many characters, at the end of a sentence where possible.
 SPEECH_MAX: Final = 600
-_SOURCE_LABEL: Final = re.compile(r"\s*\[Q\d+\]")
+# A label, also with "Quelle:" in front or several in a row: the code names the titles itself.
+_SOURCE_LABEL: Final = re.compile(
+    r"\s*\(?\s*(?:Quellen?:\s*)?\[Q\d+\](?:\s*(?:,|und)\s*\[Q\d+\])*(?:\s*\))?", re.IGNORECASE
+)
 _CODE_FENCE: Final = re.compile(r"```[^\n]*\n?")
 _LINK: Final = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _URL: Final = re.compile(r"https?://\S+")

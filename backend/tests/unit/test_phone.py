@@ -153,6 +153,28 @@ def test_an_answer_is_spoken_with_the_title_of_its_source() -> None:
 
 
 @pytest.mark.parametrize(
+    "answer",
+    [
+        "Drei Tage. Quelle: [Q1]",
+        "Drei Tage (Quelle: [Q1]).",
+        "Drei Tage [Q1], [Q2].",
+        "Drei Tage. Quellen: [Q1] und [Q2]",
+    ],
+)
+def test_the_source_is_named_once(answer: str) -> None:
+    sources = tuple(
+        CaseSource(label=f"Q{n}", source="files", external_id="x", title="Lieferung", heading="")
+        for n in (1, 2)
+    )
+    info = _case("completed", "answered", answer_text=answer, answer_sources=sources)
+    reply = phone_reply_for(info, None)
+    assert reply is not None
+    assert reply.text.count("Quelle") == 1
+    assert reply.text.endswith("Quelle: Lieferung.")
+    assert "[Q" not in reply.text
+
+
+@pytest.mark.parametrize(
     ("status", "code", "kind", "text"),
     [
         ("waiting", "approval_requested", "proposal", ANSWERED),
