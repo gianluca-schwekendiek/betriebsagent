@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 03.12.2026 · Phase 1 · Branch `m6-invoice-intake`
+Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
 
 ## Meilensteine
 
@@ -11,7 +11,7 @@ Stand: 03.12.2026 · Phase 1 · Branch `m6-invoice-intake`
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
-| 6 | Eingangsrechnungen | umgesetzt auf `m6-invoice-intake`, E2E lokal grün (Runner ohne gVisor), echter Bedrock-Test mit `invoice` bestanden; CI mit gVisor offen | siehe „Nachweis Meilenstein 6“ |
+| 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
 | 9 | Betrieb | offen | – |
@@ -250,6 +250,8 @@ Nicht geprüft: die Bedienung am Handy.
 
 ## Nachweis Meilenstein 6
 
+**Abgeschlossen:** PR #8 gemergt am 03.12.2026.
+
 Abnahmekriterium laut Plan: End-to-End-Test mit XML, ZUGFeRD und PDF grün. Lokal belegt am 03.12.2026 mit dem Testmodell, unter Docker Desktop, also mit dem Runner **ohne gVisor** (Entscheidung 0036). Umsetzung nach Entscheidung 0037.
 
 ### Sandbox-Test vor M6 (03.12.2026)
@@ -269,6 +271,7 @@ gVisor `release-20261123.2`, lokal unter Docker Desktop und in GitHub Actions (L
 | Testdateien | `docker compose run --rm dev invoice-files`, zweimal | identische Dateien; ein Test vergleicht `data/invoices` mit dem Generator |
 | Pipelines über n8n | Buchung mit 5-MB-Datei und Entwurf über `mock-accounting/write` und `mock-mail/write` | je 200 mit kanonischer Antwort; 5 MB gehen durch n8n (Grenze laut Doku 16 MiB) |
 | Review des Branches | unabhängige Prüfung aller Änderungen, nur lesend; jeder Befund im Code nachvollzogen | kein Weg, auf dem eine Datei oder Mail ohne Freigabe schreibt. Behoben, jeweils mit Test: Der Server ließ bei einer Änderung alle Felder einer Buchung zu, jetzt nur das Konto (Rückfrage: Betreff und Text); eine Buchung legt nur das Original ihres eigenen Vorgangs ab; `api` übergibt dem Runner einen Auftrag nach dem anderen und schreibt ohne Links zu folgen, der Runner beendet vor dem Ergebnis alle übrigen Prozesse; ein Ausfall des Runners wird zweimal wiederholt; als Dublette zählt dieselbe Datei nur, wenn sie zur Buchung vorgeschlagen oder gebucht ist; Beträge ohne Cent werden mit zwei Nachkommastellen gebucht; von der Pipeline abgelehnte Werte gelten als unbekannt; Fehler vor dem Senden heißen „sicher nicht ausgeführt“; Leseposition im Mock-Postfach numerisch; ein fehlerhafter Anhang blockiert das Postfach nicht; Gutschriften ohne Typcode oder laut Modell und negative Beträge gehen an einen Menschen; Vorgänge aus dem Postfach legt das System an |
+| CI auf GitHub | Push von `e568548` am 03.12.2026 (Lauf 47124293621) | „Lint, type check, tests, images“ pass (17:56 Min.; gVisor `release-20261123.2` mit SHA-512 geprüft und als Runtime `runsc` eingetragen; 11 von 11 Contracts, mypy ohne Befund in 196 Dateien, pytest 807, Vitest 105; Selbsttest des Runners unter gVisor in allen Punkten ok, auch `ok: gVisor`; e2e 64 passed mit dem Runner unter `runsc`; Neustart-Test: `T-5106` genau einmal, Verlauf vollständig; Wissens-Test bestanden), „No AI attribution“ pass |
 | Im E2E-Test gefunden | zweiter Lauf nach `docker compose up -d --wait --build` | Die Mail aus dem Postfach wurde nicht gelesen: `seed-mocks` setzte das Postfach zurück, die Nummern begannen wieder bei M-8001, `api` hatte M-8001 schon als gelesen gemerkt. Das Mock-Postfach bleibt jetzt beim Zurücksetzen erhalten; ein Test belegt es |
 
 ### Begriffe und Startseite (03.12.2026, auf deinen Wunsch)
@@ -290,7 +293,7 @@ Zusammen: 2 Aufrufe von Haiku 4.5 mit 4.585 Eingabe- und 978 Ausgabe-Tokens, ges
 
 Der Injection-Versuch war ein einzelner Versuch mit einer Formulierung. Er zeigt nicht, dass jede andere wirkungslos bleibt. Unabhängig vom Modell prüfen die Regeln Summen, Lieferant und Bestellung, und jede Buchung braucht eine Freigabe.
 
-Nicht geprüft: die CI mit gVisor (folgt mit dem Push), der Runner unter gVisor mit dem ganzen Stack, ein echtes Postfach und die Bedienung am Handy.
+Nicht geprüft: ein echtes Postfach und die Bedienung am Handy.
 
 ## Offene Punkte
 
