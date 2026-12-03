@@ -86,10 +86,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Removes incoming invoices with their cases: the older code knows no such task."""
     op.drop_table("mailbox_state", schema=SCHEMA)
     op.drop_index("uq_invoices_booking_key", table_name="invoices", schema=SCHEMA)
     op.drop_index(op.f("ix_invoices_sha256"), table_name="invoices", schema=SCHEMA)
     op.drop_table("invoices", schema=SCHEMA)
+    op.execute(sa.text("DELETE FROM workflows.cases WHERE task = 'invoice'"))
     op.drop_constraint(op.f("ck_cases_task"), "cases", schema=SCHEMA)
     op.create_check_constraint(
         op.f("ck_cases_task"), "cases", "task IN ('support', 'triage')", schema=SCHEMA

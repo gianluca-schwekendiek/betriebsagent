@@ -463,7 +463,10 @@ class InvoiceService:
                 async with session.begin_nested():
                     code = await self._propose_booking(session, case, invoice)
             except IntegrityError:
-                # The same supplier and number are already proposed or booked.
+                # The same supplier and number are already proposed or booked. The rollback of the
+                # savepoint expired both rows; load them again before changing them.
+                await session.refresh(case)
+                await session.refresh(invoice)
                 issues = ["duplicate"]
                 invoice.issues = issues
             else:

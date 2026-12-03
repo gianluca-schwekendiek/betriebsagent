@@ -238,7 +238,7 @@ class BookInvoiceAction(BaseModel):
     gross_total: _Money
     account: Annotated[str, Field(pattern=r"^[0-9]{4,8}$")]
     account_name: Annotated[str, Field(min_length=1, max_length=60)]
-    lines: tuple[BookingLineArgs, ...] = Field(max_length=500)
+    lines: list[BookingLineArgs] = Field(max_length=500)
     file_name: _Line
     file_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
