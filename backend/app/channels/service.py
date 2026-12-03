@@ -9,7 +9,7 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timedelta
 from typing import Final, cast
 
@@ -17,7 +17,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.interface import ChatTurn
+from app.agent.interface import AgentTask, ChatTurn
 from app.approvals.interface import ApprovalInfo, ApprovalService
 from app.channels.models import Conversation, Message, SlackLink, SlackLinkCode
 from app.channels.render import AI_NOTICE, Reply, reply_for
@@ -47,6 +47,9 @@ from app.workflows.interface import (
 )
 
 log = logging.getLogger("app.channels")
+
+# The reply of the agent for one state of a case; None while the agent is still working.
+Render = Callable[[CaseInfo, ApprovalInfo | None], Reply | None]
 
 _TITLE_LENGTH: Final = 120
 _FOLLOW_LIMIT: Final = 200
@@ -116,7 +119,11 @@ async def _db_now(session: AsyncSession) -> datetime:
 
 
 class ConversationService:
-    """Conversations of the person who is signed in; nobody else sees their content."""
+    """Conversations of the person who is signed in; nobody else sees their content.
+
+    One service follows the conversations of its channels: by default the chat channels with the
+    triage task. The phone has its own (decision 0038): its own task, notice and replies.
+    """
 
     def __init__(
         self,
@@ -128,6 +135,10 @@ class ConversationService:
         wake: Callable[[], None],
         keep_account: KeepAccount,
         area: str = "support",
+        task: AgentTask = "triage",
+        notice: str = AI_NOTICE,
+        render: Render = reply_for,
+        channels: Collection[Channel] = ("web", "slack"),
     ) -> None:
         self._db = db
         self._settings = settings
@@ -137,6 +148,10 @@ class ConversationService:
         self._wake = wake
         self._keep_account = keep_account
         self._area = area
+        self._task: AgentTask = task
+        self._notice = notice
+        self._render = render
+        self._channels = tuple(channels)
 
     # ----- reading --------------------------------------------------------------------
 
@@ -258,7 +273,7 @@ class ConversationService:
                         conversation_id=conversation_id,
                         role="agent",
                         kind="notice",
-                        text=AI_NOTICE,
+                        text=self._notice,
                         settled=True,
                     )
                 )
@@ -346,7 +361,7 @@ class ConversationService:
             request_id=message_id,
             area=self._area,
             text=text,
-            task="triage",
+            task=self._task,
             history=history,
         )
         async with self._db.transaction() as s:
@@ -375,7 +390,9 @@ class ConversationService:
                 pending = list(
                     await s.scalars(
                         select(Message)
+                        .join(Conversation, Conversation.id == Message.conversation_id)
                         .where(
+                            Conversation.channel.in_(self._channels),
                             Message.role == "user",
                             Message.settled.is_(False),
                             Message.seq > after,
@@ -388,6 +405,51 @@ class ConversationService:
                 return written
             written += await self._follow(pending)
             after = pending[-1].seq
+
+    async def follow_conversation(self, conversation_id: uuid.UUID) -> int:
+        """Write the replies of one conversation now, for a channel that waits for them."""
+        async with self._db.transaction() as s:
+            pending = list(
+                await s.scalars(
+                    select(Message)
+                    .join(Conversation, Conversation.id == Message.conversation_id)
+                    .where(
+                        Conversation.id == conversation_id,
+                        Conversation.channel.in_(self._channels),
+                        Message.role == "user",
+                        Message.settled.is_(False),
+                    )
+                    .order_by(Message.seq)
+                )
+            )
+        return await self._follow(pending) if pending else 0
+
+    async def undelivered_in(self, conversation_id: uuid.UUID) -> list[Outgoing]:
+        """Replies of one conversation that have not been delivered yet, oldest first."""
+        async with self._db.transaction() as s:
+            rows = await s.execute(
+                select(Message, Conversation)
+                .join(Conversation, Conversation.id == Message.conversation_id)
+                .where(
+                    Conversation.id == conversation_id,
+                    Message.role == "agent",
+                    Message.delivered_at.is_(None),
+                )
+                .order_by(Message.seq)
+            )
+            return [
+                Outgoing(
+                    message_id=message.id,
+                    conversation_id=conversation.id,
+                    owner_id=conversation.owner_id,
+                    external_ref=conversation.external_ref or "",
+                    kind=message.kind,
+                    text=message.text,
+                    sources=tuple(MessageSource(**source) for source in message.sources or ()),
+                    approval_id=message.approval_id,
+                )
+                for message, conversation in rows
+            ]
 
     async def _follow(self, pending: Sequence[Message]) -> int:
         for message in pending:
@@ -422,7 +484,7 @@ class ConversationService:
     ) -> bool:
         if info is None:
             return await self._settle_with(message.id, "gone", Reply(kind="error", text=_GONE))
-        reply = reply_for(info, approval)
+        reply = self._render(info, approval)
         stage = f"{info.status}:{info.code}"
         if reply is None or stage == message.reported:
             # Nothing new: no transaction and no lock for messages that wait for a decision.
