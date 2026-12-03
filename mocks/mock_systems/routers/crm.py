@@ -24,6 +24,7 @@ async def search_contacts(
             or_(
                 CrmContact.company_name.icontains(q, autoescape=True),
                 CrmContact.contact_no.icontains(q, autoescape=True),
+                CrmContact.tax_id == q,
             )
         )
     async with sessions.begin() as session:

@@ -4,10 +4,10 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, Sequence, String, Text
+from sqlalchemy import DateTime, ForeignKey, LargeBinary, Numeric, Sequence, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-SCHEMAS: Final = ("crm", "erp", "accounting", "tickets")
+SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "mail")
 
 
 def utc_now() -> datetime:
@@ -32,6 +32,8 @@ class CrmContact(Base):
     tax_id: Mapped[str | None] = mapped_column(String(20))
     email: Mapped[str | None] = mapped_column(String(254))
     phone: Mapped[str | None] = mapped_column(String(40))
+    # Expense account proposed for incoming invoices of a supplier (milestone 6).
+    default_account: Mapped[str | None] = mapped_column(String(10))
 
 
 class ErpArticle(Base):
@@ -89,9 +91,11 @@ class AccountingDocument(Base):
     gross_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     currency: Mapped[str] = mapped_column(String(3))
     posting_state: Mapped[str] = mapped_column(String(20))
+    account: Mapped[str | None] = mapped_column(String(10))
     lines: Mapped[list[AccountingDocumentLine]] = relationship(
         order_by="AccountingDocumentLine.line_no"
     )
+    file: Mapped[AccountingDocumentFile | None] = relationship()
 
 
 class AccountingDocumentLine(Base):
@@ -104,6 +108,26 @@ class AccountingDocumentLine(Base):
     quantity: Mapped[int]
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+
+
+# Seeded documents end at D-6006; booked ones start well above.
+document_no_seq = Sequence(
+    "document_no_seq", start=7001, schema="accounting", metadata=Base.metadata
+)
+
+
+class AccountingDocumentFile(Base):
+    """The filed original of a booked document (one file per document)."""
+
+    __tablename__ = "document_files"
+    __table_args__ = {"schema": "accounting"}  # noqa: RUF012
+
+    doc_id: Mapped[str] = mapped_column(ForeignKey("accounting.documents.doc_id"), primary_key=True)
+    file_name: Mapped[str] = mapped_column(String(200))
+    media_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int]
+    sha256: Mapped[str] = mapped_column(String(64))
+    content: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 # Seeded tickets end at T-5012; new ones start well above.
@@ -136,3 +160,38 @@ class TicketComment(Base):
     author: Mapped[str] = mapped_column(String(100))
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+# The mailbox starts empty; messages are numbered from M-8001.
+message_no_seq = Sequence("message_no_seq", start=8001, schema="mail", metadata=Base.metadata)
+
+
+class MailMessage(Base):
+    """A message in the agent's mailbox: received in `inbox` or a draft in `drafts`."""
+
+    __tablename__ = "messages"
+    __table_args__ = {"schema": "mail"}  # noqa: RUF012
+
+    message_no: Mapped[str] = mapped_column(String(20), primary_key=True)
+    folder: Mapped[str] = mapped_column(String(10), index=True)
+    sender: Mapped[str] = mapped_column(String(254))
+    recipient: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    attachments: Mapped[list[MailAttachment]] = relationship(order_by="MailAttachment.position")
+
+
+class MailAttachment(Base):
+    __tablename__ = "attachments"
+    __table_args__ = {"schema": "mail"}  # noqa: RUF012
+
+    message_no: Mapped[str] = mapped_column(
+        ForeignKey("mail.messages.message_no"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    file_name: Mapped[str] = mapped_column(String(200))
+    media_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int]
+    sha256: Mapped[str] = mapped_column(String(64))
+    content: Mapped[bytes] = mapped_column(LargeBinary)
