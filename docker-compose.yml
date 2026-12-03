@@ -476,6 +476,8 @@ services:
       - secrets:/run/secrets:ro
       - caddy_data:/caddy-data:ro
       - knowledge_test:/knowledge-test
+      # The phone test uses the webhook token, or sets one for its run (tests/e2e/test_phone_e2e.py).
+      - sipgate_secrets:/run/sipgate-secrets
     depends_on:
       caddy:
         condition: service_healthy
