@@ -66,6 +66,41 @@ export interface AssignArgs {
   assignee_id: string
 }
 
+export interface BookingLine {
+  description: string
+  quantity: string
+  unit_price: string
+  tax_rate: string
+}
+
+/** Book an incoming invoice and file its original (milestone 6). Only the account may change. */
+export interface BookInvoiceArgs {
+  invoice_id: string
+  supplier_id: string
+  supplier_name: string
+  invoice_number: string
+  invoice_date: string
+  due_date: string
+  order_reference: string | null
+  currency: 'EUR'
+  net_total: string
+  tax_total: string
+  gross_total: string
+  account: string
+  account_name: string
+  lines: BookingLine[]
+  file_name: string
+  file_sha256: string
+}
+
+/** A query to the supplier as a draft in the agent's mailbox; it is not sent. */
+export interface DraftQueryArgs {
+  invoice_id: string
+  recipient: string
+  subject: string
+  text: string
+}
+
 interface ActionOf<A extends string, T> {
   action: A
   proposed_args: T
@@ -77,6 +112,8 @@ export type ApprovalAction =
   | ActionOf<'comment_ticket', CommentArgs>
   | ActionOf<'set_ticket_status', StatusArgs>
   | ActionOf<'assign_ticket', AssignArgs>
+  | ActionOf<'book_invoice', BookInvoiceArgs>
+  | ActionOf<'draft_query', DraftQueryArgs>
 export type ActionName = ApprovalAction['action']
 export type ActionArgs = ApprovalAction['proposed_args']
 
@@ -105,6 +142,10 @@ export interface TicketOptions {
   assignees: { name: string; id: string }[]
 }
 
+export interface InvoiceOptions {
+  accounts: { number: string; name: string }[]
+}
+
 /** The fingerprint identifies the proposal the user saw; the server refuses any other one. */
 export type Decision =
   | { kind: 'approve' | 'reject'; fingerprint: string }
@@ -125,6 +166,8 @@ export interface CaseSummary {
   model: string | null
   created_at: string
   closed_at: string | null
+  /** support, triage or invoice */
+  task: string
 }
 
 export interface CaseEvent {
@@ -203,6 +246,50 @@ export interface LinkCode {
   expires_at: string
 }
 
+/** An incoming invoice. Values read from the file come from outside; `fields_source` model means
+ * a model read them and nobody has checked them yet. */
+export interface Invoice {
+  case: CaseSummary
+  source: 'upload' | 'mail'
+  file_name: string
+  media_type: string
+  size: number
+  sha256: string
+  mail_sender: string | null
+  read: string | null
+  read_reason: string | null
+  fields_source: 'xml' | 'zugferd' | 'model' | null
+  fields: InvoiceFields | null
+  supplier: { id: string; name: string; default_account: string | null } | null
+  order_total: string | null
+  issues: { code: string; text: string }[]
+  proposal: 'book' | 'query' | null
+  query_case_id: string | null
+}
+
+export interface InvoiceFields {
+  number: string | null
+  issue_date: string | null
+  due_date: string | null
+  service_date: string | null
+  currency: string | null
+  order_reference: string | null
+  seller: {
+    name: string | null
+    vat_id: string | null
+    tax_number: string | null
+    street: string | null
+    postal_code: string | null
+    city: string | null
+    email: string | null
+  }
+  net_total: string | null
+  tax_total: string | null
+  gross_total: string | null
+  tax_rates: string[]
+  lines: { description: string | null; quantity: string | null; unit_price: string | null; net: string | null }[]
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -225,7 +312,22 @@ async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: u
   if (method !== 'GET' && csrfToken !== null) headers.set('X-CSRF-Token', csrfToken)
   const init: RequestInit = { method, headers, credentials: 'same-origin' }
   if (body !== undefined) init.body = JSON.stringify(body)
+  return send<T>(path, init)
+}
 
+/** An invoice file as the raw body; the server decides by the content, not by the name. */
+async function upload<T>(path: string, file: File, requestId: string): Promise<T> {
+  const headers = new Headers({
+    Accept: 'application/json',
+    'Content-Type': file.type === 'application/pdf' ? 'application/pdf' : 'application/xml',
+    'X-Request-Id': requestId,
+    'X-File-Name': encodeURIComponent(file.name),
+  })
+  if (csrfToken !== null) headers.set('X-CSRF-Token', csrfToken)
+  return send<T>(path, { method: 'POST', headers, credentials: 'same-origin', body: file })
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(path, init)
   if (!response.ok) {
     let message = `Fehler ${response.status}`
@@ -264,6 +366,10 @@ export const api = {
   resolve: (id: string, input: ResolutionInput) =>
     request<Approval>(`/api/approvals/${encodeURIComponent(id)}/resolution`, 'POST', input),
   ticketOptions: () => request<TicketOptions>('/api/ticket-options'),
+  invoiceOptions: () => request<InvoiceOptions>('/api/invoice-options'),
+  invoices: () => request<Invoice[]>('/api/invoices'),
+  invoice: (caseId: string) => request<Invoice>(`/api/invoices/${encodeURIComponent(caseId)}`),
+  uploadInvoice: (file: File, requestId: string) => upload<Invoice>('/api/invoices', file, requestId),
   conversations: () => request<ConversationSummary[]>('/api/conversations'),
   conversation: (id: string) => request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`),
   startConversation: (requestId: string, text: string) =>

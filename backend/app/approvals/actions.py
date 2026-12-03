@@ -16,11 +16,23 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from app.core.settings import Settings
 
-ActionName = Literal["create_ticket", "comment_ticket", "set_ticket_status", "assign_ticket"]
+ActionName = Literal[
+    "create_ticket",
+    "comment_ticket",
+    "set_ticket_status",
+    "assign_ticket",
+    "book_invoice",
+    "draft_query",
+]
 CREATE_TICKET: Final = "create_ticket"
 COMMENT_TICKET: Final = "comment_ticket"
 SET_TICKET_STATUS: Final = "set_ticket_status"
 ASSIGN_TICKET: Final = "assign_ticket"
+BOOK_INVOICE: Final = "book_invoice"
+DRAFT_QUERY: Final = "draft_query"
+# Incoming invoices (milestone 6): one fixed system per action, area finance.
+ACCOUNTING_SYSTEM: Final = "mock-accounting"
+MAIL_SYSTEM: Final = "mock-mail"
 
 # The ticket systems an action may write to; `ActionPolicy.ticket_system` picks one of them.
 TicketSystem = Literal["mock-tickets", "jira"]
@@ -36,6 +48,11 @@ _MOCK_ASSIGNEES: Final[Mapping[str, str]] = {"support-1": "support-1", "support-
 _ASSIGNEE_NAME: Final = re.compile(r"[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß ._-]{0,49}")
 # Jira account IDs and the mock's free text; at most 100 characters like TicketUpdate.assignee.
 _ASSIGNEE_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,99}")
+# The expense accounts of the test company (data/knowledge/finanzen/kontenrahmen-auszug.pdf); used
+# when INVOICE_ACCOUNTS is empty.
+_MOCK_ACCOUNTS: Final[Mapping[str, str]] = {"6815": "Bürobedarf", "6800": "Porto und Versand"}
+_ACCOUNT_NUMBER: Final = re.compile(r"[0-9]{4,8}")
+_ACCOUNT_NAME: Final = re.compile(r"[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß ._&/-]{0,59}")
 
 
 class InvalidActionError(Exception):
@@ -52,6 +69,10 @@ class UnknownActionVersionError(Exception):
 
 class InvalidAssigneesError(ValueError):
     """`TICKET_ASSIGNEES` is malformed. Names the position, never the value."""
+
+
+class InvalidAccountsError(ValueError):
+    """`INVOICE_ACCOUNTS` is malformed. Names the position, never the value."""
 
 
 def _is_control(char: str) -> bool:
@@ -89,20 +110,54 @@ def parse_assignees(value: str) -> dict[str, str]:
     return result
 
 
+def parse_accounts(value: str) -> dict[str, str]:
+    """Parse comma-separated `number=name` pairs of expense accounts. Numbers must be unique."""
+    result: dict[str, str] = {}
+    if not value.strip():
+        return result
+    for position, pair in enumerate(value.split(","), start=1):
+        number, sep, name = (part.strip() for part in pair.partition("="))
+        if not sep or not _ACCOUNT_NUMBER.fullmatch(number) or not _ACCOUNT_NAME.fullmatch(name):
+            msg = f"INVOICE_ACCOUNTS: entry {position} is not a valid number=name pair"
+            raise InvalidAccountsError(msg)
+        if number in result:
+            msg = f"INVOICE_ACCOUNTS: entry {position} repeats a number"
+            raise InvalidAccountsError(msg)
+        result[number] = name
+    return result
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ActionPolicy:
-    """What the configuration allows: the one ticket system and the people to assign to."""
+    """What the configuration allows: the one ticket system, the people to assign to and the
+    expense accounts an invoice may be booked on."""
 
     ticket_system: TicketSystem
     assignees: Mapping[str, str] = field(default_factory=dict)
+    invoice_accounts: Mapping[str, str] = field(default_factory=lambda: dict(_MOCK_ACCOUNTS))
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ActionPolicy:
-        """Raises InvalidAssigneesError, so a wrong list stops the start of the API."""
+        """Raises InvalidAssigneesError or InvalidAccountsError, so a wrong list stops the start
+        of the API."""
         assignees = parse_assignees(settings.ticket_assignees)
         if not assignees and settings.ticket_system == "mock-tickets":
             assignees = dict(_MOCK_ASSIGNEES)
-        return cls(ticket_system=settings.ticket_system, assignees=assignees)
+        accounts = parse_accounts(settings.invoice_accounts) or dict(_MOCK_ACCOUNTS)
+        return cls(
+            ticket_system=settings.ticket_system, assignees=assignees, invoice_accounts=accounts
+        )
+
+    def system_for(self, action: str) -> str:
+        """The system a new proposal of this action writes to: from the code and the
+        configuration, never from the model."""
+        rule = ACTION_RULES.get(action)
+        if rule is None:
+            raise InvalidActionError("action")
+        if rule.follows_ticket_system:
+            return self.ticket_system
+        (system,) = rule.systems
+        return system
 
 
 _TicketId = Annotated[str, Field(min_length=1, max_length=64), AfterValidator(_single_line)]
@@ -147,16 +202,77 @@ class AssignTicketAction(BaseModel):
 
 TicketAction = CreateTicketAction | CommentTicketAction | SetTicketStatusAction | AssignTicketAction
 
+_Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
+# As long as the canonical booking allows (DocumentDraft.partner_id and .reference).
+_ShortId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,19}$")]
+_Money = Annotated[str, Field(pattern=r"^-?[0-9]{1,10}\.[0-9]{2}$")]
+_Rate = Annotated[str, Field(pattern=r"^[0-9]{1,3}(\.[0-9]{1,2})?$")]
+_Date = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+_Line = Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_single_line)]
+
+
+class BookingLineArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    description: _Line
+    # Whole numbers only: the accounting system books no fractions.
+    quantity: Annotated[str, Field(pattern=r"^[0-9]{1,9}$")]
+    unit_price: _Money
+    tax_rate: _Rate
+
+
+class BookInvoiceAction(BaseModel):
+    """Book an incoming invoice and file its original in one step (decision 0037). The file is
+    stored with the case; its SHA-256 belongs to the action, so another file is never filed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    invoice_id: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
+    supplier_id: _ShortId
+    supplier_name: _Line
+    invoice_number: Annotated[str, Field(min_length=1, max_length=50), AfterValidator(_single_line)]
+    invoice_date: _Date
+    due_date: _Date
+    order_reference: _ShortId | None
+    currency: Literal["EUR"]
+    net_total: _Money
+    tax_total: _Money
+    gross_total: _Money
+    account: Annotated[str, Field(pattern=r"^[0-9]{4,8}$")]
+    account_name: Annotated[str, Field(min_length=1, max_length=60)]
+    lines: list[BookingLineArgs] = Field(max_length=500)
+    file_name: _Line
+    file_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class DraftQueryAction(BaseModel):
+    """A query to the supplier as a draft in the agent's mailbox. Creating it sends nothing."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    invoice_id: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
+    recipient: Annotated[str, Field(pattern=r"^[^@\s]{1,64}@[^@\s]{1,189}$")]
+    subject: Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_single_line)]
+    text: Annotated[str, Field(min_length=1, max_length=20_000), AfterValidator(_multi_line)]
+
+
+InvoiceAction = BookInvoiceAction | DraftQueryAction
+Action = TicketAction | InvoiceAction
+
 
 @dataclass(frozen=True, slots=True)
 class ActionRule:
     """Where an action may write and who may decide about it."""
 
-    model: type[TicketAction]
+    model: type[Action]
     version: int
     systems: frozenset[str]
     area: str
     roles: frozenset[str]
+    # Ticket actions write only to the one ticket system of the configuration.
+    follows_ticket_system: bool = False
+    # The fields a person may change when deciding; None: every field.
+    changeable: frozenset[str] | None = None
 
 
 def _ticket_rule(model: type[TicketAction]) -> ActionRule:
@@ -166,6 +282,18 @@ def _ticket_rule(model: type[TicketAction]) -> ActionRule:
         systems=TICKET_SYSTEMS,
         area="support",
         roles=frozenset({"employee", "management"}),
+        follows_ticket_system=True,
+    )
+
+
+def _invoice_rule(model: type[InvoiceAction], system: str, changeable: set[str]) -> ActionRule:
+    return ActionRule(
+        model=model,
+        version=1,
+        systems=frozenset({system}),
+        area="finance",
+        roles=frozenset({"accounting", "management"}),
+        changeable=frozenset(changeable),
     )
 
 
@@ -176,10 +304,18 @@ ACTION_RULES: Final[Mapping[str, ActionRule]] = {
     COMMENT_TICKET: _ticket_rule(CommentTicketAction),
     SET_TICKET_STATUS: _ticket_rule(SetTicketStatusAction),
     ASSIGN_TICKET: _ticket_rule(AssignTicketAction),
+    # The checks of the workflow stand behind every other value of a booking (decision 0037).
+    BOOK_INVOICE: _invoice_rule(BookInvoiceAction, ACCOUNTING_SYSTEM, {"account", "account_name"}),
+    DRAFT_QUERY: _invoice_rule(DraftQueryAction, MAIL_SYSTEM, {"subject", "text"}),
 }
 
 
-def _check_policy(action: TicketAction, system: str, policy: ActionPolicy) -> None:
+def _check_policy(action: Action, system: str, policy: ActionPolicy) -> None:
+    if (
+        isinstance(action, BookInvoiceAction)
+        and policy.invoice_accounts.get(action.account) != action.account_name
+    ):
+        raise InvalidActionError("account", "account_name")
     ticket_id = getattr(action, "ticket_id", None)
     if ticket_id is not None and not _TICKET_IDS[system].fullmatch(ticket_id):
         raise InvalidActionError("ticket_id")
@@ -198,13 +334,15 @@ def validate_action(
     args: Mapping[str, Any],
     *,
     policy: ActionPolicy,
-) -> TicketAction:
+) -> Action:
     rule = ACTION_RULES.get(action)
     if rule is None:
         raise InvalidActionError("action")
     if version != rule.version:
         raise UnknownActionVersionError(f"{action} {version}")
-    if system not in rule.systems or system != policy.ticket_system:
+    if system not in rule.systems or (
+        rule.follows_ticket_system and system != policy.ticket_system
+    ):
         raise InvalidActionError("system")
     if area != rule.area:
         raise InvalidActionError("area")

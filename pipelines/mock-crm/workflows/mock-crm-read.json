@@ -67,7 +67,7 @@
       "position": [960, -160],
       "parameters": {
         "mode": "raw", "includeOtherFields": false, "options": {},
-        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(c => ({ source_system: 'mock-crm', external_id: c.contact_no, synced_at: $now.toUTC().toISO(), name: c.company_name, type: c.record_type, address: { street: c.street, postal_code: c.postal_code, city: c.city, country: c.country_code }, vat_id: c.tax_id })) } }}"
+        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(c => ({ source_system: 'mock-crm', external_id: c.contact_no, synced_at: $now.toUTC().toISO(), name: c.company_name, type: c.record_type, address: { street: c.street, postal_code: c.postal_code, city: c.city, country: c.country_code }, vat_id: c.tax_id, default_account: c.default_account })) } }}"
       }
     },
     {

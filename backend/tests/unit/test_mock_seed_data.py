@@ -32,8 +32,8 @@ def test_expected_row_counts(seed: Seed) -> None:
     assert {model.__name__: len(rows) for model, rows in seed.items()} == {
         "CrmContact": 15,
         "ErpArticle": 20,
-        "ErpPurchaseOrder": 8,
-        "ErpPurchaseOrderLine": 12,
+        "ErpPurchaseOrder": 10,
+        "ErpPurchaseOrderLine": 14,
         "AccountingDocument": 6,
         "AccountingDocumentLine": 9,
         "SupportTicket": 12,

@@ -5,6 +5,8 @@ are null) and unknown fields are rejected. Amounts and quantities are strings in
 floats. Text in these objects is data, never instructions.
 """
 
+import base64
+import binascii
 import datetime as dt
 from decimal import Decimal
 from typing import Annotated, ClassVar, Literal, Self
@@ -15,6 +17,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    PlainSerializer,
     model_validator,
 )
 
@@ -24,6 +27,9 @@ ContactType = Literal["customer", "supplier"]
 DocumentType = Literal["quote", "order", "invoice", "incoming_invoice", "purchase_order"]
 Urgency = Literal["low", "normal", "high"]
 TicketStatus = Literal["open", "in_progress", "waiting", "closed"]
+MessageStatus = Literal["received", "draft"]
+# Files up to 5 MB, as for knowledge files and in the mock systems.
+MAX_FILE_BYTES = 5_000_000
 
 
 def _reject_numbers(value: object) -> object:
@@ -34,6 +40,33 @@ def _reject_numbers(value: object) -> object:
 
 
 DecimalString = Annotated[Decimal, BeforeValidator(_reject_numbers)]
+
+
+def _decode_file(value: object) -> bytes:
+    """Base64 in JSON; bytes stay bytes. Checked after decoding."""
+    if isinstance(value, str):
+        try:
+            value = base64.b64decode(value, validate=True)
+        except binascii.Error as exc:
+            msg = "invalid base64"
+            raise ValueError(msg) from exc
+    if not isinstance(value, bytes):
+        msg = "must be a base64 string"
+        raise ValueError(msg)
+    if not 0 < len(value) <= MAX_FILE_BYTES:
+        msg = f"must be 1 to {MAX_FILE_BYTES} bytes"
+        raise ValueError(msg)
+    return value
+
+
+def _encode_file(value: bytes) -> str:
+    return base64.b64encode(value).decode()
+
+
+# File content: bytes in Python, base64 in JSON.
+FileContent = Annotated[
+    bytes, BeforeValidator(_decode_file), PlainSerializer(_encode_file, return_type=str)
+]
 
 
 class _Model(BaseModel):
@@ -64,6 +97,7 @@ class Contact(CanonicalBase):
     type: ContactType
     address: Address
     vat_id: str | None
+    default_account: str | None
 
 
 class Article(CanonicalBase):
@@ -100,6 +134,7 @@ class Document(CanonicalBase):
     net_total: DecimalString | None
     tax_total: DecimalString | None
     gross_total: DecimalString | None
+    account: str | None
     file: str | None
     lines: tuple[DocumentLine, ...]
 
@@ -121,6 +156,28 @@ class Ticket(CanonicalBase):
     contact_id: str | None
     assignee: str | None
     comments: tuple[TicketComment, ...]
+
+
+class Attachment(_Model):
+    name: str
+    media_type: str
+    size: int
+    sha256: str
+    content: FileContent | None
+
+
+class Message(CanonicalBase):
+    """A message in a mailbox: received, or a draft that has not been sent."""
+
+    object_name: ClassVar[str] = "message"
+
+    status: MessageStatus
+    sender: str
+    recipient: str
+    subject: str
+    text: str
+    created_at: AwareDatetime
+    attachments: tuple[Attachment, ...]
 
 
 class Task(CanonicalBase):
@@ -172,3 +229,44 @@ class TicketUpdate(_Model):
             msg = "status must not be null"
             raise ValueError(msg)
         return self
+
+
+class FileUpload(_Model):
+    """A file sent along with a write, for example the original of a booked invoice."""
+
+    name: str = Field(min_length=1, max_length=200)
+    media_type: str = Field(min_length=1, max_length=100)
+    content: FileContent
+
+
+class BookingLine(_Model):
+    description: str = Field(min_length=1, max_length=200)
+    quantity: DecimalString
+    unit_price: DecimalString
+    tax_rate: DecimalString
+
+
+class DocumentDraft(_Model):
+    """An incoming invoice to book; the system files its original in the same step."""
+
+    type: Literal["incoming_invoice"] = "incoming_invoice"
+    number: str = Field(min_length=1, max_length=50)
+    partner_id: str = Field(min_length=1, max_length=20)
+    reference: str | None = Field(max_length=20)
+    date: dt.date
+    due_date: dt.date
+    currency: str = Field(min_length=3, max_length=3)
+    net_total: DecimalString
+    tax_total: DecimalString
+    gross_total: DecimalString
+    account: str = Field(min_length=1, max_length=10)
+    lines: tuple[BookingLine, ...] = Field(max_length=500)
+    file: FileUpload
+
+
+class MessageDraft(_Model):
+    """A draft in the agent's mailbox. Creating it does not send it."""
+
+    recipient: str = Field(min_length=3, max_length=254)
+    subject: str = Field(min_length=1, max_length=300)
+    text: str = Field(min_length=1, max_length=20_000)

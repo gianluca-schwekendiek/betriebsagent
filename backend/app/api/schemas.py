@@ -145,6 +145,8 @@ class CaseResponse(BaseModel):
     model: str | None
     created_at: datetime
     closed_at: datetime | None
+    # support, triage or invoice.
+    task: str
 
 
 class EventResponse(BaseModel):
@@ -230,3 +232,41 @@ class SlackLinkResponse(BaseModel):
 class LinkCodeResponse(BaseModel):
     code: str
     expires_at: datetime
+
+
+class AccountResponse(BaseModel):
+    number: str
+    name: str
+
+
+class InvoiceOptionsResponse(BaseModel):
+    """The expense accounts a booking may use. The server checks every decision again."""
+
+    accounts: list[AccountResponse]
+
+
+class IssueResponse(BaseModel):
+    code: str
+    text: str
+
+
+class InvoiceResponse(BaseModel):
+    """An incoming invoice. File content is never sent; values read from it are data."""
+
+    case: CaseResponse
+    source: Literal["upload", "mail"]
+    file_name: str
+    media_type: str
+    size: int
+    sha256: str
+    mail_sender: str | None
+    read: str | None
+    read_reason: str | None
+    # xml, zugferd or model; values from a model are unchecked.
+    fields_source: str | None
+    fields: dict[str, Any] | None
+    supplier: dict[str, Any] | None
+    order_total: str | None
+    issues: list[IssueResponse]
+    proposal: str | None
+    query_case_id: uuid.UUID | None

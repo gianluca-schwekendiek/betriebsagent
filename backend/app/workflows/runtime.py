@@ -18,14 +18,18 @@ from app.approvals.interface import (
 )
 from app.core.db import Database
 from app.core.settings import Settings
+from app.sandbox.interface import SandboxError, SandboxResult, SandboxRunner
 from app.workflows.cases import AccessOf, CaseService, approval_ids
 from app.workflows.engine import ProcessDefinition, RunStep, Step, WorkflowEngine
 from app.workflows.execution import ActionExecutor
+from app.workflows.invoices import InvoiceService
 
 log = logging.getLogger("app.workflows")
 
 PROPOSE: Final = "propose"
 EXECUTE: Final = "execute"
+# Incoming invoices (milestone 6): read, extract, check, propose.
+INTAKE: Final = "intake"
 _READY_POLL_SECONDS: Final = 2.0
 # Added to the time limit of the external call, to store its result.
 _SAVE_SECONDS: Final = 5.0
@@ -42,6 +46,18 @@ def propose_id(case_id: uuid.UUID) -> str:
 
 def execute_id(approval_id: uuid.UUID) -> str:
     return f"{EXECUTE}:{approval_id}"
+
+
+def intake_id(case_id: uuid.UUID) -> str:
+    return f"{INTAKE}:{case_id}"
+
+
+class _NoSandbox:
+    """Without a runner, no invoice file is read: a person takes over."""
+
+    async def read_invoice(self, content: bytes) -> SandboxResult:
+        del content
+        raise SandboxError("no sandbox")
 
 
 def _without_content(name: str, step: Step) -> Step:
@@ -73,11 +89,25 @@ class WorkflowRuntime:
         *,
         executor: ActionExecutor | None = None,
         access_of: AccessOf | None = None,
+        sandbox: SandboxRunner | None = None,
+        read_mailbox: bool = False,
     ) -> None:
         self.cases = CaseService(db, approvals, model_client, access_of)
+        self.invoices = InvoiceService(
+            db,
+            settings,
+            self.cases,
+            approvals,
+            model_client=model_client,
+            sandbox=sandbox or _NoSandbox(),
+        )
+        self.cases.after_settle = self.invoices.after_settle
         self._approvals = approvals
         self._engine = engine
-        self._executor = executor or ActionExecutor(settings)
+        self._executor = executor or ActionExecutor(settings, files=self.invoices.file)
+        self._read_mailbox = read_mailbox
+        self._mailbox_seconds = settings.mailbox_poll_seconds
+        self._mailbox: asyncio.Task[None] | None = None
         self._interval_seconds = settings.dispatcher_interval_seconds
         self._proposal_recoveries = settings.proposal_max_recoveries
         self._stop_seconds = settings.execution_timeout_seconds + _SAVE_SECONDS
@@ -101,17 +131,23 @@ class WorkflowRuntime:
                 ProcessDefinition(
                     name=EXECUTE, run=self._execute, max_recoveries=_EXECUTE_RECOVERIES
                 ),
+                ProcessDefinition(
+                    name=INTAKE, run=self._intake, max_recoveries=self._proposal_recoveries
+                ),
             ]
         )
         self._dispatcher = asyncio.create_task(self._dispatch_forever())
+        if self._read_mailbox:
+            self._mailbox = asyncio.create_task(self._read_mailbox_forever())
 
     async def stop(self) -> None:
         """Start nothing new, let a running external write finish, then stop the engine."""
         self._stopping = True
-        if self._dispatcher is not None:
-            self._dispatcher.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._dispatcher
+        for task in (self._dispatcher, self._mailbox):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         try:
             async with asyncio.timeout(self._stop_seconds):
                 await self._no_execution.wait()
@@ -136,6 +172,7 @@ class WorkflowRuntime:
 
     async def _finish_deletion(self, case_id: uuid.UUID) -> None:
         await self._engine.delete(propose_id(case_id))
+        await self._engine.delete(intake_id(case_id))
         for approval_id in approval_ids(case_id):
             await self._engine.delete(execute_id(approval_id))
         await self.cases.finish_deletion(case_id)
@@ -147,6 +184,26 @@ class WorkflowRuntime:
             return await self.cases.run_agent(uuid.UUID(case_id))
 
         return await run_step("propose", _without_content("propose", propose))
+
+    async def _intake(self, run_step: RunStep, case_id: str) -> str:
+        """Every step stores its result first, so after a restart a finished step is not
+        repeated: no second model call for the same invoice."""
+        case = uuid.UUID(case_id)
+        code = ""
+        for name, step in (
+            ("read", self.invoices.read),
+            ("extract", self.invoices.extract),
+            ("check", self.invoices.check),
+            ("propose", self.invoices.propose),
+        ):
+
+            async def run(step: Any = step) -> str:
+                result: str = await step(case)
+                return result
+
+            code = await run_step(name, _without_content(name, run))
+        self.wake()
+        return code
 
     async def _execute(self, run_step: RunStep, approval_id: str) -> str:
         async def execute() -> str:
@@ -225,6 +282,16 @@ class WorkflowRuntime:
             for seen in await self._approvals.list_unsettled():
                 await self._separately(seen.id, self._dispatch_approval(seen))
 
+    async def _read_mailbox_forever(self) -> None:
+        """The agent's mailbox, read regularly through the pipeline (milestone 6)."""
+        while True:
+            try:
+                if await self.invoices.read_mailbox():
+                    self.wake()
+            except Exception as exc:  # try again later, for example while n8n starts
+                log.warning("reading the mailbox failed error=%s", type(exc).__name__)
+            await asyncio.sleep(self._mailbox_seconds)
+
     async def _separately(self, item_id: uuid.UUID, work: Coroutine[Any, Any, None]) -> None:
         """One failing item must not stop the others; the next round tries again."""
         try:
@@ -233,10 +300,13 @@ class WorkflowRuntime:
             log.error("dispatching failed id=%s error=%s", item_id, type(exc).__name__)
 
     async def _dispatch_case(self, case_id: uuid.UUID) -> None:
-        workflow_id = propose_id(case_id)
+        intake = await self.cases.task_of(case_id) == "invoice"
+        process, workflow_id = (
+            (INTAKE, intake_id(case_id)) if intake else (PROPOSE, propose_id(case_id))
+        )
         state = await self._engine.state(workflow_id)
         if state is None:
-            await self._engine.start(PROPOSE, workflow_id, str(case_id))
+            await self._engine.start(process, workflow_id, str(case_id))
         elif state != "running":
             # It ended without a result, for example because it failed too often.
             await self.cases.hand_over(case_id, f"workflow_{state}")

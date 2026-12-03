@@ -46,7 +46,7 @@ it('says that an AI answers before the first message and opens the new conversat
     'GET /api/conversations/c1': () => ({ body: conversation() }),
   })
   expect(await screen.findByText(/Hier antwortet eine KI\. Sie sucht im Wissen/)).toBeInTheDocument()
-  expect(await screen.findByText('Noch keine Unterhaltungen.')).toBeInTheDocument()
+  expect(await screen.findByText('Noch keine Chats.')).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Dein Anliegen'), 'Der Drucker druckt nicht.')
   await userEvent.click(screen.getByRole('button', { name: 'Senden' }))
   expect(await screen.findByRole('link', { name: 'Zur Freigabe' })).toHaveAttribute('href', '/freigaben/a1')
@@ -132,7 +132,7 @@ it('hides the Slack part while Slack is not set up', async () => {
     'GET /api/conversations': () => ({ body: [] }),
     'GET /api/slack/link': () => ({ body: { enabled: false, linked: false, linked_at: null } }),
   })
-  expect(await screen.findByText('Noch keine Unterhaltungen.')).toBeInTheDocument()
+  expect(await screen.findByText('Noch keine Chats.')).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Slack' })).not.toBeInTheDocument()
 })
 

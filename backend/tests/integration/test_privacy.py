@@ -39,7 +39,7 @@ from app.workflows.interface import (
     CaseInfo,
     CaseNotFoundError,
 )
-from app.workflows.runtime import execute_id, propose_id
+from app.workflows.runtime import execute_id, intake_id, propose_id
 from tests.integration.helpers import wait_until
 from tests.integration.world import DECIDER, World
 
@@ -198,7 +198,11 @@ async def test_erasure_deletes_everything_except_events_without_content(world: P
     done = await world.process(job)
     assert (done.status, done.code) == ("done", None)
     assert await world.is_gone(own)
-    assert set(world.engine.deleted) == {propose_id(own.id), execute_id(own_approval.id)}
+    assert set(world.engine.deleted) == {
+        propose_id(own.id),
+        intake_id(own.id),
+        execute_id(own_approval.id),
+    }
     assert await world.auth.get_user_info(person.id) is None
     assert await world.service.request_erasure(person.email) is None
     async with world.database.transaction() as session:
@@ -733,3 +737,30 @@ async def test_command_line(world: Privacy, migrated: Settings) -> None:
     # The old commands only covered the account.
     for command in ("export-person", "delete-person"):
         assert (await run(command, "--email", person.email, module="app.auth.cli"))[0] == 2
+
+
+async def test_invoices_are_exported_and_deleted_with_the_person(world: Privacy) -> None:
+    from tests import invoice_samples as samples  # noqa: PLC0415
+
+    person = await world.person()
+    invoice = await world.runtime.invoices.create(
+        user_id=person.id,
+        request_id=uuid.uuid4(),
+        file_name="rechnung.xml",
+        content=samples.ubl(samples.PO_4007),
+    )
+    exported = await world.service.export_person(person.email)
+    assert exported is not None
+    data: dict[str, Any] = json.loads(json.dumps(exported, default=str))
+    (entry,) = data["invoices"]
+    assert (entry["case_id"], entry["file_name"]) == (str(invoice.id), "rechnung.xml")
+    assert "content" not in entry
+
+    job = await world.request(person)
+    assert (await world.process(job)).status == "done"
+    assert await world.is_gone(invoice)
+    async with world.database.transaction() as session:
+        left = await session.scalar(
+            text("SELECT count(*) FROM workflows.invoices WHERE case_id = :id"), {"id": invoice.id}
+        )
+    assert left == 0

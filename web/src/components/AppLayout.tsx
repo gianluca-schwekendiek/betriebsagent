@@ -3,20 +3,24 @@ import { useSession } from '../auth/session'
 
 const PAGES = [
   { to: '/', label: 'Start' },
-  { to: '/chat', label: 'Chat' },
+  { to: '/chat', label: 'Chats' },
   { to: '/freigaben', label: 'Freigaben' },
   { to: '/vorgaenge', label: 'Vorgänge' },
 ]
+// Incoming invoices only for the finance area; the server checks the rights again.
+const INVOICES = { to: '/rechnungen', label: 'Rechnungen' }
 
 export function AppLayout() {
-  const signedIn = useSession().data?.stage === 'authenticated'
+  const session = useSession().data
+  const signedIn = session?.stage === 'authenticated'
+  const pages = session?.user?.areas.includes('finance') ? [...PAGES, INVOICES] : PAGES
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
         <span className="font-semibold">Business-Agent</span>
         {signedIn && (
           <nav aria-label="Hauptnavigation" className="flex gap-4 text-sm">
-            {PAGES.map((page) => (
+            {pages.map((page) => (
               <NavLink
                 key={page.to}
                 to={page.to}

@@ -22,6 +22,7 @@ from app.privacy.interface import AccountNotAvailableError
 from app.workflows.interface import (
     CaseConflictError,
     CaseNotFoundError,
+    InvalidInvoiceFileError,
     InvalidRequestTextError,
 )
 
@@ -74,6 +75,11 @@ def add_error_handlers(app: FastAPI) -> None:
         fields = ", ".join(error.fields)
         detail = f"Ungültige Angaben: {fields}."
         return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail, fields=list(error.fields))
+
+    @app.exception_handler(InvalidInvoiceFileError)
+    async def invalid_file(_: Request, __: InvalidInvoiceFileError) -> JSONResponse:
+        detail = "Nur PDF- oder XML-Dateien bis 5 MB."
+        return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
     @app.exception_handler(InvalidRequestTextError)
     async def invalid_text(_: Request, __: InvalidRequestTextError) -> JSONResponse:

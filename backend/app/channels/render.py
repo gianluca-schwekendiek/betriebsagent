@@ -42,6 +42,18 @@ def _short(text: str) -> str:
     return text if len(text) <= _SHORT_TEXT else f"{text[:_SHORT_TEXT]} …"
 
 
+# Invoice actions (milestone 6); they are decided in the web UI, not in a chat.
+_INVOICE_ACTIONS: Final = {
+    "book_invoice": "die Rechnung {invoice_number} buchen",
+    "draft_query": "eine Rückfrage an {recipient} als Entwurf anlegen",
+}
+
+
+class _Missing(dict[str, Any]):
+    def __missing__(self, key: str) -> str:
+        return ""
+
+
 def describe(action: str, args: dict[str, Any]) -> str:
     """The proposed action in one sentence part, for the person who asked."""
     ticket = str(args.get("ticket_id", ""))
@@ -55,7 +67,7 @@ def describe(action: str, args: dict[str, Any]) -> str:
             return f"den Status von Ticket {ticket} auf „{status}“ setzen"
         case "assign_ticket":
             return f"Ticket {ticket} an {args.get('assignee_name')} zuweisen"
-    return action
+    return _INVOICE_ACTIONS.get(action, action).format_map(_Missing(args))
 
 
 def _proposal(approval: ApprovalInfo | None) -> Reply:

@@ -1,5 +1,7 @@
 """Mock systems against the Postgres test database (mocks_test), reset before every test."""
 
+import base64
+import hashlib
 import os
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -46,7 +48,13 @@ async def http() -> AsyncIterator[httpx2.AsyncClient]:
 
 @pytest.mark.parametrize(
     "path",
-    ["/crm/contacts", "/erp/articles", "/accounting/documents/D-6001", "/tickets/T-5001"],
+    [
+        "/crm/contacts",
+        "/erp/articles",
+        "/accounting/documents/D-6001",
+        "/tickets/T-5001",
+        "/mail/messages",
+    ],
 )
 async def test_every_system_requires_the_token(http: httpx2.AsyncClient, path: str) -> None:
     assert (await http.get(path)).status_code == 200
@@ -66,6 +74,12 @@ async def test_crm_get_search_and_not_found(http: httpx2.AsyncClient) -> None:
     assert (await http.get("/crm/contacts/K-9999")).status_code == 404
 
 
+async def test_crm_finds_a_supplier_by_its_exact_tax_id(http: httpx2.AsyncClient) -> None:
+    found = (await http.get("/crm/contacts", params={"q": "DE000002003"})).json()["items"]
+    assert [(item["contact_no"], item["default_account"]) for item in found] == [("L-2003", "6800")]
+    assert (await http.get("/crm/contacts", params={"q": "DE0000020"})).json() == {"items": []}
+
+
 async def test_erp_amounts_are_strings(http: httpx2.AsyncClient) -> None:
     assert (await http.get("/erp/articles/A-3001")).json()["sales_price"] == "4.90"
     order = (await http.get("/erp/purchase-orders/PO-4001")).json()
@@ -78,6 +92,133 @@ async def test_accounting_find_by_number(http: httpx2.AsyncClient) -> None:
     assert document["doc_id"] == "D-6001"
     assert document["gross_total"] == "2653.70"
     assert len(document["lines"]) == 2
+    assert (document["account"], document["file"]) == ("6815", None)
+
+
+def _booking(number: str = "RE-2003-1120") -> dict[str, object]:
+    return {
+        "doc_number": number,
+        "partner_no": "L-2003",
+        "po_number": "PO-4007",
+        "doc_date": "2026-11-20",
+        "due_date": "2026-12-20",
+        "net_total": "740.00",
+        "tax_total": "140.60",
+        "gross_total": "880.60",
+        "currency": "EUR",
+        "account": "6800",
+        "lines": [
+            {
+                "line_text": "Versandkarton L",
+                "quantity": 400,
+                "unit_price": "1.05",
+                "tax_rate": "19",
+            }
+        ],
+        "file": {
+            "file_name": "rechnung.xml",
+            "media_type": "application/xml",
+            "content": base64.b64encode(b"<Invoice/>").decode(),
+        },
+    }
+
+
+async def test_accounting_books_an_invoice_and_files_its_original(
+    http: httpx2.AsyncClient,
+) -> None:
+    response = await http.post("/accounting/documents", json=_booking())
+    assert response.status_code == 201
+    booked = response.json()
+    assert (booked["doc_id"], booked["posting_state"], booked["account"]) == (
+        "D-7001",
+        "posted",
+        "6800",
+    )
+    assert booked["file"] == {
+        "file_name": "rechnung.xml",
+        "media_type": "application/xml",
+        "size": 10,
+        "sha256": hashlib.sha256(b"<Invoice/>").hexdigest(),
+    }
+    assert [line["line_no"] for line in booked["lines"]] == [1]
+    # The mock does not stop duplicates: detecting them is the workflow's job.
+    found = await http.get("/accounting/documents", params={"number": "RE-2003-1120"})
+    assert [item["doc_id"] for item in found.json()["items"]] == ["D-7001"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"extra": "x"},
+        {"file": None},
+        {"file": {"file_name": "a", "media_type": "b", "content": ""}},
+        {"file": {"file_name": "a", "media_type": "b", "content": "@@@"}},
+    ],
+)
+async def test_accounting_rejects_invalid_bookings(
+    http: httpx2.AsyncClient, change: dict[str, object]
+) -> None:
+    response = await http.post("/accounting/documents", json=_booking() | change)
+    assert response.status_code == 422
+    assert (await http.get("/accounting/documents/D-7001")).status_code == 404
+
+
+def _number(message_no: str) -> int:
+    return int(message_no.removeprefix("M-"))
+
+
+async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> None:
+    # The mailbox keeps its messages across a reset, so earlier tests may have left some.
+    before = (await http.get("/mail/messages", params={"limit": 100})).json()["items"]
+    last = before[-1]["message_no"] if before else None
+    pdf = b"%PDF-1.7 test"
+    delivered = await http.post(
+        "/mail/inbox",
+        json={
+            "sender": "l2003@lieferanten.beispiel.test",
+            "subject": "Rechnung",
+            "attachments": [
+                {
+                    "file_name": "rechnung.pdf",
+                    "media_type": "application/pdf",
+                    "content": base64.b64encode(pdf).decode(),
+                }
+            ],
+        },
+    )
+    assert delivered.status_code == 201
+    number = delivered.json()["message_no"]
+    assert _number(number) >= 8001
+    params = {"after": last} if last else {}
+    listed = (await http.get("/mail/messages", params=params)).json()["items"]
+    assert [item["message_no"] for item in listed] == [number]
+    assert "content" not in listed[0]["attachments"][0]
+    assert (await http.get("/mail/messages", params={"after": number})).json() == {"items": []}
+    # Numbers in numeric order, not as text: M-8001 comes after M-999.
+    after_short = await http.get("/mail/messages", params={"after": "M-999", "limit": 100})
+    assert number in [item["message_no"] for item in after_short.json()["items"]]
+    message = (await http.get(f"/mail/messages/{number}")).json()
+    (attachment,) = message["attachments"]
+    assert base64.b64decode(attachment["content"]) == pdf
+    assert attachment["sha256"] == hashlib.sha256(pdf).hexdigest()
+
+    draft = {"recipient": "l2003@lieferanten.beispiel.test", "subject": "Frage", "body": "Text"}
+    drafted = (await http.post("/mail/drafts", json=draft)).json()["message_no"]
+    assert _number(drafted) == _number(number) + 1
+    drafts = (await http.get("/mail/messages", params={"folder": "drafts", "limit": 100})).json()
+    assert ("drafts", "Frage") in [(item["folder"], item["subject"]) for item in drafts["items"]]
+    assert (await http.get("/mail/messages", params={"after": number})).json() == {"items": []}
+    assert (await http.post("/mail/drafts", json=draft | {"cc": "x"})).status_code == 422
+    assert (await http.get("/mail/messages/M-1")).status_code == 404
+
+
+async def test_a_reset_keeps_the_mailbox(http: httpx2.AsyncClient) -> None:
+    message = {"sender": "a@lieferanten.beispiel.test", "subject": "Rechnung"}
+    first = (await http.post("/mail/inbox", json=message)).json()["message_no"]
+    await _reset()
+    assert (await http.get(f"/mail/messages/{first}")).status_code == 200
+    second = (await http.post("/mail/inbox", json=message)).json()["message_no"]
+    assert _number(second) > _number(first)
 
 
 async def test_ticket_list_pages_through_all_tickets(http: httpx2.AsyncClient) -> None:

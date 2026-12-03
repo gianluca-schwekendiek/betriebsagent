@@ -73,7 +73,7 @@
       "position": [960, -80],
       "parameters": {
         "mode": "raw", "includeOtherFields": false, "options": {},
-        "jsonOutput": "={{ { items: [$json.body].map(d => ({ source_system: 'mock-erp', external_id: d.po_number, synced_at: $now.toUTC().toISO(), type: 'purchase_order', number: d.po_number, status: d.order_state, partner_id: d.supplier_no, reference: null, date: d.order_date, due_date: null, currency: d.currency, net_total: null, tax_total: null, gross_total: null, file: null, lines: d.lines.map(l => ({ position: l.line_no, article_number: l.sku, description: null, quantity: String(l.quantity), unit_price: l.purchase_price, tax_rate: null })) })) } }}"
+        "jsonOutput": "={{ { items: [$json.body].map(d => ({ source_system: 'mock-erp', external_id: d.po_number, synced_at: $now.toUTC().toISO(), type: 'purchase_order', number: d.po_number, status: d.order_state, partner_id: d.supplier_no, reference: null, date: d.order_date, due_date: null, currency: d.currency, net_total: null, tax_total: null, gross_total: null, account: null, file: null, lines: d.lines.map(l => ({ position: l.line_no, article_number: l.sku, description: null, quantity: String(l.quantity), unit_price: l.purchase_price, tax_rate: null })) })) } }}"
       }
     },
     {

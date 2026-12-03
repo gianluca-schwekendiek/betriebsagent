@@ -1,13 +1,42 @@
 """Request and response bodies. Field names are system-specific on purpose, not canonical."""
 
+import base64
+import binascii
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer, model_validator
 
 Priority = Literal["low", "normal", "high"]
 TicketState = Literal["open", "in_progress", "waiting", "closed"]
+# Files up to 5 MB, as for knowledge files; base64 in JSON.
+MAX_FILE_BYTES = 5_000_000
+
+
+def _decode_base64(value: object) -> bytes:
+    if not isinstance(value, str):
+        msg = "must be a base64 string"
+        raise ValueError(msg)
+    try:
+        data = base64.b64decode(value, validate=True)
+    except binascii.Error as exc:
+        msg = "invalid base64"
+        raise ValueError(msg) from exc
+    if not 0 < len(data) <= MAX_FILE_BYTES:
+        msg = f"must be 1 to {MAX_FILE_BYTES} bytes"
+        raise ValueError(msg)
+    return data
+
+
+def _encode_base64(value: bytes) -> str:
+    return base64.b64encode(value).decode()
+
+
+# Incoming file content: base64 in JSON, checked after decoding.
+Base64In = Annotated[bytes, BeforeValidator(_decode_base64)]
+# Outgoing file content: bytes from the database, base64 in JSON.
+Base64Out = Annotated[bytes, PlainSerializer(_encode_base64, return_type=str)]
 
 
 class Out(BaseModel):
@@ -35,6 +64,7 @@ class ContactOut(Out):
     tax_id: str | None
     email: str | None
     phone: str | None
+    default_account: str | None
 
 
 class ArticleOut(Out):
@@ -69,6 +99,13 @@ class DocumentLineOut(Out):
     tax_rate: Decimal
 
 
+class FileOut(Out):
+    file_name: str
+    media_type: str
+    size: int
+    sha256: str
+
+
 class DocumentOut(Out):
     doc_id: str
     doc_type: str
@@ -82,7 +119,9 @@ class DocumentOut(Out):
     gross_total: Decimal
     currency: str
     posting_state: str
+    account: str | None
     lines: list[DocumentLineOut]
+    file: FileOut | None
 
 
 class CommentOut(Out):
@@ -134,3 +173,75 @@ class TicketPatch(In):
             msg = "state must not be null"
             raise ValueError(msg)
         return self
+
+
+class FileIn(In):
+    file_name: str = Field(min_length=1, max_length=200)
+    media_type: str = Field(min_length=1, max_length=100)
+    content: Base64In
+
+
+class DocumentLineIn(In):
+    line_text: str = Field(min_length=1, max_length=200)
+    quantity: int = Field(ge=0)
+    unit_price: Decimal = Field(max_digits=12, decimal_places=2)
+    tax_rate: Decimal = Field(ge=0, max_digits=5, decimal_places=2)
+
+
+class DocumentIn(In):
+    """An incoming invoice to book; the original is filed with it in the same transaction."""
+
+    doc_number: str = Field(min_length=1, max_length=50)
+    partner_no: str = Field(min_length=1, max_length=20)
+    po_number: str | None = Field(max_length=20)
+    doc_date: date
+    due_date: date
+    net_total: Decimal = Field(max_digits=12, decimal_places=2)
+    tax_total: Decimal = Field(max_digits=12, decimal_places=2)
+    gross_total: Decimal = Field(max_digits=12, decimal_places=2)
+    currency: str = Field(min_length=3, max_length=3)
+    account: str = Field(min_length=1, max_length=10)
+    lines: list[DocumentLineIn] = Field(max_length=500)
+    file: FileIn
+
+
+class AttachmentOut(Out):
+    position: int
+    file_name: str
+    media_type: str
+    size: int
+    sha256: str
+
+
+class AttachmentWithContentOut(AttachmentOut):
+    content: Base64Out
+
+
+class MessageOut(Out):
+    message_no: str
+    folder: str
+    sender: str
+    recipient: str
+    subject: str
+    body: str
+    created_at: datetime
+    attachments: list[AttachmentOut]
+
+
+class MessageWithContentOut(MessageOut):
+    attachments: list[AttachmentWithContentOut]  # type: ignore[assignment]
+
+
+class InboxMessageIn(In):
+    """Test helper: a message that arrives in the agent's mailbox."""
+
+    sender: str = Field(min_length=3, max_length=254)
+    subject: str = Field(max_length=300)
+    body: str = Field(default="", max_length=20_000)
+    attachments: list[FileIn] = Field(default_factory=list, max_length=10)
+
+
+class DraftIn(In):
+    recipient: str = Field(min_length=3, max_length=254)
+    subject: str = Field(min_length=1, max_length=300)
+    body: str = Field(min_length=1, max_length=20_000)

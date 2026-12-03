@@ -61,10 +61,12 @@ export function TicketValues({ args, before }: { args: TicketArgs; before?: Tick
 
 /** All values of an action. With `before`, changed values also show the proposed value. */
 export function ActionValues({ args, before }: { args: ActionArgs; before?: ActionArgs | undefined }) {
-  if ('subject' in args) {
-    return <TicketValues args={args} before={before !== undefined && 'subject' in before ? before : undefined} />
+  if ('subject' in args && !('invoice_id' in args)) {
+    const ticket = before !== undefined && 'subject' in before && !('invoice_id' in before) ? before : undefined
+    return <TicketValues args={args} before={ticket} />
   }
-  const previous = before !== undefined && !('subject' in before) ? new Map(changeRows(before)) : undefined
+  const previous =
+    before !== undefined && (!('subject' in before) || 'invoice_id' in before) ? new Map(changeRows(before)) : undefined
   return (
     <dl>
       {changeRows(args).map(([label, shown]) => {

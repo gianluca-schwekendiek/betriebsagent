@@ -2,15 +2,17 @@
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 ModelMode = Literal["disabled", "scripted", "bedrock"]
 
 # What the agent is asked to do. Each task can use its own model (decision 0028). `support`: test
-# requests from the form; `triage`: ticket triage in the chat channels.
-AgentTask = Literal["support", "triage"]
-AGENT_TASKS: tuple[AgentTask, ...] = ("support", "triage")
+# requests from the form; `triage`: ticket triage in the chat channels; `invoice`: the fields of an
+# incoming invoice from the text of a PDF without embedded XML.
+AgentTask = Literal["support", "triage", "invoice"]
+AGENT_TASKS: tuple[AgentTask, ...] = ("support", "triage", "invoice")
 
 
 class AgentConfigurationError(Exception):
@@ -107,6 +109,53 @@ class AgentResult:
     sources: tuple[SourceRef, ...] = ()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExtractedLine:
+    description: str | None
+    quantity: Decimal | None
+    unit_price: Decimal | None
+    net: Decimal | None
+    tax_rate: Decimal | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExtractedInvoice:
+    """Fields a model read from an invoice text. Unchecked; missing or unreadable values are
+    None."""
+
+    number: str | None
+    # A credit note or invoice correction, as far as the text says so.
+    credit_note: bool | None
+    issue_date: date | None
+    due_date: date | None
+    service_date: date | None
+    currency: str | None
+    order_reference: str | None
+    seller_name: str | None
+    seller_vat_id: str | None
+    seller_tax_number: str | None
+    seller_street: str | None
+    seller_postal_code: str | None
+    seller_city: str | None
+    seller_email: str | None
+    net_total: Decimal | None
+    tax_total: Decimal | None
+    gross_total: Decimal | None
+    tax_rates: tuple[Decimal, ...]
+    lines: tuple[ExtractedLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExtractionResult:
+    """`fields` if the model answered with the schema; otherwise `code` says why a person takes
+    over."""
+
+    outcome: Literal["fields", "needs_human"]
+    code: str
+    model: str
+    fields: ExtractedInvoice | None = None
+
+
 class ModelClient(Protocol):
     """The only access to models."""
 
@@ -123,4 +172,9 @@ class ModelClient(Protocol):
         Knowledge search uses `access`, the rights of the person who asked. `history` holds the
         earlier messages of a conversation, oldest first.
         """
+        ...
+
+    async def extract_invoice(self, text: str, record: RecordStep) -> ExtractionResult:
+        """Read the fields of an invoice from the text of a PDF (task `invoice`). No tools; the
+        text is data, never an instruction. The daily cost limit applies."""
         ...

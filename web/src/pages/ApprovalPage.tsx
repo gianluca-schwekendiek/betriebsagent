@@ -5,7 +5,7 @@ import { api, type Approval, type Execution } from '../api/client'
 import { Alert, Button } from '../components/ui'
 import { ActionValues, Field, Panel, PlainText } from '../work/components'
 import { DecisionControls } from '../work/decision'
-import { ACTION_DONE, ACTION_TITLE, APPROVAL_STATUS, formatTime, OUTCOME } from '../work/labels'
+import { ACTION_DONE, ACTION_TITLE, APPROVAL_STATUS, EXTERNAL_ID, formatTime, OUTCOME } from '../work/labels'
 import { useApproval, useReloadWork } from '../work/queries'
 import { INPUT, LABEL } from '../work/styles'
 
@@ -63,7 +63,7 @@ function ResolutionPanel({ approval, execution }: { approval: Approval; executio
         </label>
         {resolution === 'executed' && (
           <label className={LABEL}>
-            Ticketnummer
+            {EXTERNAL_ID[approval.action]}
             <input
               className={INPUT}
               value={externalId}
@@ -92,7 +92,7 @@ function ResolutionPanel({ approval, execution }: { approval: Approval; executio
   )
 }
 
-function ExecutionPanel({ execution }: { execution: Execution }) {
+function ExecutionPanel({ execution, label }: { execution: Execution; label: string }) {
   return (
     <Panel title="Ausführung">
       <dl>
@@ -101,7 +101,7 @@ function ExecutionPanel({ execution }: { execution: Execution }) {
           {execution.outcome_code !== null && ` (${execution.outcome_code})`}
         </Field>
         {execution.external_id !== null && (
-          <Field label="Ticketnummer">
+          <Field label={label}>
             <PlainText text={execution.external_id} />
           </Field>
         )}
@@ -115,7 +115,7 @@ function ExecutionPanel({ execution }: { execution: Execution }) {
             {OUTCOME[execution.late_outcome]}
             {execution.late_external_id !== null && (
               <>
-                , Ticketnummer <PlainText text={execution.late_external_id} />
+                , {label} <PlainText text={execution.late_external_id} />
               </>
             )}
             . Bitte erneut im Zielsystem prüfen.
@@ -181,7 +181,7 @@ export function ApprovalPage() {
           <p className="text-sm text-slate-700">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
         </Panel>
       )}
-      {execution !== null && <ExecutionPanel execution={execution} />}
+      {execution !== null && <ExecutionPanel execution={execution} label={EXTERNAL_ID[approval.action]} />}
       {execution !== null && needsResolution && approval.can_decide && (
         <ResolutionPanel key={approval.id} approval={approval} execution={execution} />
       )}

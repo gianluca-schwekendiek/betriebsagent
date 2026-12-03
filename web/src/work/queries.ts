@@ -58,6 +58,21 @@ export function useSlackLink() {
   return useWork(['slack-link'], api.slackLink)
 }
 
+export function useInvoices() {
+  return useWork(['invoices'], api.invoices)
+}
+
+export function useInvoice(caseId: string, enabled: boolean) {
+  return useWork(['invoice', caseId, String(enabled)], () =>
+    enabled ? api.invoice(caseId) : Promise.resolve(null),
+  )
+}
+
+/** The expense accounts a booking may use; loaded when the form opens, not polled. */
+export function useInvoiceOptions() {
+  return useQuery({ queryKey: [...WORK_KEY, 'invoice-options'], queryFn: api.invoiceOptions, staleTime: 0, gcTime: 0 })
+}
+
 /** What the change forms may offer; loaded when a form opens, not polled. */
 export function useTicketOptions() {
   return useQuery({ queryKey: [...WORK_KEY, 'ticket-options'], queryFn: api.ticketOptions, staleTime: 0, gcTime: 0 })

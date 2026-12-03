@@ -15,6 +15,13 @@ ALLOWED_NODES = {
     for name in ("webhook", "respondToWebhook", "httpRequest", "jira", "set", "switch", "if")
 }
 ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id)"
+# The only object each write pipeline accepts.
+WRITE_OBJECTS = {
+    "jira-write": "ticket",
+    "mock-tickets-write": "ticket",
+    "mock-accounting-write": "document",
+    "mock-mail-write": "message",
+}
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -29,15 +36,23 @@ def _nodes(workflow: dict[str, Any], kind: str) -> list[dict[str, Any]]:
 def test_all_mock_pipelines_exist() -> None:
     assert [path.stem for path in MOCK_WORKFLOWS] == [
         "mock-accounting-read",
+        "mock-accounting-write",
         "mock-crm-read",
         "mock-erp-read",
+        "mock-mail-read",
+        "mock-mail-write",
         "mock-tickets-read",
         "mock-tickets-write",
     ]
 
 
 def test_write_pipelines_are_known() -> None:
-    assert [path.stem for path in WRITE_WORKFLOWS] == ["jira-write", "mock-tickets-write"]
+    assert [path.stem for path in WRITE_WORKFLOWS] == [
+        "jira-write",
+        "mock-accounting-write",
+        "mock-mail-write",
+        "mock-tickets-write",
+    ]
 
 
 def test_workflow_ids_are_unique() -> None:
@@ -103,9 +118,10 @@ def test_empty_write_request_reaches_no_system(path: Path) -> None:
 
     nodes = {node["name"]: node["parameters"] for node in workflow["nodes"]}
     rules = nodes["Route"]["rules"]["values"]
+    prefix = f"={{{{ $json.body.object === '{WRITE_OBJECTS[path.stem]}' && "
     for rule in rules:
         (condition,) = rule["conditions"]["conditions"]
-        assert condition["leftValue"].startswith("={{ $json.body.object === 'ticket' && ")
+        assert condition["leftValue"].startswith(prefix)
     assert nodes["Route"]["options"]["fallbackOutput"] == "extra"
     outputs = connections["Route"]["main"]
     assert len(outputs) == len(rules) + 1

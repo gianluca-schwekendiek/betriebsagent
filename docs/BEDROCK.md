@@ -216,13 +216,14 @@ Für den Dauerbetrieb ist dieser Weg nicht gedacht. Wie sich die App dort anmeld
 
 ## 6. Modell wechseln
 
-Jede Aufgabe des Agenten kann ein eigenes Modell nutzen (Entscheidung 0028). Es gibt die Aufgaben `support` (Testanfragen) und seit M5 `triage` (Chat und Slack).
+Jede Aufgabe des Agenten kann ein eigenes Modell nutzen (Entscheidung 0028). Es gibt die Aufgaben `support` (Testanfragen), seit M5 `triage` (Chat und Slack) und seit M6 `invoice` (Felder aus Rechnungs-PDFs ohne XML).
 
 | Variable | Bedeutung | Leer |
 | --- | --- | --- |
 | `BEDROCK_MODEL` | Modell für alle Aufgaben ohne eigenen Eintrag | `eu.anthropic.claude-haiku-5-5` |
 | `BEDROCK_MODEL_SUPPORT` | Modell nur für die Aufgabe `support` | `BEDROCK_MODEL` |
 | `BEDROCK_MODEL_TRIAGE` | Modell nur für die Aufgabe `triage` | `BEDROCK_MODEL` |
+| `BEDROCK_MODEL_INVOICE` | Modell nur für die Aufgabe `invoice` | `BEDROCK_MODEL` |
 | `AGENT_DAILY_COST_LIMIT_USD` | Tagesgrenze der geschätzten Kosten in USD, im Modus `bedrock` Pflicht | keine Grenze; `api` startet im Modus `bedrock` nicht |
 | `BEDROCK_ALLOWED_MODELS` | erlaubte Modelle, durch Kommas getrennt | getestete Liste im Code: Haiku 5.5 und Haiku 4.5 |
 

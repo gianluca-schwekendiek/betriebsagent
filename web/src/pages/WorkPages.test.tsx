@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CaseEvent } from '../api/client'
@@ -264,6 +264,23 @@ it('keeps no data in memory after leaving a page', async () => {
 it('has a navigation for signed-in users and keeps the AI notice', async () => {
   renderApp('/', {})
   const navigation = await screen.findByRole('navigation', { name: 'Hauptnavigation' })
-  expect(navigation).toHaveTextContent('StartChatFreigabenVorgänge')
+  expect(navigation).toHaveTextContent(/^StartChatsFreigabenVorgänge$/)
   expect(screen.getByText(/erzeugt eine KI/)).toBeInTheDocument()
+})
+
+it('shows invoices in the navigation only for the finance area', async () => {
+  renderApp('/', {}, { roles: ['accounting'], areas: ['finance'] })
+  const navigation = await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  expect(navigation).toHaveTextContent(/^StartChatsFreigabenVorgängeRechnungen$/)
+})
+
+it('offers only a new chat on the start page; everything else is in the navigation', async () => {
+  renderApp('/', {})
+  const main = await screen.findByRole('main')
+  const link = await within(main).findByRole('link', { name: '+ Chat' })
+  expect(link).toHaveAttribute('href', '/chat')
+  expect(within(main).getAllByRole('link')).toEqual([link])
+  for (const text of ['Freigaben prüfen', 'Testanfrage senden und Vorgänge ansehen', 'Mit der KI chatten']) {
+    expect(screen.queryByText(text)).toBeNull()
+  }
 })

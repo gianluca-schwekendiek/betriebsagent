@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     # People tickets may be assigned to: comma-separated `name=id` pairs. Empty means the mock team
     # for mock-tickets and nobody for Jira.
     ticket_assignees: str = ""
+    # Incoming invoices (milestone 6): expense accounts as number=name pairs; empty: the accounts
+    # of the test company. Tolerance against the purchase order, and the payment term used when an
+    # invoice names no due date.
+    invoice_accounts: str = ""
+    invoice_po_tolerance_percent: Decimal = Decimal(2)
+    invoice_payment_days: int = 30
+    # How often the API reads the agent's mailbox.
+    mailbox_poll_seconds: float = 60.0
     approval_valid_days: int = 7
     approval_execute_minutes: int = 60
     # Limit for the whole external call. Without a stored result after execution_claim_seconds,
@@ -77,6 +85,7 @@ class Settings(BaseSettings):
     # Model per task; empty means bedrock_model.
     bedrock_model_support: str = ""
     bedrock_model_triage: str = ""
+    bedrock_model_invoice: str = ""
     # Comma-separated inference profiles that tasks may use; empty means the tested default list
     # in app.agent.providers.
     bedrock_allowed_models: str = ""
@@ -106,6 +115,11 @@ class Settings(BaseSettings):
     knowledge_search_candidates: int = 20
     # A chunk found only by meaning, not by words, counts up to this cosine distance.
     knowledge_max_distance: float = 0.6
+
+    # Sandbox runner (decision 0036): shared job folder and how long to wait for a result. The
+    # runner restarts after every job, so the wait includes Docker's restart delay.
+    sandbox_jobs_dir: Path = Path("/sandbox-jobs")
+    sandbox_timeout_seconds: float = 120.0
 
     # Chat (design values): earlier messages a new run sees, and their total length.
     chat_history_messages: int = 10

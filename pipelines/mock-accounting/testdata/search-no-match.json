@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "document", "op": "search", "params": { "number": "RE-0000-0000" } },
+  "status": 200,
+  "response": { "items": [] }
+}

@@ -136,6 +136,7 @@ class PrivacyService:
         return {
             "account": account,
             "cases": [asdict(case) for case in cases],
+            "invoices": await self._records.invoices_of(case_ids),
             "conversations": await self._conversations.export_by_owner(user_id),
             "slack_link": await self._conversations.export_slack_link(user_id),
             "approvals": [_without_others(asdict(a), user_id) for a in approvals],

@@ -36,23 +36,12 @@ export function HomePage() {
           </div>
         </dl>
       )}
-      <ul className="mb-4 space-y-1 text-sm">
-        <li>
-          <Link className="underline" to="/chat">
-            Mit der KI chatten
-          </Link>
-        </li>
-        <li>
-          <Link className="underline" to="/freigaben">
-            Freigaben prüfen
-          </Link>
-        </li>
-        <li>
-          <Link className="underline" to="/vorgaenge">
-            Testanfrage senden und Vorgänge ansehen
-          </Link>
-        </li>
-      </ul>
+      {/* Everything else is in the navigation. */}
+      <p className="mb-4 text-sm">
+        <Link className="underline" to="/chat">
+          + Chat
+        </Link>
+      </p>
       {logout.isError && <Alert>{logout.error.message}</Alert>}
       <Button onClick={() => logout.mutate()} disabled={logout.isPending}>
         Abmelden

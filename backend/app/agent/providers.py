@@ -18,6 +18,7 @@ from pydantic_ai.models.bedrock import BedrockConverseModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.providers.bedrock import BedrockProvider
 
+from app.agent.invoice import scripted_invoice
 from app.agent.types import AGENT_TASKS, AgentConfigurationError, AgentTask
 from app.core.settings import SecretNotFoundError, Settings
 
@@ -225,8 +226,13 @@ def _scripted_triage(messages: list[ModelMessage], _info: AgentInfo) -> ModelRes
 
 
 def scripted_model(task: AgentTask = "support") -> Model:
-    handler = _scripted_triage if task == "triage" else _scripted_response
-    return FunctionModel(handler, model_name=SCRIPTED_MODEL_NAME)
+    match task:
+        case "triage":
+            return FunctionModel(_scripted_triage, model_name=SCRIPTED_MODEL_NAME)
+        case "invoice":
+            return FunctionModel(scripted_invoice, model_name=SCRIPTED_MODEL_NAME)
+        case "support":
+            return FunctionModel(_scripted_response, model_name=SCRIPTED_MODEL_NAME)
 
 
 def model_id_for(settings: Settings, task: AgentTask) -> str:
@@ -236,6 +242,8 @@ def model_id_for(settings: Settings, task: AgentTask) -> str:
             return settings.bedrock_model_support or settings.bedrock_model
         case "triage":
             return settings.bedrock_model_triage or settings.bedrock_model
+        case "invoice":
+            return settings.bedrock_model_invoice or settings.bedrock_model
 
 
 def allowed_models(settings: Settings) -> frozenset[str]:
