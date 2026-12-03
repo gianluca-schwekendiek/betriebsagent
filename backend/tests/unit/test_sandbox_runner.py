@@ -90,3 +90,15 @@ def test_gvisor_is_required_when_configured(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(runner, "under_gvisor", lambda: False)
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     assert runner.main() == 3
+
+
+def test_a_link_left_in_the_job_folder_is_not_followed(tmp_path: Path) -> None:
+    target = tmp_path / "elsewhere"
+    target.write_text("unchanged")
+    job = _job(tmp_path)
+    (job / "result.json.tmp").symlink_to(target)
+    (job / "result.json").symlink_to(target)
+    runner.handle(job)
+    assert target.read_text() == "unchanged"
+    assert not (job / "result.json").is_symlink()
+    assert json.loads((job / "result.json").read_text())["kind"] == "rejected"

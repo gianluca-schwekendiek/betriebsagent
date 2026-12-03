@@ -62,19 +62,34 @@ class VolumeSandbox:
     def __init__(self, jobs: Path, timeout_seconds: float) -> None:
         self._jobs = jobs
         self._timeout = timeout_seconds
+        # One job at a time: the runner never sees another job it could tamper with, and the
+        # time limit counts only while this job is in the folder.
+        self._one_at_a_time = asyncio.Lock()
 
     def _submit(self, content: bytes) -> Path:
+        """The runner shares the folder and its user ID, so nothing here follows a link."""
         _remove_stale(self._jobs)
         name = uuid.uuid4().hex
         temporary = self._jobs / f".{name}.tmp"
         temporary.mkdir(mode=0o700)
-        (temporary / "input").write_bytes(content)
+        folder = os.open(temporary, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            fd = os.open("input", flags, 0o600, dir_fd=folder)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(content)
+        finally:
+            os.close(folder)
         job = self._jobs / name
         temporary.rename(job)
         return job
 
     async def read_invoice(self, content: bytes) -> SandboxResult:
         """Read an invoice file in the sandbox. Raises SandboxError without a valid result."""
+        async with self._one_at_a_time:
+            return await self._read(content)
+
+    async def _read(self, content: bytes) -> SandboxResult:
         job = await asyncio.to_thread(self._submit, content)
         try:
             deadline = time.monotonic() + self._timeout

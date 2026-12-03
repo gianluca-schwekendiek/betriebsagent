@@ -21,6 +21,7 @@ Weitere Befunde: `ulimit -u` setzt gVisor nicht durch; die Prozessgrenze setzt e
 - Grenzen: Speicher, CPU und Prozesszahl am Container; je Auftrag `ulimit -v`, `-t` und `-f`, ein Zeitlimit und eine Größengrenze für das Ergebnis. `api` behandelt das Ergebnis als fremde Daten.
 - Lokal unter Docker Desktop läuft derselbe Runner mit `runc`, also ohne gVisor, sichtbar gekennzeichnet und nur mit Testdaten. CI und VPS nutzen `runsc`. Im Produktivbetrieb startet der Runner ohne gVisor nicht.
 - Auf Linux-Hosts wird gVisor aus dem geprüften Tarball installiert, nicht über den automatischen Download von `runsc install`.
+- Runner und `api` teilen das Volume und dieselbe Nutzer-ID (ergänzt nach dem Review vom 03.12.2026): `api` übergibt einen Auftrag nach dem anderen, damit ein kompromittierter Parser keinen fremden Auftrag sieht. Beide Seiten schreiben ohne Links zu folgen (`O_NOFOLLOW`, `O_EXCL`, über den Ordner-Deskriptor). Der Runner beendet als PID 1 alle übrigen Prozesse, bevor er das Ergebnis schreibt.
 
 **Alternativen:** A2, runsc im Runner je Auftrag (läuft unter Ubuntu nicht ohne eigenes AppArmor-Profil auf dem Host; laut gVisor nur zum Testen); microVM wie Firecracker oder Kata (braucht `/dev/kvm`, für Docker Desktop und Hetzner Cloud gibt es nur inoffizielle Hinweise, dass es fehlt); WebAssembly (kein offizielles `python.wasm`, zlib fehlt laut Stand März 2026 im offiziellen WASI-Build); gehostete Sandboxen (Daten verlassen den eigenen Server); Bubblewrap (0027).
 

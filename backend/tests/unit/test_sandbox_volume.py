@@ -90,3 +90,25 @@ async def test_no_result_in_time_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(SandboxError, match="no result in time"):
         await _read(tmp_path, None, wait_seconds=0.3)
     assert await asyncio.to_thread(_empty, tmp_path)
+
+
+async def test_jobs_are_handed_over_one_at_a_time(tmp_path: Path) -> None:
+    sandbox = VolumeSandbox(tmp_path, 2.0)
+    seen: list[int] = []
+
+    async def runner() -> None:
+        for _ in range(2):
+            jobs: list[Path] = []
+            for _ in range(500):
+                jobs = await asyncio.to_thread(
+                    lambda: [job for job in tmp_path.iterdir() if len(job.name) == 32]
+                )
+                if jobs and not await asyncio.to_thread((jobs[0] / "result.json").exists):
+                    break
+                await asyncio.sleep(0.01)
+            seen.append(len(jobs))
+            body = json.dumps({"kind": "rejected", "reason": "no_text"})
+            await asyncio.to_thread((jobs[0] / "result.json").write_text, body)
+
+    await asyncio.gather(sandbox.read_invoice(b"a"), sandbox.read_invoice(b"b"), runner())
+    assert seen == [1, 1]

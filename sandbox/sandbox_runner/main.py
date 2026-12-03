@@ -7,11 +7,13 @@ Job folder (shared with `api` through a volume, no network):
 api creates a job under a temporary name and renames it, so a job folder is always complete.
 """
 
+import contextlib
 import json
 import logging
 import os
 import re
 import resource
+import signal
 import stat
 import subprocess
 import sys
@@ -100,16 +102,39 @@ def run_parser(content: bytes, timeout: float = TIMEOUT_SECONDS) -> dict[str, ob
     return result
 
 
+def _end_other_processes() -> None:
+    """As PID 1 of the container: no process of the parse job survives it (a child that read a
+    hostile file could otherwise wait for the next job). Docker restarts the container anyway."""
+    if os.getpid() == 1:
+        with contextlib.suppress(OSError):
+            os.kill(-1, signal.SIGKILL)
+
+
+def _write_result(job: Path, result: dict[str, object]) -> None:
+    """Written without following a link the parse job may have left in its folder."""
+    folder = os.open(job, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for name in ("result.json.tmp", "result.json"):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(name, dir_fd=folder)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        fd = os.open("result.json.tmp", flags, 0o600, dir_fd=folder)
+        with os.fdopen(fd, "w", encoding="ascii") as handle:
+            handle.write(json.dumps(result, ensure_ascii=True))
+        os.rename("result.json.tmp", "result.json", src_dir_fd=folder, dst_dir_fd=folder)
+    finally:
+        os.close(folder)
+
+
 def handle(job: Path) -> None:
     content = _read_regular(job / "input", MAX_INPUT_BYTES)
-    result = (
+    result: dict[str, object] = (
         {"kind": "rejected", "reason": "too_large_or_missing"}
         if content is None
         else run_parser(content)
     )
-    temporary = job / "result.json.tmp"
-    temporary.write_text(json.dumps(result, ensure_ascii=True), encoding="ascii")
-    temporary.replace(job / "result.json")
+    _end_other_processes()
+    _write_result(job, result)
 
 
 def main() -> int:
