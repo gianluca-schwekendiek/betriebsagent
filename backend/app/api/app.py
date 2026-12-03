@@ -22,6 +22,7 @@ from app.api.errors import add_error_handlers
 from app.api.routes import auth as auth_routes
 from app.api.routes import chat as chat_routes
 from app.api.routes import health as health_routes
+from app.api.routes import invoices as invoice_routes
 from app.api.routes import work as work_routes
 from app.api.state import AppState
 from app.approvals.interface import ApprovalService
@@ -218,4 +219,5 @@ def create_app(
     app.include_router(auth_routes.router, prefix="/api/auth")
     app.include_router(work_routes.router, prefix="/api")
     app.include_router(chat_routes.router, prefix="/api")
+    app.include_router(invoice_routes.router, prefix="/api")
     return app

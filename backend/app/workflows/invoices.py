@@ -162,6 +162,28 @@ class InvoiceFile:
     content: bytes
 
 
+def _details(invoice: Invoice) -> InvoiceDetails:
+    read = invoice.read_result or {}
+    return InvoiceDetails(
+        case_id=invoice.case_id,
+        source=invoice.source,
+        file_name=invoice.file_name,
+        media_type=invoice.media_type,
+        size=invoice.size,
+        sha256=invoice.sha256,
+        mail_sender=invoice.mail_sender,
+        read=read.get("kind"),
+        read_reason=read.get("reason") or read.get("extraction"),
+        fields=invoice.fields,
+        fields_source=invoice.fields_source,
+        supplier=invoice.supplier,
+        order_total=invoice.order_total,
+        issues=tuple(invoice.issues or ()),
+        proposal=invoice.proposal,
+        query_case_id=invoice.query_case_id,
+    )
+
+
 class InvoiceService:
     def __init__(
         self,
@@ -608,27 +630,15 @@ class InvoiceService:
             if invoice is None:
                 parent = await s.scalar(select(Invoice).where(Invoice.query_case_id == case_id))
                 invoice = parent
-            if invoice is None:
-                return None
-            read = invoice.read_result or {}
-            return InvoiceDetails(
-                case_id=invoice.case_id,
-                source=invoice.source,
-                file_name=invoice.file_name,
-                media_type=invoice.media_type,
-                size=invoice.size,
-                sha256=invoice.sha256,
-                mail_sender=invoice.mail_sender,
-                read=read.get("kind"),
-                read_reason=read.get("reason") or read.get("extraction"),
-                fields=invoice.fields,
-                fields_source=invoice.fields_source,
-                supplier=invoice.supplier,
-                order_total=invoice.order_total,
-                issues=tuple(invoice.issues or ()),
-                proposal=invoice.proposal,
-                query_case_id=invoice.query_case_id,
-            )
+            return None if invoice is None else _details(invoice)
+
+    async def details_many(self, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, InvoiceDetails]:
+        """Details of several invoice cases in one query; the caller has checked the areas."""
+        if not case_ids:
+            return {}
+        async with self._db.transaction() as s:
+            rows = await s.scalars(select(Invoice).where(Invoice.case_id.in_(case_ids)))
+            return {row.case_id: _details(row) for row in rows}
 
     async def file(self, invoice_id: uuid.UUID) -> InvoiceFile | None:
         async with self._db.transaction() as s:
@@ -646,6 +656,7 @@ class InvoiceService:
 __all__ = [
     "ACCOUNTING_SYSTEM",
     "INVOICE_AREA",
+    "INVOICE_TASK",
     "MAILBOX_USER",
     "InvalidInvoiceFileError",
     "InvoiceDetails",

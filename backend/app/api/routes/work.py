@@ -32,11 +32,12 @@ from app.approvals.interface import (
     may_decide,
 )
 from app.auth.interface import AREA_SUPPORT
-from app.workflows.interface import CaseInfo
+from app.workflows.interface import MAILBOX_USER, CaseInfo
 
 router = APIRouter(tags=["work"])
 
 DELETED_USER = "gelöschter Nutzer"
+MAILBOX = "Postfach des Agenten"
 _TITLE_LENGTH = 120
 _HIDDEN = "Chat-Nachricht, nur für die fragende Person sichtbar"
 
@@ -54,6 +55,9 @@ def _for_viewer(info: CaseInfo, viewer: uuid.UUID) -> CaseInfo:
 async def _names(state: AppState, user_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
     names: dict[uuid.UUID, str] = {}
     for user_id in {user_id for user_id in user_ids if user_id is not None}:
+        if user_id == MAILBOX_USER:
+            names[user_id] = MAILBOX
+            continue
         name = await state.auth.get_display_name(user_id)
         names[user_id] = name if name is not None else DELETED_USER
     return names
@@ -69,6 +73,7 @@ def _case(info: CaseInfo, names: dict[uuid.UUID, str]) -> CaseResponse:
         model=info.model,
         created_at=info.created_at,
         closed_at=info.closed_at,
+        task=info.task,
     )
 
 

@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
+from urllib.parse import quote
 
 import httpx2
 import pyotp
@@ -17,6 +18,7 @@ from app.core.db import Database
 from app.core.settings import Settings
 from app.workflows import interface as workflows_interface
 from app.workflows.execution import ActionExecutor
+from tests import invoice_samples as samples
 from tests.integration.fakes import PROPOSAL_ARGS, FakeEngine, FakeModel, FakeWriter
 from tests.integration.helpers import ORIGIN, wait_until
 
@@ -404,3 +406,60 @@ async def test_deleted_users_are_not_named(api: Api) -> None:
     seen = (await other.get(f"/cases/{case['id']}")).json()
     assert seen["requested_by"] == "gelöschter Nutzer"
     assert seen["events"][0]["actor_name"] == "gelöschter Nutzer"
+
+
+# ----- incoming invoices (milestone 6) --------------------------------------------------
+
+
+async def _upload(
+    user: User, content: bytes, *, name: str = "Rechnung März.xml", kind: str = "application/xml"
+) -> httpx2.Response:
+    headers = user.csrf | {
+        "Content-Type": kind,
+        "X-Request-Id": str(uuid.uuid4()),
+        "X-File-Name": quote(name),
+    }
+    return await user.http.post("/api/invoices", content=content, headers=headers)
+
+
+async def test_accounting_uploads_an_invoice_and_sees_it(api: Api) -> None:
+    accountant = await api.user("accounting", "finance")
+    created = await _upload(accountant, samples.ubl(samples.PO_4007))
+    assert created.status_code == 201
+    body = created.json()
+    assert (body["file_name"], body["source"], body["case"]["task"]) == (
+        "Rechnung März.xml",
+        "upload",
+        "invoice",
+    )
+    assert "content" not in body
+    listed = (await accountant.get("/invoices")).json()
+    assert [item["case"]["id"] for item in listed] == [body["case"]["id"]]
+    detail = await accountant.get(f"/invoices/{body['case']['id']}")
+    assert detail.json()["sha256"] == body["sha256"]
+    options = (await accountant.get("/invoice-options")).json()
+    assert {"number": "6800", "name": "Porto und Versand"} in options["accounts"]
+
+
+async def test_invoices_are_only_for_finance(api: Api) -> None:
+    accountant = await api.user("accounting", "finance")
+    created = (await _upload(accountant, samples.ubl(samples.PO_4007))).json()
+    support = await api.user()
+    assert (await _upload(support, samples.ubl(samples.PO_4007))).status_code == 403
+    assert (await support.get(f"/invoices/{created['case']['id']}")).status_code == 404
+    assert (await support.get("/invoices")).json() == []
+    management = await api.user("management", "finance")
+    assert (await management.get(f"/invoices/{created['case']['id']}")).status_code == 200
+
+
+async def test_uploads_need_csrf_and_a_pdf_or_xml(api: Api) -> None:
+    accountant = await api.user("accounting", "finance")
+    accountant.csrf = {}
+    assert (await _upload(accountant, samples.ubl(samples.PO_4007))).status_code == 403
+    await accountant.refresh()
+    assert (await _upload(accountant, b"text", kind="text/plain")).status_code == 415
+    not_pdf = await _upload(accountant, samples.NOT_A_PDF, kind="application/pdf")
+    assert not_pdf.status_code == 422
+    too_large = await _upload(accountant, b"<" + b"x" * 5_000_000)
+    assert too_large.status_code == 413
+    assert (await accountant.get("/invoices")).json() == []

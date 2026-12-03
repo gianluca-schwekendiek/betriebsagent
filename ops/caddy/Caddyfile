@@ -9,6 +9,11 @@
 {$SITE_ADDRESS:localhost:8443} {
 	encode zstd gzip
 
+	# Invoice files up to 5 MB (decision 0037), with a little room for the request itself.
+	request_body /api/invoices {
+		max_size 6MB
+	}
+
 	handle /api/* {
 		header Cache-Control "no-store"
 		reverse_proxy api:8000
