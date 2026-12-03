@@ -160,12 +160,25 @@ services:
       INVOICE_ACCOUNTS: ${INVOICE_ACCOUNTS:-}
       # How often the agent's mailbox is read; short for the mock mailbox and the E2E test.
       MAILBOX_POLL_SECONDS: ${MAILBOX_POLL_SECONDS:-15}
+      # Phone over sipgate Flow (decision 0038, docs/PHONE.md); empty: the default in the code.
+      PHONE_COMPANY_NAME: ${PHONE_COMPANY_NAME:-}
+      PHONE_PRIVACY_REFERENCE: ${PHONE_PRIVACY_REFERENCE:-}
+      PHONE_TRANSFER_NUMBER: ${PHONE_TRANSFER_NUMBER:-}
+      PHONE_CALLER_ID_NAME: ${PHONE_CALLER_ID_NAME:-}
+      PHONE_CALLER_ID_NUMBER: ${PHONE_CALLER_ID_NUMBER:-}
+      PHONE_TTS_PROVIDER: ${PHONE_TTS_PROVIDER:-}
+      PHONE_TTS_VOICE: ${PHONE_TTS_VOICE:-}
+      PHONE_TTS_LANGUAGE: ${PHONE_TTS_LANGUAGE:-}
+      PHONE_STT_PROVIDER: ${PHONE_STT_PROVIDER:-}
+      PHONE_STT_LANGUAGE: ${PHONE_STT_LANGUAGE:-}
     volumes:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.
       - bedrock_secrets:/run/bedrock-secrets:ro
       # Slack tokens (docs/SLACK.md); without them, Slack stays off.
       - slack_secrets:/run/slack-secrets:ro
+      # Shared secret of the sipgate webhook (docs/PHONE.md); without it, the phone endpoint is off.
+      - sipgate_secrets:/run/sipgate-secrets:ro
       # Knowledge base: the example documents, and a folder only for the acceptance test.
       - ./data/knowledge:/srv/knowledge:ro
       - knowledge_test:/knowledge-test:ro
@@ -348,6 +361,36 @@ services:
       - ./ops/slack:/ops:ro
     restart: "no"
 
+  # Creates the shared secret of the sipgate webhook and shows it once, for people only:
+  # docker compose run --rm sipgate-key
+  sipgate-key:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/sipgate_key.py"]
+    command: ["set"]
+    volumes:
+      - sipgate_secrets:/run/sipgate-secrets
+      - ./ops/sipgate:/ops:ro
+    restart: "no"
+
+  # Hidden input of the Tailscale auth key of the phone tunnel, for people only:
+  # docker compose run --rm tailscale-key
+  tailscale-key:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/tailscale_key.py"]
+    command: ["set"]
+    volumes:
+      - tailscale_secrets:/run/tailscale-secrets
+      - ./ops/tailscale:/ops:ro
+    restart: "no"
+
   dev:
     image: business-agent/dev:local
     build: *dev-build
@@ -421,6 +464,8 @@ volumes:
   sandbox_jobs:
   bedrock_secrets:
   slack_secrets:
+  sipgate_secrets:
+  tailscale_secrets:
   knowledge_test:
   benchmark_models:
   pgdata:
