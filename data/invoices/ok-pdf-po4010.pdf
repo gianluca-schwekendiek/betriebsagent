@@ -1,0 +1,47 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 507 >>
+stream
+BT /F1 10 Tf 50 800 Td 14 TL
+(Rechnung) '
+(Druckhaus Mustertal GmbH, Talstraße 14, 00007 Testsee) '
+(USt-IdNr.: DE000002004) '
+(E-Mail: l2004@lieferanten.beispiel.test) '
+(Rechnungsnummer: RE-2004-1126) '
+(Rechnungsdatum: 26.11.2026) '
+(Leistungsdatum: 26.11.2026) '
+(Fällig am: 26.12.2026) '
+(Bestellnummer: PO-4010) '
+(Pos. 1: Etiketten 1000 Stück, Menge 20, Einzelpreis 6,50 EUR, USt 19 %, Betrag 130,00 EUR) '
+(Nettobetrag: 130,00 EUR) '
+(Umsatzsteuer 19 %: 24,70 EUR) '
+(Gesamtbetrag: 154,70 EUR) '
+ET
+
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000799 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+896
+%%EOF
