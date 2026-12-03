@@ -40,6 +40,8 @@ curl.exe -s -o NUL -w "%{http_code}`n" --resolve "${h}:443:$ip" -X POST "https:/
 
 Ungeprüft: diese PowerShell-Fassung. Im Test vom 03.12.2026 lief dieselbe Prüfung mit `curl --resolve` in Git Bash.
 
+Offen aus dem Review (0038): Ob Geräte im Tailnet über den Tunnel die internen Ports von Caddy erreichen (2019, 8443, 8081), ist ungeprüft. Das prüfen wir gemeinsam mit laufendem Tunnel, bevor sipgate die Adresse bekommt.
+
 ## 3. Token erzeugen und bei sipgate eintragen
 
 ```powershell
@@ -96,11 +98,11 @@ Das Gerät bleibt im Tailnet, bis du es auf der Seite Machines löschst. Startet
 
 ## Auskunft und Löschung je Rufnummer
 
-Gespeichert ist nur ein HMAC der Nummer, und nur nach dem Ja. Jeder Anruf hat ein eigenes Pseudonym.
+Gespeichert ist nur ein HMAC der Nummer, und nur nach dem Ja. Jeder Anruf hat ein eigenes Pseudonym. Die Schreibweise ist egal: `+49 …`, `0049 …` und `0…` finden dieselben Anrufe (nationale Nummern gelten als deutsche).
 
 ```powershell
 docker compose exec api python -m app.privacy.cli export-person --phone "<Nummer>"
 docker compose exec api python -m app.privacy.cli delete-person --phone "<Nummer>" --yes
 ```
 
-Die Löschfrist (`set-retention`) löscht auch Anrufe, gezählt ab ihrem Beginn.
+Die Löschfrist (`set-retention`) löscht auch Anrufe: einen Anruf, sobald sein Gespräch gelöscht ist und er vor dem Zeitraum begann.
