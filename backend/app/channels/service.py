@@ -594,6 +594,16 @@ class ConversationRecords:
             )
             return [owner for owner in rows if owner is not None]
 
+    async def callers_among(self, user_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+        """Which of these IDs are pseudonyms of calls, for showing them as callers."""
+        if not user_ids:
+            return set()
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(PhoneCall.owner_id).where(PhoneCall.owner_id.in_(user_ids))
+            )
+            return {owner for owner in rows if owner is not None}
+
     async def export_call(self, owner_id: uuid.UUID) -> dict[str, object] | None:
         """What is known about the call itself; its content is in the conversation."""
         async with self._db.transaction() as s:

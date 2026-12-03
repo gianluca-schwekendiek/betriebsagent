@@ -222,7 +222,7 @@ export interface ChatMessage {
 
 export interface ConversationSummary {
   id: string
-  channel: 'web' | 'slack'
+  channel: 'web' | 'slack' | 'phone'
   title: string
   created_at: string
   updated_at: string

@@ -9,10 +9,12 @@ import httpx2
 import pytest
 
 from app.api.interface import create_app
+from app.auth.service import AuthService
 from app.core.db import Database
 from app.core.settings import Settings
 from tests.integration.fakes import FakeEngine, FakeModel
 from tests.integration.helpers import ORIGIN
+from tests.integration.test_chat_api import Chat
 
 pytestmark = pytest.mark.anyio
 
@@ -122,3 +124,59 @@ async def test_large_bodies_are_refused(http: httpx2.AsyncClient, tmp_path: Path
 async def test_only_post_is_answered(http: httpx2.AsyncClient, tmp_path: Path) -> None:
     _token(tmp_path)
     assert (await http.get(PATH, headers={"X-API-TOKEN": TOKEN})).status_code == 405
+
+
+# ----- what support sees of a call ----------------------------------------------------------
+
+SENTENCE = "Meine Lieferung ist beschädigt angekommen"
+
+
+@pytest.fixture
+async def office(
+    migrated: Settings, database: Database, service: AuthService, tmp_path: Path
+) -> AsyncIterator[Chat]:
+    fast = {
+        "dispatcher_interval_seconds": 0.1,
+        "chat_follow_seconds": 0.1,
+        "phone_secrets_dir": tmp_path,
+    }
+    app = create_app(
+        settings=migrated.model_copy(update=fast),
+        database=database,
+        engine=lambda _settings: FakeEngine(),
+        model_client=lambda _settings: FakeModel(),
+    )
+    clients: list[httpx2.AsyncClient] = []
+    async with app.router.lifespan_context(app):
+        yield Chat(service, clients, app)
+        for client in clients:
+            await client.aclose()
+
+
+async def test_employees_and_management_read_calls_others_see_the_state(
+    office: Chat, tmp_path: Path
+) -> None:
+    _token(tmp_path)
+    headers = {"X-API-TOKEN": TOKEN}
+    session_id = str(uuid.uuid4())
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=office.app), base_url=ORIGIN
+    ) as sipgate:
+        for event in (
+            _event("session_start", session_id),
+            _event("user_speak", session_id, text="Ja"),
+            _event("user_speak", session_id, text=SENTENCE),
+        ):
+            assert (await sipgate.post(PATH, json=event, headers=headers)).status_code == 200
+    employee = await office.person("employee", "support")
+    management = await office.person("management", "support")
+    accounting = await office.person("accounting", "support")
+    for person, reads in ((employee, True), (management, True), (accounting, False)):
+        (case,) = [c for c in (await person.get("/cases")).json() if c["task"] == "phone"]
+        assert case["requested_by"] == "Anrufer (Telefon)"
+        detail = (await person.get(f"/cases/{case['id']}")).json()
+        assert (detail["request_text"] == SENTENCE) is reads
+        if not reads:
+            assert detail["request_text"].startswith("Anruf, nur für")
+        (approval,) = detail["approvals"]
+        assert approval["requested_by"] == "Anrufer (Telefon)"

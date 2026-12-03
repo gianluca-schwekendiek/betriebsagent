@@ -54,6 +54,20 @@ it('says that an AI answers before the first message and opens the new conversat
   expect(sent[0]?.body).toMatchObject({ text: 'Der Drucker druckt nicht.' })
 })
 
+it('names the channel of every chat', async () => {
+  const chats = (['web', 'slack', 'phone'] as const).map((channel, index) => ({
+    id: `c${index}`,
+    channel,
+    title: `Chat ${channel}`,
+    created_at: '2026-12-02T10:00:00Z',
+    updated_at: '2026-12-02T10:01:00Z',
+  }))
+  renderApp('/chat', { 'GET /api/conversations': () => ({ body: chats }) })
+  expect(await screen.findByText(/^Web, zuletzt/)).toBeInTheDocument()
+  expect(screen.getByText(/^Slack, zuletzt/)).toBeInTheDocument()
+  expect(screen.getByText(/^Telefon, zuletzt/)).toBeInTheDocument()
+})
+
 it('shows the messages as plain text with their sources', async () => {
   const html = '<img src=x onerror="alert(1)">'
   const answer = message({
