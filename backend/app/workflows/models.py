@@ -43,7 +43,7 @@ class Case(WorkflowsBase):
         CheckConstraint(
             "(status IN ('completed', 'needs_human')) = (closed_at IS NOT NULL)", name="closed"
         ),
-        CheckConstraint("task IN ('support', 'triage', 'invoice')", name="task"),
+        CheckConstraint("task IN ('support', 'triage', 'invoice', 'phone')", name="task"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
@@ -58,7 +58,7 @@ class Case(WorkflowsBase):
     answer_sources: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     model: Mapped[str | None] = mapped_column(String(128))
     # support: a test request from the form; triage: a message in a chat channel; invoice: an
-    # incoming invoice or the query about one.
+    # incoming invoice or the query about one; phone: a question of a caller (decision 0038).
     task: Mapped[str] = mapped_column(String(16), server_default="support")
     # Earlier messages of the conversation as role and text, oldest first. Content: erased with the
     # case.
