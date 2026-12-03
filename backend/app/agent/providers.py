@@ -225,6 +225,29 @@ def _scripted_triage(messages: list[ModelMessage], _info: AgentInfo) -> ModelRes
     return _triage_change(messages, texts)
 
 
+_HUMAN: Final = re.compile(r"\b(?:mensch|mitarbeiter|mitarbeiterin|person)\b")
+
+
+def _scripted_phone(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+    """Test data, not a real model. The caller's current sentence decides: a person is wanted,
+    a question gets an answer from public knowledge, anything else becomes a ticket proposal."""
+    current = _open_request(messages)[-1]
+    if _HUMAN.search(current.lower()):
+        return _call("hand_over", {"reason": "Testmodell: Der Anrufer möchte einen Menschen."})
+    if current.endswith("?"):
+        return _triage_answer(messages, current)
+    return _call(
+        "create_ticket",
+        {
+            "subject": (current.splitlines() or [""])[0][:200] or "Ohne Betreff",
+            "description": current[:20_000],
+            "category": "general",
+            "urgency": "normal",
+            "reason": _SCRIPTED_REASON,
+        },
+    )
+
+
 def scripted_model(task: AgentTask = "support") -> Model:
     match task:
         case "triage":
@@ -233,6 +256,8 @@ def scripted_model(task: AgentTask = "support") -> Model:
             return FunctionModel(scripted_invoice, model_name=SCRIPTED_MODEL_NAME)
         case "support":
             return FunctionModel(_scripted_response, model_name=SCRIPTED_MODEL_NAME)
+        case "phone":
+            return FunctionModel(_scripted_phone, model_name=SCRIPTED_MODEL_NAME)
 
 
 def model_id_for(settings: Settings, task: AgentTask) -> str:
@@ -244,6 +269,8 @@ def model_id_for(settings: Settings, task: AgentTask) -> str:
             return settings.bedrock_model_triage or settings.bedrock_model
         case "invoice":
             return settings.bedrock_model_invoice or settings.bedrock_model
+        case "phone":
+            return settings.bedrock_model_phone or settings.bedrock_model
 
 
 def allowed_models(settings: Settings) -> frozenset[str]:

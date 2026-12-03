@@ -31,9 +31,16 @@ from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
+from app.agent import phone
 from app.agent.embeddings import BedrockEmbedder, EmbeddingError, EmbedKind, ScriptedEmbedder
 from app.agent.invoice import InvoiceOutput, prompt, to_extracted
-from app.agent.prompts import INVOICE_INSTRUCTIONS, SUPPORT_INSTRUCTIONS, triage_instructions
+from app.agent.phone import PhoneWriteToolCalledError
+from app.agent.prompts import (
+    INVOICE_INSTRUCTIONS,
+    PHONE_INSTRUCTIONS,
+    SUPPORT_INSTRUCTIONS,
+    triage_instructions,
+)
 from app.agent.providers import (
     SCRIPTED_MODEL_NAME,
     build_model,
@@ -148,6 +155,7 @@ _RUN_ERRORS: Final = (
     ModelAPIError,
     UnexpectedModelBehavior,
     WriteToolCalledError,
+    PhoneWriteToolCalledError,
     _DailyLimitReachedError,
 )
 
@@ -159,6 +167,7 @@ def _run_error_code(error: Exception) -> str:
         (UsageLimitExceeded, "limit_reached"),
         (UnexpectedModelBehavior, "unexpected_model_behavior"),
         (WriteToolCalledError, "write_tool_called"),
+        (PhoneWriteToolCalledError, "write_tool_called"),
         (_DailyLimitReachedError, "daily_limit_reached"),
     )
     return next((code for kind, code in codes if isinstance(error, kind)), "agent_error")
@@ -403,7 +412,11 @@ _READ_TOOL_NAMES: Final = frozenset(tool.__name__ for tool in READ_TOOLS)
 _WRITE_TOOLS: Final[dict[AgentTask, tuple[Callable[..., Awaitable[str]], ...]]] = {
     "support": (create_ticket,),
     "triage": (create_ticket, comment_ticket, set_ticket_status, assign_ticket),
+    # Callers are external (CLAUDE.md): no ticket or contact is read, only a new ticket proposed.
+    "phone": (phone.create_ticket,),
 }
+# Tools of the phone task: knowledge (public only, set by the caller's rights) and a handover.
+_PHONE_TOOLS: Final = (search_knowledge, hand_over)
 
 
 def build_agent(
@@ -417,6 +430,9 @@ def build_agent(
     if task == "triage":
         tools.append(Tool(hand_over, takes_ctx=True))
         instructions = triage_instructions(assignees)
+    elif task == "phone":
+        tools = [Tool(tool, takes_ctx=True) for tool in _PHONE_TOOLS]
+        instructions = PHONE_INSTRUCTIONS
     # With requires_approval, the run stops before the body is called.
     tools.extend(Tool(tool, takes_ctx=False, requires_approval=True) for tool in _WRITE_TOOLS[task])
     return Agent(
@@ -657,5 +673,8 @@ class PydanticModelClient:
         allowed = {tool.__name__ for tool in _WRITE_TOOLS[task]}
         if call.tool_name not in allowed or not isinstance(reason, str):
             return needs_human("invalid_proposal")
+        if task == "phone":
+            # The caller is not identified: a ticket from the phone never names a contact.
+            args["contact_id"] = None
         proposal = ProposedAction(action=call.tool_name, args=args, reason=reason)
         return AgentResult(outcome="proposal", code="ok", model=model_name, proposal=proposal)

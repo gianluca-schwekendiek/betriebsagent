@@ -55,10 +55,11 @@ def test_checks_the_model_of_the_task_and_its_agreement() -> None:
         bedrock_model_support=HAIKU_45,
         bedrock_model_triage=HAIKU_45,
         bedrock_model_invoice=HAIKU_45,
+        bedrock_model_phone=HAIKU_45,
     )
     code, output = _run(settings, client)
     assert code == 0
-    assert f"profile: {HAIKU_45} (tasks: support, triage, invoice)\n" in output
+    assert f"profile: {HAIKU_45} (tasks: support, triage, invoice, phone)\n" in output
     assert "agreement: AVAILABLE\n" in output
     assert output.endswith("result: all destinations are in the EU\n")
     assert client.availability_calls == ["anthropic.claude-haiku-4-5-20251001-v1:0"]

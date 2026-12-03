@@ -90,6 +90,7 @@ class Settings(BaseSettings):
     bedrock_model_support: str = ""
     bedrock_model_triage: str = ""
     bedrock_model_invoice: str = ""
+    bedrock_model_phone: str = ""
     # Comma-separated inference profiles that tasks may use; empty means the tested default list
     # in app.agent.providers.
     bedrock_allowed_models: str = ""
