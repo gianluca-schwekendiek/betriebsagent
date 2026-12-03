@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 02.12.2026 · Phase 1 · Branch `m5-chat-decisions`
+Stand: 03.12.2026 · Phase 1 · Branch `m6-invoice-intake`
 
 ## Meilensteine
 
@@ -10,7 +10,7 @@ Stand: 02.12.2026 · Phase 1 · Branch `m5-chat-decisions`
 | 2 | Mock-Systeme und Pipelines | abgeschlossen; PR #2 gemergt | siehe „Nachweis Meilenstein 2“ |
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
-| 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt auf `m5-chat-decisions` | siehe „Nachweis Meilenstein 5“ |
+| 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | offen | – |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
@@ -238,7 +238,15 @@ Gekostet haben die beiden Runden 0,022129 und 0,0131 USD. Annahme: Der Kommentar
 | Agent-Tests | `pytest` für `test_agent_triage.py`, `test_agent.py` und `test_agent_cli.py` im dev-Container | 92 passed |
 | Lint, Typprüfung | `… dev lint` · `… dev typecheck` | Exit 0 |
 
-Nicht geprüft: die CI für diesen Branch und die Bedienung am Handy.
+Nicht geprüft: die Bedienung am Handy.
+
+### Abschluss der Folgearbeiten (PR #7)
+
+**Abgeschlossen:** PR #7 gemergt am 02.12.2026.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| CI auf GitHub | Push von `0d07778` am 02.12.2026 | „Lint, type check, tests, images“ pass (16:16 Min.; 9 von 9 Contracts, mypy ohne Befund in 173 Dateien, pytest 661, Vitest 97, e2e 45 passed; Neustart-Test: `T-5106` genau einmal, Verlauf vollständig; Wissens-Test bestanden), „No AI attribution“ pass |
 
 ## Offene Punkte
 
