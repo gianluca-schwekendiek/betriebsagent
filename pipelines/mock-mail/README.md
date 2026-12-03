@@ -1,6 +1,6 @@
 # mock-mail
 
-Mock-Postfach des Agenten, fiktive Daten (Entscheidung 0037). Eingang mit Anhängen; Entwürfe werden nur angelegt, nie versendet. Für Tests liefert `POST /mail/inbox` eine Nachricht von außen ein; das ist keine Pipeline.
+Mock-Postfach des Agenten, fiktive Daten (Entscheidung 0037). Eingang mit Anhängen; Entwürfe werden nur angelegt, nie versendet. Anders als die übrigen Mocks behält es seine Nachrichten beim Neustart, damit sich Nummern nie wiederholen. Für Tests liefert `POST /mail/inbox` eine Nachricht von außen ein; das ist keine Pipeline.
 
 | Pipeline | Objekt und Operation | Parameter |
 | --- | --- | --- |

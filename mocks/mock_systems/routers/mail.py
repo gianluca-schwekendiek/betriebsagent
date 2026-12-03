@@ -4,7 +4,7 @@ import hashlib
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -44,11 +44,18 @@ async def list_messages(
         select(MailMessage)
         .where(MailMessage.folder == folder)
         .options(selectinload(MailMessage.attachments))
-        .order_by(MailMessage.message_no)
+        # Numbers in numeric order: "M-10000" comes after "M-9999".
+        .order_by(func.length(MailMessage.message_no), MailMessage.message_no)
         .limit(limit)
     )
     if after:
-        stmt = stmt.where(MailMessage.message_no > after)
+        length = func.length(MailMessage.message_no)
+        stmt = stmt.where(
+            or_(
+                length > len(after),
+                (length == len(after)) & (MailMessage.message_no > after),
+            )
+        )
     async with sessions.begin() as session:
         rows = await session.scalars(stmt)
         return Page[MessageOut](items=[MessageOut.model_validate(row) for row in rows])

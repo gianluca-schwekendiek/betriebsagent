@@ -163,7 +163,14 @@ async def test_accounting_rejects_invalid_bookings(
     assert (await http.get("/accounting/documents/D-7001")).status_code == 404
 
 
+def _number(message_no: str) -> int:
+    return int(message_no.removeprefix("M-"))
+
+
 async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> None:
+    # The mailbox keeps its messages across a reset, so earlier tests may have left some.
+    before = (await http.get("/mail/messages", params={"limit": 100})).json()["items"]
+    last = before[-1]["message_no"] if before else None
     pdf = b"%PDF-1.7 test"
     delivered = await http.post(
         "/mail/inbox",
@@ -180,23 +187,38 @@ async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> No
         },
     )
     assert delivered.status_code == 201
-    assert delivered.json()["message_no"] == "M-8001"
-    listed = (await http.get("/mail/messages")).json()["items"]
-    assert [item["message_no"] for item in listed] == ["M-8001"]
+    number = delivered.json()["message_no"]
+    assert _number(number) >= 8001
+    params = {"after": last} if last else {}
+    listed = (await http.get("/mail/messages", params=params)).json()["items"]
+    assert [item["message_no"] for item in listed] == [number]
     assert "content" not in listed[0]["attachments"][0]
-    assert (await http.get("/mail/messages", params={"after": "M-8001"})).json() == {"items": []}
-    message = (await http.get("/mail/messages/M-8001")).json()
+    assert (await http.get("/mail/messages", params={"after": number})).json() == {"items": []}
+    # Numbers in numeric order, not as text: M-8001 comes after M-999.
+    after_short = await http.get("/mail/messages", params={"after": "M-999", "limit": 100})
+    assert number in [item["message_no"] for item in after_short.json()["items"]]
+    message = (await http.get(f"/mail/messages/{number}")).json()
     (attachment,) = message["attachments"]
     assert base64.b64decode(attachment["content"]) == pdf
     assert attachment["sha256"] == hashlib.sha256(pdf).hexdigest()
 
     draft = {"recipient": "l2003@lieferanten.beispiel.test", "subject": "Frage", "body": "Text"}
-    assert (await http.post("/mail/drafts", json=draft)).json()["message_no"] == "M-8002"
-    drafts = (await http.get("/mail/messages", params={"folder": "drafts"})).json()["items"]
-    assert [(item["folder"], item["subject"]) for item in drafts] == [("drafts", "Frage")]
-    assert (await http.get("/mail/messages")).json()["items"] == listed
+    drafted = (await http.post("/mail/drafts", json=draft)).json()["message_no"]
+    assert _number(drafted) == _number(number) + 1
+    drafts = (await http.get("/mail/messages", params={"folder": "drafts", "limit": 100})).json()
+    assert ("drafts", "Frage") in [(item["folder"], item["subject"]) for item in drafts["items"]]
+    assert (await http.get("/mail/messages", params={"after": number})).json() == {"items": []}
     assert (await http.post("/mail/drafts", json=draft | {"cc": "x"})).status_code == 422
-    assert (await http.get("/mail/messages/M-9999")).status_code == 404
+    assert (await http.get("/mail/messages/M-1")).status_code == 404
+
+
+async def test_a_reset_keeps_the_mailbox(http: httpx2.AsyncClient) -> None:
+    message = {"sender": "a@lieferanten.beispiel.test", "subject": "Rechnung"}
+    first = (await http.post("/mail/inbox", json=message)).json()["message_no"]
+    await _reset()
+    assert (await http.get(f"/mail/messages/{first}")).status_code == 200
+    second = (await http.post("/mail/inbox", json=message)).json()["message_no"]
+    assert _number(second) > _number(first)
 
 
 async def test_ticket_list_pages_through_all_tickets(http: httpx2.AsyncClient) -> None:

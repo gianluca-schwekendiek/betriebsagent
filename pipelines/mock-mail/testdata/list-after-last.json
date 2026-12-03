@@ -1,6 +1,6 @@
 {
   "pipeline": "read",
-  "request": { "object": "message", "op": "list", "params": { "after": "M-9999", "limit": 5 } },
+  "request": { "object": "message", "op": "list", "params": { "after": "M-999999999", "limit": 5 } },
   "status": 200,
   "response": { "items": [] }
 }

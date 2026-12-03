@@ -15,7 +15,6 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from mock_systems.config import MockSettings
 from mock_systems.models import (
-    SCHEMAS,
     AccountingDocument,
     AccountingDocumentLine,
     Base,
@@ -31,6 +30,10 @@ type SeedData = list[tuple[type[Base], Rows]]
 
 # The reset drops schemas, so it only runs against these databases.
 ALLOWED_DATABASES: Final = frozenset({"mocks", "mocks_test"})
+# Reset to the seed data on every start. The mailbox has no seed data and keeps its messages:
+# their numbers must never repeat, because the agent remembers how far it has read (0037).
+RESET_SCHEMAS: Final = ("crm", "erp", "accounting", "tickets")
+KEPT_SCHEMAS: Final = ("mail",)
 
 # Parents before children.
 SEED_FILES: Final[tuple[tuple[str, type[Base]], ...]] = (
@@ -73,9 +76,12 @@ async def reset_and_seed(engine: AsyncEngine, data: SeedData) -> None:
         msg = f"refusing to reset database {engine.url.database!r}"
         raise RuntimeError(msg)
     async with engine.begin() as connection:
-        for schema in SCHEMAS:
+        for schema in RESET_SCHEMAS:
             await connection.execute(DropSchema(schema, cascade=True, if_exists=True))
             await connection.execute(CreateSchema(schema))
+        for schema in KEPT_SCHEMAS:
+            await connection.execute(CreateSchema(schema, if_not_exists=True))
+        # Creates only what is missing, so the mailbox stays as it is.
         await connection.run_sync(Base.metadata.create_all)
         for model, rows in data:
             await connection.execute(insert(model), rows)
