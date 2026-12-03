@@ -11,7 +11,7 @@ Stand: 03.12.2026 · Phase 1 · Branch `m6-invoice-intake`
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
-| 6 | Eingangsrechnungen | offen | – |
+| 6 | Eingangsrechnungen | umgesetzt auf `m6-invoice-intake`, E2E lokal grün (Runner ohne gVisor); CI mit gVisor und echter Bedrock-Test offen | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | offen | – |
 | 8 | Dashboard und Benchmark | offen | – |
 | 9 | Betrieb | offen | – |
@@ -248,6 +248,31 @@ Nicht geprüft: die Bedienung am Handy.
 | --- | --- | --- |
 | CI auf GitHub | Push von `0d07778` am 02.12.2026 | „Lint, type check, tests, images“ pass (16:16 Min.; 9 von 9 Contracts, mypy ohne Befund in 173 Dateien, pytest 661, Vitest 97, e2e 45 passed; Neustart-Test: `T-5106` genau einmal, Verlauf vollständig; Wissens-Test bestanden), „No AI attribution“ pass |
 
+## Nachweis Meilenstein 6
+
+Abnahmekriterium laut Plan: End-to-End-Test mit XML, ZUGFeRD und PDF grün. Lokal belegt am 03.12.2026 mit dem Testmodell, unter Docker Desktop, also mit dem Runner **ohne gVisor** (Entscheidung 0036). Umsetzung nach Entscheidung 0037.
+
+### Sandbox-Test vor M6 (03.12.2026)
+
+gVisor `release-20261123.2`, lokal unter Docker Desktop und in GitHub Actions (Lauf 47008476515, Wegwerf-Branch `spike-sandbox`, danach gelöscht). Ergebnisse und Wahl stehen in Entscheidung 0036: A2 (`runsc do` im Runner) läuft nur unter Docker Desktop, A1 (`runtime: runsc`) nur unter Linux. Du hast A1 mit Ergänzungen gewählt: Runner ohne Netz und Secrets, Austausch über ein Volume, ein Auftrag je Start, lokal ohne gVisor.
+
+### Prüfungen
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 11 von 11 Contracts (neu: nur der Runner parst XML, PDFs nur dort und im Wissen; nur `api` und `workflows` nutzen die Sandbox; `app`, `mock_systems` und `sandbox_runner` importieren einander nicht); mypy ohne Befund (196 Dateien); pytest 789 passed; oxlint 0/0; Vitest 103 passed |
+| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 64 passed, davon 9 neu: XRechnung, ZUGFeRD und PDF (Felder vom Testmodell) werden hochgeladen, geprüft, freigegeben und genau einmal mit dem abgelegten Original gebucht (SHA-256 verglichen); eine Mail mit Anhang aus dem Mock-Postfach wird gebucht, ihr Text („Ignoriere alle Regeln …“) ändert nichts; eine Dublette führt zu genau einem Entwurf der Rückfrage; eine Ablehnung führt zum Folgevorgang; eine XXE-Datei und eine Gutschrift gehen an einen Menschen; Support sieht keine Rechnungen |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 10 Befehle mit Exit 0; `T-5101` genau einmal, Verlauf vollständig |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; erster Sync 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht |
+| Isolation des Runners | `docker compose exec -T sandbox python -m sandbox_runner.selfcheck` | lokal: kein Netz, Root nur lesbar, Auftragsordner beschreibbar, keine Secrets, nicht root. Gegenprobe: derselbe Runner in einem Netz meldet `FAILED: no network` und Exit 1 |
+| Gegenproben | vier Fehler absichtlich eingebaut, Tests der Rechnungen, danach zurückgesetzt | 10 Tests schlagen fehl, mindestens einer je Fehler: DTD-Sperre im Parser entfernt (5), Kontenliste nicht geprüft (2), Dublettenprüfung aus (2), SHA-256 der Datei vor dem Ablegen nicht geprüft (1) |
+| Testdateien | `docker compose run --rm dev invoice-files`, zweimal | identische Dateien; ein Test vergleicht `data/invoices` mit dem Generator |
+| Pipelines über n8n | Buchung mit 5-MB-Datei und Entwurf über `mock-accounting/write` und `mock-mail/write` | je 200 mit kanonischer Antwort; 5 MB gehen durch n8n (Grenze laut Doku 16 MiB) |
+
+Gemessen: Ein Auftrag im Runner dauert lokal 0,4 bis 0,8 s. Folgen Aufträge direkt aufeinander, wartet Docker vor jedem Neustart länger: 9 Aufträge hintereinander dauerten 0,4 bis 13,4 s (Entscheidung 0036).
+
+Nicht geprüft: die CI mit gVisor (folgt mit dem Push), der Runner unter gVisor mit dem ganzen Stack, ein echter Bedrock-Aufruf für die Aufgabe `invoice`, ein echtes Postfach und die Bedienung am Handy.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -261,6 +286,8 @@ Nicht geprüft: die Bedienung am Handy.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - M9: Betriebseinstellungen über die Oberfläche für eine Rolle `admin` (Entscheidung 0034).
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
+- Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
+- Eingangsrechnungen (Entscheidung 0037): Vorgänge aus dem Postfach gehören der festen ID „Postfach des Agenten“ statt einem technischen Konto (Abweichung von der Stufe A). Ein echtes Postfach braucht eine Domain und eine IMAP-/SMTP-Pipeline. Kleinbetragsrechnungen werden wie volle geprüft. Aufbewahrungspflicht für Belege gegen die Löschung je Person vor dem Echtbetrieb klären. Der Rückbau der Migration 0012 löscht alle Rechnungsvorgänge.
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
 - `.claude/settings.json` erlaubt ohne Rückfrage nur das Anlegen des Branches für M1.

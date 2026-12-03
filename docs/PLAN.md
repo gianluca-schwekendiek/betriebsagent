@@ -1,6 +1,6 @@
 # Business-Agent: Umsetzungsplan Prototyp
 
-Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027), für Meilenstein 4 am 02.12.2026 (Entscheidungen 0028 und 0029), vor Meilenstein 6 am 03.12.2026 (Entscheidung 0036) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
+Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027), für Meilenstein 4 am 02.12.2026 (Entscheidungen 0028 und 0029), für Meilenstein 6 am 03.12.2026 (Entscheidungen 0036 und 0037) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
 
 ## Ziel, Scope und Entscheidungen
 
@@ -75,6 +75,7 @@ Kanäle sprechen nur mit dem Agent-Core. Fremdsysteme erreicht er ausschließlic
 | `audit` | Lückenloser Verlauf je Vorgang, Quelle des Live-Verlaufs | Ereignis-Tabelle, WebSocket-Stream ab Meilenstein 8 |
 | `auth` | Nutzer, Rollen und Bereiche | Sitzungen, OIDC-fähig |
 | `privacy` | Löschfristen, täglicher Löschlauf, Export und Löschung je Person über alle Module | CLI, Löschläufe im Prozess von `api` |
+| `sandbox` | Übergibt Dateien unbekannter Herkunft an den getrennten Runner (gVisor, ohne Netz) und prüft dessen Ergebnis | `SandboxRunner` |
 | `web` | React-Oberfläche mit Chat, Dashboard, Freigaben und Verlauf |  |
 
 Vier Regeln halten die Module austauschbar:
@@ -88,7 +89,7 @@ Das Interface `WorkflowEngine` ist der vorbereitete Weg zu Variante B: Temporal 
 
 ## Datenmodell
 
-Ein kanonisches Datenmodell entkoppelt den Agenten von den Fremdprogrammen: Jede Pipeline übersetzt ihr Programm in dieselben sechs Objekte.
+Ein kanonisches Datenmodell entkoppelt den Agenten von den Fremdprogrammen: Jede Pipeline übersetzt ihr Programm in dieselben sieben Objekte.
 
 | Kanonisches Objekt | Wichtige Felder | Typische Quelle |
 | --- | --- | --- |
@@ -98,6 +99,7 @@ Ein kanonisches Datenmodell entkoppelt den Agenten von den Fremdprogrammen: Jede
 | Ticket | Betreff, Kategorie, Dringlichkeit, Status, Kontakt | Ticketsystem, Jira |
 | Aufgabe | Titel, Projekt, Zuständig, Fällig, Status | PM-Tool |
 | Termin | Zeitraum, Teilnehmer, Ort, Bezug | Kalender |
+| Nachricht | Absender, Empfänger, Betreff, Text, Anhänge, Status (empfangen oder Entwurf) | Postfach |
 
 Jedes Objekt trägt `source_system`, `external_id` und `synced_at`. So lassen sich Änderungen zurückverfolgen und Dubletten erkennen.
 
@@ -113,6 +115,7 @@ Jedes Objekt trägt `source_system`, `external_id` und `synced_at`. So lassen si
 | `canonical_*` | Die sechs kanonischen Objekte |
 | `benchmark_cases`, `benchmark_runs`, `benchmark_results` | Testfälle, Läufe und Messwerte je Modell |
 | `retention_rules`, `retention_runs`, `erasure_jobs` | Löschfristen je Datenart, tägliche Löschläufe und Löschaufträge je Person; gehören zu `privacy` |
+| `invoices`, `mailbox_state` | Eingangsrechnungen mit Datei, gelesenen Werten und Prüfergebnis; Leseposition des Postfachs; gehören zu `workflows` (Entscheidung 0037) |
 
 DBOS legt seine Workflow-Zustände in einer eigenen Datenbank (`business_agent_dbos`) auf demselben Postgres-Server ab und migriert sie selbst, bevor `api` startet. Alle anderen Migrationen laufen über Alembic. Jede Tabelle gehört genau einem Modul.
 
@@ -177,6 +180,7 @@ Stimmt etwas nicht oder wird die Buchung abgelehnt, entsteht eine Rückfrage als
 - Strukturierte Daten liest der Workflow direkt aus dem XML. Ein Modell kommt nur bei PDF ohne Struktur zum Einsatz.
 - Prüfungen: Pflichtangaben, Dublette, Abgleich mit Bestellung und Lieferant im Mock-ERP.
 - Schreibende Tools: Buchung anlegen, Beleg ablegen, Rückfrage als Entwurf erzeugen.
+- Umsetzung in M6: Beleg ablegen ist Teil der Buchung, eine abgelehnte Buchung führt zu einem Folgevorgang mit der Rückfrage, das Postfach ist in Phase 1 ein Mock (Entscheidung 0037).
 
 ## Wissensdatenbank
 
@@ -405,7 +409,8 @@ Ohne Telefon liegt die Summe bei geschätzt 60 bis 120 €. Am 25. November 2026
 | `api` | FastAPI, Agenten und DBOS-Workflows in einem Prozess |
 | `postgres` | Daten, Volltext, pgvector und Workflow-Zustände |
 | `n8n` | Pipelines zu Fremdprogrammen und Mock-Systemen |
-| `mocks` | Mock-ERP, -Buchhaltung, -CRM und -Ticketsystem |
+| `mocks` | Mock-ERP, -Buchhaltung, -CRM, -Ticketsystem und -Postfach |
+| `sandbox` | Liest Rechnungsdateien: ohne Netz und Secrets, unter gVisor auf dem Server und in der CI, ein Auftrag je Start (Entscheidung 0036) |
 
 - **Umgebungen:** lokal mit denselben Compose-Dateien, produktiv auf dem VPS.
 - **Erreichbarkeit:** Slack und sipgate brauchen öffentliche HTTPS-Endpunkte; alles andere bleibt hinter der Anmeldung.
@@ -443,7 +448,8 @@ business-agent/
   pipelines/             n8n-Exporte je Programm
     jira/
     mock-erp/
-  mocks/                 Mock-ERP, -Buchhaltung, -CRM, -Tickets
+  mocks/                 Mock-ERP, -Buchhaltung, -CRM, -Tickets, -Postfach
+  sandbox/               Runner für Dateien unbekannter Herkunft
   data/
     seed/                Beispielunternehmen
     knowledge/           Beispieldokumente
