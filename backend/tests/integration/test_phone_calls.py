@@ -1,14 +1,23 @@
 """Calls over sipgate Flow (decision 0038), from the first event to the end, against Postgres."""
 
+import asyncio
 import contextlib
+import json
+import os
+import subprocess
+import sys
 import uuid
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import text
 
 from app.agent.interface import AgentAccess, AgentResult, ProposedAction, SourceRef
+from app.audit.interface import AuditService
+from app.auth.service import AuthService
+from app.channels.interface import HMAC_KEY, ConversationRecords
 from app.channels.phone import (
     AFTER_CONSENT,
     CONSENT_AGAIN,
@@ -30,6 +39,7 @@ from app.channels.phone import (
 from app.channels.speech import ANSWERED
 from app.core.db import Database
 from app.core.settings import Settings
+from app.privacy.interface import PrivacyService
 from tests.integration.world import World
 
 pytestmark = pytest.mark.anyio
@@ -70,8 +80,11 @@ class Line:
     """One call: sends the events sipgate would send. While the webhook waits, the agent runs
     (`agent_runs`), or not, to simulate a slow answer."""
 
-    def __init__(self, world: World, settings: Settings, *, agent_runs: bool = True) -> None:
+    def __init__(
+        self, world: World, settings: Settings, *, agent_runs: bool = True, key: bytes = KEY
+    ) -> None:
         self.world = world
+        self.key = key
         self.settings = settings
         self.agent_runs = agent_runs
         self.session_id = str(uuid.uuid4())
@@ -90,7 +103,7 @@ class Line:
             self.world.database,
             self.settings,
             self.conversations,
-            KEY,
+            self.key,
             sleep=self._sleep,
             clock=lambda: self.now,
         )
@@ -439,3 +452,100 @@ async def test_the_chat_does_not_follow_phone_conversations(line: Line) -> None:
 
 def _no_account(_owner: uuid.UUID) -> contextlib.AbstractAsyncContextManager[None]:
     return contextlib.nullcontext()
+
+
+# ----- export, erasure and retention per number ---------------------------------------------
+
+
+def _privacy(world: World) -> PrivacyService:
+    return PrivacyService(
+        world.database,
+        AuthService(world.database, world.settings),
+        AuditService(world.database),
+        world.approvals,
+    )
+
+
+async def test_a_caller_is_exported_and_erased_by_number(line: Line) -> None:
+    line.world.model.result = PROPOSAL
+    await line.agree()
+    await line.say("Meine Lieferung ist beschädigt angekommen")
+    privacy = _privacy(line.world)
+    # The number in another notation finds the same calls.
+    found = caller_hmac(KEY, "+49 151 12345678")
+    assert found is not None
+    exported = await privacy.export_caller(found)
+    data: dict[str, Any] = json.loads(json.dumps(exported, default=str))
+    (call,) = data["calls"]
+    assert call["call"]["session_id"] == line.session_id
+    (conversation,) = call["conversations"]
+    texts = [message["text"] for message in conversation["messages"]]
+    assert "Meine Lieferung ist beschädigt angekommen" in texts
+    assert call["approvals"][0]["action"] == "create_ticket"
+    assert CALLER not in json.dumps(data)
+
+    (job,) = await privacy.request_caller_erasure(found)
+    await privacy.process_erasures(line.world.runtime.delete_case)
+    done = await privacy.get_job(job.id)
+    assert done is not None
+    assert done.status == "done"
+    for query in (
+        "SELECT count(*) FROM channels.phone_calls",
+        "SELECT count(*) FROM channels.conversations",
+        "SELECT count(*) FROM channels.messages",
+        "SELECT count(*) FROM workflows.cases",
+        "SELECT count(*) FROM approvals.approvals",
+    ):
+        assert await _count(line.world, query) == 0, query
+    assert await privacy.export_caller(found) is None
+
+
+async def test_calls_follow_the_retention_period(world: World, migrated: Settings) -> None:
+    answered = Line(world, _with_transfer(migrated))
+    world.model.result = ANSWER
+    await answered.agree()
+    await answered.say("Wie lange dauert die Lieferung?")
+    refused = Line(world, _with_transfer(migrated))
+    await refused.send("session_start")
+    await refused.say("Nein")
+    assert await _count(world, "SELECT count(*) FROM channels.phone_calls") == 2
+    await ConversationRecords(world.database).delete_inactive(timedelta(days=1))
+    assert await _count(world, "SELECT count(*) FROM channels.phone_calls") == 2
+    await ConversationRecords(world.database).delete_inactive(timedelta(0))
+    assert await _count(world, "SELECT count(*) FROM channels.phone_calls") == 0
+    assert await _count(world, "SELECT count(*) FROM channels.conversations") == 0
+
+
+def _cli(settings: Settings, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "app.privacy.cli", *args],
+        env={**os.environ, "DB_NAME": settings.db_name, "APP_ENV": "test"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+async def test_the_command_line_finds_a_caller_by_number(world: World, migrated: Settings) -> None:
+    key = migrated.read_secret(HMAC_KEY).get_secret_value().encode()
+    line = Line(world, _with_transfer(migrated), key=key)
+    await line.agree()
+
+    async def run(*args: str) -> tuple[int, str]:
+        result = await asyncio.to_thread(_cli, migrated, *args)
+        return result.returncode, result.stdout
+
+    code, output = await run("export-person", "--phone", "+49 151 12345678")
+    assert code == 0
+    assert json.loads(output)["calls"][0]["call"]["session_id"] == line.session_id
+    assert CALLER not in output
+    assert (await run("export-person", "--phone", "+49 30 0000000"))[0] == 1
+    assert (await run("export-person", "--phone", "keine Nummer"))[0] == 2
+    assert (await run("export-person", "--phone", CALLER, "--email", "a@beispiel.test"))[0] == 2
+    assert (await run("delete-person", "--phone", CALLER))[0] == 2
+    # Without the API, nothing is deleted and no success is reported.
+    code, output = await run("delete-person", "--phone", CALLER, "--yes", "--wait-seconds", "1")
+    assert code == 1
+    assert "not finished yet" in output
+    assert await _count(world, "SELECT count(*) FROM channels.phone_calls") == 1

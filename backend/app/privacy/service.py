@@ -145,7 +145,54 @@ class PrivacyService:
             "erasure_job": asdict(_job_info(job)) if job is not None else None,
         }
 
+    async def export_caller(self, caller_hmac: str) -> dict[str, object] | None:
+        """All data about a caller, found by the HMAC of the number (decision 0038).
+
+        Every call has its own pseudonym; None: no call with consent from this number.
+        """
+        owners = await self._conversations.owners_of_caller(caller_hmac)
+        if not owners:
+            return None
+        calls: list[dict[str, object]] = []
+        for owner in owners:
+            cases = await self._records.list_by_user(owner)
+            case_ids = [case.id for case in cases]
+            approvals = await self._approvals.export_for_cases(case_ids)
+            events = await self._audit.list_events_of_person(owner, case_ids)
+            calls.append(
+                {
+                    "call": await self._conversations.export_call(owner),
+                    "cases": [asdict(case) for case in cases],
+                    "conversations": await self._conversations.export_by_owner(owner),
+                    "approvals": [_without_others(asdict(a), owner) for a in approvals],
+                    "events": [_without_others(asdict(event), owner) for event in events],
+                }
+            )
+        return {"calls": calls}
+
     # ----- erasure jobs ---------------------------------------------------------------
+
+    async def request_caller_erasure(self, caller_hmac: str) -> list[JobInfo]:
+        """One job per call of this number; empty: no call with consent from it.
+
+        The pseudonym of a call has no account, so its job ends once cases, conversations and the
+        call are deleted.
+        """
+        owners = await self._conversations.owners_of_caller(caller_hmac)
+        return [await self._request_erasure_of(owner) for owner in owners]
+
+    async def _request_erasure_of(self, user_id: uuid.UUID) -> JobInfo:
+        async with self._db.transaction() as s:
+            await s.execute(
+                insert(ErasureJob)
+                .values(id=uuid.uuid4(), user_id=user_id, status="open")
+                .on_conflict_do_nothing(index_elements=[ErasureJob.user_id])
+            )
+            job = await s.scalar(select(ErasureJob).where(ErasureJob.user_id == user_id))
+            if job is None:  # cannot happen: the row was just inserted or already there
+                msg = "erasure job missing"
+                raise RuntimeError(msg)
+            return _job_info(job)
 
     async def request_erasure(self, email: str) -> JobInfo | None:
         """Create the job for a person, or return the existing one. None: unknown user."""

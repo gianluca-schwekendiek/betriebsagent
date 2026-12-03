@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.interface import AgentTask, ChatTurn
 from app.approvals.interface import ApprovalInfo, ApprovalService
-from app.channels.models import Conversation, Message, SlackLink, SlackLinkCode
+from app.channels.models import Conversation, Message, PhoneCall, SlackLink, SlackLinkCode
 from app.channels.render import AI_NOTICE, Reply, reply_for
 from app.channels.types import (
     AccountNotActiveError,
@@ -584,11 +584,37 @@ class ConversationRecords:
                 "created_at": row.created_at,
             }
 
+    async def owners_of_caller(self, caller_hmac: str) -> list[uuid.UUID]:
+        """The pseudonyms of the calls from one number (decision 0038), oldest first."""
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(PhoneCall.owner_id)
+                .where(PhoneCall.caller_hmac == caller_hmac, PhoneCall.owner_id.is_not(None))
+                .order_by(PhoneCall.created_at)
+            )
+            return [owner for owner in rows if owner is not None]
+
+    async def export_call(self, owner_id: uuid.UUID) -> dict[str, object] | None:
+        """What is known about the call itself; its content is in the conversation."""
+        async with self._db.transaction() as s:
+            row = await s.scalar(select(PhoneCall).where(PhoneCall.owner_id == owner_id))
+            if row is None:
+                return None
+            return {
+                "session_id": row.session_id,
+                "questions": row.questions,
+                "outcome": row.outcome,
+                "created_at": row.created_at,
+                "ended_at": row.ended_at,
+            }
+
     async def delete_by_owner(self, owner_id: uuid.UUID) -> int:
-        """Delete all conversations of a person with their messages, and the Slack link."""
+        """Delete all conversations of a person with their messages, the Slack link and, for a
+        caller, the call."""
         async with self._db.transaction() as s:
             await s.execute(delete(SlackLinkCode).where(SlackLinkCode.user_id == owner_id))
             await s.execute(delete(SlackLink).where(SlackLink.user_id == owner_id))
+            await s.execute(delete(PhoneCall).where(PhoneCall.owner_id == owner_id))
             result = await s.execute(
                 delete(Conversation)
                 .where(Conversation.owner_id == owner_id)
@@ -597,8 +623,12 @@ class ConversationRecords:
             return len(result.all())
 
     async def delete_inactive(self, older_than: timedelta) -> int:
-        """Delete conversations without a message for longer than the period."""
+        """Delete conversations without a message for longer than the period, and calls that
+        started before it, with the HMAC of the caller's number."""
         async with self._db.transaction() as s:
+            await s.execute(
+                delete(PhoneCall).where(PhoneCall.created_at <= func.clock_timestamp() - older_than)
+            )
             result = await s.execute(
                 delete(Conversation)
                 .where(Conversation.updated_at <= func.clock_timestamp() - older_than)
