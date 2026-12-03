@@ -168,17 +168,17 @@ export function ConversationPage() {
   if (query.isPending) return <p className="p-6 text-slate-600">Lade …</p>
   if (query.data === undefined) {
     return (
-      <Panel title="Unterhaltung">
-        <Alert>{query.error?.message ?? 'Die Unterhaltung konnte nicht geladen werden.'}</Alert>
+      <Panel title="Chat">
+        <Alert>{query.error?.message ?? 'Der Chat konnte nicht geladen werden.'}</Alert>
       </Panel>
     )
   }
   return (
-    <Panel title="Unterhaltung mit der KI">
+    <Panel title="Chat mit der KI">
       {query.error !== null && <Alert>Nicht aktuell: {query.error.message}</Alert>}
       <Thread conversation={query.data} />
       <Link className="mt-4 inline-block text-sm underline" to="/chat">
-        Alle Unterhaltungen
+        Alle Chats
       </Link>
     </Panel>
   )
@@ -236,7 +236,7 @@ export function ChatPage() {
 
   return (
     <>
-      <Panel title="Neue Unterhaltung mit der KI">
+      <Panel title="Neuer Chat mit der KI">
         <p className="text-sm text-slate-700">{AI_HINT}</p>
         <MessageForm
           label="Dein Anliegen"
@@ -247,10 +247,10 @@ export function ChatPage() {
           }}
         />
       </Panel>
-      <Panel title="Deine Unterhaltungen">
+      <Panel title="Deine Chats">
         {conversations.error !== null && <Alert>{conversations.error.message}</Alert>}
         {conversations.isPending && <p className="text-sm text-slate-600">Lade …</p>}
-        {conversations.data?.length === 0 && <p className="text-sm text-slate-600">Noch keine Unterhaltungen.</p>}
+        {conversations.data?.length === 0 && <p className="text-sm text-slate-600">Noch keine Chats.</p>}
         <ul className="divide-y divide-slate-200">
           {conversations.data?.map((item) => (
             <li key={item.id} className="py-3">

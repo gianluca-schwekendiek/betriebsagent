@@ -95,7 +95,11 @@ export interface SentRequest {
 type Answer = (body: unknown) => { status?: number; body: unknown }
 
 /** Renders the whole app for a signed-in user; `answers` replaces the server ("GET /api/…"). */
-export function renderApp(path: string, answers: Record<string, Answer>): SentRequest[] {
+export function renderApp(
+  path: string,
+  answers: Record<string, Answer>,
+  rights: { roles: string[]; areas: string[] } = { roles: ['employee'], areas: ['support'] },
+): SentRequest[] {
   const sent: SentRequest[] = []
   const session = {
     stage: 'authenticated',
@@ -104,8 +108,7 @@ export function renderApp(path: string, answers: Record<string, Answer>): SentRe
       id: 'u1',
       email: 'mitarbeiter@beispiel.test',
       display_name: 'Testnutzer Mitarbeiter',
-      roles: ['employee'],
-      areas: ['support'],
+      ...rights,
     },
   }
   vi.stubGlobal(
