@@ -1,6 +1,6 @@
 # Business-Agent: Umsetzungsplan Prototyp
 
-Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027), für Meilenstein 4 am 02.12.2026 (Entscheidungen 0028 und 0029) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
+Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027), für Meilenstein 4 am 02.12.2026 (Entscheidungen 0028 und 0029), vor Meilenstein 6 am 03.12.2026 (Entscheidung 0036) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
 
 ## Ziel, Scope und Entscheidungen
 
@@ -326,7 +326,7 @@ Der Agent arbeitet in einer eigenen, abgeschotteten Umgebung und tritt nach auß
 
 ### Sandbox
 
-- Die Sandbox läuft in einem getrennten Runner. `api` hat keinen Zugriff auf Docker, und Bubblewrap wird nicht als Sandbox verwendet. Welches Produkt dafür geeignet ist, wird nach Tests vor Meilenstein 6 entschieden (Entscheidung 0027).
+- Die Sandbox läuft in einem getrennten Runner. `api` hat keinen Zugriff auf Docker, und Bubblewrap wird nicht als Sandbox verwendet. Nach Tests ist das Produkt gVisor als Docker-Runtime; der Runner hat kein Netz und keine Secrets und startet für jeden Auftrag neu. Lokal unter Docker Desktop läuft er ohne gVisor, nur mit Testdaten (Entscheidungen 0027 und 0036).
 - Jeder Vorgang bekommt eine eigene, isolierte Umgebung mit eigenem Arbeitsverzeichnis, festen Limits für CPU und Speicher und ohne Zugang zum Internet.
 - Einsatz: Belege zerlegen, Tabellen auswerten, Berichte erzeugen.
 - Nach Abschluss wandern die Ergebnisse in den Vorgang, die Umgebung wird gelöscht.
@@ -500,7 +500,7 @@ Die zwei größten Unbekannten sind der Preis von sipgate Flow und die Verfügba
 | Preis und eingesetzte Sprachdienste von sipgate Flow | Budget und Datenschutz-Bewertung des Telefon-Kanals | Bei sipgate anfragen, vor Meilenstein 7 |
 | Server-Verfügbarkeit | Start verzögert oder teurer | Bei der Bestellung prüfen, sonst anderer EU-Anbieter |
 | Kosten der Modelle | Budget | Benchmark misst Kosten je Vorgang; Tagesgrenze im System |
-| Betrieb der Sandbox | Zugriff auf Docker gibt Rechte auf Root-Ebene, Bubblewrap ist keine Sandbox für nicht vertrauenswürdigen Code (Entscheidung 0027) | Produkt für den getrennten Runner nach Tests vor Meilenstein 6 wählen |
+| Betrieb der Sandbox | Zugriff auf Docker gibt Rechte auf Root-Ebene, Bubblewrap ist keine Sandbox für nicht vertrauenswürdigen Code (Entscheidung 0027) | gVisor gewählt (Entscheidung 0036); lokal ohne gVisor, Einrichtung des VPS-Hosts in Meilenstein 9 |
 | DBOS statt Temporal | Weniger Werkzeuge und Erfahrungswerte (Einschätzung) | Das Interface `WorkflowEngine` hält den Wechsel offen |
 | n8n-Lizenz | Kundeneinsatz kann eingeschränkt sein | Je Einsatz prüfen |
 | Community-Nodes für sevDesk und Lexware Office | Wartung und Sicherheit unklar | Vor Phase 2 prüfen, sonst HTTP-Request-Node |

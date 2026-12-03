@@ -260,7 +260,7 @@ Nicht geprüft: die Bedienung am Handy.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - M9: Betriebseinstellungen über die Oberfläche für eine Rolle `admin` (Entscheidung 0034).
-- Vor M6: Produkt für die Sandbox nach Tests auswählen (Entscheidung 0027).
+- Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
 - `.claude/settings.json` erlaubt ohne Rückfrage nur das Anlegen des Branches für M1.

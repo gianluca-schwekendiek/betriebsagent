@@ -1,6 +1,6 @@
 # 0027 Sandbox
 
-Datum: 30.11.2026 · Status: angenommen, Produktwahl offen · Meilenstein 3
+Datum: 30.11.2026 · Status: angenommen, Produktwahl in 0036 (03.12.2026) · Meilenstein 3
 
 **Kontext:** Laut Plan entscheidet M3 zwischen Docker und Bubblewrap. Gebraucht wird die Sandbox erstmals in M6, zum Beispiel für Belege unbekannter Herkunft. Stand der Dokumentation: 30.11.2026.
 
