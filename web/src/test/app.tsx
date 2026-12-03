@@ -77,6 +77,7 @@ export function caseDetail(changes: Partial<CaseDetail> = {}): CaseDetail {
     model: 'scripted',
     created_at: '2026-11-30T10:00:00Z',
     closed_at: null,
+    task: 'support',
     request_text: 'Der Drucker druckt nicht.',
     answer_text: null,
     answer_sources: [],

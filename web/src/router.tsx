@@ -8,6 +8,7 @@ import { CasePage } from './pages/CasePage'
 import { CasesPage } from './pages/CasesPage'
 import { ChatPage, ConversationPage } from './pages/ChatPage'
 import { HomePage } from './pages/HomePage'
+import { InvoicesPage } from './pages/InvoicesPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { TotpSetupPage } from './pages/TotpSetupPage'
@@ -45,6 +46,7 @@ export const routes: RouteObject[] = [
       { path: '/freigaben/:id', element: signedIn(<ApprovalPage />) },
       { path: '/vorgaenge', element: signedIn(<CasesPage />) },
       { path: '/vorgaenge/:id', element: signedIn(<CasePage />) },
+      { path: '/rechnungen', element: signedIn(<InvoicesPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

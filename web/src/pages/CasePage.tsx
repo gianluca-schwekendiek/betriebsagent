@@ -3,6 +3,7 @@ import type { CaseEvent } from '../api/client'
 import { Alert } from '../components/ui'
 import { actionSummary } from '../work/actions'
 import { Field, Panel, PlainText, TestDataNote } from '../work/components'
+import { InvoicePanel } from '../work/invoice'
 import { APPROVAL_STATUS, CASE_STATUS, eventLabel, formatTime } from '../work/labels'
 import { useCase } from '../work/queries'
 
@@ -81,6 +82,7 @@ export function CasePage() {
           </p>
         ))}
       </Panel>
+      <InvoicePanel caseId={item.id} enabled={item.task === 'invoice'} />
       <Panel title="Verlauf">
         <ol className="space-y-3 border-l-2 border-slate-200 pl-4">
           {item.events.map((event) => (

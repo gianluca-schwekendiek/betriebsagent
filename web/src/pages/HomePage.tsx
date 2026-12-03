@@ -52,6 +52,13 @@ export function HomePage() {
             Testanfrage senden und Vorgänge ansehen
           </Link>
         </li>
+        {user?.areas.includes('finance') && (
+          <li>
+            <Link className="underline" to="/rechnungen">
+              Eingangsrechnungen
+            </Link>
+          </li>
+        )}
       </ul>
       {logout.isError && <Alert>{logout.error.message}</Alert>}
       <Button onClick={() => logout.mutate()} disabled={logout.isPending}>

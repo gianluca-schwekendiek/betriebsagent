@@ -4,8 +4,10 @@ import {
   api,
   type Approval,
   type AssignArgs,
+  type BookInvoiceArgs,
   type CommentArgs,
   type Decision,
+  type DraftQueryArgs,
   type StatusArgs,
   type TicketArgs,
   type TicketStatus,
@@ -13,7 +15,7 @@ import {
 import { Alert, Button } from '../components/ui'
 import { ActionValues, TicketValues } from './components'
 import { FIELD, TICKET_STATUS, URGENCY } from './labels'
-import { useReloadWork, useTicketOptions } from './queries'
+import { useInvoiceOptions, useReloadWork, useTicketOptions } from './queries'
 import { INPUT, LABEL } from './styles'
 
 /** Large buttons side by side on the approval page; small ones in a row in the chat. */
@@ -108,6 +110,105 @@ function EditForm(props: {
       <div className="rounded-md border border-slate-300 p-3">
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <TicketValues args={args} before={props.initial} />
+      </div>
+      <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
+    </form>
+  )
+}
+
+/** A booking: only the expense account may change, and only to one of the configured list. */
+function BookingForm(props: {
+  initial: BookInvoiceArgs
+  disabled: boolean
+  onSubmit: (args: BookInvoiceArgs) => void
+  onCancel: () => void
+  small: boolean
+}) {
+  const [args, setArgs] = useState(props.initial)
+  const options = useInvoiceOptions()
+  const accounts = options.data?.accounts ?? []
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit(args)
+      }}
+    >
+      <label className={LABEL}>
+        Sachkonto
+        <select
+          className={INPUT}
+          value={args.account}
+          onChange={(event) => {
+            const found = accounts.find((account) => account.number === event.target.value)
+            if (found !== undefined) setArgs({ ...args, account: found.number, account_name: found.name })
+          }}
+        >
+          {!accounts.some((account) => account.number === args.account) && (
+            <option value={args.account}>
+              {args.account} {args.account_name}
+            </option>
+          )}
+          {accounts.map((account) => (
+            <option key={account.number} value={account.number}>
+              {account.number} {account.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {options.error !== null && <Alert>{options.error.message}</Alert>}
+      <div className="rounded-md border border-slate-300 p-3">
+        <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
+        <ActionValues args={args} before={props.initial} />
+      </div>
+      <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
+    </form>
+  )
+}
+
+/** A query to the supplier: subject and text may change; it is only a draft, nothing is sent. */
+function QueryForm(props: {
+  initial: DraftQueryArgs
+  disabled: boolean
+  onSubmit: (args: DraftQueryArgs) => void
+  onCancel: () => void
+  small: boolean
+}) {
+  const [args, setArgs] = useState(props.initial)
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit(args)
+      }}
+    >
+      <label className={LABEL}>
+        Betreff
+        <input
+          className={INPUT}
+          value={args.subject}
+          maxLength={300}
+          required
+          onChange={(event) => setArgs({ ...args, subject: event.target.value })}
+        />
+      </label>
+      <label className={LABEL}>
+        Text
+        <textarea
+          className={INPUT}
+          rows={10}
+          value={args.text}
+          maxLength={20000}
+          required
+          onChange={(event) => setArgs({ ...args, text: event.target.value })}
+        />
+      </label>
+      <div className="rounded-md border border-slate-300 p-3">
+        <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
+        <ActionValues args={args} before={props.initial} />
       </div>
       <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
     </form>
@@ -246,6 +347,22 @@ export function DecisionControls({ approval, small = false }: { approval: Approv
         </div>
       ) : editing.action === 'create_ticket' ? (
         <EditForm
+          initial={editing.proposed_args}
+          disabled={disabled}
+          small={small}
+          onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
+          onCancel={() => setEditing(null)}
+        />
+      ) : editing.action === 'book_invoice' ? (
+        <BookingForm
+          initial={editing.proposed_args}
+          disabled={disabled}
+          small={small}
+          onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
+          onCancel={() => setEditing(null)}
+        />
+      ) : editing.action === 'draft_query' ? (
+        <QueryForm
           initial={editing.proposed_args}
           disabled={disabled}
           small={small}

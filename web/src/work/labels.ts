@@ -41,6 +41,8 @@ export const ACTION_TITLE: Record<ActionName, string> = {
   comment_ticket: 'Ticket kommentieren',
   set_ticket_status: 'Status ändern',
   assign_ticket: 'Ticket zuweisen',
+  book_invoice: 'Rechnung buchen',
+  draft_query: 'Rückfrage als Entwurf anlegen',
 }
 
 export const TICKET_STATUS: Record<TicketStatus, string> = {
@@ -71,6 +73,33 @@ export const ACTION_DONE: Record<ActionName, { check: string; done: string; notD
     done: 'Das Ticket wurde zugewiesen',
     notDone: 'Das Ticket wurde nicht zugewiesen',
   },
+  book_invoice: {
+    check: 'ob die Rechnung gebucht und der Beleg abgelegt wurde',
+    done: 'Die Rechnung wurde gebucht',
+    notDone: 'Die Rechnung wurde nicht gebucht',
+  },
+  draft_query: {
+    check: 'ob der Entwurf im Postfach angelegt wurde',
+    done: 'Der Entwurf wurde angelegt',
+    notDone: 'Der Entwurf wurde nicht angelegt',
+  },
+}
+
+/** What the external ID of an executed action is called. */
+export const EXTERNAL_ID: Record<ActionName, string> = {
+  create_ticket: 'Ticketnummer',
+  comment_ticket: 'Ticketnummer',
+  set_ticket_status: 'Ticketnummer',
+  assign_ticket: 'Ticketnummer',
+  book_invoice: 'Belegnummer in der Buchhaltung',
+  draft_query: 'Nummer des Entwurfs im Postfach',
+}
+
+/** Where the values of an invoice come from; a model's values are unchecked. */
+export const FIELDS_SOURCE: Record<string, string> = {
+  xml: 'aus dem XML (XRechnung)',
+  zugferd: 'aus dem eingebetteten XML (ZUGFeRD)',
+  model: 'von der KI gelesen, ungeprüft',
 }
 
 const EVENT: Record<string, string> = {
