@@ -156,6 +156,10 @@ services:
       TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
       # name=id pairs, comma-separated. Empty: the mock team for mock-tickets, nobody for jira.
       TICKET_ASSIGNEES: ${TICKET_ASSIGNEES:-}
+      # Incoming invoices (decision 0037): number=name pairs; empty: the test company's accounts.
+      INVOICE_ACCOUNTS: ${INVOICE_ACCOUNTS:-}
+      # How often the agent's mailbox is read; short for the mock mailbox and the E2E test.
+      MAILBOX_POLL_SECONDS: ${MAILBOX_POLL_SECONDS:-15}
     volumes:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.

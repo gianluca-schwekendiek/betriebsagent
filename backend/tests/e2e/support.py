@@ -107,10 +107,10 @@ class TestUser:
         self.email = email or f"e2e-{uuid.uuid4().hex}@beispiel.test"
         self.http = https_client()
 
-    def create_and_sign_in(self) -> None:
+    def create_and_sign_in(self, role: str = "employee", area: str = "support") -> None:
         password = secrets.token_urlsafe(18)
-        arguments = ["--email", self.email, "--name", "E2E-Testnutzer", "--role", "employee"]
-        arguments += ["--area", "support", "--password-stdin"]
+        arguments = ["--email", self.email, "--name", "E2E-Testnutzer", "--role", role]
+        arguments += ["--area", area, "--password-stdin"]
         run_cli("app.auth.cli", "create-user", *arguments, stdin=password)
         self.sign_in(password)
 

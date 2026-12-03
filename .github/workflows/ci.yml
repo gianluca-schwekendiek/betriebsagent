@@ -54,10 +54,24 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    env:
+      # The sandbox runner under gVisor; it refuses to read files without it (decision 0036).
+      SANDBOX_RUNTIME: runsc
+      SANDBOX_REQUIRE_GVISOR: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install gVisor as Docker runtime (release-20261123.2, checked with SHA-512)
+        run: |
+          url=https://github.com/google/gvisor/releases/download/release-20261123.2/gvisor-x86_64.tar.bz2
+          sha512=bd0c27a0ad9489d5df82bce740512311db01755e2bc5be66564bbdf8febddf8eec46881a1d02fc79f7b2d167b6a320dc7596259df4d20f2e8dcf36db2273e967
+          curl -fsSL --retry 3 -o /tmp/gvisor.tar.bz2 "$url"
+          echo "$sha512  /tmp/gvisor.tar.bz2" | sha512sum -c -
+          sudo tar -xjf /tmp/gvisor.tar.bz2 -C /usr/local/bin
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          docker info --format '{{json .Runtimes}}' | grep -q '"runsc"'
       - name: Tool versions
         run: docker version && docker compose version
       - name: Build images
@@ -66,6 +80,8 @@ jobs:
         run: docker compose run --rm dev check
       - name: Start the stack
         run: docker compose up -d --wait --wait-timeout 300
+      - name: Sandbox isolation (gVisor, no network, no secrets, read-only)
+        run: docker compose exec -T sandbox python -m sandbox_runner.selfcheck
       - name: End-to-end test through Caddy
         run: docker compose run --rm e2e
       - name: Restart test (an approval survives two hard restarts)
