@@ -1,0 +1,6 @@
+{
+  "pipeline": "write",
+  "request": { "object": "document", "op": "create", "params": { "number": "RE-2003-1120", "lines": [] } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}

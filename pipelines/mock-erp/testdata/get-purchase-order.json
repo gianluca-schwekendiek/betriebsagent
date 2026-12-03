@@ -5,7 +5,7 @@
   "response": { "items": [{
     "source_system": "mock-erp", "external_id": "PO-4007", "type": "purchase_order", "number": "PO-4007",
     "status": "open", "partner_id": "L-2003", "reference": null, "date": "2026-11-05", "due_date": null,
-    "currency": "EUR", "net_total": null, "tax_total": null, "gross_total": null, "file": null,
+    "currency": "EUR", "net_total": null, "tax_total": null, "gross_total": null, "account": null, "file": null,
     "lines": [
       { "position": 1, "article_number": "A-3007", "description": null, "quantity": "400", "unit_price": "1.05", "tax_rate": null },
       { "position": 2, "article_number": "A-3008", "description": null, "quantity": "40", "unit_price": "8.00", "tax_rate": null }

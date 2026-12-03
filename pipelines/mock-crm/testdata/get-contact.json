@@ -5,6 +5,6 @@
   "response": { "items": [{
     "source_system": "mock-crm", "external_id": "K-1001", "name": "Musterbau Ahornweg GmbH", "type": "customer",
     "address": { "street": "Ahornweg 1", "postal_code": "00001", "city": "Musterstadt", "country": "DE" },
-    "vat_id": "DE000001001"
+    "vat_id": "DE000001001", "default_account": null
   }] }
 }

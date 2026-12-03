@@ -9,7 +9,7 @@ from typing import Any
 import httpx2
 import pytest
 
-from app.connectors.canonical import TicketDraft, TicketUpdate
+from app.connectors.canonical import DocumentDraft, MessageDraft, TicketDraft, TicketUpdate
 from app.connectors.errors import (
     ConnectorError,
     InvalidRequestError,
@@ -127,6 +127,85 @@ async def test_write_requests() -> None:
 
     await connector.update_ticket("mock-tickets", "T-1", TicketUpdate(assignee=None))
     assert recorder.body["params"] == {"id": "T-1", "assignee": None}
+
+
+DOCUMENT: dict[str, Any] = {
+    "source_system": "mock-accounting",
+    "external_id": "D-7001",
+    "synced_at": "2026-12-03T10:00:00Z",
+    "type": "incoming_invoice",
+    "number": "RE-1",
+    "status": "posted",
+    "partner_id": "L-2003",
+    "reference": None,
+    "date": "2026-11-20",
+    "due_date": "2026-12-20",
+    "currency": "EUR",
+    "net_total": "1.00",
+    "tax_total": "0.19",
+    "gross_total": "1.19",
+    "account": "6800",
+    "file": "r.xml",
+    "lines": [],
+}
+MESSAGE: dict[str, Any] = {
+    "source_system": "mock-mail",
+    "external_id": "M-8001",
+    "synced_at": "2026-12-03T10:00:00Z",
+    "status": "draft",
+    "sender": "postfach@agent.beispiel.test",
+    "recipient": "a@b.test",
+    "subject": "Frage",
+    "text": SECRET_TEXT,
+    "created_at": "2026-12-03T10:00:00Z",
+    "attachments": [],
+}
+
+
+async def test_document_and_message_reads() -> None:
+    recorder = _respond(200, {"items": [DOCUMENT]})
+    found = await _reader(recorder).search_documents("mock-accounting", "RE-1")
+    assert [document.external_id for document in found] == ["D-7001"]
+    assert recorder.body == {"object": "document", "op": "search", "params": {"number": "RE-1"}}
+    recorder = _respond(200, {"items": [MESSAGE]})
+    await _reader(recorder).list_messages("mock-mail", "M-8000", limit=5)
+    params = {"after": "M-8000", "limit": 5}
+    assert recorder.body == {"object": "message", "op": "list", "params": params}
+    assert (await _reader(recorder).get_message("mock-mail", "M-8001")).subject == "Frage"
+    assert recorder.body == {"object": "message", "op": "get", "params": {"id": "M-8001"}}
+
+
+async def test_booking_and_draft_requests() -> None:
+    recorder = _respond(200, {"items": [DOCUMENT]})
+    draft = DocumentDraft.model_validate(
+        {k: DOCUMENT[k] for k in ("number", "partner_id", "reference", "date", "due_date")}
+        | {k: DOCUMENT[k] for k in ("currency", "net_total", "tax_total", "gross_total")}
+        | {
+            "account": "6800",
+            "lines": [],
+            "file": {"name": "r.xml", "media_type": "a/b", "content": b"x"},
+        }
+    )
+    booked = await _writer(recorder).create_document("mock-accounting", draft)
+    assert booked.external_id == "D-7001"
+    assert recorder.requests[-1].url.path == "/webhook/mock-accounting/write"
+    assert recorder.body["object"] == "document"
+    assert recorder.body["op"] == "create"
+    assert recorder.body["params"]["file"] == {
+        "name": "r.xml",
+        "media_type": "a/b",
+        "content": "eA==",
+    }
+    assert "type" not in recorder.body["params"]
+
+    recorder = _respond(200, {"items": [MESSAGE]})
+    message = MessageDraft(recipient="a@b.test", subject="Frage", text=SECRET_TEXT)
+    await _writer(recorder).create_message("mock-mail", message)
+    assert recorder.body == {
+        "object": "message",
+        "op": "create",
+        "params": {"recipient": "a@b.test", "subject": "Frage", "text": SECRET_TEXT},
+    }
 
 
 @pytest.mark.parametrize(

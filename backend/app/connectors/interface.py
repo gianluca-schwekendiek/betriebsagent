@@ -11,13 +11,20 @@ from typing import Final, Protocol
 import httpx2
 
 from app.connectors.canonical import (
+    MAX_FILE_BYTES,
     Address,
     Appointment,
     Article,
+    Attachment,
+    BookingLine,
     CanonicalBase,
     Contact,
     Document,
+    DocumentDraft,
     DocumentLine,
+    FileUpload,
+    Message,
+    MessageDraft,
     Task,
     Ticket,
     TicketComment,
@@ -50,6 +57,20 @@ class SystemReader(Protocol):
 
     async def get_document(self, system: SourceSystem, external_id: str) -> Document: ...
 
+    async def search_documents(self, system: SourceSystem, number: str) -> list[Document]:
+        """All documents with exactly this number (several are possible)."""
+        ...
+
+    async def get_message(self, system: SourceSystem, external_id: str) -> Message:
+        """One message with the contents of its attachments."""
+        ...
+
+    async def list_messages(
+        self, system: SourceSystem, after: str | None = None, limit: int = 50
+    ) -> list[Message]:
+        """One page of received messages after the given number, without attachment contents."""
+        ...
+
     async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket: ...
 
     async def list_tickets(
@@ -71,6 +92,10 @@ class SystemWriter(Protocol):
     async def update_ticket(
         self, system: SourceSystem, external_id: str, change: TicketUpdate
     ) -> Ticket: ...
+
+    async def create_document(self, system: SourceSystem, draft: DocumentDraft) -> Document: ...
+
+    async def create_message(self, system: SourceSystem, draft: MessageDraft) -> Message: ...
 
 
 @asynccontextmanager
@@ -101,15 +126,22 @@ async def open_writer(settings: Settings) -> AsyncIterator[SystemWriter]:
 
 
 __all__ = [
+    "MAX_FILE_BYTES",
     "Address",
     "Appointment",
     "Article",
+    "Attachment",
+    "BookingLine",
     "CanonicalBase",
     "ConnectorError",
     "Contact",
     "Document",
+    "DocumentDraft",
     "DocumentLine",
+    "FileUpload",
     "InvalidRequestError",
+    "Message",
+    "MessageDraft",
     "NotFoundError",
     "PipelineError",
     "SourceSystem",

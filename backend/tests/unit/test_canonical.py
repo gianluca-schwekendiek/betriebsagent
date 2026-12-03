@@ -9,11 +9,16 @@ import pytest
 from pydantic import ValidationError
 
 from app.connectors.canonical import (
+    MAX_FILE_BYTES,
     Appointment,
     Article,
     CanonicalBase,
     Contact,
     Document,
+    DocumentDraft,
+    FileUpload,
+    Message,
+    MessageDraft,
     Task,
     Ticket,
     TicketDraft,
@@ -22,7 +27,8 @@ from app.connectors.canonical import (
 
 PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
 MODELS: dict[str, type[CanonicalBase]] = {
-    model.object_name: model for model in (Contact, Article, Document, Ticket, Task, Appointment)
+    model.object_name: model
+    for model in (Contact, Article, Document, Ticket, Task, Appointment, Message)
 }
 BASE = {"source_system": "mock-erp", "external_id": "X-1", "synced_at": "2026-11-28T10:00:00Z"}
 ARTICLE: dict[str, Any] = BASE | {
@@ -104,3 +110,80 @@ def test_ticket_update_sends_only_set_fields() -> None:
 def test_ticket_draft_needs_a_subject() -> None:
     with pytest.raises(ValidationError):
         TicketDraft(subject="")
+
+
+MESSAGE: dict[str, Any] = BASE | {
+    "source_system": "mock-mail",
+    "status": "received",
+    "sender": "a@lieferanten.beispiel.test",
+    "recipient": "postfach@agent.beispiel.test",
+    "subject": "Rechnung",
+    "text": "",
+    "created_at": "2026-12-03T10:00:00Z",
+    "attachments": [
+        {
+            "name": "r.pdf",
+            "media_type": "application/pdf",
+            "size": 3,
+            "sha256": "x",
+            "content": "YWJj",
+        }
+    ],
+}
+
+
+def test_message_attachments_are_decoded_and_encoded_again() -> None:
+    message = Message.model_validate(MESSAGE)
+    assert message.attachments[0].content == b"abc"
+    assert message.model_dump(mode="json")["attachments"][0]["content"] == "YWJj"
+    listed = MESSAGE | {"attachments": [MESSAGE["attachments"][0] | {"content": None}]}
+    assert Message.model_validate(listed).attachments[0].content is None
+
+
+@pytest.mark.parametrize("content", ["", "a b", "@@@@", "YWJj\n", 3])
+def test_invalid_file_content_is_rejected(content: object) -> None:
+    attachment = MESSAGE["attachments"][0] | {"content": content}
+    with pytest.raises(ValidationError):
+        Message.model_validate(MESSAGE | {"attachments": [attachment]})
+
+
+def test_files_are_limited_to_five_megabytes() -> None:
+    FileUpload(name="a", media_type="b", content=b"x" * MAX_FILE_BYTES)
+    with pytest.raises(ValidationError):
+        FileUpload(name="a", media_type="b", content=b"x" * (MAX_FILE_BYTES + 1))
+
+
+def test_document_draft_sends_strings_and_base64() -> None:
+    draft = DocumentDraft.model_validate(
+        {
+            "number": "RE-1",
+            "partner_id": "L-2003",
+            "reference": None,
+            "date": "2026-11-20",
+            "due_date": "2026-12-20",
+            "currency": "EUR",
+            "net_total": "740.00",
+            "tax_total": "140.60",
+            "gross_total": "880.60",
+            "account": "6800",
+            "lines": [
+                {"description": "Karton", "quantity": "400", "unit_price": "1.05", "tax_rate": "19"}
+            ],
+            "file": {"name": "r.xml", "media_type": "application/xml", "content": b"<x/>"},
+        }
+    )
+    data = draft.model_dump(mode="json")
+    assert data["net_total"] == "740.00"
+    assert data["lines"][0]["quantity"] == "400"
+    assert data["file"]["content"] == "PHgvPg=="
+    with pytest.raises(ValidationError):
+        DocumentDraft.model_validate(data | {"net_total": 740})
+
+
+def test_message_draft_needs_recipient_subject_and_text() -> None:
+    MessageDraft(recipient="a@b.test", subject="S", text="T")
+    for fields in ({"recipient": ""}, {"subject": ""}, {"text": ""}):
+        with pytest.raises(ValidationError):
+            MessageDraft.model_validate(
+                {"recipient": "a@b.test", "subject": "S", "text": "T"} | fields
+            )

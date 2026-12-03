@@ -17,4 +17,4 @@
 | `date`, `currency` | `order_date`, `currency` |
 | `lines[].position`, `.article_number` | `line_no`, `sku` |
 | `lines[].quantity`, `.unit_price` | `quantity` als String, `purchase_price` |
-| `reference`, `due_date`, Summen, `file`, `lines[].description`, `lines[].tax_rate` | `null` (nicht vorhanden) |
+| `reference`, `due_date`, Summen, `account`, `file`, `lines[].description`, `lines[].tax_rate` | `null` (nicht vorhanden) |

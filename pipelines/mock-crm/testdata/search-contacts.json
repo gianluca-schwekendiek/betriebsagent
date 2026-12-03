@@ -5,6 +5,6 @@
   "response": { "items": [{
     "source_system": "mock-crm", "external_id": "K-1004", "name": "Café Probierstube", "type": "customer",
     "address": { "street": "Probeweg 4", "postal_code": "00002", "city": "Beispielhausen", "country": "DE" },
-    "vat_id": null
+    "vat_id": null, "default_account": null
   }] }
 }

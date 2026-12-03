@@ -16,6 +16,9 @@ from app.connectors.canonical import (
     CanonicalBase,
     Contact,
     Document,
+    DocumentDraft,
+    Message,
+    MessageDraft,
     Ticket,
     TicketDraft,
     TicketUpdate,
@@ -143,6 +146,20 @@ class N8nReader(_N8nClient):
     async def get_document(self, system: SourceSystem, external_id: str) -> Document:
         return await self._get(Document, system, external_id)
 
+    async def search_documents(self, system: SourceSystem, number: str) -> list[Document]:
+        return await self._call("read", Document, system, "search", {"number": number})
+
+    async def get_message(self, system: SourceSystem, external_id: str) -> Message:
+        return await self._get(Message, system, external_id)
+
+    async def list_messages(
+        self, system: SourceSystem, after: str | None = None, limit: int = 50
+    ) -> list[Message]:
+        params: dict[str, Any] = {"limit": limit}
+        if after is not None:
+            params["after"] = after
+        return await self._call("read", Message, system, "list", params)
+
     async def get_ticket(self, system: SourceSystem, external_id: str) -> Ticket:
         return await self._get(Ticket, system, external_id)
 
@@ -172,26 +189,40 @@ class N8nWriter(_N8nClient):
         return is_rejected and _error_code(response) == "invalid_request"
 
     async def create_ticket(self, system: SourceSystem, draft: TicketDraft) -> Ticket:
-        return await self._write_ticket(system, "create", None, draft.model_dump(mode="json"))
+        return await self._write(Ticket, system, "create", None, draft.model_dump(mode="json"))
 
     async def comment_ticket(self, system: SourceSystem, external_id: str, text: str) -> Ticket:
-        return await self._write_ticket(system, "comment", external_id, {"text": text})
+        return await self._write(Ticket, system, "comment", external_id, {"text": text})
 
     async def update_ticket(
         self, system: SourceSystem, external_id: str, change: TicketUpdate
     ) -> Ticket:
         fields = change.model_dump(mode="json", exclude_unset=True)
-        return await self._write_ticket(system, "update", external_id, fields)
+        return await self._write(Ticket, system, "update", external_id, fields)
 
-    async def _write_ticket(
-        self, system: SourceSystem, op: str, external_id: str | None, fields: Mapping[str, Any]
-    ) -> Ticket:
+    async def create_document(self, system: SourceSystem, draft: DocumentDraft) -> Document:
+        """Book an incoming invoice; the system files the original with it."""
+        fields = draft.model_dump(mode="json", exclude={"type"})
+        return await self._write(Document, system, "create", None, fields)
+
+    async def create_message(self, system: SourceSystem, draft: MessageDraft) -> Message:
+        """Create a draft in the mailbox; it is not sent."""
+        return await self._write(Message, system, "create", None, draft.model_dump(mode="json"))
+
+    async def _write[T: CanonicalBase](
+        self,
+        model: type[T],
+        system: SourceSystem,
+        op: str,
+        external_id: str | None,
+        fields: Mapping[str, Any],
+    ) -> T:
         """Every write leaves exactly one log line, without content."""
         params = dict(fields) if external_id is None else {**fields, "id": external_id}
-        ticket_id, outcome = external_id, "aborted"
+        object_id, outcome = external_id, "aborted"
         try:
-            ticket = _single(await self._call("write", Ticket, system, op, params), "write")
-            ticket_id, outcome = ticket.external_id, "ok"
+            item = _single(await self._call("write", model, system, op, params), "write")
+            object_id, outcome = item.external_id, "ok"
         except Exception as exc:
             outcome = type(exc).__name__
             raise
@@ -201,7 +232,7 @@ class N8nWriter(_N8nClient):
                 "connector write system=%s op=%s external_id=%r outcome=%s",
                 system,
                 op,
-                ticket_id,
+                object_id,
                 outcome,
             )
-        return ticket
+        return item
