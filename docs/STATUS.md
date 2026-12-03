@@ -12,7 +12,7 @@ Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
-| 7 | Telefon | offen | – |
+| 7 | Telefon | umgesetzt auf `m7-phone`, E2E grün mit nachgebildeten Anrufen, Tunnel getestet; echter Testanruf (Abnahme) offen, wartet auf den sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | offen | – |
 | 9 | Betrieb | offen | – |
 
@@ -295,6 +295,40 @@ Der Injection-Versuch war ein einzelner Versuch mit einer Formulierung. Er zeigt
 
 Nicht geprüft: ein echtes Postfach und die Bedienung am Handy.
 
+## Nachweis Meilenstein 7
+
+Abnahmekriterium laut Plan: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch. **Noch nicht belegt:** Der echte Testanruf braucht Konto, Flow und Rufnummer bei sipgate. Belegt ist bisher der ganze Ablauf mit nachgebildeten sipgate-Ereignissen über Caddy. Umsetzung nach den Entscheidungen 0038 (Telefon) und 0039 (Tunnel).
+
+### Test des Tunnels (03.12.2026)
+
+Tailscale Funnel im Container, im Netz eines Caddy-Stubs, nur im Scratchpad. Geprüft über die öffentlichen Relays:
+- Die Adresse ist erreichbar, `/api/phone/…` kommt unverändert an, andere Pfade ergeben 404, ein zu großer Body 413.
+- Nach zwei Neustarts ist der Tunnel weiter angemeldet.
+- 18 von 18 Anfragen ok, im Mittel 0,18 s.
+
+Danach wurden Container, Volumes und Gerät gelöscht. Einzelheiten stehen in Entscheidung 0039.
+
+### Prüfungen
+
+Alle auf Commit `52f417e`, Stand nach dem Review.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (207 Dateien); pytest 922 passed; Vitest 106 passed |
+| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 71 passed, davon 7 neu. Die nachgebildeten Anrufe prüfen: Ansage, Ja, Antwort aus öffentlichem Wissen mit angesagter Quelle; die Nummer steht in keiner Tabelle der App- und der DBOS-Datenbank; die Skonto-Frage nennt keine interne Quelle; ohne Einwilligung kein Gespräch; ohne Token 401; der Listener 8081 lässt nur `/api/phone/*` durch (Login, Health, `/` 404, großer Body 413); `delete-person --phone` löscht Gespräch und Anruf; ein Anliegen wird nach der Freigabe genau ein Ticket mit „Eingang: Telefon · Vorgang …“ |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 11 Befehle mit Exit 0; `T-5101` genau einmal, Verlauf vollständig |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; geänderte und gelöschte Dokumente stimmen, eine Rolle ohne Recht findet nichts |
+| Gegenproben | Fehler absichtlich eingebaut, danach zurückgesetzt | jeweils mindestens ein Test rot: Sperre der Einwilligung entfernt (4), `external=False` für `phone` (1), ein zusätzliches Tool (2), Bereinigung des Sprechtexts aus (10); nach dem Review: Antworten früherer Fragen gesprochen (1), „nichts“ hebt das Ja nicht auf (1), Anruf vor dem Gespräch gelöscht (1), nationale Schreibweise nicht vereinheitlicht (1) |
+| Header im Listener | lokal mit dem Caddy-Image: `request_header -Tailscale-*` | `Tailscale-User-Login`, `-Name` und `-Funnel-Request` sind entfernt, andere Header und `Host` bleiben |
+| Review des Branches | unabhängige Prüfung, nur lesend | nichts Kritisches. Behoben, jeweils mit Test: „Ja, aber speichern Sie nichts“ galt als Einwilligung; Antworten früherer Fragen wurden bei der nächsten Frage gesprochen; `0151 …` fand Anrufer nicht; die Löschfrist löschte den HMAC vor den Inhalten; die Wartezeit zählte zu spät; der Rückbau ließ Freigaben stehen. Offene Punkte stehen in 0038 |
+
+Nicht geprüft:
+- ein echter Anruf über sipgate: Header-Name, `configure_transcription`, deutsche Spracherkennung, Auflegen nach der Ansage, Weiterleitung, Format unterdrückter Nummern
+- ob Geräte im Tailnet über den Tunnel die Ports von Caddy erreichen
+- der Tunnel mit dem ganzen Stack
+- die Aufgabe `phone` mit Bedrock
+- die PowerShell-Fassung der Prüfung von außen in `docs/PHONE.md`
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -325,6 +359,15 @@ Nicht geprüft: ein echtes Postfach und die Bedienung am Handy.
 - M9: getrennte DB-Rollen für `case_events` und die DBOS-Datenbank, Backup von App- und DBOS-Datenbank, Umgang mit Reservierungen, die nach dem Einspielen eines Backups fehlen, Löschung in n8n-Daten und Backups, dauerhafte AWS-Anmeldung.
 - M9: Speicherung und Löschfristen der n8n-Ausführungen, SSRF-Schutz in n8n (Standard: aus), Image-Target ohne Mocks, engere `CONNECT`-Rechte je Datenbank, Größengrenze für Connector-Antworten, HSTS, echte Domain, Geheimnisse auf dem VPS, Backups inklusive Secrets-Volume, Limit je IP bzw. progressiver Delay beim Login, Einrichtungscode für den zweiten Faktor, `FORWARDED_ALLOW_IPS` einschränken.
 - Web-UI: Passwortänderung durch den Nutzer selbst (in M1 nur per CLI).
+- Telefon (Entscheidungen 0038, 0039):
+  - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
+  - **Vor dem echten Testanruf:** Mit laufendem Tunnel prüfen, ob Geräte im Tailnet die Ports von Caddy erreichen.
+  - **Datenschutz:** Der Satz in der Ansage ist ein Platzhalter; die echte Datenschutzseite folgt vor dem Echtbetrieb.
+  - **Bekannte Grenzen:**
+    - Ein Absturz von `api` in einem kurzen Fenster lässt den Anruf bis zur Übergabe hängen.
+    - Bei vielen gleichzeitigen Anrufen reicht der Datenbank-Pool nicht.
+    - Wiederholt sipgate ein Ereignis, wird daraus eine neue Frage.
+    - Nationale Nummern gelten als deutsche.
 
 ## Entscheidungen
 
