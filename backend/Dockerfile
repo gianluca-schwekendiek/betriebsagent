@@ -15,7 +15,7 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PYTHON_DOWNLOADS=0 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH=/opt/venv/bin:$PATH \
-    PYTHONPATH=/srv/backend:/srv/mocks
+    PYTHONPATH=/srv/backend:/srv/mocks:/srv/sandbox
 COPY --from=uv /uv /uvx /bin/
 WORKDIR /srv
 
@@ -28,7 +28,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM base AS runtime
 RUN groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+ && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
+ && mkdir /sandbox-jobs && chown app:app /sandbox-jobs
 COPY --from=deps /opt/venv /opt/venv
 COPY --chown=app:app pyproject.toml ./
 COPY --chown=app:app backend ./backend
@@ -51,6 +52,30 @@ COPY backend ./backend
 COPY data/benchmark ./data/benchmark
 ENV HF_HUB_DISABLE_TELEMETRY=1
 ENTRYPOINT ["python", "-m", "app.benchmark.cli"]
+
+# Sandbox runner (decision 0036): only lxml and pypdf from the lockfile, no app code, no secrets.
+# Compose runs it without network, under gVisor in CI and on the server; one job per start.
+FROM base AS sandbox-deps
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --locked --only-group sandbox
+
+FROM ${PYTHON_IMAGE} AS sandbox
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH=/opt/venv/bin:$PATH \
+    PYTHONPATH=/srv/sandbox
+RUN groupadd --system --gid 10001 runner \
+ && useradd --system --uid 10001 --gid runner --no-create-home --shell /usr/sbin/nologin runner \
+ && mkdir /jobs && chown runner:runner /jobs
+COPY --from=sandbox-deps /opt/venv /opt/venv
+# Owned by root: the runner cannot change its own code.
+COPY sandbox/sandbox_runner /srv/sandbox/sandbox_runner
+RUN python -m compileall -q /srv/sandbox
+WORKDIR /srv
+USER runner
+CMD ["python", "-m", "sandbox_runner.main"]
 
 # Tooling image for "docker compose run --rm dev <task>": Python with dev group plus Node.
 FROM base AS dev

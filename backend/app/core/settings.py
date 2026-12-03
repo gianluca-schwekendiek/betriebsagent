@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     # A chunk found only by meaning, not by words, counts up to this cosine distance.
     knowledge_max_distance: float = 0.6
 
+    # Sandbox runner (decision 0036): shared job folder and how long to wait for a result. The
+    # runner restarts after every job, so the wait includes Docker's restart delay.
+    sandbox_jobs_dir: Path = Path("/sandbox-jobs")
+    sandbox_timeout_seconds: float = 120.0
+
     # Chat (design values): earlier messages a new run sees, and their total length.
     chat_history_messages: int = 10
     chat_history_chars: int = 8_000

@@ -164,11 +164,15 @@ services:
       # Knowledge base: the example documents, and a folder only for the acceptance test.
       - ./data/knowledge:/srv/knowledge:ro
       - knowledge_test:/knowledge-test:ro
+      # Jobs for the sandbox runner (decision 0036): the only connection between the two.
+      - sandbox_jobs:/sandbox-jobs
     depends_on:
       seed-test-users:
         condition: service_completed_successfully
       migrate-workflows:
         condition: service_completed_successfully
+      sandbox:
+        condition: service_started
     healthcheck:
       test:
         - CMD
@@ -191,6 +195,32 @@ services:
           path: ./pyproject.toml
         - action: rebuild
           path: ./uv.lock
+
+  # Reads files of unknown origin (decision 0036): no network, no secrets, read-only, limits.
+  # SANDBOX_RUNTIME=runsc in CI and on the server (gVisor); locally runc, WITHOUT gVisor: only for
+  # test data. It exits after every job and Docker starts it again with a fresh sandbox.
+  sandbox:
+    image: business-agent/sandbox:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: sandbox
+    runtime: ${SANDBOX_RUNTIME:-runc}
+    network_mode: "none"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    environment:
+      SANDBOX_REQUIRE_GVISOR: ${SANDBOX_REQUIRE_GVISOR:-0}
+    volumes:
+      - sandbox_jobs:/jobs
+    restart: always
+    stop_grace_period: 5s
 
   seed-mocks:
     image: business-agent/api:local
@@ -383,6 +413,7 @@ services:
 
 volumes:
   secrets:
+  sandbox_jobs:
   bedrock_secrets:
   slack_secrets:
   knowledge_test:

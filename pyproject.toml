@@ -40,6 +40,11 @@ dev = [
 benchmark = [
     "fastembed==0.9.1",
 ]
+# The only packages in the sandbox runner image (decision 0036); both are also locked above.
+sandbox = [
+    "lxml==6.1.1",
+    "pypdf==7.2.0",
+]
 
 [tool.uv]
 required-version = "==0.13.10"
@@ -78,7 +83,7 @@ ban-relative-imports = "all"
 "pydantic_ai_harness".msg = "Not a dependency; the sandbox is decided before milestone 6."
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "migrations", "mock_systems"]
+known-first-party = ["app", "migrations", "mock_systems", "sandbox_runner"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -86,13 +91,21 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined", "deprecated"]
 plugins = ["pydantic.mypy"]
-mypy_path = "backend:mocks"
+mypy_path = "backend:mocks:sandbox"
 explicit_package_bases = true
-files = ["backend/app", "backend/migrations", "backend/tests", "mocks", "ops/secretgen", "ops/bedrock"]
+files = [
+    "backend/app", "backend/migrations", "backend/tests", "mocks", "sandbox", "ops/secretgen",
+    "ops/bedrock",
+]
 
 # boto3 and botocore ship no types; only app.agent may import them.
 [[tool.mypy.overrides]]
 module = ["boto3.*", "botocore.*", "fastembed", "fastembed.*", "huggingface_hub", "huggingface_hub.*"]
+ignore_missing_imports = true
+
+# lxml ships no types; only the sandbox runner imports it.
+[[tool.mypy.overrides]]
+module = ["lxml", "lxml.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -103,7 +116,7 @@ warn_required_dynamic_aliases = true
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["backend/tests/unit", "backend/tests/integration"]
-pythonpath = ["backend", "mocks"]
+pythonpath = ["backend", "mocks", "sandbox"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
 
 [tool.alembic]
@@ -124,7 +137,7 @@ module = "ruff"
 options = "format REVISION_SCRIPT_FILENAME"
 
 [tool.importlinter]
-root_packages = ["app", "mock_systems"]
+root_packages = ["app", "mock_systems", "sandbox_runner"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -134,7 +147,7 @@ type = "protected"
 protected_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
-    "app.privacy",
+    "app.privacy", "app.sandbox",
 ]
 allowed_importers = []
 ignore_imports = ["app.** -> app.*.interface"]
@@ -147,14 +160,28 @@ source_modules = ["app.core"]
 forbidden_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
-    "app.privacy",
+    "app.privacy", "app.sandbox",
 ]
 
 [[tool.importlinter.contracts]]
 id = "mocks-independent"
-name = "Backend and mock systems must not import each other"
+name = "Backend, mock systems and sandbox runner must not import each other"
 type = "independence"
-modules = ["app", "mock_systems"]
+modules = ["app", "mock_systems", "sandbox_runner"]
+
+[[tool.importlinter.contracts]]
+id = "untrusted-files-in-sandbox"
+name = "Only the sandbox runner parses XML; PDFs only there and in knowledge (own files)"
+type = "protected"
+protected_modules = ["lxml", "pypdf"]
+allowed_importers = ["sandbox_runner", "app.knowledge"]
+
+[[tool.importlinter.contracts]]
+id = "sandbox-importers"
+name = "Only api and workflows use the sandbox"
+type = "protected"
+protected_modules = ["app.sandbox"]
+allowed_importers = ["app.api", "app.workflows"]
 
 [[tool.importlinter.contracts]]
 id = "dbos-engine-only"

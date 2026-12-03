@@ -27,5 +27,5 @@ Weitere Befunde: `ulimit -u` setzt gVisor nicht durch; die Prozessgrenze setzt e
 **Folgen:**
 - Die Isolation durch gVisor wird nur in der CI und auf dem VPS geprüft. Lokal prüfen die Tests die Funktion und die Grenzen, die `runc` durchsetzt.
 - Die CI und der VPS brauchen eine einmalige Einrichtung des Hosts: gVisor installieren und als Runtime eintragen. Für den VPS steht das in `ops/` (M9).
-- Der Neustart je Auftrag kostet Zeit; sie wird in M6 gemessen.
+- Der Neustart je Auftrag kostet Zeit. Gemessen am 03.12.2026 lokal (ohne gVisor): ein einzelner Auftrag dauert 0,4 bis 0,8 s. Folgen Aufträge direkt aufeinander, wartet Docker vor jedem Neustart länger; 9 Aufträge hintereinander dauerten 0,4, 0,8, 0,6, 1,0, 1,4, 2,2, 3,8, 6,8 und 13,4 s. Bei vielen Rechnungen auf einmal staut sich das; `api` wartet höchstens `SANDBOX_TIMEOUT_SECONDS` (120 s) auf ein Ergebnis.
 - Ungeprüft: der Kernel des späteren VPS.
