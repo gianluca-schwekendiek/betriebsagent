@@ -451,9 +451,7 @@ async def test_graceful_stop_lets_a_running_write_finish(stack: Stack) -> None:
 def _api_command() -> list[str]:
     """The command of the API container, on a free local port."""
     lines = (ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8").splitlines()
-    (command,) = [
-        line.removeprefix("CMD ") for line in lines if line.startswith('CMD ["uvicorn"')
-    ]
+    (command,) = [line.removeprefix("CMD ") for line in lines if line.startswith('CMD ["uvicorn"')]
     arguments: list[str] = json.loads(command)
     assert arguments[0] == "uvicorn"
     arguments[arguments.index("--host") + 1] = "127.0.0.1"
