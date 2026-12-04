@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router'
 import { useSession } from '../auth/session'
+import { LiveUpdates } from '../work/live'
 
 const PAGES = [
   { to: '/', label: 'Start' },
@@ -9,11 +10,23 @@ const PAGES = [
 ]
 // Incoming invoices only for the finance area; the server checks the rights again.
 const INVOICES = { to: '/rechnungen', label: 'Rechnungen' }
+// Knowledge sources, pipelines and the benchmark concern all areas: only for management
+// (decisions 0040, 0041).
+const MANAGEMENT = [
+  { to: '/wissen', label: 'Wissen' },
+  { to: '/pipelines', label: 'Pipelines' },
+  { to: '/benchmark', label: 'Benchmark' },
+]
 
 export function AppLayout() {
   const session = useSession().data
   const signedIn = session?.stage === 'authenticated'
-  const pages = session?.user?.areas.includes('finance') ? [...PAGES, INVOICES] : PAGES
+  const user = session?.user
+  const pages = [
+    ...PAGES,
+    ...(user?.areas.includes('finance') ? [INVOICES] : []),
+    ...(user?.roles.includes('management') ? MANAGEMENT : []),
+  ]
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
@@ -34,7 +47,13 @@ export function AppLayout() {
         )}
       </header>
       <main className="flex-1 px-4 pb-6">
-        <Outlet />
+        {signedIn ? (
+          <LiveUpdates>
+            <Outlet />
+          </LiveUpdates>
+        ) : (
+          <Outlet />
+        )}
       </main>
       <footer className="px-6 py-3 text-xs text-slate-500">
         Hinweis: Dieser Arbeitsbereich enthält KI-Funktionen. Antworten des Agenten erzeugt eine KI.

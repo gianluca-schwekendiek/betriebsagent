@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol
 
 EmbedKind = Literal["document", "query"]
@@ -97,3 +98,20 @@ class SyncReport:
     deleted: int = 0
     failed: int = 0
     code: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SourceStatus:
+    """The state of one source for the dashboard: last run, error code and counts, no content.
+
+    `updated`, `deleted` and `failed` describe the last run; None if it stopped before reading.
+    """
+
+    source: str
+    last_run_at: datetime | None
+    last_success_at: datetime | None
+    code: str | None
+    documents: int
+    updated: int | None
+    deleted: int | None
+    failed: int | None

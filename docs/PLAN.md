@@ -301,7 +301,7 @@ Die Web-Oberfläche macht jeden Vorgang sichtbar: was der Agent gerade tut, was 
 | Workflow-Graph | Jeder Agent-Workflow als Graph mit markiertem aktuellen Schritt, nur lesend | 2 |
 | Workflow-Editor | Agent-Abläufe grafisch bauen und ändern | 3 |
 
-Die Live-Daten kommen ab Meilenstein 8 per WebSocket aus dem Modul `audit`: Jeder Schritt eines Vorgangs erscheint in der Zeitleiste, sobald er geschrieben ist. Bis dahin laden die Seiten ihre Daten alle 5 Sekunden neu; ohne Eingabe pausiert das (Entscheidung 0026).
+Die Live-Daten kommen seit Meilenstein 8 per WebSocket aus dem Modul `audit` (Entscheidung 0040): Sobald ein Schritt eines Vorgangs geschrieben ist, lädt die offene Seite nach. Ohne Verbindung laden die Seiten ihre Daten alle 5 Sekunden neu; ohne Eingabe pausiert das (Entscheidung 0026).
 
 Der visuelle Editor kommt in drei Stufen. In Phase 1 werden Pipelines im Editor von n8n gebaut. Phase 2 bringt die Graph-Ansicht der Agent-Workflows. Ein eigener Editor ist ein großes Zusatzprojekt und braucht vor Phase 3 eine eigene Entscheidung.
 
@@ -321,7 +321,7 @@ Jedes Modell durchläuft dieselben Testsätze. Verglichen werden Qualität, Zuve
 Jeder Lauf speichert Modell, Prompt-Version, Datum und fünf Kennzahlen: Qualität in Prozent, Erfolgsquote der Tool-Aufgaben, Latenz als Median und 95. Perzentil, Kosten je Vorgang in Euro und Tokens.
 
 - **Ablauf:** Ein Befehl startet einen Testsatz gegen mehrere Modelle, die Ergebnisse landen in `benchmark_results` und im Dashboard.
-- **Modelle:** Drei Kandidaten aus den EU-Inferenzprofilen von Bedrock: ein starkes, ein schnelles und ein günstiges. Die Liste steht fest, sobald das AWS-Konto eingerichtet ist.
+- **Modelle:** Drei Kandidaten aus den EU-Inferenzprofilen von Bedrock: ein starkes, ein schnelles und ein günstiges. Am 04.12.2026 von dir gewählt: Claude Sonnet 5.5, Claude Haiku 4.5 und Amazon Nova 2 Lite; Prüfmodell Claude Opus 5.5 (Entscheidung 0041).
 - **Stimme:** sipgate Flow lässt Anbieter und Stimme der Sprachausgabe je Flow wählen, die Beispiele nennen Azure und ElevenLabs ([Doku](https://flow.sipgate.io/llms-full.txt)). Der Benchmark vergleicht zwei deutsche Stimmen im Hörtest.
 - **Spracherkennung:** Wird an den 15 Skripten gemessen. Ob sie sich bei sipgate Flow tauschen lässt, ist offen.
 - **Regel:** Kein Modellwechsel im Betrieb ohne Benchmark-Lauf.

@@ -4,6 +4,7 @@ Reads are retried once if no connection could be established. Writes are never r
 """
 
 import logging
+import time
 from collections.abc import Mapping, Sequence
 from http import HTTPStatus
 from typing import Any, Literal
@@ -24,12 +25,14 @@ from app.connectors.canonical import (
     TicketUpdate,
 )
 from app.connectors.errors import (
+    ConnectorError,
     InvalidRequestError,
     NotFoundError,
     PipelineError,
     WriteNotExecutedError,
     WriteOutcomeUnknownError,
 )
+from app.connectors.status import OK, observe, outcome_code
 from app.connectors.systems import SourceSystem
 
 log = logging.getLogger("app.connectors")
@@ -78,6 +81,10 @@ def _check_status(response: httpx2.Response, direction: Direction, target: str) 
     raise _failure(direction, message)
 
 
+def _elapsed_ms(started: float) -> int:
+    return round((time.monotonic() - started) * 1000)
+
+
 def _single[T: CanonicalBase](items: Sequence[T], direction: Direction) -> T:
     if len(items) != 1:
         raise _failure(direction, f"expected one object, got {len(items)}")
@@ -91,6 +98,24 @@ class _N8nClient:
         self._http = http
 
     async def _call[T: CanonicalBase](
+        self,
+        direction: Direction,
+        model: type[T],
+        system: SourceSystem,
+        op: str,
+        params: Mapping[str, Any],
+    ) -> list[T]:
+        """One call; its outcome and duration go to the pipeline status (dashboard)."""
+        started = time.monotonic()
+        try:
+            items = await self._call_pipeline(direction, model, system, op, params)
+        except ConnectorError as exc:
+            observe(system, direction, outcome_code(exc), _elapsed_ms(started))
+            raise
+        observe(system, direction, OK, _elapsed_ms(started))
+        return items
+
+    async def _call_pipeline[T: CanonicalBase](
         self,
         direction: Direction,
         model: type[T],

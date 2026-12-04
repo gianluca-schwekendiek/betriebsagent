@@ -16,6 +16,43 @@ export const ARGS: TicketArgs = {
 
 type CreateApproval = Extract<Approval, { action: 'create_ticket' }>
 
+/** Stands in for the browser's WebSocket; it stays connecting until a test opens it. */
+export class FakeSocket {
+  static instances: FakeSocket[] = []
+  onopen: ((event: Event) => void) | null = null
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null
+  onclose: ((event: CloseEvent) => void) | null = null
+  closed = false
+  readonly url: string
+
+  constructor(url: string) {
+    this.url = url
+    FakeSocket.instances.push(this)
+  }
+
+  static latest(): FakeSocket {
+    const socket = FakeSocket.instances.at(-1)
+    if (socket === undefined) throw new Error('no live connection was opened')
+    return socket
+  }
+
+  open(): void {
+    this.onopen?.(new Event('open'))
+  }
+
+  receive(data: string): void {
+    this.onmessage?.(new MessageEvent('message', { data }))
+  }
+
+  serverClose(code: number): void {
+    this.onclose?.(new CloseEvent('close', { code }))
+  }
+
+  close(): void {
+    this.closed = true
+  }
+}
+
 /** An approval to create a ticket. */
 export function approval(changes: Partial<CreateApproval> = {}): Approval {
   return { ...common(), action: 'create_ticket', proposed_args: ARGS, approved_args: null, ...changes }
@@ -101,6 +138,8 @@ export function renderApp(
   rights: { roles: string[]; areas: string[] } = { roles: ['employee'], areas: ['support'] },
 ): SentRequest[] {
   const sent: SentRequest[] = []
+  FakeSocket.instances = []
+  vi.stubGlobal('WebSocket', FakeSocket)
   const session = {
     stage: 'authenticated',
     csrf_token: 'csrf',

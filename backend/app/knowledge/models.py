@@ -107,3 +107,7 @@ class SyncState(KnowledgeBase):
     last_run_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_success_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     code: Mapped[str | None] = mapped_column(String(64))
+    # What the last run changed (dashboard); None if it stopped before reading the source.
+    last_updated: Mapped[int | None] = mapped_column(Integer)
+    last_deleted: Mapped[int | None] = mapped_column(Integer)
+    last_failed: Mapped[int | None] = mapped_column(Integer)

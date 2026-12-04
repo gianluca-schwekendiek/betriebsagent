@@ -240,6 +240,16 @@ class ApprovalService:
             pairs = _pairs(await s.execute(query))
             return [_approval_info(row, execution) for row, execution in pairs]
 
+    async def count_pending(self, decider: Decider) -> int:
+        """Approvals in the decider's areas that wait for a decision (dashboard); no limit."""
+        query = (
+            select(func.count())
+            .select_from(Approval)
+            .where(Approval.area.in_(decider.areas), Approval.status == "pending")
+        )
+        async with self._db.transaction() as s:
+            return int(await s.scalar(query) or 0)
+
     async def list_for_case(self, case_id: uuid.UUID, decider: Decider) -> list[ApprovalInfo]:
         query = self._visible(decider).where(Approval.case_id == case_id).order_by(Approval.run_no)
         async with self._db.transaction() as s:

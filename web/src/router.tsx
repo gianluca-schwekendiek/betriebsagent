@@ -4,13 +4,17 @@ import { RequireStage } from './auth/RequireStage'
 import { AppLayout } from './components/AppLayout'
 import { ApprovalPage } from './pages/ApprovalPage'
 import { ApprovalsPage } from './pages/ApprovalsPage'
+import { BenchmarkPage } from './pages/BenchmarkPage'
+import { BenchmarkRunPage } from './pages/BenchmarkRunPage'
 import { CasePage } from './pages/CasePage'
 import { CasesPage } from './pages/CasesPage'
 import { ChatPage, ConversationPage } from './pages/ChatPage'
 import { HomePage } from './pages/HomePage'
 import { InvoicesPage } from './pages/InvoicesPage'
+import { KnowledgePage } from './pages/KnowledgePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { PipelinesPage } from './pages/PipelinesPage'
 import { TotpSetupPage } from './pages/TotpSetupPage'
 import { TotpVerifyPage } from './pages/TotpVerifyPage'
 
@@ -47,6 +51,10 @@ export const routes: RouteObject[] = [
       { path: '/vorgaenge', element: signedIn(<CasesPage />) },
       { path: '/vorgaenge/:id', element: signedIn(<CasePage />) },
       { path: '/rechnungen', element: signedIn(<InvoicesPage />) },
+      { path: '/wissen', element: signedIn(<KnowledgePage />) },
+      { path: '/pipelines', element: signedIn(<PipelinesPage />) },
+      { path: '/benchmark', element: signedIn(<BenchmarkPage />) },
+      { path: '/benchmark/:id', element: signedIn(<BenchmarkRunPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

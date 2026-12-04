@@ -4,32 +4,36 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from typing import Final
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.agent.interface import (
-    SCRIPTED_MODEL_NAME,
     AgentAccess,
     DayCosts,
     ModelClient,
-    ScriptedEmbedder,
     SpentToday,
     check_cost_limit,
     create_embedder,
     create_model_client,
 )
+from app.api.costs import day_costs
 from app.api.errors import add_error_handlers
 from app.api.routes import auth as auth_routes
+from app.api.routes import benchmark as benchmark_routes
 from app.api.routes import chat as chat_routes
+from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
+from app.api.routes import live as live_routes
 from app.api.routes import phone as phone_routes
 from app.api.routes import work as work_routes
 from app.api.state import AppState
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService, SessionStageError
+from app.benchmark.interface import BenchmarkStore
 from app.channels.interface import (
     HMAC_KEY,
     AccountNotActiveError,
@@ -58,17 +62,9 @@ log = logging.getLogger("app.api")
 
 def _costs_of_the_day(audit: AuditService) -> SpentToday:
     """Reads the model costs of the day for the daily limit (decision 0032)."""
-    # The scripted models cost nothing and report no tokens.
-    free_models = (SCRIPTED_MODEL_NAME, ScriptedEmbedder().model)
 
     async def spent_today() -> DayCosts:
-        costs = await audit.model_costs_today(free_models)
-        return DayCosts(
-            priced_usd=costs.priced_usd,
-            unpriced_input_tokens=costs.unpriced_input_tokens,
-            unpriced_output_tokens=costs.unpriced_output_tokens,
-            unmeasured_calls=costs.unmeasured_calls,
-        )
+        return await day_costs(audit)
 
     return spent_today
 
@@ -126,6 +122,19 @@ class _Chat:
         await self.slack.stop()
         await self.phone_runtime.stop()
         await self.runtime.stop()
+
+
+_ROUTERS: Final = (
+    (health_routes.router, "/api/health"),
+    (auth_routes.router, "/api/auth"),
+    (work_routes.router, "/api"),
+    (chat_routes.router, "/api"),
+    (invoice_routes.router, "/api"),
+    (phone_routes.router, "/api/phone"),
+    (dashboard_routes.router, "/api"),
+    (live_routes.router, "/api"),
+    (benchmark_routes.router, "/api/benchmark"),
+)
 
 
 def _phone_calls(cfg: Settings, db: Database, chats: ConversationService) -> PhoneCalls | None:
@@ -208,6 +217,8 @@ def create_app(
             audit=audit,
             approvals=approvals,
             workflows=workflows,
+            knowledge=knowledge_service,
+            benchmark=BenchmarkStore(db),
             privacy=privacy_service,
             conversations=chat.conversations,
             slack_links=chat.links,
@@ -245,10 +256,6 @@ def create_app(
         return JSONResponse({"detail": "Dieser Anmeldeschritt ist nicht möglich."}, status_code=409)
 
     add_error_handlers(app)
-    app.include_router(health_routes.router, prefix="/api/health")
-    app.include_router(auth_routes.router, prefix="/api/auth")
-    app.include_router(work_routes.router, prefix="/api")
-    app.include_router(chat_routes.router, prefix="/api")
-    app.include_router(invoice_routes.router, prefix="/api")
-    app.include_router(phone_routes.router, prefix="/api/phone")
+    for router, prefix in _ROUTERS:
+        app.include_router(router, prefix=prefix)
     return app

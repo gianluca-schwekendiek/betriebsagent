@@ -5,6 +5,7 @@ import { actionSummary } from '../work/actions'
 import { Field, Panel, PlainText, TestDataNote } from '../work/components'
 import { InvoicePanel } from '../work/invoice'
 import { APPROVAL_STATUS, CASE_STATUS, eventLabel, formatTime } from '../work/labels'
+import { costSummary } from '../work/costs'
 import { useCase } from '../work/queries'
 
 const ACTOR = { user: 'Mensch', agent: 'KI-Agent', system: 'System' } as const
@@ -84,6 +85,9 @@ export function CasePage() {
       </Panel>
       <InvoicePanel caseId={item.id} enabled={item.task === 'invoice'} />
       <Panel title="Verlauf">
+        {costSummary(item.events) !== null && (
+          <p className="mb-3 text-sm text-slate-700">Summe: {costSummary(item.events)}</p>
+        )}
         <ol className="space-y-3 border-l-2 border-slate-200 pl-4">
           {item.events.map((event) => (
             <li key={event.id}>

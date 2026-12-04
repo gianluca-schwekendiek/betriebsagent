@@ -3,13 +3,14 @@ import { useEffect } from 'react'
 import { api, ApiError } from '../api/client'
 import { SESSION_KEY } from '../auth/session'
 import { useIsActive } from './activity'
+import { WORK_KEY } from './keys'
+import { LIVE_SAFETY_MS, useLiveConnected } from './liveState'
 
-/** The pages ask for new data regularly; live updates follow in milestone 8. */
+/** Without a live connection the pages ask for new data regularly (decision 0026). */
 export const POLL_MS = 5000
 
 // gcTime 0: nothing stays in memory after leaving a page, for example for the next user.
-const POLLING = { refetchInterval: POLL_MS, staleTime: 0, gcTime: 0 } as const
-const WORK_KEY = ['work'] as const
+const FRESH = { staleTime: 0, gcTime: 0 } as const
 const NO_ACCESS = [401, 403, 404]
 
 /** Without access, only the error remains: earlier data must no longer be shown. */
@@ -17,7 +18,9 @@ function useWork<T>(key: readonly string[], queryFn: () => Promise<T>) {
   const queryClient = useQueryClient()
   // After a pause, the next input loads new data immediately.
   const enabled = useIsActive()
-  const query = useQuery({ queryKey: [...WORK_KEY, ...key], queryFn, enabled, ...POLLING })
+  // Live messages reload at once (decision 0040); polling stays as a slow safety net.
+  const refetchInterval = useLiveConnected() ? LIVE_SAFETY_MS : POLL_MS
+  const query = useQuery({ queryKey: [...WORK_KEY, ...key], queryFn, enabled, refetchInterval, ...FRESH })
   const status = query.error instanceof ApiError ? query.error.status : 0
   useEffect(() => {
     // The session has ended: RequireStage leads to the login page.
@@ -56,6 +59,26 @@ export function useConversation(id: string) {
 
 export function useSlackLink() {
   return useWork(['slack-link'], api.slackLink)
+}
+
+export function useOverview() {
+  return useWork(['overview'], api.overview)
+}
+
+export function useKnowledgeStatus() {
+  return useWork(['knowledge-status'], api.knowledgeStatus)
+}
+
+export function usePipelines() {
+  return useWork(['pipelines'], api.pipelines)
+}
+
+export function useBenchmarkRuns() {
+  return useWork(['benchmark-runs'], api.benchmarkRuns)
+}
+
+export function useBenchmarkRun(id: string) {
+  return useWork(['benchmark-run', id], () => api.benchmarkRun(id))
 }
 
 export function useInvoices() {

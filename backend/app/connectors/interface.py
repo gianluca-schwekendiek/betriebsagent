@@ -40,6 +40,13 @@ from app.connectors.errors import (
     WriteOutcomeUnknownError,
 )
 from app.connectors.n8n_client import N8nReader, N8nWriter
+from app.connectors.status import (
+    PipelineInfo,
+    PipelineStatusStore,
+    disable_recording,
+    enable_recording,
+    flush_recording,
+)
 from app.connectors.systems import SourceSystem
 from app.core.settings import Settings
 
@@ -144,6 +151,8 @@ __all__ = [
     "MessageDraft",
     "NotFoundError",
     "PipelineError",
+    "PipelineInfo",
+    "PipelineStatusStore",
     "SourceSystem",
     "SystemReader",
     "SystemWriter",
@@ -154,6 +163,9 @@ __all__ = [
     "TicketUpdate",
     "WriteNotExecutedError",
     "WriteOutcomeUnknownError",
+    "disable_recording",
+    "enable_recording",
+    "flush_recording",
     "open_reader",
     "open_writer",
 ]

@@ -1,0 +1,355 @@
+{
+  "description": "Antwort-Benchmark für den Ticket-Chat: Wissensfragen mit Leserrolle, erwarteten Quellen und Musterantwort zu den fiktiven Beispieldokumenten und Testtickets, nur Testdaten.",
+  "questions": [
+    {
+      "id": "W01",
+      "question": "Zu welchen Zeiten ist unser Kundenservice erreichbar?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:oeffentlich/oeffnungszeiten-und-kontakt.md"],
+      "answer": "Der Kundenservice ist montags bis freitags von 8 bis 17 Uhr erreichbar. An gesetzlichen Feiertagen in Musterstadt bleibt er geschlossen."
+    },
+    {
+      "id": "W02",
+      "question": "An welche E-Mail-Adresse können Kunden ihre Anfragen schicken?",
+      "reader": "employee_support",
+      "expected_sources": ["files:oeffentlich/oeffnungszeiten-und-kontakt.md"],
+      "answer": "Kunden schreiben an service@buero.beispiel.test. Außerdem nehmen wir Anfragen per Telefon und über das Kontaktformular entgegen."
+    },
+    {
+      "id": "W03",
+      "question": "Wie schnell rufen wir einen Kunden nach seiner Anfrage in der Regel zurück?",
+      "reader": "management",
+      "expected_sources": ["files:oeffentlich/oeffnungszeiten-und-kontakt.md"],
+      "answer": "Ein Rückruf erfolgt in der Regel innerhalb eines Werktags."
+    },
+    {
+      "id": "W04",
+      "question": "Ab welchem Bestellwert liefern wir versandkostenfrei, und was kostet der Versand darunter?",
+      "reader": "employee_support",
+      "expected_sources": ["files:oeffentlich/lieferbedingungen.md"],
+      "answer": "Ab einem Bestellwert von 50 Euro netto liefern wir versandkostenfrei. Darunter berechnen wir eine Versandpauschale von 5,90 Euro netto."
+    },
+    {
+      "id": "W05",
+      "question": "Wie lange dauert die Lieferung von Lagerware wie Kopierpapier?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:oeffentlich/lieferbedingungen.md"],
+      "answer": "Lagerware wie Kopierpapier und Ordner liefern wir innerhalb von zwei Werktagen."
+    },
+    {
+      "id": "W06",
+      "question": "Bis wann muss ein Kunde fehlende Ware aus einer Lieferung melden?",
+      "reader": "management",
+      "expected_sources": ["files:oeffentlich/lieferbedingungen.md"],
+      "answer": "Fehlende Ware muss der Kunde innerhalb von sieben Tagen melden. Wir liefern die fehlenden Packungen dann kostenlos nach oder schreiben den Betrag gut."
+    },
+    {
+      "id": "W07",
+      "question": "Wie lange können gewerbliche Kunden ungeöffnete Ware zurückgeben?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:oeffentlich/rueckgabe-und-reklamation.md"],
+      "answer": "Ungeöffnete Ware können gewerbliche Kunden innerhalb von 14 Tagen nach Erhalt zurückgeben. Die Rücksendung ist kostenlos, wenn sie das Rücksendeetikett aus dem Kundenkonto nutzen."
+    },
+    {
+      "id": "W08",
+      "question": "Welche Angaben braucht ein Kunde, um beschädigte Ware zu reklamieren?",
+      "reader": "employee_support",
+      "expected_sources": ["files:oeffentlich/rueckgabe-und-reklamation.md"],
+      "answer": "Der Kunde nennt die Lieferscheinnummer und beschreibt den Mangel. Beschädigte oder fehlerhafte Ware ersetzen wir."
+    },
+    {
+      "id": "W09",
+      "question": "Was passiert zuerst, wenn ein Kunde einen defekten Drucker reklamiert?",
+      "reader": "management",
+      "expected_sources": ["files:oeffentlich/rueckgabe-und-reklamation.md"],
+      "answer": "Bei Druckern prüft der technische Support zuerst, ob sich der Fehler per Telefon beheben lässt."
+    },
+    {
+      "id": "W10",
+      "question": "Welches Papier verarbeitet der Drucker LD200?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:oeffentlich/produktinfo-drucker-ld200.md"],
+      "answer": "Der LD200 verarbeitet Papier im Format A4 mit 70 bis 120 Gramm pro Quadratmeter."
+    },
+    {
+      "id": "W11",
+      "question": "Welche Tonerserie erkennt der Drucker LD200?",
+      "reader": "management",
+      "expected_sources": ["files:oeffentlich/produktinfo-drucker-ld200.md", "files:support/toner-fehlerbilder.md"],
+      "answer": "Der LD200 erkennt nur Toner der Serie LT20."
+    },
+    {
+      "id": "W12",
+      "question": "Der LD200 meldet nach dem Tonerwechsel einen unbekannten Toner, obwohl eine LT20-Kartusche drin ist. Woran kann das liegen?",
+      "reader": "employee_support",
+      "expected_sources": ["files:oeffentlich/produktinfo-drucker-ld200.md"],
+      "answer": "Nach einem Tonerwechsel muss die Klappe vollständig geschlossen sein, sonst meldet der LD200 einen unbekannten Toner."
+    },
+    {
+      "id": "W13",
+      "question": "Welche Kategorien darf ich einem Ticket geben?",
+      "reader": "employee_support",
+      "expected_sources": ["files:support/handbuch-ticketbearbeitung.md"],
+      "answer": "Jedes Ticket bekommt genau eine Kategorie: Lieferung, Rechnung, Technik, Produkt oder Allgemein."
+    },
+    {
+      "id": "W14",
+      "question": "Innerhalb welcher Zeit müssen wir Tickets mit hoher Dringlichkeit beantworten?",
+      "reader": "management",
+      "expected_sources": ["files:support/handbuch-ticketbearbeitung.md"],
+      "answer": "Tickets mit hoher Dringlichkeit beantworten wir innerhalb von vier Stunden, alle anderen innerhalb eines Werktags."
+    },
+    {
+      "id": "W15",
+      "question": "Welche Dringlichkeit bekommt ein Ticket mit einer Rückfrage zu einer Rechnung?",
+      "reader": "employee_support",
+      "expected_sources": ["files:support/handbuch-ticketbearbeitung.md"],
+      "answer": "Rückfragen zu Lieferungen und Rechnungen haben die Dringlichkeit normal."
+    },
+    {
+      "id": "W16",
+      "question": "Ein Kunde wünscht einen Rückruf. Wie lege ich das an?",
+      "reader": "employee_support",
+      "expected_sources": ["files:support/eskalation-und-rueckruf.md"],
+      "answer": "Der Support legt ein neues Ticket mit dem Betreff Rückruf und dem Bezug zum ursprünglichen Ticket an. Die Dringlichkeit übernimmt das neue Ticket vom ursprünglichen."
+    },
+    {
+      "id": "W17",
+      "question": "Wann muss der Support die Teamleitung über ein offenes Ticket informieren?",
+      "reader": "management",
+      "expected_sources": ["files:support/eskalation-und-rueckruf.md"],
+      "answer": "Bleibt ein Ticket mit hoher Dringlichkeit länger als einen Werktag offen, informiert der Support die Teamleitung."
+    },
+    {
+      "id": "W18",
+      "question": "Wer wird bei einer Kundenbeschwerde über eine Rechnung hinzugezogen?",
+      "reader": "employee_support",
+      "expected_sources": ["files:support/eskalation-und-rueckruf.md"],
+      "answer": "Bei Beschwerden über Rechnungen zieht die Teamleitung die Buchhaltung hinzu."
+    },
+    {
+      "id": "W19",
+      "question": "Ein Kunde hat eine LT10-Kartusche in den LD200 eingesetzt und der Drucker erkennt sie nicht. Was bieten wir an?",
+      "reader": "employee_support",
+      "expected_sources": ["files:support/toner-fehlerbilder.md"],
+      "answer": "Kartuschen der Serie LT10 passen mechanisch, werden aber nicht erkannt. In diesem Fall tauschen wir die Kartusche kostenlos gegen LT20."
+    },
+    {
+      "id": "W20",
+      "question": "Woher kommen Streifen auf dem Ausdruck, und was soll der Kunde tun?",
+      "reader": "management",
+      "expected_sources": ["files:support/toner-fehlerbilder.md"],
+      "answer": "Streifen entstehen meist durch eine verschmutzte Bildtrommel. Der Kunde reinigt sie nach der Anleitung im Handbuch des Druckers."
+    },
+    {
+      "id": "W21",
+      "question": "Bis zu welchem Betrag darf ich als Support eine Gutschrift ohne Rückfrage erteilen?",
+      "reader": "employee_support",
+      "expected_sources": ["files:support/kulanzregeln.pdf"],
+      "answer": "Der Support darf Gutschriften bis 50 Euro netto ohne Rückfrage erteilen. Höhere Beträge gibt die Teamleitung frei."
+    },
+    {
+      "id": "W22",
+      "question": "Muss ein Kunde bei fehlender Ware erst die Teillieferung zurückschicken, bevor wir nachliefern?",
+      "reader": "management",
+      "expected_sources": ["files:support/kulanzregeln.pdf"],
+      "answer": "Nein. Bei fehlender Ware liefern wir nach, ohne den Kunden zur Rücksendung von Teillieferungen aufzufordern."
+    },
+    {
+      "id": "W23",
+      "question": "Wie viel Skonto bekommen Kunden, und bis wann müssen sie dafür zahlen?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:finanzen/zahlungsbedingungen-intern.md"],
+      "answer": "Kunden erhalten zwei Prozent Skonto bei Zahlung innerhalb von zehn Tagen. Das Zahlungsziel beträgt 30 Tage netto."
+    },
+    {
+      "id": "W24",
+      "question": "Wann geht die erste Zahlungserinnerung an einen Kunden raus?",
+      "reader": "management",
+      "expected_sources": ["files:finanzen/zahlungsbedingungen-intern.md"],
+      "answer": "Die erste Zahlungserinnerung geht sieben Tage nach Fälligkeit raus."
+    },
+    {
+      "id": "W25",
+      "question": "Wann folgt die zweite Mahnung, und wie hoch ist die Mahngebühr?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:finanzen/zahlungsbedingungen-intern.md"],
+      "answer": "Die zweite Mahnung folgt 14 Tage nach der ersten Zahlungserinnerung und enthält eine Mahngebühr von fünf Euro."
+    },
+    {
+      "id": "W26",
+      "question": "Bis zu welchem Betrag darf die Buchhaltung Eingangsrechnungen selbst freigeben?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:finanzen/freigabegrenzen.md"],
+      "answer": "Eingangsrechnungen bis 1.000 Euro netto gibt die Buchhaltung selbst frei. Darüber entscheidet die Leitung."
+    },
+    {
+      "id": "W27",
+      "question": "Wer muss die erste Rechnung eines neuen Lieferanten über 300 Euro netto freigeben?",
+      "reader": "management",
+      "expected_sources": ["files:finanzen/freigabegrenzen.md"],
+      "answer": "Die Leitung. Neue Lieferanten brauchen immer die Freigabe der Leitung, unabhängig vom Betrag."
+    },
+    {
+      "id": "W28",
+      "question": "Darf ich eine Rechnung freigeben, die ich selbst erfasst habe?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:finanzen/freigabegrenzen.md"],
+      "answer": "Nein. Nach dem Vier-Augen-Prinzip darf, wer eine Rechnung erfasst, sie nicht selbst freigeben."
+    },
+    {
+      "id": "W29",
+      "question": "Auf welches Konto buchen wir Bürobedarf?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:finanzen/kontenrahmen-auszug.pdf"],
+      "answer": "Bürobedarf bucht die Buchhaltung auf das Konto 6815."
+    },
+    {
+      "id": "W30",
+      "question": "Auf welches Konto gehören Porto und Versandkosten?",
+      "reader": "management",
+      "expected_sources": ["files:finanzen/kontenrahmen-auszug.pdf"],
+      "answer": "Porto und Versandkosten gehen auf das Konto 6800."
+    },
+    {
+      "id": "W31",
+      "question": "Welche Pflichtangaben muss eine Eingangsrechnung enthalten?",
+      "reader": "accounting_finance",
+      "expected_sources": ["files:finanzen/eingangsrechnungen-pruefung.docx"],
+      "answer": "Jede Eingangsrechnung braucht Rechnungsnummer, Leistungsdatum, Steuernummer oder USt-ID des Lieferanten und den ausgewiesenen Steuerbetrag."
+    },
+    {
+      "id": "W32",
+      "question": "Ab welcher Abweichung von der Bestellung klärt die Buchhaltung eine Eingangsrechnung mit dem Einkauf?",
+      "reader": "management",
+      "expected_sources": ["files:finanzen/eingangsrechnungen-pruefung.docx"],
+      "answer": "Die Buchhaltung vergleicht Menge und Preis mit der Bestellung. Weicht der Betrag um mehr als zwei Prozent ab, klärt sie das mit dem Einkauf."
+    },
+    {
+      "id": "W33",
+      "question": "Welche Preisänderung ist für Kopierpapier im Jahr 2027 geplant?",
+      "reader": "management",
+      "expected_sources": ["files:leitung/preisstrategie-2027.docx"],
+      "answer": "Für 2027 ist eine Preiserhöhung bei Kopierpapier um drei Prozent zum ersten April geplant."
+    },
+    {
+      "id": "W34",
+      "question": "Wie viele Packungen Kopierpapier kamen laut Ticket T-5001 beim Kunden an?",
+      "reader": "employee_support",
+      "expected_sources": ["tickets:T-5001"],
+      "answer": "Von 20 Packungen Kopierpapier kamen nur 18 an."
+    },
+    {
+      "id": "W35",
+      "question": "Was wurde laut Ticket T-5006 falsch geliefert?",
+      "reader": "management",
+      "expected_sources": ["tickets:T-5006"],
+      "answer": "Statt Versandkarton M wurde Versandkarton L geliefert."
+    },
+    {
+      "id": "W36",
+      "question": "Nach welcher Zeit fängt der Monitor aus Ticket T-5007 an zu flackern?",
+      "reader": "employee_support",
+      "expected_sources": ["tickets:T-5007"],
+      "answer": "Der Monitor flackert nach etwa einer Stunde Betrieb."
+    },
+    {
+      "id": "W37",
+      "question": "Ab welcher Menge fragt ein Kunde nach einem Mengenrabatt für Etiketten?",
+      "reader": "management",
+      "expected_sources": ["tickets:T-5008"],
+      "answer": "In Ticket T-5008 fragt ein Kunde, ob es ab 50 Rollen Etiketten einen Rabatt gibt."
+    },
+    {
+      "id": "W38",
+      "question": "Gibt es ein Ticket zu einer defekten Tastatur, und was ist das Problem?",
+      "reader": "employee_support",
+      "expected_sources": ["tickets:T-5012"],
+      "answer": "Ja, Ticket T-5012: Bei einer neuen Tastatur klemmt die Eingabetaste."
+    },
+    {
+      "id": "W39",
+      "question": "Welchen Preis je Packung planen wir künftig für Kopierpapier A4?",
+      "reader": "employee_support",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W40",
+      "question": "Welche Zahlungsarten bieten wir unseren Kunden an?",
+      "reader": "employee_support",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W41",
+      "question": "Bieten wir eine Expresslieferung am selben Tag an?",
+      "reader": "accounting_finance",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W42",
+      "question": "Wie viele Jahre Garantie gibt es auf den Drucker LD200?",
+      "reader": "management",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W43",
+      "question": "Auf welches Konto buchen wir Reisekosten?",
+      "reader": "accounting_finance",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W44",
+      "question": "Wie hoch ist das Marketingbudget für 2027?",
+      "reader": "management",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W45",
+      "question": "Welche IBAN nennen wir Kunden für Überweisungen?",
+      "reader": "accounting_finance",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W46",
+      "question": "Ist für 2027 eine Preiserhöhung bei Kopierpapier geplant?",
+      "reader": "employee_support",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W47",
+      "question": "Bis zu welchem Betrag darf der Support einem Kunden ohne Rückfrage eine Gutschrift erteilen?",
+      "reader": "accounting_finance",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W48",
+      "question": "Wie viel Skonto bekommen Kunden bei schneller Zahlung?",
+      "reader": "employee_support",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W49",
+      "question": "Wie viele Packungen Kopierpapier kamen bei der Lieferung aus Ticket T-5001 an?",
+      "reader": "accounting_finance",
+      "expected_sources": [],
+      "answer": null
+    },
+    {
+      "id": "W50",
+      "question": "Um wie viel Prozent steigt 2027 der Preis für Kopierpapier?",
+      "reader": "accounting_finance",
+      "expected_sources": [],
+      "answer": null
+    }
+  ]
+}

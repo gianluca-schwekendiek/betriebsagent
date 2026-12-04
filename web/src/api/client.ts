@@ -306,6 +306,107 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token
 }
 
+/** Dashboard (decision 0040): only counts, times and codes, never content. */
+export interface CaseCount {
+  task: string
+  status: CaseStatus
+  count: number
+}
+
+export interface Problem {
+  kind: string
+  code: string | null
+  count: number
+}
+
+export interface DayCosts {
+  /** null: some calls have neither a price nor tokens */
+  estimated_usd: string | null
+  limit_usd: string | null
+  mode: 'disabled' | 'scripted' | 'bedrock'
+}
+
+export interface Overview {
+  cases: CaseCount[]
+  open_approvals: number
+  problems: Problem[]
+  problem_hours: number
+  /** Only for management. */
+  costs: DayCosts | null
+}
+
+export interface SourceStatus {
+  source: string
+  last_run_at: string | null
+  last_success_at: string | null
+  code: string | null
+  documents: number
+  updated: number | null
+  deleted: number | null
+  failed: number | null
+}
+
+export interface PipelineStatus {
+  system: string
+  direction: 'read' | 'write'
+  last_run_at: string
+  code: string
+  duration_ms: number
+  last_ok_at: string | null
+  last_error_at: string | null
+  last_error_code: string | null
+  failures: number
+  failures_since: string | null
+}
+
+/** Benchmark (decision 0041): runs of the test sets, started on the command line. */
+export type TestSet = 'wissen' | 'werkzeuge' | 'rechnungen' | 'telefon'
+
+export interface BenchmarkRun {
+  id: string
+  test_set: TestSet
+  model: string
+  task: string
+  prompt_version: string
+  judge_model: string | null
+  status: 'running' | 'completed' | 'cost_limit' | 'failed'
+  code: string | null
+  started_at: string
+  finished_at: string | null
+  cases_total: number
+  cases_done: number
+  max_usd: string | null
+  eur_per_usd: string | null
+  quality_pct: string | null
+  tool_success_pct: string | null
+  latency_p50_ms: number | null
+  latency_p95_ms: number | null
+  cost_per_case_eur: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: string | null
+  judge_cost_usd: string | null
+}
+
+export interface BenchmarkResult {
+  case_id: string
+  ok: boolean
+  score: string
+  outcome: string
+  code: string
+  detail: string | null
+  latency_ms: number
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: string | null
+  /** The answer to a fictional test question, for the sample by hand. */
+  answer: string | null
+}
+
+export interface BenchmarkRunDetail extends BenchmarkRun {
+  results: BenchmarkResult[]
+}
+
 async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -380,6 +481,11 @@ export const api = {
       text,
     }),
   slackLink: () => request<SlackLink>('/api/slack/link'),
+  overview: () => request<Overview>('/api/overview'),
+  knowledgeStatus: () => request<SourceStatus[]>('/api/knowledge/status'),
+  pipelines: () => request<PipelineStatus[]>('/api/pipelines'),
+  benchmarkRuns: () => request<BenchmarkRun[]>('/api/benchmark/runs'),
+  benchmarkRun: (id: string) => request<BenchmarkRunDetail>(`/api/benchmark/runs/${encodeURIComponent(id)}`),
   slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
   slackUnlink: () => request<SlackLink>('/api/slack/unlink', 'POST'),
 }

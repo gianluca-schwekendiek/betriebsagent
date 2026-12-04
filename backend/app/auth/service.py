@@ -187,6 +187,18 @@ class AuthService:
                 )
             return _session_info(row)
 
+    async def check_session(self, token: str) -> SessionInfo | None:
+        """Like get_session, but never extends the session: an open live connection alone must
+        not keep anyone signed in (decision 0040)."""
+        now = _now()
+        async with self._db.transaction() as s:
+            row = await s.scalar(
+                select(UserSession).where(UserSession.token_hash == _sha256(token))
+            )
+            if row is None or row.idle_expires_at <= now or row.absolute_expires_at <= now:
+                return None
+            return _session_info(row)
+
     async def end_session(self, token: str) -> None:
         async with self._db.transaction() as s:
             await s.execute(delete(UserSession).where(UserSession.token_hash == _sha256(token)))

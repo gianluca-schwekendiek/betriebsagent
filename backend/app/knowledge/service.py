@@ -28,6 +28,7 @@ from app.knowledge.types import (
     Reader,
     SearchHit,
     SourceDocument,
+    SourceStatus,
     SyncReport,
 )
 
@@ -159,10 +160,19 @@ class KnowledgeService:
                     )
                 )
 
-    async def _save_state(self, source: str, cursor: str | None, code: str | None) -> None:
+    async def _save_state(
+        self, source: str, cursor: str | None, code: str | None, report: SyncReport | None = None
+    ) -> None:
         async with self._db.transaction() as s:
             now: datetime = (await s.execute(select(func.now()))).scalar_one()
-            values = {"cursor": cursor, "last_run_at": now, "code": code}
+            values: dict[str, object] = {
+                "cursor": cursor,
+                "last_run_at": now,
+                "code": code,
+                "last_updated": report.updated if report else None,
+                "last_deleted": report.deleted if report else None,
+                "last_failed": report.failed if report else None,
+            }
             if code is None:
                 values["last_success_at"] = now
             statement = insert(SyncState).values(source=source, **values)
@@ -205,8 +215,36 @@ class KnowledgeService:
             await self._remove(name, removed)
             # With failures, the cursor stays, so the next run tries the same changes again.
             next_cursor = changes.cursor if failed == 0 else cursor
-            await self._save_state(name, next_cursor, "fetch_failed" if failed else None)
-            return SyncReport(source=name, updated=updated, deleted=len(removed), failed=failed)
+            report = SyncReport(source=name, updated=updated, deleted=len(removed), failed=failed)
+            await self._save_state(name, next_cursor, "fetch_failed" if failed else None, report)
+            return report
+
+    async def source_status(self) -> list[SourceStatus]:
+        """The state of every source that has run, with its number of documents (dashboard)."""
+        documents = (
+            select(Document.source, func.count().label("documents"))
+            .group_by(Document.source)
+            .subquery()
+        )
+        async with self._db.transaction() as s:
+            rows = await s.execute(
+                select(SyncState, func.coalesce(documents.c.documents, 0))
+                .outerjoin(documents, documents.c.source == SyncState.source)
+                .order_by(SyncState.source)
+            )
+            return [
+                SourceStatus(
+                    source=state.source,
+                    last_run_at=state.last_run_at,
+                    last_success_at=state.last_success_at,
+                    code=state.code,
+                    documents=int(count),
+                    updated=state.last_updated,
+                    deleted=state.last_deleted,
+                    failed=state.last_failed,
+                )
+                for state, count in rows
+            ]
 
     # ----- embeddings ---------------------------------------------------------------
 

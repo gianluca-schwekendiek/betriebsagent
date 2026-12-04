@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
+Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
 
 ## Meilensteine
 
@@ -12,8 +12,8 @@ Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
-| 7 | Telefon | umgesetzt auf `m7-phone`; auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), der echte Testanruf folgt mit dem sipgate-Zugang; Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz) | siehe „Nachweis Meilenstein 7“ |
-| 8 | Dashboard und Benchmark | offen | – |
+| 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
+| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; echte Läufe am 04.12.2026 mit Haiku 4.5, Nova 2 Lite und Nova Pro, der Vergleich steht im Dashboard; von dir am 04.12.2026 im Browser abgenommen | siehe „Nachweis Meilenstein 8“ |
 | 9 | Betrieb | offen | – |
 
 ## Nachweis Meilenstein 1
@@ -350,17 +350,57 @@ Alle auf Commit `52f417e`, Stand nach dem Review.
 | Gegenproben | Fehler absichtlich eingebaut, danach zurückgesetzt | jeweils mindestens ein Test rot: Sperre der Einwilligung entfernt (4), `external=False` für `phone` (1), ein zusätzliches Tool (2), Bereinigung des Sprechtexts aus (10); nach dem Review: Antworten früherer Fragen gesprochen (1), „nichts“ hebt das Ja nicht auf (1), Anruf vor dem Gespräch gelöscht (1), nationale Schreibweise nicht vereinheitlicht (1) |
 | Header im Listener | lokal mit dem Caddy-Image: `request_header -Tailscale-*` | `Tailscale-User-Login`, `-Name` und `-Funnel-Request` sind entfernt, andere Header und `Host` bleiben |
 | Review des Branches | unabhängige Prüfung, nur lesend | nichts Kritisches. Behoben, jeweils mit Test: „Ja, aber speichern Sie nichts“ galt als Einwilligung; Antworten früherer Fragen wurden bei der nächsten Frage gesprochen; `0151 …` fand Anrufer nicht; die Löschfrist löschte den HMAC vor den Inhalten; die Wartezeit zählte zu spät; der Rückbau ließ Freigaben stehen. Offene Punkte stehen in 0038 |
+| CI auf GitHub | PR #9 auf `bb2cef9` (Lauf 47264936515), dann Push des Merge-Commits `b099d6c` am 04.12.2026 (Lauf 47267201012) | beide grün. Lauf 47267201012: „Lint, type check, tests, images“ pass (18:30 Min.; gVisor `release-20261123.2` mit SHA-512 geprüft und als Runtime `runsc` eingetragen; 11 von 11 Contracts, mypy ohne Befund in 207 Dateien, pytest 922, Vitest 106; Selbsttest des Runners unter gVisor in allen Punkten ok, auch `ok: gVisor`; e2e 71 passed mit dem Runner unter `runsc`; Neustart-Test: `T-5107` genau einmal, Verlauf vollständig; Wissens-Test: erster Sync 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht, eine Rolle ohne Recht findet nichts), „No AI attribution“ pass |
 
 Nicht geprüft:
 - ein echter Anruf über sipgate: Header-Name, `configure_transcription`, deutsche Spracherkennung, Auflegen nach der Ansage, Weiterleitung, Format unterdrückter Nummern
 - die Aufgabe `phone` mit Bedrock
 - die PowerShell-Fassung der Prüfung von außen in `docs/PHONE.md`
 
+## Nachweis Meilenstein 8
+
+Abnahmekriterium laut Plan: Der Modellvergleich steht im Dashboard. Belegt mit echten Läufen am 04.12.2026: alle vier Testsätze mit Haiku 4.5, Nova 2 Lite und Nova Pro, alle Läufe vollständig; die Zahlen stehen in Entscheidung 0041 und auf der Seite **Benchmark**. Sonnet 5.5 fehlt, weil AWS das Kontingent noch nicht freigegeben hat. Am 04.12.2026 von dir im Browser abgenommen. Umsetzung nach den Entscheidungen 0040 (Dashboard und Live-Daten) und 0041 (Benchmark).
+
+### Prüfungen (04.12.2026)
+
+E2E, `dev check` und die Gegenproben auf dem Stand nach dem Review (`7dc058c`); Neustart- und Wissens-Test davor auf `4133681`, seitdem keine Änderung an Abläufen, Freigaben oder Wissen.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (224 Dateien); pytest 974 passed; Vitest 118 passed (Endstand `d73aa30`) |
+| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 78 passed (zuletzt auf `6da83b5`), davon 7 neu: Übersicht und Seiten der Leitung über Caddy; Live-Verbindung meldet einen neuen Vorgang; ohne Sitzung, mit fremder Herkunft oder unbekannter Sitzung 403 beim Aufbau; Mitarbeiter bekommen 403 für Wissen und Pipelines; ein Lauf mit dem Testmodell über alle vier Testsätze landet vollständig in `/api/benchmark/runs` |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 11 Befehle mit Exit 0; `T-5101` genau einmal, Verlauf vollständig |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; erster Abgleich 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht, eine Rolle ohne Recht findet nichts. Ein erster Versuch aus Git Bash scheiterte, weil Git Bash `/knowledge-test/…` in einen Windows-Pfad umwandelte; in PowerShell passiert das nicht |
+| Gegenproben | Fehler absichtlich eingebaut, danach zurückgesetzt | jeweils mindestens ein Test rot: Bereichsfilter der Übersicht entfernt (1), Live-Verbindung ohne Sitzung angenommen (2), Benchmark ohne Kostengrenze (1), Bedrock-Lauf ohne `--yes` (1) |
+| Neue Pakete | `docker compose run --rm dev lock` | `uv.lock`: nur `websockets` 17.4 dazu; `web/package-lock.json`: nur `chart.js`, `@kurkle/color`, `react-chartjs-2`, jeweils mit Hash |
+| Uvicorn | im Container `api` | `AutoWebSocketsProtocol` vorher `None`; jetzt läuft `websockets_sansio_impl` |
+| Review des Branches | unabhängige Prüfung, nur lesend | Rechte, WebSocket-Aufbau, Migrationen und Modulgrenzen ohne Befund. Behoben, jeweils mit Test: Das Aufzeichnen des Pipeline-Status lag im zeitbegrenzten Schreibpfad, ein langsamer Pool hätte ein angelegtes Ticket als „unklar“ melden können; ein fehlgeschlagener Aufruf ließ einen Fall für die Kostengrenze mit 0 zählen; ein mit Strg+C abgebrochener Lauf galt als abgeschlossen; die Latenz enthielt das Prüfmodell; ein Lauf mit dem Testmodell konnte ohne `--yes` Bedrock-Embeddings nutzen; der Vergleich zeigte Teilläufe; das Fehlerfenster der Pipelines hing am ersten statt am letzten Fehler; die Zahl der wartenden Freigaben war auf 200 begrenzt und zählte Ausführungen mit; „nicht gefunden“ zählte als Fehler |
+
+### Echte Läufe mit Bedrock (04.12.2026)
+
+Mit deiner Freigabe: Kurs 0,9236 EUR je USD (EZB vom 03.12.2026), Grenze 1,50 USD je Lauf, Wissenssuche mit Titan (vorher 5 fehlende Embeddings erzeugt). Befehl und Einrichtung in `docs/BEDROCK.md`, Abschnitt 8.
+
+| Schritt | Ergebnis |
+| --- | --- |
+| Abos | Sonnet 5.5, Opus 5.5 und Cohere Embed v4 per `CreateFoundationModelAgreement` abgeschlossen, nur nach Verbrauch abgerechnet; nach etwa 60 s `AVAILABLE` |
+| Erster Lauf | Sonnet 5.5 und das Prüfmodell Opus 5.5 abgelehnt; nach 34 Wissensfragen von Haiku 4.5 abgebrochen (0,22 USD), als abgebrochen gespeichert |
+| Ursache, je ein Aufruf mit 1 Token | IAM erlaubte nur die genannten Modelle. Nach deiner Ergänzung der Richtlinie: Nova 2 Lite, Nova Pro und Cohere gehen; Sonnet 5.5, Opus 5.5 und Haiku 5.5 melden `not available for this account` (Kontingent 0) |
+| Prüfmodell | Nova Pro statt Opus 5.5 (deine Entscheidung P3), zugleich viertes Modell im Vergleich; Stichprobe von 6 Bewertungen von Hand: alle nachvollziehbar |
+| Läufe | 4 Testsätze mit Haiku 4.5, Nova 2 Lite und Nova Pro, alle vollständig. Am besten: Haiku 4.5 (Wissen 98,0 %, Tool-Aufgaben 93,3 %, Rechnungen 99,5 %, Telefon 100 %); am günstigsten: Nova 2 Lite (etwa ein Drittel der Kosten je Fall, Wissen 88,0 %, Telefon 80,0 %) |
+| Befund | Nova Pro schreibt in 15 von 50 Wissens- und 2 von 15 Telefonantworten `<thinking>…</thinking>` in den Text |
+| Embeddings | Cohere Embed v4: hybrid 18/20, wie das lokale Modell, vor Titan (16/20) |
+| Behoben, mit Test | Die Bewertung zählte abgelehnte Aufrufe als richtige Übergabe (der abgelehnte Sonnet-Lauf zeigte so 24 %). Ein Lauf aus einer Gegenprobe war in der App-Datenbank gelandet, ohne Modellaufruf; gelöscht |
+| Kosten | 1,54 USD getestete Modelle, 0,09 USD Prüfmodell, wenige Cent für Embeddings und Prüfaufrufe |
+
+Nicht geprüft:
+- `wss:` unter `connect-src 'self'` in anderen Browsern als deinem (die Seiten selbst hast du bei der Abnahme gesehen)
+- die Bedienung am Handy
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
-- Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
+- Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).
 - Markdown: Der Web-Chat zeigt Antworten seit dem 02.12.2026 formatiert (Entscheidung 0035). Slack und die Vorgangsseite zeigen weiter reinen Text, die Sternchen bleiben dort sichtbar.
 - Prompt für `triage`: Ein Kommentartext, der wie eine Notiz über einen Test klingt, führt noch zu einer Rückfrage (Annahme, siehe Nachweis Meilenstein 5).
@@ -396,6 +436,15 @@ Nicht geprüft:
     - Bei vielen gleichzeitigen Anrufen reicht der Datenbank-Pool nicht.
     - Wiederholt sipgate ein Ereignis, wird daraus eine neue Frage.
     - Nationale Nummern gelten als deutsche.
+
+- Benchmark (Entscheidung 0041):
+  - **Sonnet 5.5 und Opus 5.5:** Kontingent bei AWS beantragen (Service Quotas, Frankfurt); danach Sonnet 5.5 messen. Abo und Rechte stehen.
+  - Haiku 5.5: Kontingent weiter 0.
+  - Welches Modell welche Aufgabe übernimmt, entscheidest du anhand der Läufe; Nova Pro bräuchte vorher ein Entfernen der `<thinking>`-Blöcke.
+  - Embedding-Modell: Cohere Embed v4 und das lokale Modell liegen gleichauf vor Titan; die Entscheidung (0029) steht aus.
+  - Telefon nur als Text; Hörtest, Stimmen und Spracherkennung folgen mit dem echten Anruf.
+  - Aus dem Review, nicht behoben: Nach dem Ende der Sitzung (4401) baut die Seite erst nach der nächsten Eingabe neu auf; keine Grenze je Nutzer für Live-Verbindungen (100 je Prozess); die Aufzeichnung der Pipelines ist je Prozess global.
+  - Beobachtung der Subagents beim Schreiben der Testsätze, nicht behoben (außerhalb von M8): In `backend/tests/invoice_samples.py` hat `DUPLICATE` (PO-4006) „Kopierpapier A4“ zu 3,10 €, der Seed-Beleg D-6006 „Kopierpapier A3“ zu 6,50 €.
 
 ## Entscheidungen
 
