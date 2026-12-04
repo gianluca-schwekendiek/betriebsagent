@@ -130,6 +130,31 @@ jobs:
           # --no-deps: otherwise, seed-mocks would reset the restored mock systems.
           docker compose up -d --wait --no-deps postgres sandbox mocks n8n api caddy
           phase verify
+      - name: Server configuration on localhost (compose.prod.yml)
+        # Fresh volumes; Caddy takes its internal CA for localhost instead of Let's Encrypt.
+        env:
+          COMPOSE_FILE: docker-compose.yml:compose.prod.yml
+          SITE_ADDRESS: localhost
+          AGENT_DAILY_COST_LIMIT_USD: "1"
+          BACKUP_REPOSITORY: /repository
+        run: |
+          docker compose down -v
+          docker compose up -d --wait --wait-timeout 300
+          docker compose run --rm --no-deps -T --entrypoint python e2e - <<'EOF'
+          import ssl, httpx2
+          ca = ssl.create_default_context(cafile="/caddy-data/caddy/pki/authorities/local/root.crt")
+          with httpx2.Client(base_url="https://localhost", verify=ca) as http:
+              ready = http.get("/api/health/ready")
+              assert ready.status_code == 200, ready.status_code
+              assert ready.headers["strict-transport-security"] == "max-age=31536000"
+              assert http.get("/api/docs").status_code == 404
+              assert http.get("http://localhost/", follow_redirects=False).status_code == 308
+          print("server configuration: HTTPS, HSTS, redirect, no API docs")
+          EOF
+          # No test users in production; the runner refuses to work without gVisor.
+          docker compose exec -T api python -m app.auth.cli test-logins && exit 1 || test $? -eq 2
+          docker compose config --services | grep -qx seed-test-users && exit 1
+          docker compose exec -T sandbox python -m sandbox_runner.selfcheck
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color
@@ -137,3 +162,40 @@ jobs:
         if: always()
         run: docker compose --profile tools down -v
 
+  # Images for the server (decision 0042): only on main and only after all checks, for arm64 on a
+  # native runner, tagged with the commit. Deploying stays a person's step (ops/server/deploy.sh).
+  images:
+    name: Server images (arm64)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          prefix="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/business-agent"
+          echo "IMAGE_PREFIX=$prefix" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=$GITHUB_SHA" >> "$GITHUB_ENV"
+          IMAGE_PREFIX="$prefix" IMAGE_TAG="$GITHUB_SHA" docker compose build api mocks sandbox caddy
+      - name: Smoke test on arm64 (the images start their programs)
+        run: |
+          docker run --rm --entrypoint aws_signing_helper "$IMAGE_PREFIX/api:$IMAGE_TAG" version
+          docker run --rm --entrypoint python "$IMAGE_PREFIX/api:$IMAGE_TAG" -c "import app.api.interface"
+          docker run --rm --entrypoint python "$IMAGE_PREFIX/mocks:$IMAGE_TAG" -c "import mock_systems.main"
+          docker run --rm --entrypoint python "$IMAGE_PREFIX/sandbox:$IMAGE_TAG" -c "import sandbox_runner.main"
+          docker run --rm "$IMAGE_PREFIX/caddy:$IMAGE_TAG" caddy validate --config /etc/caddy/Caddyfile
+      - name: Push to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker compose push api mocks sandbox caddy
+          docker logout ghcr.io

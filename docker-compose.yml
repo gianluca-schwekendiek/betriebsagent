@@ -10,6 +10,8 @@ x-backend-env: &backend-env
   DB_USER: app
   WORKFLOW_DB_NAME: business_agent_dbos
 
+# Images: locally built as business-agent/<name>:local; on the server pulled from GHCR, with
+# IMAGE_PREFIX=ghcr.io/<owner>/business-agent and the commit as IMAGE_TAG (ops/server/deploy.sh).
 x-api-build: &api-build
   context: .
   dockerfile: backend/Dockerfile
@@ -78,7 +80,7 @@ x-n8n-env: &n8n-env
 
 services:
   init-secrets:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     user: "0:0"
     command: ["python", "/ops/init_secrets.py", "/run/secrets", "/run/owner-secrets"]
@@ -128,7 +130,7 @@ services:
     restart: "no"
 
   migrate:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     command: ["alembic", "-c", "pyproject.toml", "upgrade", "head"]
     environment: *backend-env
@@ -143,7 +145,7 @@ services:
 
   # DBOS manages its own schema; the API only checks it at startup.
   migrate-workflows:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     command: ["python", "-m", "app.workflows.cli", "migrate"]
     environment: *backend-env
@@ -156,7 +158,7 @@ services:
     restart: "no"
 
   seed-test-users:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     command: ["python", "-m", "app.auth.cli", "seed-test-users"]
     environment: *backend-env
@@ -168,7 +170,7 @@ services:
     restart: "no"
 
   api:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     <<: *hardened
     environment:
@@ -252,7 +254,7 @@ services:
   # SANDBOX_RUNTIME=runsc in CI and on the server (gVisor); locally runc, WITHOUT gVisor: only for
   # test data. It exits after every job and Docker starts it again with a fresh sandbox.
   sandbox:
-    image: business-agent/sandbox:local
+    image: ${IMAGE_PREFIX:-business-agent}/sandbox:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -275,7 +277,7 @@ services:
     stop_grace_period: 5s
 
   seed-mocks:
-    image: business-agent/mocks:local
+    image: ${IMAGE_PREFIX:-business-agent}/mocks:${IMAGE_TAG:-local}
     build: *mocks-build
     command: ["python", "-m", "mock_systems.seed"]
     volumes:
@@ -286,7 +288,7 @@ services:
     restart: "no"
 
   mocks:
-    image: business-agent/mocks:local
+    image: ${IMAGE_PREFIX:-business-agent}/mocks:${IMAGE_TAG:-local}
     build: *mocks-build
     <<: *hardened
     # No published port: only reachable inside the compose network.
@@ -353,7 +355,7 @@ services:
     restart: unless-stopped
 
   caddy:
-    image: business-agent/caddy:local
+    image: ${IMAGE_PREFIX:-business-agent}/caddy:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: ops/caddy/Dockerfile
@@ -408,7 +410,7 @@ services:
 
   # Hidden input of the Bedrock API key, for people only: docker compose run --rm bedrock-key
   bedrock-key:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     profiles: ["tools"]
     user: "0:0"
@@ -423,7 +425,7 @@ services:
   # The server's identity for IAM Roles Anywhere (decision 0045), for people only:
   # docker compose run --rm aws-identity init --name <name> | renew | configure ... | status
   aws-identity:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     profiles: ["tools"]
     user: "0:0"
@@ -439,7 +441,7 @@ services:
 
   # Hidden input of the Slack tokens, for people only: docker compose run --rm slack-key
   slack-key:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     profiles: ["tools"]
     user: "0:0"
@@ -454,7 +456,7 @@ services:
   # Creates the shared secret of the sipgate webhook and shows it once, for people only:
   # docker compose run --rm sipgate-key
   sipgate-key:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     profiles: ["tools"]
     user: "0:0"
@@ -469,7 +471,7 @@ services:
   # Hidden input of the Tailscale auth key of the phone tunnel, for people only:
   # docker compose run --rm tailscale-key
   tailscale-key:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     profiles: ["tools"]
     user: "0:0"
@@ -562,7 +564,7 @@ services:
     restart: "no"
 
   restore-approvals:
-    image: business-agent/api:local
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     profiles: ["ops"]
     command: ["python", "-m", "app.approvals.cli", "after-restore"]

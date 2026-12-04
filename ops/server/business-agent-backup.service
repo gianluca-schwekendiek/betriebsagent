@@ -1,0 +1,12 @@
+# Daily backup (decision 0043); started by business-agent-backup.timer.
+[Unit]
+Description=Backup of the business agent to the Storage Box
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/business-agent
+ExecStart=/bin/sh /opt/business-agent/ops/server/backup.sh
+TimeoutStartSec=2h

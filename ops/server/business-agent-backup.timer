@@ -1,0 +1,11 @@
+# Every night; a run missed while the server was off follows at the next start.
+[Unit]
+Description=Daily backup of the business agent
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
