@@ -30,7 +30,7 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · setzt das Benchmark-
   - Sucht die App mit Bedrock-Embeddings, braucht auch ein Lauf mit dem Testmodell `--yes`.
   - Ein Lauf schreibt keinen Vorgang, keine Freigabe und nichts nach außen. Seine Kosten zählen nicht zur Tagesgrenze der App (0032).
 - **Prüfmodell** (C1): Es bekommt Frage, Musterantwort und Antwort als Daten mit Markierungen und antwortet nach festem Schema. Für Prüfungen ohne Modell gibt es feste Regeln (`scripted`): Zahlen der Musterantwort, oder eine Ablehnung.
-- **Seite „Benchmark“**, nur Leitung: Je Testsatz zeigt sie den neuesten vollständigen Lauf jedes Modells, als Diagramm und als Tabelle. Läufe, die an ihrer Kostengrenze endeten, vergleicht sie nicht, listet sie aber mit allen anderen Läufen. Jeder Lauf hat eine Seite mit allen Fällen und den Antworten. Für die Diagramme gibt es zwei neue Pakete (D2), Chart.js 4.6.2 und react-chartjs-2 6.0.0, beide MIT, zusammen 3 npm-Pakete. Recharts hätte 38 mitgebracht.
+- **Seite „Benchmark“**, nur Leitung: Je Testsatz zeigt sie den neuesten vollständigen Lauf jedes Modells, als Diagramm und als Tabelle. Läufe, die an ihrer Kostengrenze endeten, und Läufe mit dem Testmodell vergleicht sie nicht, listet sie aber mit allen anderen Läufen. Jeder Lauf hat eine Seite mit allen Fällen und den Antworten. Für die Diagramme gibt es zwei neue Pakete (D2), Chart.js 4.6.2 und react-chartjs-2 6.0.0, beide MIT, zusammen 3 npm-Pakete. Recharts hätte 38 mitgebracht.
 - **Modelle** (E, von dir bestätigt):
   - stark: Claude Sonnet 5.5 (`eu.anthropic.claude-sonnet-5-5`)
   - schnell: Claude Haiku 4.5 (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`)
