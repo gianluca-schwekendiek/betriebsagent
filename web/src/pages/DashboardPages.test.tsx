@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Overview, PipelineStatus, SourceStatus } from '../api/client'
 import { renderApp } from '../test/app'
+import { costSummary } from '../work/costs'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -109,3 +110,22 @@ it('shows the refusal of the server instead of the pages for other roles', async
   expect(await screen.findByText('Keine Berechtigung.')).toBeInTheDocument()
 })
 
+it('sums the model calls of a case and names those without costs', () => {
+  const call = {
+    id: 'e',
+    kind: 'model.called',
+    actor: 'agent',
+    actor_name: null,
+    code: 'ok',
+    tool: null,
+    model: 'm',
+    created_at: '2026-12-04T10:00:00Z',
+  } as const
+  expect(costSummary([])).toBeNull()
+  expect(
+    costSummary([
+      { ...call, duration_ms: 100, input_tokens: 10, output_tokens: 5, cost_usd: '0.001' },
+      { ...call, duration_ms: 50, input_tokens: null, output_tokens: null, cost_usd: null },
+    ]),
+  ).toBe('2 Modellaufrufe · geschätzt 0.001000 USD · 15 Tokens · 150 ms · 1 ohne Kostenangabe')
+})
