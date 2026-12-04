@@ -416,7 +416,11 @@ Umgesetzt nach den Entscheidungen 0042 (Betrieb und Deploy), 0043 (Backup), 0044
 | Härtung | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | `api`, `mocks`, `n8n` und `caddy` laufen nur lesbar, ohne Capabilities, und sind gesund; E2E 78 passed nach Schritt 3 |
 | Rollen in der Datenbank | Abfrage als Superuser | alle Schemas gehören `app_owner`; `app` hat auf `audit.case_events` nur `INSERT` und `SELECT`; `CONNECT` auf `business_agent` nur für `app_owner` und `app`, auf `n8n` nur für `n8n` |
 | AWS-Helfer | `docker compose exec -T api aws_signing_helper version` | `1.8.6` im Debian-Image, beim Bau mit SHA-256 geprüft |
-| `dev check` und E2E | `docker compose run --rm dev check`, `docker compose run --rm e2e` | Stand Schritt 5 (`939d385`): pytest 1054, Vitest 119, E2E 79 passed |
+| `dev check` und E2E | `docker compose run --rm dev check`, `docker compose run --rm e2e` | Exit 0 auf dem Stand von `291a18c`: ruff ohne Befund, 11 von 11 Contracts, oxlint 0/0, mypy ohne Befund (236 Dateien), pytest 1056 passed, Vitest 119 passed; E2E 79 passed |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen bestanden; `T-5101` genau einmal, Verlauf vollständig |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | erster Abgleich 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht; eine Rolle ohne Recht findet nichts |
+| Review des Branches | unabhängige Prüfung, nur lesend, in eigener Arbeitskopie | 8 Befunde, alle behoben (Liste unter der Tabelle) |
+| Gegenproben | Fehler absichtlich eingebaut, danach mit `git checkout` zurückgesetzt | jeweils Tests rot: Limit je IP aus (9), Rechte auf `case_events` wieder breit (2), Einrichtungscode übersprungen (4), Client-Adresse in den Zeilen von uvicorn (4), keine Größengrenze für Antworten (1), offene Freigaben nach der Wiederherstellung nicht abgebrochen (1); Wiederherstellung ohne das Volume `secrets` im Backup: n8n wird nicht gesund, der Test endet mit Exit 1 |
 
 **Wiederherstellung im Einzelnen:**
 - **Backup:** ein Snapshot mit 29 Dateien; `restic check` ohne Fehler.
@@ -430,6 +434,17 @@ Umgesetzt nach den Entscheidungen 0042 (Betrieb und Deploy), 0043 (Backup), 0044
   - Lauf 1 scheiterte erst beim Aufräumen: Die Löschung war bei unklarer Ausführung gesperrt, wie gewollt.
   - Lauf 2 scheiterte an der Frist der Klärung.
   - Beides ist behoben.
+
+**Befunde aus dem Review**, alle behoben:
+- Parallele Anmeldungen kamen an der Prüfung je Adresse vorbei. Jetzt laufen höchstens 2 gleichzeitig; mit Test und Gegenprobe.
+- Ein begonnenes Setup des zweiten Faktors ließ sich nach einem neuen Einrichtungscode noch abschließen; mit Test.
+- `deploy.sh` war nicht ausführbar.
+- Über IPv6 hätte Dockers Proxy alle Clients hinter einer Adresse versteckt. Ports werden deshalb nur über IPv4 veröffentlicht, es gibt keinen AAAA-Eintrag; ungeprüft bis zum Server.
+- Caddys feste Adresse hatte keinen reservierten Bereich; jetzt mit `ip_range`.
+- DBOS wurde nach der App gesichert. Jetzt kommt DBOS zuerst, damit DBOS nach dem Einspielen höchstens hinter der App liegt.
+- Die Wiederherstellung prüfte nicht, ob die Umgebung frisch ist, und las neuere Daten vor der Migration. Jetzt gibt es Schutzprüfungen, `restore-migrate` und den Commit in der Doku.
+- Caddy hätte bei Fehlern Client-Adressen geloggt. Jetzt filtert er sie heraus, geprüft mit einem provozierten 502.
+- Dazu, aus einer Beobachtung: Die Dumps im Klartext werden nach dem Backup vom Server gelöscht.
 
 ### Abweichungen von der Stufe A
 
