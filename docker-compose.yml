@@ -509,7 +509,8 @@ services:
       - ./ops/backup:/ops:ro
       - backup_secrets:/run/backup-secrets:ro
       - backup_local:/repository
-      - backup_staging:/backup/staging:ro
+      # Writable: after the backup, the plain dumps are removed.
+      - backup_staging:/backup/staging
       - secrets:/backup/volumes/secrets:ro
       - owner_secrets:/backup/volumes/owner_secrets:ro
       - bedrock_secrets:/backup/volumes/bedrock_secrets:ro
@@ -563,6 +564,21 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
+  # The restored schema may be older than the images: migrate before the code reads it.
+  restore-migrate:
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    build: *api-build
+    profiles: ["ops"]
+    command: ["alembic", "-c", "pyproject.toml", "upgrade", "head"]
+    environment: *backend-env
+    volumes:
+      - secrets:/run/secrets:ro
+      - owner_secrets:/run/owner-secrets:ro
+    depends_on:
+      restore-db:
+        condition: service_completed_successfully
+    restart: "no"
+
   restore-approvals:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
@@ -572,7 +588,7 @@ services:
     volumes:
       - secrets:/run/secrets:ro
     depends_on:
-      restore-db:
+      restore-migrate:
         condition: service_completed_successfully
     restart: "no"
 

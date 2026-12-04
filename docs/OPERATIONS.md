@@ -29,7 +29,10 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
 2. **Hetzner Console, Firewalls:**
    - Eine Firewall für den Server anlegen. Eingehend erlaubt sind nur TCP 22, TCP 80, TCP 443, UDP 443 und ICMP.
    - Eine Firewall auf dem Server selbst (ufw) hilft nicht: Ports, die Docker veröffentlicht, umgehen sie ([Docker-Doku](https://docs.docker.com/engine/install/ubuntu/)).
-3. **DNS:** Für `<domain>` einen A-Eintrag auf die IPv4-Adresse und einen AAAA-Eintrag auf die IPv6-Adresse des Servers setzen. Einen Eintrag für n8n gibt es nicht.
+3. **DNS:**
+   - Für `<domain>` einen A-Eintrag auf die IPv4-Adresse des Servers setzen.
+   - **Keinen AAAA-Eintrag:** Der Server nimmt nur IPv4 an. Über IPv6 würde Dockers Proxy die Adresse des Clients verdecken, und das Limit je Adresse zählte alle IPv6-Clients als einen.
+   - Einen Eintrag für n8n gibt es nicht.
 4. **Einrichtung starten:** In PowerShell kopierst du das Skript auf den Server und startest es dort:
 
    ```powershell
@@ -211,30 +214,41 @@ Dann im Browser `https://n8n.localhost:8443` öffnen. Wie lokal kommt eine Warnu
 
 ## 7. Wiederherstellung (0043)
 
-Nur in eine **frische Umgebung**: einen neuen Server nach Abschnitt 1, oder dieselbe Installation ohne ihre Volumes. Auf dem Server, als `deploy`:
+Nur in eine **frische Umgebung**: einen neuen Server nach Abschnitt 1, oder dieselbe Installation ohne die Volumes der App. `restore-files` und `restore-db` brechen ab, wenn sie Daten vorfinden. Auf dem Server, als `deploy`:
 
 1. **Vorbereiten:**
    - Repo und `.env` wie in Abschnitt 1.
    - `docker compose --profile tools run --rm backup-key password` (das Passwort von dir)
    - `backup-key host …` und `backup-key install …` wie in Abschnitt 4
-2. **Images ziehen,** ohne zu starten: `IMAGE_TAG=<commit> docker compose pull`. Das Backup und der Commit sollten zusammenpassen. `IMAGE_TAG` schreibst du in `.env`.
-3. **Einspielen:**
+2. **Code und Images:**
+   - Den Commit nehmen, der zum Backup passt oder neuer ist: `git checkout --detach <commit>`.
+   - `IMAGE_TAG=<commit>` in `.env` schreiben, dann `docker compose pull`.
+   - Migrationen laufen beim Einspielen nur vorwärts. Ein Commit, der älter ist als das Backup, geht nicht.
+3. **Auf derselben Installation zuerst die Volumes der App entfernen.** Die Volumes des Backups (`backup_secrets`, `backup_local`) bleiben:
 
    ```bash
    docker compose down
+   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets sipgate_secrets aws_ca aws_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
+   ```
+
+4. **Einspielen:**
+
+   ```bash
    docker compose --profile ops run --rm restore-files        # optional: -e RESTORE_SNAPSHOT=<ID>
    docker compose --profile ops run --rm restore-approvals
    docker compose up -d --wait --no-build
    ```
 
    - `restore-files` legt die Volumes und Dumps des Snapshots zurück; ohne Angabe nimmt es den neuesten.
-   - `restore-approvals` lädt zuerst die Dumps (`restore-db`).
-   - Danach behandelt es die Freigaben: Offene Freigaben werden abgebrochen, denn sie können nach dem Backup schon ausgeführt worden sein. Genehmigte ohne Ausführung gehen in die Klärung (Code `restored`).
-4. **Danach in der Web-Oberfläche:**
+   - `restore-approvals` lädt zuerst die Dumps (`restore-db`) und migriert sie auf den Stand des Codes (`restore-migrate`).
+   - Danach behandelt es die Freigaben:
+     - Offene Freigaben werden abgebrochen, denn sie können nach dem Backup schon ausgeführt worden sein.
+     - Genehmigte ohne Ausführung gehen in die Klärung (Code `restored`).
+5. **Danach in der Web-Oberfläche:**
    - Die Freigaben mit dem Code `restored` stehen in der Freigabe-Queue.
    - Auf ihrer Seite unter **Unklares Ergebnis klären** prüft ein Mensch im Zielsystem, ob die Aktion schon geschehen ist, und trägt das Ergebnis ein.
    - Abgebrochene Anfragen stellst du bei Bedarf neu.
-5. **Prüfen:**
+6. **Prüfen:**
    - Anmeldung und Vorgänge
    - ein neuer Vorgang mit Ticket: n8n kann seine Zugangsdaten entschlüsseln
    - `docker compose exec -T sandbox python -m sandbox_runner.selfcheck`
