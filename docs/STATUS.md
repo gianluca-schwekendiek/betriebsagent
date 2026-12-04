@@ -13,7 +13,7 @@ Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
-| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; offen: echte Läufe mit Bedrock (Abnahme) | siehe „Nachweis Meilenstein 8“ |
+| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; echte Läufe am 04.12.2026 mit Haiku 4.5, Nova 2 Lite und Nova Pro, der Vergleich steht im Dashboard; deine Abnahme offen | siehe „Nachweis Meilenstein 8“ |
 | 9 | Betrieb | offen | – |
 
 ## Nachweis Meilenstein 1
@@ -359,7 +359,7 @@ Nicht geprüft:
 
 ## Nachweis Meilenstein 8
 
-Abnahmekriterium laut Plan: Der Modellvergleich steht im Dashboard. **Noch nicht belegt:** Dafür braucht es echte Läufe mit Bedrock für die drei Modelle; sie kosten Geld und warten auf deine Freigabe. Belegt ist bisher der ganze Weg mit dem Testmodell: Befehl, Speicherung, API und Seite. Umsetzung nach den Entscheidungen 0040 (Dashboard und Live-Daten) und 0041 (Benchmark).
+Abnahmekriterium laut Plan: Der Modellvergleich steht im Dashboard. Belegt mit echten Läufen am 04.12.2026: alle vier Testsätze mit Haiku 4.5, Nova 2 Lite und Nova Pro, alle Läufe vollständig; die Zahlen stehen in Entscheidung 0041 und auf der Seite **Benchmark**. Sonnet 5.5 fehlt, weil AWS das Kontingent noch nicht freigegeben hat. Deine Abnahme im Browser steht aus. Umsetzung nach den Entscheidungen 0040 (Dashboard und Live-Daten) und 0041 (Benchmark).
 
 ### Prüfungen (04.12.2026)
 
@@ -376,8 +376,23 @@ E2E, `dev check` und die Gegenproben auf dem Stand nach dem Review (`7dc058c`); 
 | Uvicorn | im Container `api` | `AutoWebSocketsProtocol` vorher `None`; jetzt läuft `websockets_sansio_impl` |
 | Review des Branches | unabhängige Prüfung, nur lesend | Rechte, WebSocket-Aufbau, Migrationen und Modulgrenzen ohne Befund. Behoben, jeweils mit Test: Das Aufzeichnen des Pipeline-Status lag im zeitbegrenzten Schreibpfad, ein langsamer Pool hätte ein angelegtes Ticket als „unklar“ melden können; ein fehlgeschlagener Aufruf ließ einen Fall für die Kostengrenze mit 0 zählen; ein mit Strg+C abgebrochener Lauf galt als abgeschlossen; die Latenz enthielt das Prüfmodell; ein Lauf mit dem Testmodell konnte ohne `--yes` Bedrock-Embeddings nutzen; der Vergleich zeigte Teilläufe; das Fehlerfenster der Pipelines hing am ersten statt am letzten Fehler; die Zahl der wartenden Freigaben war auf 200 begrenzt und zählte Ausführungen mit; „nicht gefunden“ zählte als Fehler |
 
+### Echte Läufe mit Bedrock (04.12.2026)
+
+Mit deiner Freigabe: Kurs 0,9236 EUR je USD (EZB vom 03.12.2026), Grenze 1,50 USD je Lauf, Wissenssuche mit Titan (vorher 5 fehlende Embeddings erzeugt). Befehl und Einrichtung in `docs/BEDROCK.md`, Abschnitt 8.
+
+| Schritt | Ergebnis |
+| --- | --- |
+| Abos | Sonnet 5.5, Opus 5.5 und Cohere Embed v4 per `CreateFoundationModelAgreement` abgeschlossen, nur nach Verbrauch abgerechnet; nach etwa 60 s `AVAILABLE` |
+| Erster Lauf | Sonnet 5.5 und das Prüfmodell Opus 5.5 abgelehnt; nach 34 Wissensfragen von Haiku 4.5 abgebrochen (0,22 USD), als abgebrochen gespeichert |
+| Ursache, je ein Aufruf mit 1 Token | IAM erlaubte nur die genannten Modelle. Nach deiner Ergänzung der Richtlinie: Nova 2 Lite, Nova Pro und Cohere gehen; Sonnet 5.5, Opus 5.5 und Haiku 5.5 melden `not available for this account` (Kontingent 0) |
+| Prüfmodell | Nova Pro statt Opus 5.5 (deine Entscheidung P3), zugleich viertes Modell im Vergleich; Stichprobe von 6 Bewertungen von Hand: alle nachvollziehbar |
+| Läufe | 4 Testsätze mit Haiku 4.5, Nova 2 Lite und Nova Pro, alle vollständig. Am besten: Haiku 4.5 (Wissen 98,0 %, Tool-Aufgaben 93,3 %, Rechnungen 99,5 %, Telefon 100 %); am günstigsten: Nova 2 Lite (etwa ein Drittel der Kosten je Fall, Wissen 88,0 %, Telefon 80,0 %) |
+| Befund | Nova Pro schreibt in 15 von 50 Wissens- und 2 von 15 Telefonantworten `<thinking>…</thinking>` in den Text |
+| Embeddings | Cohere Embed v4: hybrid 18/20, wie das lokale Modell, vor Titan (16/20) |
+| Behoben, mit Test | Die Bewertung zählte abgelehnte Aufrufe als richtige Übergabe (der abgelehnte Sonnet-Lauf zeigte so 24 %). Ein Lauf aus einer Gegenprobe war in der App-Datenbank gelandet, ohne Modellaufruf; gelöscht |
+| Kosten | 1,54 USD getestete Modelle, 0,09 USD Prüfmodell, wenige Cent für Embeddings und Prüfaufrufe |
+
 Nicht geprüft:
-- echte Läufe mit Bedrock, also die Abnahme
 - die Seiten im Browser, vor allem `wss:` unter `connect-src 'self'` und die Diagramme unter der CSP
 - die Bedienung am Handy
 
@@ -423,9 +438,10 @@ Nicht geprüft:
     - Nationale Nummern gelten als deutsche.
 
 - Benchmark (Entscheidung 0041):
-  - **Vor den echten Läufen:** Die Wissenssuche nutzt den Embedder der App, lokal den Test-Embedder. Zu entscheiden ist, ob die Läufe mit Titan suchen sollen. Dazu der Kurs EUR je USD und die Grenze je Lauf.
-  - Haiku 5.5: Kontingent bei AWS weiter ungeklärt.
-  - Optional: ein Embedding-Lauf mit `eu.cohere.embed-v4:0`.
+  - **Sonnet 5.5 und Opus 5.5:** Kontingent bei AWS beantragen (Service Quotas, Frankfurt); danach Sonnet 5.5 messen. Abo und Rechte stehen.
+  - Haiku 5.5: Kontingent weiter 0.
+  - Welches Modell welche Aufgabe übernimmt, entscheidest du anhand der Läufe; Nova Pro bräuchte vorher ein Entfernen der `<thinking>`-Blöcke.
+  - Embedding-Modell: Cohere Embed v4 und das lokale Modell liegen gleichauf vor Titan; die Entscheidung (0029) steht aus.
   - Telefon nur als Text; Hörtest, Stimmen und Spracherkennung folgen mit dem echten Anruf.
   - Aus dem Review, nicht behoben: Nach dem Ende der Sitzung (4401) baut die Seite erst nach der nächsten Eingabe neu auf; keine Grenze je Nutzer für Live-Verbindungen (100 je Prozess); die Aufzeichnung der Pipelines ist je Prozess global.
   - Beobachtung der Subagents beim Schreiben der Testsätze, nicht behoben (außerhalb von M8): In `backend/tests/invoice_samples.py` hat `DUPLICATE` (PO-4006) „Kopierpapier A4“ zu 3,10 €, der Seed-Beleg D-6006 „Kopierpapier A3“ zu 6,50 €.

@@ -35,8 +35,35 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · setzt das Benchmark-
   - stark: Claude Sonnet 5.5 (`eu.anthropic.claude-sonnet-5-5`)
   - schnell: Claude Haiku 4.5 (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`)
   - günstig: Amazon Nova 2 Lite (`eu.amazon.nova-2-lite-v1:0`)
-  - Prüfmodell: Claude Opus 5.5 (`eu.anthropic.claude-opus-5-5`)
+  - Prüfmodell: Claude Opus 5.5 (`eu.anthropic.claude-opus-5-5`); am selben Tag ersetzt, siehe unten
   - Alle sind am 04.12.2026 als EU-Profil mit Zielen nur in der EU gelistet.
+
+**Änderung der Modelle am 04.12.2026** (von dir entschieden, P3):
+- Sonnet 5.5 und Opus 5.5 lehnt AWS mit `… is not available for this account` ab. Das ist ein Kontingent von 0, wie bei Haiku 5.5; Abo und Rechte stehen.
+- Prüfmodell ist deshalb Amazon Nova Pro (`eu.amazon.nova-pro-v1:0`), zugleich viertes Modell im Vergleich. Es bewertet damit auch seine eigenen Antworten; eine Stichprobe von Hand fand dabei keine falsche Bewertung.
+- Sonnet 5.5 kommt hinzu, sobald AWS das Kontingent erhöht.
+
+**Ergebnis der echten Läufe am 04.12.2026** (Kurs 0,9236 EUR je USD, Grenze 1,50 USD je Lauf, Wissenssuche mit Titan):
+
+| Testsatz | Modell | Qualität | Latenz Median / p95 | Kosten je Fall |
+| --- | --- | --- | --- | --- |
+| Wissen (50) | Haiku 4.5 | 98,0 % | 2.007 / 2.640 ms | 0,0060 EUR |
+| Wissen (50) | Nova Pro | 92,0 % | 1.668 / 2.166 ms | 0,0034 EUR |
+| Wissen (50) | Nova 2 Lite | 88,0 % | 1.467 / 2.434 ms | 0,0017 EUR |
+| Tool-Aufgaben (30) | Haiku 4.5 | 93,3 % | 1.763 / 2.564 ms | 0,0054 EUR |
+| Tool-Aufgaben (30) | Nova 2 Lite | 93,3 % | 1.343 / 2.001 ms | 0,0016 EUR |
+| Tool-Aufgaben (30) | Nova Pro | 80,0 % | 1.470 / 2.586 ms | 0,0026 EUR |
+| Rechnungen (30) | Haiku 4.5 | 99,5 % der Felder | 2.093 / 2.651 ms | 0,0053 EUR |
+| Rechnungen (30) | Nova 2 Lite | 99,3 % der Felder | 1.464 / 2.037 ms | 0,0017 EUR |
+| Rechnungen (30) | Nova Pro | 95,9 % der Felder | 2.446 / 3.450 ms | 0,0024 EUR |
+| Telefon (15, Text) | Haiku 4.5 | 100,0 % | 1.589 / 2.248 ms | 0,0036 EUR |
+| Telefon (15, Text) | Nova Pro | 86,7 % | 1.479 / 2.354 ms | 0,0018 EUR |
+| Telefon (15, Text) | Nova 2 Lite | 80,0 % | 1.279 / 1.513 ms | 0,0011 EUR |
+
+- **Befund:** Nova Pro schreibt in 15 von 50 Wissensantworten und in 2 von 15 Telefonantworten interne Überlegungen als `<thinking>…</thinking>` in den Text. Im Betrieb würden Nutzer und Anrufer sie sehen oder hören. Haiku 4.5 und Nova 2 Lite tun das nie.
+- **Embeddings** (vorhandener Befehl `embeddings`, 20 Fragen): Cohere Embed v4 (`eu.cohere.embed-v4:0`) erreicht hybrid 18/20, gleich dem lokalen Modell und vor Titan (16/20, M4). Die Kosten fehlen, weil die Preistabelle Cohere nicht kennt.
+- **Kosten** aller echten Läufe: 1,54 USD für die getesteten Modelle (darin 0,22 USD eines abgebrochenen Laufs, bei dem das Prüfmodell noch keine Rechte hatte) und 0,09 USD für das Prüfmodell, dazu wenige Cent für Embeddings und einzelne Prüfaufrufe.
+- Eine Empfehlung, welches Modell welche Aufgabe übernimmt, triffst du. Ein Wechsel braucht laut Plan diesen Lauf und danach einen Eintrag in `BEDROCK_ALLOWED_MODELS`.
 
 **Abweichungen vom Plan:**
 - Telefon nur als Text. Hörtest, Vergleich der Stimmen und Spracherkennung brauchen sipgate und folgen mit dem echten Anruf.

@@ -301,6 +301,26 @@ Embeddings kommen von Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) 
 5. **Eine Frage im Browser** als `mitarbeiter@beispiel.test`, zum Beispiel: *„Bis zu welchem Betrag darf der Support selbst etwas gutschreiben?“* Die Antwort muss eine Quelle aus `support/kulanzregeln.pdf` nennen. Dass andere Rollen sie nicht finden, prüft der Wissens-Test ohne Modell (`CLAUDE.md`).
 6. **Zurück** wie in Abschnitt 5, Schritt 4. Die Titan-Embeddings bleiben im Index; im Modus `scripted` nutzt die Suche wieder die Testvektoren.
 
+## 8. Benchmark der Modelle (Meilenstein 8, erst nach deiner Freigabe)
+
+Der Benchmark (Entscheidung 0041) ruft Modelle auf, die nicht in `BEDROCK_ALLOWED_MODELS` stehen müssen. Am 04.12.2026 eingerichtet und getestet:
+
+1. **Abo** für jedes Modell eines Drittanbieters (Anthropic, Cohere). Amazon-Modelle wie Nova und Titan brauchen keines. Den Status zeigt `GetFoundationModelAvailability` ohne Modellaufruf. Abgeschlossen am 04.12.2026 mit deiner Freigabe: Claude Sonnet 5.5, Claude Opus 5.5, Cohere Embed v4. Alle werden nur nach Verbrauch abgerechnet; nach etwa 60 s standen sie auf `AVAILABLE`.
+2. **Rechte:** Die Richtlinie `bedrock-haiku-eu-test` erlaubt nur ausdrücklich genannte Modelle. Für den Benchmark hat sie zwei Blöcke nach demselben Muster wie für Haiku:
+   - `InvokeBenchmarkEuProfiles` erlaubt die EU-Profile.
+   - `InvokeBenchmarkModelsOnlyThroughEuProfiles` erlaubt die Modelle dahinter in den sechs EU-Regionen, nur über diese Profile.
+   - Enthalten sind Sonnet 5.5, Opus 5.5, Nova 2 Lite, Nova Pro und Cohere Embed v4.
+   - Die Richtlinie liegt damit bei 6.021 von 6.144 Zeichen. Weitere Modelle brauchen eine zweite Richtlinie.
+   - Eine Änderung wirkte erst nach einigen Minuten; bis dahin kam weiter `no identity-based policy allows`.
+3. **Kontingent:** Meldet AWS `… is not available for this account`, steht das Kontingent auf 0 (siehe „Bekannte Hürden“). Am 04.12.2026 betraf das Sonnet 5.5, Opus 5.5 und weiter Haiku 5.5.
+4. **Lauf**, in PowerShell im Projektordner. Ohne `--yes` zeigt der Befehl nur die Schätzung. Die Modell-Liste und der Modus gelten nur für diesen einen Befehl, `api` läuft weiter mit dem Testmodell:
+
+   ```powershell
+   docker compose exec -e AGENT_MODEL_MODE=bedrock -e BENCHMARK_MODELS=<Modelle> api python -m app.benchmark.cli run --set all --models <Modelle> --judge <Modell> --max-usd 1.50 --eur-per-usd <Kurs>
+   ```
+
+   Vor Läufen mit Wissenssuche erzeugt der Befehl die fehlenden Titan-Embeddings.
+
 ## Bekannte Hürden
 
 Aus dem Test am 02.12.2026. Jeder Modellaufruf braucht eine eigene Freigabe; bei einem Fehler zuerst die Ursache klären.
