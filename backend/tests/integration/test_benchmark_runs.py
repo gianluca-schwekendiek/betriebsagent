@@ -1,5 +1,6 @@
 """Benchmark runs against Postgres: stored case by case, figures, cost limit and failures."""
 
+import asyncio
 import json
 from collections.abc import Sequence
 from decimal import Decimal
@@ -37,8 +38,12 @@ STEP = AgentStep(
 class FakeClient:
     """Answers every question with the same text; callers are handed over."""
 
-    def __init__(self, *, broken: bool = False) -> None:
+    def __init__(
+        self, *, broken: bool = False, cancel: bool = False, throttled: bool = False
+    ) -> None:
         self.broken = broken
+        self.cancel = cancel
+        self.throttled = throttled
         self.seen: list[tuple[AgentTask, AgentAccess]] = []
 
     async def run(
@@ -52,8 +57,13 @@ class FakeClient:
         del request, history
         if self.broken:
             raise RuntimeError("model gone")
+        if self.cancel:
+            raise asyncio.CancelledError
         self.seen.append((task, access))
         await record(STEP)
+        if self.throttled:
+            # A refused call: no tokens, no price, and it costs nothing.
+            await record(AgentStep(kind="model", code="throttled", duration_ms=1, model="fake"))
         if access.external:
             return AgentResult(outcome="needs_human", code="agent_handover", model="fake")
         return AgentResult(outcome="answer", code="ok", model="fake", text="Binnen 14 Tagen.")
@@ -179,3 +189,33 @@ async def test_a_failing_run_is_marked_and_the_error_raised(
         )
     (run,) = await BenchmarkStore(database).list_runs()
     assert (run.status, run.code, run.cases_done) == ("failed", "RuntimeError", 0)
+
+
+async def test_a_failed_call_does_not_hide_the_costs_of_a_case(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    info = await _runner(database, migrated, FakeClient(throttled=True)).run(
+        "wissen",
+        "scripted",
+        judge_model=None,
+        max_usd=Decimal("0.0015"),
+        eur_per_usd=None,
+        folder=_files(tmp_path),
+    )
+    assert (info.status, info.cases_done, info.cost_usd) == ("cost_limit", 2, Decimal("0.002"))
+
+
+async def test_an_interrupted_run_is_never_marked_complete(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    with pytest.raises(asyncio.CancelledError):
+        await _runner(database, migrated, FakeClient(cancel=True)).run(
+            "wissen",
+            "scripted",
+            judge_model=None,
+            max_usd=None,
+            eur_per_usd=None,
+            folder=_files(tmp_path),
+        )
+    (run,) = await BenchmarkStore(database).list_runs()
+    assert (run.status, run.code, run.cases_done) == ("failed", "interrupted", 0)

@@ -58,6 +58,7 @@ const RUNS: BenchmarkRun[] = [
   run({ id: 'r2', model: 'eu.amazon.nova-2-lite-v1:0', quality_pct: '62.0', cost_per_case_eur: '0.000500' }),
   run({ id: 'r3', model: 'eu.anthropic.claude-haiku-4-5-20251001-v1:0', status: 'running', quality_pct: null }),
   run({ id: 'r4', test_set: 'werkzeuge', model: 'scripted', status: 'failed', code: 'RuntimeError' }),
+  run({ id: 'r5', test_set: 'werkzeuge', model: 'scripted', status: 'cost_limit', cases_done: 12 }),
 ]
 
 it('compares only the newest finished run of each model', () => {
@@ -80,7 +81,8 @@ it('shows the comparison per test set with charts, a table and all runs', async 
   const tools = screen.getByRole('heading', { name: /Tool-Aufgaben/ }).closest('section') as HTMLElement
   expect(within(tools).getByText('Noch kein abgeschlossener Lauf.')).toBeInTheDocument()
   const all = screen.getByRole('heading', { name: 'Alle Läufe' }).closest('section') as HTMLElement
-  expect(within(all).getAllByRole('listitem')).toHaveLength(5)
+  expect(within(all).getAllByRole('listitem')).toHaveLength(6)
+  expect(within(all).getByText(/an der Kostengrenze beendet, 12 von 50 Fällen/)).toBeInTheDocument()
   expect(within(all).getByText(/fehlgeschlagen, 50 von 50 Fällen/)).toBeInTheDocument()
   const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' })
   expect(within(nav).getByRole('link', { name: 'Benchmark' })).toHaveAttribute('href', '/benchmark')

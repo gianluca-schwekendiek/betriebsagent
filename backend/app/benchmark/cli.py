@@ -167,9 +167,14 @@ def _plan(args: argparse.Namespace, settings: Settings) -> _Plan:
     return plan
 
 
-def _estimate(plan: _Plan) -> tuple[list[str], bool]:
+def _estimate(plan: _Plan, settings: Settings) -> tuple[list[str], bool]:
     """Lines of the estimate and whether anything costs money."""
     lines, paid = [], False
+    searches = any(test_set != "rechnungen" for test_set in plan.sets)
+    if searches and settings.agent_model_mode == "bedrock":
+        # The knowledge search embeds every query with the embedding model of the app.
+        paid = True
+        lines.append("knowledge search embeds queries with Bedrock (a few cents)")
     for test_set in plan.sets:
         cases = len(load(test_set))
         tokens_in, tokens_out = _CASE_TOKENS[test_set]
@@ -248,7 +253,7 @@ def _test_sets(args: argparse.Namespace) -> int:
     except (ValueError, AgentConfigurationError) as exc:
         sys.stderr.write(f"invalid arguments: {exc}\n")
         return 2
-    lines, paid = _estimate(plan)
+    lines, paid = _estimate(plan, settings)
     for line in lines:
         sys.stdout.write(line + "\n")
     if paid and not args.yes:

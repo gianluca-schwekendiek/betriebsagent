@@ -14,11 +14,14 @@ export const RUN_STATUS: Record<BenchmarkRun['status'], string> = {
   failed: 'fehlgeschlagen',
 }
 
-/** The newest finished run of each model in a test set; running and failed runs do not count. */
+/**
+ * The newest complete run of each model in a test set. Running and failed runs, and runs that
+ * stopped at their cost limit with only part of the cases, are not compared.
+ */
 export function latestPerModel(runs: BenchmarkRun[], testSet: TestSet): BenchmarkRun[] {
   const latest = new Map<string, BenchmarkRun>()
   for (const run of runs) {
-    if (run.test_set !== testSet || (run.status !== 'completed' && run.status !== 'cost_limit')) continue
+    if (run.test_set !== testSet || run.status !== 'completed') continue
     const known = latest.get(run.model)
     if (known === undefined || run.started_at > known.started_at) latest.set(run.model, run)
   }

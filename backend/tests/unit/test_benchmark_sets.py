@@ -272,3 +272,12 @@ def test_bedrock_runs_show_only_an_estimate_without_yes(capsys: pytest.CaptureFi
     out = capsys.readouterr().out
     assert f"estimate wissen x {SONNET}: 50 cases" in out
     assert "no model called" in out
+
+
+def test_a_search_with_bedrock_embeddings_needs_yes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = Settings(agent_model_mode="bedrock")
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    assert cli.main(["run", "--set", "telefon", "--models", "scripted"]) == 3
+    assert "embeds queries with Bedrock" in capsys.readouterr().out

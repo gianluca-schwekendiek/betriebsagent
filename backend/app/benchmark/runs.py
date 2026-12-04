@@ -23,6 +23,7 @@ from app.agent.interface import (
     AgentStep,
     AnswerJudge,
     BedrockEmbedder,
+    ExtractionResult,
     ModelClient,
     ScriptedEmbedder,
     benchmark_settings,
@@ -120,6 +121,10 @@ class Summary:
     judge_cost_usd: Decimal | None
 
 
+def _elapsed_ms(started: float) -> int:
+    return round((time.monotonic() - started) * 1000)
+
+
 def percentile(values: Sequence[int], p: int) -> int | None:
     """Nearest-rank percentile; None without values."""
     if not values:
@@ -191,11 +196,21 @@ class _Meter:
             _sum([s.output_tokens for s in self.steps if s.kind == "model"]),
         )
 
+    def _costs(self) -> list[Decimal | None]:
+        # As the daily limit of the app: failed calls are not counted (decision 0032).
+        return [
+            step_cost_usd(s, self.settings)
+            for s in self.steps
+            if s.kind == "model" and s.code == "ok"
+        ]
+
+    def spent(self) -> Decimal:
+        """Known costs, also if some call could not be priced: for the limit of the run."""
+        return sum((c for c in self._costs() if c is not None), _ZERO)
+
     def cost(self) -> Decimal | None:
-        costs = [step_cost_usd(s, self.settings) for s in self.steps if s.kind == "model"]
-        if any(c is None for c in costs):
-            return None
-        return sum((c for c in costs if c is not None), _ZERO)
+        """None if a successful call has neither a price nor tokens: the total is unknown."""
+        return None if any(c is None for c in self._costs()) else self.spent()
 
 
 def _info(row: Run) -> RunInfo:
@@ -419,20 +434,23 @@ class BenchmarkRunner:
         results: list[CaseResult] = []
         spent = judge_spent = _ZERO
         judge_known = True
-        status, code = "completed", None
+        # Until the last case is done, an end (also Ctrl+C) counts as failed, never as complete.
+        status: str = "failed"
+        code: str | None = "interrupted"
         try:
             for case in cases:
                 if max_usd is not None and spent + judge_spent >= max_usd:
                     status, code = "cost_limit", "max_usd_reached"
                     break
-                judge_meter = _Meter(self._settings)
-                result = await self._case(client, judge, judge_meter, case)
+                meter, judge_meter = _Meter(self._settings), _Meter(self._settings)
+                result = await self._case(client, judge, meter, judge_meter, case)
                 await self._store.add(run_id, result)
                 results.append(result)
-                spent += result.cost_usd or _ZERO
-                judge_cost = judge_meter.cost()
-                judge_known = judge_known and judge_cost is not None
-                judge_spent += judge_cost or _ZERO
+                spent += meter.spent()
+                judge_spent += judge_meter.spent()
+                judge_known = judge_known and judge_meter.cost() is not None
+            else:
+                status, code = "completed", None
         except Exception as exc:
             status, code = "failed", type(exc).__name__
             raise
@@ -443,30 +461,39 @@ class BenchmarkRunner:
         return info
 
     async def _case(
-        self, client: ModelClient, judge: AnswerJudge | None, judge_meter: _Meter, case: Case
+        self,
+        client: ModelClient,
+        judge: AnswerJudge | None,
+        meter: _Meter,
+        judge_meter: _Meter,
+        case: Case,
     ) -> CaseResult:
-        meter = _Meter(self._settings)
+        """The latency covers the model under test with its tools, not the judge."""
         started = time.monotonic()
         match case:
             case InvoiceCase():
-                scored = await self._invoice(client, meter, case)
+                extraction = await client.extract_invoice(case.text, meter.record)
+                latency = _elapsed_ms(started)
+                scored = self._invoice(case, extraction)
             case ToolCase():
                 result = await client.run("triage", case.request, meter.record, TOOL_READER)
+                latency = _elapsed_ms(started)
                 ok, detail = check_tool(case, result)
                 scored = _scored(ok, result, detail)
             case KnowledgeCase():
                 access = READERS[case.reader]
                 result = await client.run("triage", case.question, meter.record, access)
+                latency = _elapsed_ms(started)
                 ok, detail = await self._words(
                     judge, judge_meter, case.question, case.answer, case.sources, result, "answer"
                 )
                 scored = _scored(ok, result, detail)
             case PhoneCase():
                 result = await client.run("phone", case.utterance, meter.record, CALLER)
+                latency = _elapsed_ms(started)
                 scored = await self._phone(judge, judge_meter, case, result)
             case _:
                 assert_never(case)
-        latency = round((time.monotonic() - started) * 1000)
         input_tokens, output_tokens = meter.tokens()
         return CaseResult(
             case_id=case.id,
@@ -483,8 +510,7 @@ class BenchmarkRunner:
         )
 
     @staticmethod
-    async def _invoice(client: ModelClient, meter: _Meter, case: InvoiceCase) -> _Scored:
-        extraction = await client.extract_invoice(case.text, meter.record)
+    def _invoice(case: InvoiceCase, extraction: ExtractionResult) -> _Scored:
         score, wrong = invoice_score(case, extraction.fields)
         ok = score == _ONE
         return _Scored(
