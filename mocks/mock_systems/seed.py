@@ -1,15 +1,19 @@
-"""Reset the mock database to the fixed example data: `python -m mock_systems.seed`."""
+"""Reset the mock database to the fixed example data: `python -m mock_systems.seed`.
 
+With --keep-existing (on the server), only an empty database gets the example data.
+"""
+
+import argparse
 import asyncio
 import csv
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
-from sqlalchemy import insert
+from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
@@ -87,18 +91,40 @@ async def reset_and_seed(engine: AsyncEngine, data: SeedData) -> None:
             await connection.execute(insert(model), rows)
 
 
-async def _run(settings: MockSettings, data: SeedData) -> None:
+async def seed_if_empty(engine: AsyncEngine, data: SeedData) -> bool:
+    """On the server (milestone 9): seed only a database without mock data, so that deploys and
+    restores keep what the mock systems hold, such as the tickets of earlier cases."""
+    async with engine.connect() as connection:
+        tables = await connection.scalar(
+            text("SELECT count(*) FROM information_schema.tables WHERE table_schema = ANY(:names)"),
+            {"names": list(RESET_SCHEMAS)},
+        )
+    if tables:
+        return False
+    await reset_and_seed(engine, data)
+    return True
+
+
+async def _run(settings: MockSettings, data: SeedData, *, keep_existing: bool) -> bool:
     engine = create_async_engine(settings.database_url())
     try:
+        if keep_existing:
+            return await seed_if_empty(engine, data)
         await reset_and_seed(engine, data)
+        return True
     finally:
         await engine.dispose()
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m mock_systems.seed")
+    parser.add_argument("--keep-existing", action="store_true", help="seed only an empty database")
+    args = parser.parse_args(argv)
     settings = MockSettings()
     data = load_seed(settings.seed_dir)
-    asyncio.run(_run(settings, data))
+    if not asyncio.run(_run(settings, data, keep_existing=args.keep_existing)):
+        sys.stdout.write("existing mock data kept\n")
+        return 0
     for model, rows in data:
         sys.stdout.write(f"seeded {model.__table__}: {len(rows)}\n")
     return 0

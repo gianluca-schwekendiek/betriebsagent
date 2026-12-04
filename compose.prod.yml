@@ -65,7 +65,9 @@ services:
       SANDBOX_REQUIRE_GVISOR: "1"
     logging: *logging
 
+  # Deploys and restores keep the data of the mock systems; only an empty database is seeded.
   seed-mocks:
+    command: ["python", "-m", "mock_systems.seed", "--keep-existing"]
     logging: *logging
 
   mocks:
