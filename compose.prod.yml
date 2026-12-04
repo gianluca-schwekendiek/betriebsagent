@@ -83,10 +83,13 @@ services:
   caddy:
     # Web UI and API public with a certificate from Let's Encrypt; port 80 for the redirect and
     # the ACME challenge. The n8n editor stays on 127.0.0.1, reached through an SSH tunnel.
+    # Only IPv4: over IPv6, Docker's proxy would hide the client address behind the network's
+    # gateway, and the login limit would count every IPv6 client as one (review M9). Hence also
+    # no AAAA record for the domain.
     ports: !override
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:443:443/udp"
       - "127.0.0.1:8443:8443"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
@@ -114,4 +117,6 @@ networks:
   default:
     ipam:
       config:
+        # Dynamic addresses only from the upper half: nothing else can take Caddy's.
         - subnet: 10.250.0.0/24
+          ip_range: 10.250.0.128/25

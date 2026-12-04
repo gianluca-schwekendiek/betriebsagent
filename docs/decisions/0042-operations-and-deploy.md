@@ -20,6 +20,8 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0013, 0018,
   - Der n8n-Editor ist nur über einen SSH-Tunnel erreichbar (deine Entscheidung). So kann niemand vor dir das Owner-Konto anlegen.
   - Die Testnutzer fehlen, und die Mock-Systeme behalten bei Deploys ihre Daten (`--keep-existing`).
   - Der Telefon-Webhook läuft direkt über Caddy.
+  - Nur IPv4, ohne AAAA-Eintrag (Befund aus dem Review). Über IPv6 verdeckt Dockers Proxy die Adresse des Clients hinter dem Gateway des Netzes, und das Limit je Adresse zählte alle IPv6-Clients als einen.
+  - Caddys feste Adresse liegt außerhalb des Bereichs, aus dem Docker dynamisch vergibt (`ip_range`).
 - **Images (D1):**
   - Die CI baut auf `main` nach allen Prüfungen `api`, `mocks`, `sandbox` und `caddy` für arm64 auf dem Runner `ubuntu-26.04-arm`.
   - Ein Smoke-Test startet ihre Programme. Danach schiebt die CI die Images mit dem Commit als Tag nach `ghcr.io/<owner>/business-agent`.
