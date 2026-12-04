@@ -76,9 +76,11 @@ services:
     image: business-agent/api:local
     build: *api-build
     user: "0:0"
-    command: ["python", "/ops/init_secrets.py", "/run/secrets"]
+    command: ["python", "/ops/init_secrets.py", "/run/secrets", "/run/owner-secrets"]
     volumes:
       - secrets:/run/secrets
+      # Password of the schema owner app_owner (milestone 9): never mounted into api.
+      - owner_secrets:/run/owner-secrets
       - ./ops/secretgen:/ops:ro
     restart: "no"
 
@@ -110,9 +112,11 @@ services:
       PGHOST: postgres
       PGUSER: postgres
       SECRETS_DIR: /run/secrets
+      OWNER_SECRETS_DIR: /run/owner-secrets
     volumes:
       - ./ops/postgres:/ops:ro
       - secrets:/run/secrets:ro
+      - owner_secrets:/run/owner-secrets:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -125,6 +129,8 @@ services:
     environment: *backend-env
     volumes:
       - secrets:/run/secrets:ro
+      # Migrations run as app_owner, the owner of the schemas.
+      - owner_secrets:/run/owner-secrets:ro
     depends_on:
       db-bootstrap:
         condition: service_completed_successfully
@@ -138,6 +144,7 @@ services:
     environment: *backend-env
     volumes:
       - secrets:/run/secrets:ro
+      - owner_secrets:/run/owner-secrets:ro
     depends_on:
       db-bootstrap:
         condition: service_completed_successfully
@@ -463,6 +470,8 @@ services:
       - uv_cache:/root/.cache/uv
       - npm_cache:/root/.npm
       - secrets:/run/secrets:ro
+      # Tests and the migrate task need the owner of the schemas.
+      - owner_secrets:/run/owner-secrets:ro
     depends_on:
       db-bootstrap:
         condition: service_completed_successfully
@@ -504,6 +513,8 @@ services:
       - .:/srv
       - uv_cache:/root/.cache/uv
       - secrets:/run/secrets:ro
+      # The deletion test searches every table, as the owner.
+      - owner_secrets:/run/owner-secrets:ro
       - caddy_data:/caddy-data:ro
       - knowledge_test:/knowledge-test
       # The phone test uses the webhook token, or sets one for its run (tests/e2e/test_phone_e2e.py).
@@ -522,6 +533,7 @@ networks:
 
 volumes:
   secrets:
+  owner_secrets:
   sandbox_jobs:
   bedrock_secrets:
   slack_secrets:

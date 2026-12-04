@@ -9,7 +9,7 @@ import pytest
 from alembic.config import Config
 
 from app.auth.interface import AuthService
-from app.core.db import database_url
+from app.core.db import owner_database_url
 from app.core.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +34,7 @@ async def setup_code(service: AuthService, email: str) -> str:
 
 
 def alembic_config(settings: Settings) -> Config:
+    """Migrations run as the owner of the schemas, as in the migrate service."""
     cfg = Config(toml_file=str(ROOT / "pyproject.toml"))
-    cfg.attributes["sqlalchemy_url"] = database_url(settings)
+    cfg.attributes["sqlalchemy_url"] = owner_database_url(settings)
     return cfg

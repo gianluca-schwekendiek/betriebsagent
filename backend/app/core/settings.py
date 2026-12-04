@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     db_port: int = 5432
     db_name: str = "business_agent"
     db_user: str = "app"
+    # Owns the schemas and runs the migrations (milestone 9); db_user only reads and writes data.
+    # Its password lies in a folder that api does not mount.
+    db_owner_user: str = "app_owner"
+    owner_secrets_dir: Path = Path("/run/owner-secrets")
     workflow_db_name: str = "business_agent_dbos"
     workflow_db_pool_size: int = 5
     session_idle_minutes: int = 30
@@ -213,6 +217,10 @@ class Settings(BaseSettings):
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""
         return _read_secret_file(self.app_secrets_dir, name)
+
+    def read_owner_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<owner_secrets_dir>/<name>`."""
+        return _read_secret_file(self.owner_secrets_dir, name)
 
     def read_bedrock_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<bedrock_secrets_dir>/<name>`."""

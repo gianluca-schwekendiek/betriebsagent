@@ -31,10 +31,23 @@ def module_metadata(schema: str) -> MetaData:
 
 
 def database_url(settings: Settings, *, database: str | None = None) -> URL:
+    """The runtime role: reads and writes data, changes no schema."""
     return URL.create(
         drivername="postgresql+psycopg",
         username=settings.db_user,
         password=settings.read_secret("app_db_password").get_secret_value(),
+        host=settings.db_host,
+        port=settings.db_port,
+        database=database or settings.db_name,
+    )
+
+
+def owner_database_url(settings: Settings, *, database: str | None = None) -> URL:
+    """The owner of the schemas, only for migrations (Alembic and DBOS) and tests."""
+    return URL.create(
+        drivername="postgresql+psycopg",
+        username=settings.db_owner_user,
+        password=settings.read_owner_secret("app_owner_db_password").get_secret_value(),
         host=settings.db_host,
         port=settings.db_port,
         database=database or settings.db_name,

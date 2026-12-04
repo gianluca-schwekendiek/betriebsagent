@@ -18,7 +18,7 @@ import pytest
 import sqlalchemy
 from sqlalchemy import Engine, create_engine, text
 
-from app.core.db import database_url
+from app.core.db import owner_database_url
 from app.core.settings import Settings
 from app.workflows.dbos_engine import (
     EngineConfigurationError,
@@ -39,8 +39,8 @@ def settings() -> Settings:
 
 @pytest.fixture
 def engine(settings: Settings) -> Iterator[Engine]:
-    """Connection to the DBOS test database, starting without the DBOS schema."""
-    engine = create_engine(database_url(settings, database=settings.workflow_db_name))
+    """Owner connection to the DBOS test database, starting without the DBOS schema."""
+    engine = create_engine(owner_database_url(settings, database=settings.workflow_db_name))
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS dbos CASCADE"))
     yield engine

@@ -13,7 +13,7 @@ import httpx2
 import pyotp
 from sqlalchemy import create_engine, inspect, select, text
 
-from app.core.db import database_url
+from app.core.db import owner_database_url
 from app.core.settings import Settings
 from mock_systems.config import MockSettings
 from mock_systems.models import SupportTicket, TicketComment
@@ -83,8 +83,9 @@ def comment_authors(ticket_no: str, marker: str) -> list[str]:
 
 
 def tables_containing(database: str, value: str) -> list[str]:
-    """Tables in any schema of an application database with this text anywhere in a row."""
-    engine = create_engine(database_url(Settings(), database=database))
+    """Tables in any schema of an application database with this text anywhere in a row. As the
+    owner, who reads every table; the API's role may not (milestone 9)."""
+    engine = create_engine(owner_database_url(Settings(), database=database))
     found: list[str] = []
     try:
         with engine.connect() as connection:

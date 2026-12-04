@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from app.api.interface import create_app
 from app.auth.service import AuthService
-from app.core.db import Database, database_url
+from app.core.db import Database, database_url, owner_database_url
 from app.core.settings import Settings
 from tests.integration.fakes import FakeEngine, FakeModel
 from tests.integration.helpers import ORIGIN, alembic_config
@@ -36,9 +36,10 @@ def migrated(settings: Settings) -> Settings:
 
 @pytest.fixture
 async def database(migrated: Settings) -> AsyncIterator[Database]:
-    # Never audit.case_events: it is append-only, so tests use their own case IDs.
-    db = Database(database_url(migrated))
-    async with db.transaction() as s:
+    # Never audit.case_events: it is append-only, so tests use their own case IDs. TRUNCATE is the
+    # owner's right (milestone 9); the tests themselves run as app, like the API.
+    owner = Database(owner_database_url(migrated))
+    async with owner.transaction() as s:
         await s.execute(
             text(
                 "TRUNCATE auth.sessions, auth.recovery_codes, auth.user_roles,"
@@ -51,6 +52,16 @@ async def database(migrated: Settings) -> AsyncIterator[Database]:
                 " connectors.pipeline_status, benchmark.results, benchmark.runs"
             )
         )
+    await owner.dispose()
+    db = Database(database_url(migrated))
+    yield db
+    await db.dispose()
+
+
+@pytest.fixture
+async def owner_database(migrated: Settings) -> AsyncIterator[Database]:
+    """The owner of the schemas (milestone 9), for what the API's role may not do."""
+    db = Database(owner_database_url(migrated))
     yield db
     await db.dispose()
 

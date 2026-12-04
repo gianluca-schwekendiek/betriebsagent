@@ -24,7 +24,7 @@ from sqlalchemy import create_engine, text
 
 from app.approvals.interface import ApprovalInfo, ApprovalService, Decision
 from app.audit.interface import AuditService
-from app.core.db import Database, database_url
+from app.core.db import Database, database_url, owner_database_url
 from app.core.settings import Settings
 from app.workflows.dbos_engine import migrate_system_database
 from app.workflows.interface import CaseInfo, CaseService
@@ -258,7 +258,8 @@ def n8n() -> Iterator[TestN8n]:
 def stack(database: Database, migrated: Settings, n8n: TestN8n, tmp_path: Path) -> Stack:
     assert WORKFLOW_DATABASE.endswith("_test")
     settings = Settings(app_env="test", workflow_db_name=WORKFLOW_DATABASE)
-    engine = create_engine(database_url(settings, database=WORKFLOW_DATABASE))
+    # Only the owner may drop the schema; the stack itself runs as app.
+    engine = create_engine(owner_database_url(settings, database=WORKFLOW_DATABASE))
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS dbos CASCADE"))
     engine.dispose()

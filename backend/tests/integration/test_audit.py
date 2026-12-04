@@ -106,12 +106,16 @@ async def test_event_is_rolled_back_with_the_change(database: Database) -> None:
         "TRUNCATE audit.case_events CASCADE",
     ],
 )
-async def test_direct_sql_cannot_change_events(database: Database, statement: str) -> None:
+async def test_direct_sql_cannot_change_events(
+    database: Database, owner_database: Database, statement: str
+) -> None:
+    """Even the table's owner, who may do anything else, is stopped by the trigger; the API's
+    role is already refused the right (test_database_roles.py)."""
     case_id = uuid.uuid4()
     await _append(database, _event(case_id))
     parameters = {"case_id": case_id} if ":case_id" in statement else {}
     with pytest.raises(DBAPIError, match="append-only"):
-        async with database.transaction() as session:
+        async with owner_database.transaction() as session:
             await session.execute(text(statement), parameters)
     (event,) = await AuditService(database).list_events(case_id, ["support"])
     assert event.code is None
