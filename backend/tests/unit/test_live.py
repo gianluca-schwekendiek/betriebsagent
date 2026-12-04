@@ -1,0 +1,161 @@
+"""Live endpoint (decision 0040): handshake checks, change messages, session end and the limit."""
+
+import asyncio
+import uuid
+from collections.abc import Collection
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from fastapi import WebSocket, status
+
+from app.api.routes import live
+from app.api.security import SESSION_COOKIE
+from app.auth.interface import SessionInfo, UserInfo
+
+pytestmark = pytest.mark.anyio
+
+ORIGIN = "https://localhost:8443"
+TOKEN = "token"
+
+
+class FakeSocket:
+    """What the endpoint uses of a Starlette WebSocket."""
+
+    def __init__(self, state: object, *, origin: str = ORIGIN, token: str | None = TOKEN) -> None:
+        self.app = SimpleNamespace(state=SimpleNamespace(services=state))
+        self.headers = {"origin": origin, "sec-fetch-site": "same-origin"}
+        self.cookies = {SESSION_COOKIE: token} if token else {}
+        self.accepted = False
+        self.closed: int | None = None
+        self.sent: list[dict[str, str]] = []
+        self.gone = asyncio.Event()
+
+    async def accept(self) -> None:
+        self.accepted = True
+
+    async def close(self, code: int) -> None:
+        self.closed = code
+
+    async def send_json(self, data: dict[str, str]) -> None:
+        self.sent.append(data)
+
+    async def receive(self) -> dict[str, Any]:
+        await self.gone.wait()
+        return {"type": "websocket.disconnect"}
+
+
+class FakeAuth:
+    def __init__(self) -> None:
+        self.valid = True
+        self.areas = ("support",)
+
+    async def check_session(self, token: str) -> SessionInfo | None:
+        if token != TOKEN or not self.valid:
+            return None
+        return cast("SessionInfo", SimpleNamespace(stage="authenticated", user_id=uuid.uuid4()))
+
+    async def get_user_info(self, user_id: uuid.UUID) -> UserInfo:
+        return cast("UserInfo", SimpleNamespace(id=user_id, areas=self.areas, roles=("employee",)))
+
+
+class FakeAudit:
+    def __init__(self) -> None:
+        self.events: dict[str, set[int]] = {"support": set(), "finance": set()}
+        self.asked: list[tuple[str, ...]] = []
+
+    async def recent_event_numbers(self, areas: Collection[str], seconds: int) -> frozenset[int]:
+        assert seconds == live.WINDOW_SECONDS
+        self.asked.append(tuple(areas))
+        return frozenset(n for area in areas for n in self.events[area])
+
+
+def _state() -> SimpleNamespace:
+    return SimpleNamespace(
+        settings=SimpleNamespace(app_public_origin=ORIGIN), auth=FakeAuth(), audit=FakeAudit()
+    )
+
+
+@pytest.fixture(autouse=True)
+def fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(live, "POLL_SECONDS", 0.01)
+
+
+async def _run(socket: FakeSocket) -> asyncio.Task[None]:
+    task = asyncio.create_task(live.live(cast("WebSocket", socket)))
+    await asyncio.sleep(0.05)
+    return task
+
+
+async def _end(socket: FakeSocket, task: asyncio.Task[None]) -> None:
+    socket.gone.set()
+    await asyncio.wait_for(task, 1)
+
+
+@pytest.mark.parametrize(
+    ("origin", "token"), [("https://evil.example", TOKEN), (ORIGIN, None), (ORIGIN, "other")]
+)
+async def test_a_foreign_origin_or_a_missing_session_is_refused(
+    origin: str, token: str | None
+) -> None:
+    socket = FakeSocket(_state(), origin=origin, token=token)
+    await live.live(cast("WebSocket", socket))
+    assert (socket.accepted, socket.closed) == (False, status.WS_1008_POLICY_VIOLATION)
+
+
+async def test_a_new_event_in_the_own_areas_sends_one_message_without_content() -> None:
+    state = _state()
+    state.audit.events["support"] = {1}
+    socket = FakeSocket(state)
+    task = await _run(socket)
+    assert (socket.accepted, socket.sent) == (True, [])
+
+    state.audit.events["finance"].add(2)
+    await asyncio.sleep(0.05)
+    assert socket.sent == []
+
+    state.audit.events["support"].add(3)
+    await asyncio.sleep(0.05)
+    assert socket.sent == [{"type": "changed"}]
+    assert set(state.audit.asked) == {("support",)}
+    await _end(socket, task)
+
+
+async def test_the_connection_ends_with_the_session_and_never_extends_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live, "SESSION_CHECK_SECONDS", 0.02)
+    state = _state()
+    socket = FakeSocket(state)
+    task = await _run(socket)
+    state.auth.valid = False
+    await asyncio.wait_for(task, 1)
+    assert socket.closed == live.CLOSE_SESSION_ENDED
+
+
+async def test_changed_areas_apply_at_the_next_session_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live, "SESSION_CHECK_SECONDS", 0.02)
+    state = _state()
+    socket = FakeSocket(state)
+    task = await _run(socket)
+    state.auth.areas = ("finance",)
+    await asyncio.sleep(0.1)
+    assert ("finance",) in state.audit.asked
+    await _end(socket, task)
+
+
+async def test_connections_above_the_limit_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(live, "MAX_CONNECTIONS", 1)
+    state = _state()
+    first = FakeSocket(state)
+    task = await _run(first)
+    second = FakeSocket(state)
+    await live.live(cast("WebSocket", second))
+    assert (second.accepted, second.closed) == (False, status.WS_1013_TRY_AGAIN_LATER)
+    await _end(first, task)
+    third = FakeSocket(state)
+    task = await _run(third)
+    assert third.accepted
+    await _end(third, task)

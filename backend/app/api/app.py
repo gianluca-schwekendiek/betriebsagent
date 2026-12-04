@@ -24,6 +24,7 @@ from app.api.routes import chat as chat_routes
 from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
+from app.api.routes import live as live_routes
 from app.api.routes import phone as phone_routes
 from app.api.routes import work as work_routes
 from app.api.state import AppState
@@ -245,4 +246,5 @@ def create_app(
     app.include_router(invoice_routes.router, prefix="/api")
     app.include_router(phone_routes.router, prefix="/api/phone")
     app.include_router(dashboard_routes.router, prefix="/api")
+    app.include_router(live_routes.router, prefix="/api")
     return app

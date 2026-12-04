@@ -38,7 +38,7 @@ COPY --chown=app:app data/seed ./data/seed
 COPY --chown=app:app data/benchmark ./data/benchmark
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", "--proxy-headers", "--timeout-graceful-shutdown", "10"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", "--proxy-headers", "--timeout-graceful-shutdown", "10", "--ws", "websockets-sansio", "--ws-max-size", "4096"]
 
 # Embedding benchmark with a local model (docs/decisions/0029): runtime packages plus the benchmark
 # group. Not for operation; the Bedrock key is never mounted here.

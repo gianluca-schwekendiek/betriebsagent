@@ -25,6 +25,8 @@ dependencies = [
     "slack-bolt==1.30.0",
     "sqlalchemy[asyncio]==2.1.9",
     "uvicorn==0.54.0",
+    # WebSocket for the live data of the dashboard (decision 0040); also the client of the e2e test.
+    "websockets==17.4",
 ]
 
 [dependency-groups]

@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router'
 import { useSession } from '../auth/session'
+import { LiveUpdates } from '../work/live'
 
 const PAGES = [
   { to: '/', label: 'Start' },
@@ -44,7 +45,13 @@ export function AppLayout() {
         )}
       </header>
       <main className="flex-1 px-4 pb-6">
-        <Outlet />
+        {signedIn ? (
+          <LiveUpdates>
+            <Outlet />
+          </LiveUpdates>
+        ) : (
+          <Outlet />
+        )}
       </main>
       <footer className="px-6 py-3 text-xs text-slate-500">
         Hinweis: Dieser Arbeitsbereich enthält KI-Funktionen. Antworten des Agenten erzeugt eine KI.

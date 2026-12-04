@@ -240,3 +240,39 @@ async def test_the_pipelines_endpoint_shows_the_recorded_status(
         1,
     )
 
+
+# ----- live data ------------------------------------------------------------------------
+
+
+async def test_the_live_check_never_extends_a_session(
+    api: Api, database: Database, service: AuthService
+) -> None:
+    user = await api.user()
+    token = user.http.cookies.get("__Host-ba_session")
+    assert token is not None
+    moved = "UPDATE auth.sessions SET last_seen_at = last_seen_at - interval '10 minutes'"
+    async with database.transaction() as s:
+        await s.execute(text(moved))
+
+    async def idle_expiry() -> object:
+        async with database.transaction() as s:
+            return (await s.execute(text("SELECT idle_expires_at FROM auth.sessions"))).scalar()
+
+    before = await idle_expiry()
+    assert await service.check_session(token) is not None
+    assert await idle_expiry() == before
+    # The normal check extends it, as before.
+    assert await service.get_session(token) is not None
+    assert await idle_expiry() != before
+    assert await service.check_session("unbekannt") is None
+
+
+async def test_recent_event_numbers_cover_a_window_of_the_own_areas(database: Database) -> None:
+    audit = AuditService(database)
+    before = await audit.recent_event_numbers(("support",), 120)
+    await _event(database, "support", "case.created", None)
+    await _event(database, "finance", "case.created", None)
+    added = await audit.recent_event_numbers(("support",), 120) - before
+    assert len(added) == 1
+    assert not added & await audit.recent_event_numbers(("finance",), 120)
+    assert not added & await audit.recent_event_numbers(("support",), 0)

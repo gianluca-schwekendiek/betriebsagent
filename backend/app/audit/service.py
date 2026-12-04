@@ -184,6 +184,21 @@ class AuditService:
             rows = await s.execute(query)
             return [ProblemCount(kind=kind, code=code, count=int(n)) for kind, code, n in rows]
 
+    async def recent_event_numbers(self, areas: Collection[str], seconds: int) -> frozenset[int]:
+        """Sequence numbers of the events of the last seconds in the given areas (live data).
+
+        A window instead of "after number n": numbers are taken at insert and can become visible
+        out of order, so a cursor could skip an event that commits late.
+        """
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(CaseEvent.seq).where(
+                    CaseEvent.area.in_(areas),
+                    CaseEvent.created_at >= func.now() - timedelta(seconds=seconds),
+                )
+            )
+            return frozenset(rows)
+
     async def list_events(self, case_id: uuid.UUID, areas: Collection[str]) -> list[RecordedEvent]:
         """The whole history of a case, if it belongs to one of the given areas."""
         async with self._db.transaction() as s:
