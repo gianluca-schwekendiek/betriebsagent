@@ -61,6 +61,13 @@ x-n8n-env: &n8n-env
   N8N_DISABLED_MODULES: instance-ai,agents
   # Whitelist: no code node, no AI/LLM nodes (pipelines contain no model calls, CLAUDE.md).
   NODES_INCLUDE: '["n8n-nodes-base.webhook","n8n-nodes-base.respondToWebhook","n8n-nodes-base.httpRequest","n8n-nodes-base.jira","n8n-nodes-base.set","n8n-nodes-base.switch","n8n-nodes-base.if","n8n-nodes-base.noOp","n8n-nodes-base.merge"]'
+  # Executions hold the data of requests: deleted after 7 days (milestone 9).
+  EXECUTIONS_DATA_PRUNE: "true"
+  EXECUTIONS_DATA_MAX_AGE: "168"
+  # SSRF protection: requests of the pipelines to private addresses are blocked, except to the
+  # mock systems. Jira is reached under its public address.
+  N8N_SSRF_PROTECTION_ENABLED: "true"
+  N8N_SSRF_ALLOWED_HOSTNAMES: mocks
   GENERIC_TIMEZONE: Europe/Berlin
   TZ: Europe/Berlin
 
