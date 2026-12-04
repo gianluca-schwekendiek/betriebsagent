@@ -31,15 +31,26 @@ RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
  && mkdir /sandbox-jobs && chown app:app /sandbox-jobs
 COPY --from=deps /opt/venv /opt/venv
-COPY --chown=app:app pyproject.toml ./
-COPY --chown=app:app backend ./backend
-COPY --chown=app:app mocks ./mocks
-COPY --chown=app:app data/seed ./data/seed
-COPY --chown=app:app data/benchmark ./data/benchmark
+# Owned by root: the app cannot change its own code. The mocks have their own image.
+COPY pyproject.toml ./
+COPY backend ./backend
+COPY data/benchmark ./data/benchmark
 USER app
 EXPOSE 8000
 # Logs as JSON lines (app/core/logging.py), uvicorn's own lines included.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", "--proxy-headers", "--timeout-graceful-shutdown", "10", "--ws", "websockets-sansio", "--ws-max-size", "4096", "--log-config", "/srv/backend/app/core/logging.json"]
+
+# Mock systems with their test data (decision 0015), separate from the API image since milestone 9.
+FROM base AS mocks
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+COPY --from=deps /opt/venv /opt/venv
+# Owned by root, like the API's code.
+COPY mocks ./mocks
+COPY data/seed ./data/seed
+USER app
+EXPOSE 8100
+CMD ["uvicorn", "--factory", "mock_systems.main:create_app", "--host", "0.0.0.0", "--port", "8100", "--loop", "asyncio"]
 
 # Embedding benchmark with a local model (docs/decisions/0029): runtime packages plus the benchmark
 # group. Not for operation; the Bedrock key is never mounted here.

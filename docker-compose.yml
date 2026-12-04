@@ -15,6 +15,20 @@ x-api-build: &api-build
   dockerfile: backend/Dockerfile
   target: runtime
 
+x-mocks-build: &mocks-build
+  context: .
+  dockerfile: backend/Dockerfile
+  target: mocks
+
+# Long-running services: no writes to their own file system, no capabilities, no privileges
+# gained later (milestone 9). Data goes only to their volumes.
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+
 x-dev-build: &dev-build
   context: .
   dockerfile: backend/Dockerfile
@@ -137,6 +151,7 @@ services:
   api:
     image: business-agent/api:local
     build: *api-build
+    <<: *hardened
     environment:
       <<: *backend-env
       # The API port is not published; only Caddy inside the compose network reaches it.
@@ -207,15 +222,6 @@ services:
     # Open requests (10 s), a running external write (45 s) and the workflow engine.
     stop_grace_period: 90s
     restart: unless-stopped
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend/app
-          target: /srv/backend/app
-        - action: rebuild
-          path: ./pyproject.toml
-        - action: rebuild
-          path: ./uv.lock
 
   # Reads files of unknown origin (decision 0036): no network, no secrets, read-only, limits.
   # SANDBOX_RUNTIME=runsc in CI and on the server (gVisor); locally runc, WITHOUT gVisor: only for
@@ -244,8 +250,8 @@ services:
     stop_grace_period: 5s
 
   seed-mocks:
-    image: business-agent/api:local
-    build: *api-build
+    image: business-agent/mocks:local
+    build: *mocks-build
     command: ["python", "-m", "mock_systems.seed"]
     volumes:
       - secrets:/run/secrets:ro
@@ -255,10 +261,10 @@ services:
     restart: "no"
 
   mocks:
-    image: business-agent/api:local
-    build: *api-build
+    image: business-agent/mocks:local
+    build: *mocks-build
+    <<: *hardened
     # No published port: only reachable inside the compose network.
-    command: ["uvicorn", "--factory", "mock_systems.main:create_app", "--host", "0.0.0.0", "--port", "8100", "--loop", "asyncio"]
     volumes:
       - secrets:/run/secrets:ro
     depends_on:
@@ -296,6 +302,11 @@ services:
 
   n8n:
     image: *n8n-image
+    <<: *hardened
+    # At start, n8n writes the files of its editor to ~/.cache.
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /home/node/.cache:size=256m,uid=1000,gid=1000,mode=0700
     environment: *n8n-env
     # No published port: the editor goes through Caddy, webhooks stay inside the compose network.
     volumes:
@@ -321,6 +332,8 @@ services:
     build:
       context: .
       dockerfile: ops/caddy/Dockerfile
+    # Binds 80 and 443 on the server without capabilities: Docker lets containers use low ports.
+    <<: *hardened
     ports:
       - "127.0.0.1:8443:8443"
     networks:
