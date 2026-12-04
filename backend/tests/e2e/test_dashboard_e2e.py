@@ -12,7 +12,7 @@ import pytest
 from websockets.exceptions import InvalidStatus
 from websockets.sync.client import ClientConnection, connect
 
-from tests.e2e.support import BASE_URL, CA_FILE, TestUser
+from tests.e2e.support import BASE_URL, CA_FILE, TestUser, run_cli
 
 SESSION_COOKIE = "__Host-ba_session"
 LIVE_URL = BASE_URL.replace("https://", "wss://", 1) + "/api/live"
@@ -102,3 +102,16 @@ def test_employees_get_no_sources_and_no_pipelines() -> None:
         assert user.get("/api/overview")["costs"] is None
     finally:
         user.http.close()
+
+
+def test_a_scripted_benchmark_run_reaches_the_dashboard(management: TestUser) -> None:
+    run_cli("app.benchmark.cli", "run", "--set", "all", "--models", "scripted")
+    runs = [r for r in management.get("/api/benchmark/runs") if r["model"] == "scripted"]
+    newest: dict[str, dict[str, Any]] = {}
+    for run in runs:
+        newest.setdefault(run["test_set"], run)
+    assert set(newest) == {"wissen", "werkzeuge", "rechnungen", "telefon"}
+    assert all(run["status"] == "completed" for run in newest.values())
+    assert newest["werkzeuge"]["tool_success_pct"] is not None
+    detail = management.get(f"/api/benchmark/runs/{newest['wissen']['id']}")
+    assert len(detail["results"]) == detail["cases_total"] == 50
