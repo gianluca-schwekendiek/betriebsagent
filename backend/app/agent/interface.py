@@ -6,6 +6,14 @@ agent reads through the connectors and proposes actions; it never writes to exte
 
 from collections.abc import Sequence
 
+from app.agent.benchmark import (
+    AnswerJudge,
+    JudgeVerdict,
+    benchmark_settings,
+    estimate_usd,
+    prompt_version,
+    step_cost_usd,
+)
 from app.agent.client import PydanticModelClient, day_estimate
 from app.agent.embeddings import (
     BedrockEmbedder,
@@ -72,6 +80,7 @@ __all__ = [
     "AgentResult",
     "AgentStep",
     "AgentTask",
+    "AnswerJudge",
     "BedrockEmbedder",
     "ChatTurn",
     "DayCosts",
@@ -80,6 +89,7 @@ __all__ = [
     "ExtractedInvoice",
     "ExtractedLine",
     "ExtractionResult",
+    "JudgeVerdict",
     "LocalEmbedder",
     "ModelClient",
     "ProposedAction",
@@ -87,9 +97,13 @@ __all__ = [
     "ScriptedEmbedder",
     "SourceRef",
     "SpentToday",
+    "benchmark_settings",
     "check_cost_limit",
     "check_embedding_settings",
     "create_embedder",
     "create_model_client",
     "day_estimate",
+    "estimate_usd",
+    "prompt_version",
+    "step_cost_usd",
 ]

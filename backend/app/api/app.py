@@ -4,6 +4,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from typing import Final
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -20,6 +21,7 @@ from app.agent.interface import (
 from app.api.costs import day_costs
 from app.api.errors import add_error_handlers
 from app.api.routes import auth as auth_routes
+from app.api.routes import benchmark as benchmark_routes
 from app.api.routes import chat as chat_routes
 from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
@@ -31,6 +33,7 @@ from app.api.state import AppState
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService, SessionStageError
+from app.benchmark.interface import BenchmarkStore
 from app.channels.interface import (
     HMAC_KEY,
     AccountNotActiveError,
@@ -121,6 +124,19 @@ class _Chat:
         await self.runtime.stop()
 
 
+_ROUTERS: Final = (
+    (health_routes.router, "/api/health"),
+    (auth_routes.router, "/api/auth"),
+    (work_routes.router, "/api"),
+    (chat_routes.router, "/api"),
+    (invoice_routes.router, "/api"),
+    (phone_routes.router, "/api/phone"),
+    (dashboard_routes.router, "/api"),
+    (live_routes.router, "/api"),
+    (benchmark_routes.router, "/api/benchmark"),
+)
+
+
 def _phone_calls(cfg: Settings, db: Database, chats: ConversationService) -> PhoneCalls | None:
     """Without the key for callers' numbers (init-secrets), the phone stays off."""
     try:
@@ -202,6 +218,7 @@ def create_app(
             approvals=approvals,
             workflows=workflows,
             knowledge=knowledge_service,
+            benchmark=BenchmarkStore(db),
             privacy=privacy_service,
             conversations=chat.conversations,
             slack_links=chat.links,
@@ -239,12 +256,6 @@ def create_app(
         return JSONResponse({"detail": "Dieser Anmeldeschritt ist nicht möglich."}, status_code=409)
 
     add_error_handlers(app)
-    app.include_router(health_routes.router, prefix="/api/health")
-    app.include_router(auth_routes.router, prefix="/api/auth")
-    app.include_router(work_routes.router, prefix="/api")
-    app.include_router(chat_routes.router, prefix="/api")
-    app.include_router(invoice_routes.router, prefix="/api")
-    app.include_router(phone_routes.router, prefix="/api/phone")
-    app.include_router(dashboard_routes.router, prefix="/api")
-    app.include_router(live_routes.router, prefix="/api")
+    for router, prefix in _ROUTERS:
+        app.include_router(router, prefix=prefix)
     return app

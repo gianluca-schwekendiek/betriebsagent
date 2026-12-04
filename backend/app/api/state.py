@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
+from app.benchmark.interface import BenchmarkStore
 from app.channels.interface import ConversationService, PhoneCalls, SlackLinks
 from app.core.db import Database
 from app.core.settings import Settings
@@ -22,6 +23,7 @@ class AppState:
     approvals: ApprovalService
     workflows: WorkflowRuntime
     knowledge: KnowledgeService
+    benchmark: BenchmarkStore
     privacy: PrivacyService
     conversations: ConversationService
     slack_links: SlackLinks

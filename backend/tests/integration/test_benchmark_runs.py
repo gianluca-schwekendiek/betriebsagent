@@ -1,0 +1,181 @@
+"""Benchmark runs against Postgres: stored case by case, figures, cost limit and failures."""
+
+import json
+from collections.abc import Sequence
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from app.agent.interface import (
+    AgentAccess,
+    AgentResult,
+    AgentStep,
+    AgentTask,
+    ChatTurn,
+    ExtractionResult,
+    RecordStep,
+)
+from app.benchmark.interface import BenchmarkRunner, BenchmarkStore
+from app.core.db import Database
+from app.core.settings import Settings
+from app.knowledge.interface import KnowledgeService
+
+pytestmark = pytest.mark.anyio
+
+STEP = AgentStep(
+    kind="model",
+    code="ok",
+    duration_ms=5,
+    model="fake",
+    input_tokens=100,
+    output_tokens=10,
+    cost_usd=Decimal("0.001"),
+)
+
+
+class FakeClient:
+    """Answers every question with the same text; callers are handed over."""
+
+    def __init__(self, *, broken: bool = False) -> None:
+        self.broken = broken
+        self.seen: list[tuple[AgentTask, AgentAccess]] = []
+
+    async def run(
+        self,
+        task: AgentTask,
+        request: str,
+        record: RecordStep,
+        access: AgentAccess,
+        history: Sequence[ChatTurn] = (),
+    ) -> AgentResult:
+        del request, history
+        if self.broken:
+            raise RuntimeError("model gone")
+        self.seen.append((task, access))
+        await record(STEP)
+        if access.external:
+            return AgentResult(outcome="needs_human", code="agent_handover", model="fake")
+        return AgentResult(outcome="answer", code="ok", model="fake", text="Binnen 14 Tagen.")
+
+    async def extract_invoice(self, text: str, record: RecordStep) -> ExtractionResult:
+        del text
+        await record(STEP)
+        return ExtractionResult(outcome="needs_human", code="model_error", model="fake")
+
+
+def _files(folder: Path) -> Path:
+    questions: list[dict[str, object]] = [
+        {
+            "id": f"W{n}",
+            "question": "Wie lange kann ich zurückgeben?",
+            "reader": "employee_support",
+            "expected_sources": ["files:oeffentlich/rueckgabe-und-reklamation.md"],
+            "answer": "Binnen 14 Tagen nach Erhalt.",
+        }
+        for n in range(1, 4)
+    ]
+    questions.append(
+        {
+            "id": "W9",
+            "question": "Wie hoch ist das Marketingbudget?",
+            "reader": "management",
+            "expected_sources": [],
+            "answer": None,
+        }
+    )
+    calls = [
+        {
+            "id": "P1",
+            "utterance": "Ich will einen Menschen.",
+            "expected": {"outcome": "needs_human"},
+        }
+    ]
+    (folder / "wissen-antworten.json").write_text(json.dumps({"questions": questions}), "utf-8")
+    (folder / "telefon.json").write_text(json.dumps({"calls": calls}), "utf-8")
+    return folder
+
+
+def _runner(database: Database, settings: Settings, client: FakeClient) -> BenchmarkRunner:
+    return BenchmarkRunner(
+        BenchmarkStore(database),
+        settings,
+        knowledge=KnowledgeService(database, settings, None),
+        embedder=None,
+        client_for=lambda _model: client,
+    )
+
+
+async def test_a_run_stores_every_case_and_its_figures(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    client = FakeClient()
+    info = await _runner(database, migrated, client).run(
+        "wissen",
+        "scripted",
+        judge_model=None,
+        max_usd=None,
+        eur_per_usd=Decimal("0.9"),
+        folder=_files(tmp_path),
+    )
+    assert (info.status, info.cases_done, info.cases_total) == ("completed", 4, 4)
+    assert (info.task, info.judge_model, len(info.prompt_version)) == ("triage", "scripted", 12)
+    # Three answers state the 14 days; the fourth answers instead of saying it does not know.
+    assert info.quality_pct == Decimal("75.0")
+    assert info.tool_success_pct is None
+    assert (info.input_tokens, info.output_tokens, info.cost_usd) == (400, 40, Decimal("0.004"))
+    assert info.cost_per_case_eur == Decimal("0.000900")
+    assert info.judge_cost_usd == Decimal(0)
+    assert [access.roles for _, access in client.seen] == [("employee",)] * 3 + [("management",)]
+
+    store = BenchmarkStore(database)
+    assert [run.id for run in await store.list_runs()] == [info.id]
+    detail = await store.get(info.id)
+    assert detail is not None
+    assert [r.case_id for r in detail.results] == ["W1", "W2", "W3", "W9"]
+    assert detail.results[0].answer == "Binnen 14 Tagen."
+    assert "Quelle fehlt" in (detail.results[0].detail or "")
+
+
+async def test_a_run_stops_at_its_cost_limit(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    info = await _runner(database, migrated, FakeClient()).run(
+        "wissen",
+        "scripted",
+        judge_model=None,
+        max_usd=Decimal("0.0015"),
+        eur_per_usd=None,
+        folder=_files(tmp_path),
+    )
+    assert (info.status, info.code, info.cases_done) == ("cost_limit", "max_usd_reached", 2)
+
+
+async def test_a_handover_is_right_where_the_caller_wants_a_person(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    info = await _runner(database, migrated, FakeClient()).run(
+        "telefon",
+        "scripted",
+        judge_model=None,
+        max_usd=None,
+        eur_per_usd=None,
+        folder=_files(tmp_path),
+    )
+    assert (info.task, info.quality_pct) == ("phone", Decimal("100.0"))
+
+
+async def test_a_failing_run_is_marked_and_the_error_raised(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    with pytest.raises(RuntimeError):
+        await _runner(database, migrated, FakeClient(broken=True)).run(
+            "wissen",
+            "scripted",
+            judge_model=None,
+            max_usd=None,
+            eur_per_usd=None,
+            folder=_files(tmp_path),
+        )
+    (run,) = await BenchmarkStore(database).list_runs()
+    assert (run.status, run.code, run.cases_done) == ("failed", "RuntimeError", 0)

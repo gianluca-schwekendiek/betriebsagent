@@ -48,7 +48,7 @@ async def database(migrated: Settings) -> AsyncIterator[Database]:
                 " knowledge.chunk_embeddings, knowledge.chunks, knowledge.documents,"
                 " knowledge.sync_state, channels.messages, channels.conversations,"
                 " channels.slack_links, channels.slack_link_codes, channels.phone_calls,"
-                " connectors.pipeline_status"
+                " connectors.pipeline_status, benchmark.results, benchmark.runs"
             )
         )
     yield db

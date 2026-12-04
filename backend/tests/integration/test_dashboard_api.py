@@ -13,6 +13,7 @@ from sqlalchemy import text
 from app.api.interface import create_app
 from app.audit.interface import AuditService, NewEvent, append_event
 from app.auth.service import AuthService
+from app.benchmark.interface import BenchmarkStore
 from app.connectors.interface import PipelineStatusStore
 from app.core.db import Database
 from app.core.settings import Settings
@@ -276,3 +277,33 @@ async def test_recent_event_numbers_cover_a_window_of_the_own_areas(database: Da
     assert len(added) == 1
     assert not added & await audit.recent_event_numbers(("finance",), 120)
     assert not added & await audit.recent_event_numbers(("support",), 0)
+
+
+# ----- benchmark ------------------------------------------------------------------------
+
+
+async def test_benchmark_runs_are_read_by_management_only(api: Api, database: Database) -> None:
+    store = BenchmarkStore(database)
+    run_id = await store.start(
+        test_set="werkzeuge",
+        model="scripted",
+        judge_model=None,
+        cases_total=30,
+        max_usd=None,
+        eur_per_usd=None,
+    )
+    employee = await api.user()
+    assert (await employee.get("/benchmark/runs")).status_code == 403
+    assert (await employee.get(f"/benchmark/runs/{run_id}")).status_code == 403
+
+    management = await api.user("management", ("support", "finance"))
+    (run,) = (await management.get("/benchmark/runs")).json()
+    assert (run["id"], run["status"], run["task"], run["cases_total"]) == (
+        str(run_id),
+        "running",
+        "triage",
+        30,
+    )
+    detail = (await management.get(f"/benchmark/runs/{run_id}")).json()
+    assert (detail["test_set"], detail["results"]) == ("werkzeuge", [])
+    assert (await management.get(f"/benchmark/runs/{uuid.uuid4()}")).status_code == 404

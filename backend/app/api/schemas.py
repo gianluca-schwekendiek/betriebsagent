@@ -326,3 +326,51 @@ class PipelineResponse(BaseModel):
     last_error_code: str | None
     failures: int
     failures_since: datetime | None
+
+
+# ----- benchmark (decision 0041) -------------------------------------------------------
+
+
+class BenchmarkRunResponse(BaseModel):
+    id: uuid.UUID
+    test_set: Literal["wissen", "werkzeuge", "rechnungen", "telefon"]
+    model: str
+    task: str
+    prompt_version: str
+    judge_model: str | None
+    status: Literal["running", "completed", "cost_limit", "failed"]
+    code: str | None
+    started_at: datetime
+    finished_at: datetime | None
+    cases_total: int
+    cases_done: int
+    max_usd: Decimal | None
+    eur_per_usd: Decimal | None
+    quality_pct: Decimal | None
+    tool_success_pct: Decimal | None
+    latency_p50_ms: int | None
+    latency_p95_ms: int | None
+    cost_per_case_eur: Decimal | None
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Decimal | None
+    judge_cost_usd: Decimal | None
+
+
+class BenchmarkResultResponse(BaseModel):
+    case_id: str
+    ok: bool
+    score: Decimal
+    outcome: str
+    code: str
+    detail: str | None
+    latency_ms: int
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Decimal | None
+    # The answer to a fictional test question, for the sample by hand.
+    answer: str | None
+
+
+class BenchmarkRunDetailResponse(BenchmarkRunResponse):
+    results: list[BenchmarkResultResponse]

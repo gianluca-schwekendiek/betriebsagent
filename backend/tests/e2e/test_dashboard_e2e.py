@@ -64,7 +64,8 @@ def test_a_new_case_reaches_an_open_page_over_the_live_connection(management: Te
 def test_the_live_connection_needs_a_session_and_the_own_origin(
     management: TestUser, case: str
 ) -> None:
-    cookie, origin = _cookie(management), BASE_URL
+    cookie: str | None = _cookie(management)
+    origin = BASE_URL
     if case == "no session":
         cookie = None
     elif case == "foreign origin":
