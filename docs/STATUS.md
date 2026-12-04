@@ -13,7 +13,7 @@ Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
-| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; echte Läufe am 04.12.2026 mit Haiku 4.5, Nova 2 Lite und Nova Pro, der Vergleich steht im Dashboard; deine Abnahme offen | siehe „Nachweis Meilenstein 8“ |
+| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; echte Läufe am 04.12.2026 mit Haiku 4.5, Nova 2 Lite und Nova Pro, der Vergleich steht im Dashboard; von dir am 04.12.2026 im Browser abgenommen | siehe „Nachweis Meilenstein 8“ |
 | 9 | Betrieb | offen | – |
 
 ## Nachweis Meilenstein 1
@@ -359,7 +359,7 @@ Nicht geprüft:
 
 ## Nachweis Meilenstein 8
 
-Abnahmekriterium laut Plan: Der Modellvergleich steht im Dashboard. Belegt mit echten Läufen am 04.12.2026: alle vier Testsätze mit Haiku 4.5, Nova 2 Lite und Nova Pro, alle Läufe vollständig; die Zahlen stehen in Entscheidung 0041 und auf der Seite **Benchmark**. Sonnet 5.5 fehlt, weil AWS das Kontingent noch nicht freigegeben hat. Deine Abnahme im Browser steht aus. Umsetzung nach den Entscheidungen 0040 (Dashboard und Live-Daten) und 0041 (Benchmark).
+Abnahmekriterium laut Plan: Der Modellvergleich steht im Dashboard. Belegt mit echten Läufen am 04.12.2026: alle vier Testsätze mit Haiku 4.5, Nova 2 Lite und Nova Pro, alle Läufe vollständig; die Zahlen stehen in Entscheidung 0041 und auf der Seite **Benchmark**. Sonnet 5.5 fehlt, weil AWS das Kontingent noch nicht freigegeben hat. Am 04.12.2026 von dir im Browser abgenommen. Umsetzung nach den Entscheidungen 0040 (Dashboard und Live-Daten) und 0041 (Benchmark).
 
 ### Prüfungen (04.12.2026)
 
@@ -393,7 +393,7 @@ Mit deiner Freigabe: Kurs 0,9236 EUR je USD (EZB vom 03.12.2026), Grenze 1,50 US
 | Kosten | 1,54 USD getestete Modelle, 0,09 USD Prüfmodell, wenige Cent für Embeddings und Prüfaufrufe |
 
 Nicht geprüft:
-- die Seiten im Browser, vor allem `wss:` unter `connect-src 'self'` und die Diagramme unter der CSP
+- `wss:` unter `connect-src 'self'` in anderen Browsern als deinem (die Seiten selbst hast du bei der Abnahme gesehen)
 - die Bedienung am Handy
 
 ## Offene Punkte
