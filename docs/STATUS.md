@@ -367,8 +367,8 @@ E2E, `dev check` und die Gegenproben auf dem Stand nach dem Review (`7dc058c`); 
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
-| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (224 Dateien); pytest 970 passed; Vitest 118 passed |
-| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 78 passed, davon 7 neu: Übersicht und Seiten der Leitung über Caddy; Live-Verbindung meldet einen neuen Vorgang; ohne Sitzung, mit fremder Herkunft oder unbekannter Sitzung 403 beim Aufbau; Mitarbeiter bekommen 403 für Wissen und Pipelines; ein Lauf mit dem Testmodell über alle vier Testsätze landet vollständig in `/api/benchmark/runs` |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (224 Dateien); pytest 974 passed; Vitest 118 passed (Endstand `d73aa30`) |
+| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 78 passed (zuletzt auf `6da83b5`), davon 7 neu: Übersicht und Seiten der Leitung über Caddy; Live-Verbindung meldet einen neuen Vorgang; ohne Sitzung, mit fremder Herkunft oder unbekannter Sitzung 403 beim Aufbau; Mitarbeiter bekommen 403 für Wissen und Pipelines; ein Lauf mit dem Testmodell über alle vier Testsätze landet vollständig in `/api/benchmark/runs` |
 | Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 11 Befehle mit Exit 0; `T-5101` genau einmal, Verlauf vollständig |
 | Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; erster Abgleich 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht, eine Rolle ohne Recht findet nichts. Ein erster Versuch aus Git Bash scheiterte, weil Git Bash `/knowledge-test/…` in einen Windows-Pfad umwandelte; in PowerShell passiert das nicht |
 | Gegenproben | Fehler absichtlich eingebaut, danach zurückgesetzt | jeweils mindestens ein Test rot: Bereichsfilter der Übersicht entfernt (1), Live-Verbindung ohne Sitzung angenommen (2), Benchmark ohne Kostengrenze (1), Bedrock-Lauf ohne `--yes` (1) |
