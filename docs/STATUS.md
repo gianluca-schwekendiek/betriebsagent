@@ -416,7 +416,7 @@ Umgesetzt nach den Entscheidungen 0042 (Betrieb und Deploy), 0043 (Backup), 0044
 | Härtung | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | `api`, `mocks`, `n8n` und `caddy` laufen nur lesbar, ohne Capabilities, und sind gesund; E2E 78 passed nach Schritt 3 |
 | Rollen in der Datenbank | Abfrage als Superuser | alle Schemas gehören `app_owner`; `app` hat auf `audit.case_events` nur `INSERT` und `SELECT`; `CONNECT` auf `business_agent` nur für `app_owner` und `app`, auf `n8n` nur für `n8n` |
 | AWS-Helfer | `docker compose exec -T api aws_signing_helper version` | `1.8.6` im Debian-Image, beim Bau mit SHA-256 geprüft |
-| `dev check` und E2E | `docker compose run --rm dev check`, `docker compose run --rm e2e` | Exit 0 auf dem Stand von `291a18c`: ruff ohne Befund, 11 von 11 Contracts, oxlint 0/0, mypy ohne Befund (236 Dateien), pytest 1056 passed, Vitest 119 passed; E2E 79 passed |
+| `dev check` und E2E | `docker compose up -d --wait --build`, `docker compose run --rm dev check`, `docker compose run --rm e2e` | Exit 0 auf dem Endstand nach dem Review (`7a1f675`): ruff ohne Befund, 11 von 11 Contracts, oxlint 0/0, mypy ohne Befund (236 Dateien), pytest 1061 passed, Vitest 119 passed; E2E 79 passed |
 | Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen bestanden; `T-5101` genau einmal, Verlauf vollständig |
 | Wissens-Test | Befehlsfolge in `CLAUDE.md` | erster Abgleich 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht; eine Rolle ohne Recht findet nichts |
 | Review des Branches | unabhängige Prüfung, nur lesend, in eigener Arbeitskopie | 8 Befunde, alle behoben (Liste unter der Tabelle) |
