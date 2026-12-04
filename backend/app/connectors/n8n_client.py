@@ -110,9 +110,9 @@ class _N8nClient:
         try:
             items = await self._call_pipeline(direction, model, system, op, params)
         except ConnectorError as exc:
-            await observe(system, direction, outcome_code(exc), _elapsed_ms(started))
+            observe(system, direction, outcome_code(exc), _elapsed_ms(started))
             raise
-        await observe(system, direction, OK, _elapsed_ms(started))
+        observe(system, direction, OK, _elapsed_ms(started))
         return items
 
     async def _call_pipeline[T: CanonicalBase](

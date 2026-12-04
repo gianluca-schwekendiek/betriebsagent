@@ -4,10 +4,11 @@ The runtime of the app turns recording on; scripts and tests without it record n
 to record is logged and never changes the outcome of the call itself.
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Final, Protocol
+from typing import ClassVar, Final, Protocol
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -28,6 +29,8 @@ OK: Final = "ok"
 # A missing object is an answer of the pipeline, not a failure of it.
 _NOT_FAILURES: Final = frozenset({OK, "not_found"})
 _FAILURE_WINDOW: Final = timedelta(days=1)
+# Longer waits for the database leave a gap in the status, never a delay of a call.
+_RECORD_SECONDS: Final = 2.0
 
 
 def outcome_code(error: ConnectorError) -> str:
@@ -111,8 +114,10 @@ class PipelineStatusStore:
             )
             infos = []
             for row in rows:
+                # Failures count while the last one is less than a day old; the count itself
+                # starts again with the first failure after a day without one.
                 recent = (
-                    row.failures_since is not None and row.failures_since >= now - _FAILURE_WINDOW
+                    row.last_error_at is not None and row.last_error_at >= now - _FAILURE_WINDOW
                 )
                 infos.append(
                     PipelineInfo(
@@ -139,6 +144,7 @@ class _Recorder:
     """Holds the store of the running app; None outside of it."""
 
     store: StatusRecorder | None = None
+    pending: ClassVar[set[asyncio.Task[None]]] = set()
 
 
 def enable_recording(store: StatusRecorder) -> None:
@@ -149,11 +155,30 @@ def disable_recording() -> None:
     _Recorder.store = None
 
 
-async def observe(system: str, direction: str, code: str, duration_ms: int) -> None:
+async def _record(
+    store: StatusRecorder, system: str, direction: str, code: str, duration_ms: int
+) -> None:
+    try:
+        async with asyncio.timeout(_RECORD_SECONDS):
+            await store.record(system, direction, code, duration_ms)
+    except Exception as exc:  # the call itself has its outcome already
+        log.warning("pipeline status not recorded error=%s", type(exc).__name__)
+
+
+def observe(system: str, direction: str, code: str, duration_ms: int) -> None:
+    """Records in the background: a write waits for nothing after the answer of its pipeline,
+    so a slow database can never turn a written ticket into an unclear outcome."""
     store = _Recorder.store
     if store is None:
         return
-    try:
-        await store.record(system, direction, code, duration_ms)
-    except Exception as exc:  # the call itself has its outcome already
-        log.warning("pipeline status not recorded error=%s", type(exc).__name__)
+    task = asyncio.get_running_loop().create_task(
+        _record(store, system, direction, code, duration_ms)
+    )
+    _Recorder.pending.add(task)
+    task.add_done_callback(_Recorder.pending.discard)
+
+
+async def flush_recording() -> None:
+    """Waits for recordings still running, when the runtime stops and in tests."""
+    if _Recorder.pending:
+        await asyncio.gather(*_Recorder.pending, return_exceptions=True)

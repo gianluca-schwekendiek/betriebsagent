@@ -45,6 +45,7 @@ from app.connectors.status import (
     PipelineStatusStore,
     disable_recording,
     enable_recording,
+    flush_recording,
 )
 from app.connectors.systems import SourceSystem
 from app.core.settings import Settings
@@ -164,6 +165,7 @@ __all__ = [
     "WriteOutcomeUnknownError",
     "disable_recording",
     "enable_recording",
+    "flush_recording",
     "open_reader",
     "open_writer",
 ]

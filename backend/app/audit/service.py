@@ -166,8 +166,11 @@ class AuditService:
 
     async def problems_since(self, areas: Collection[str], hours: int) -> list[ProblemCount]:
         """Failed model and tool calls and unclear actions of the last hours, in the given areas."""
+        # A missing object is an answer, not a failure, as for the pipelines.
         failed_call = and_(
-            CaseEvent.kind.like("%.called"), CaseEvent.code.is_not(None), CaseEvent.code != "ok"
+            CaseEvent.kind.like("%.called"),
+            CaseEvent.code.is_not(None),
+            CaseEvent.code.not_in(("ok", "not_found")),
         )
         count = func.count()
         query = (

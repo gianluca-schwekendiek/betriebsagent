@@ -40,11 +40,11 @@ async def _costs(state: AppState) -> DayCostResponse:
 @router.get("/overview")
 async def overview(state: StateDep, user: CurrentUser) -> OverviewResponse:
     counts = await state.workflows.cases.count_cases(user.areas)
-    approvals = await state.approvals.list_approvals(to_decider(user), "open")
+    waiting = await state.approvals.count_pending(to_decider(user))
     problems = await state.audit.problems_since(user.areas, PROBLEM_HOURS)
     return OverviewResponse(
         cases=[CaseCountResponse(task=c.task, status=c.status, count=c.count) for c in counts],
-        open_approvals=len(approvals),
+        open_approvals=waiting,
         problems=[ProblemResponse(kind=p.kind, code=p.code, count=p.count) for p in problems],
         problem_hours=PROBLEM_HOURS,
         costs=await _costs(state) if ROLE_MANAGEMENT in user.roles else None,

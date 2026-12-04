@@ -16,7 +16,12 @@ from app.approvals.interface import (
     ExecutionNotAllowedError,
     UnsettledApproval,
 )
-from app.connectors.interface import PipelineStatusStore, disable_recording, enable_recording
+from app.connectors.interface import (
+    PipelineStatusStore,
+    disable_recording,
+    enable_recording,
+    flush_recording,
+)
 from app.core.db import Database
 from app.core.settings import Settings
 from app.sandbox.interface import SandboxError, SandboxResult, SandboxRunner
@@ -159,6 +164,7 @@ class WorkflowRuntime:
             # The outcome becomes "unknown" after its deadline; nothing is written again.
             log.warning("stopping during an execution")
         await self._engine.shutdown()
+        await flush_recording()
         disable_recording()
 
     def wake(self) -> None:

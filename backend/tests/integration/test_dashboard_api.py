@@ -154,8 +154,12 @@ async def test_the_overview_counts_only_the_areas_of_the_user(api: Api, database
 async def test_only_problems_of_the_last_hours_count(database: Database) -> None:
     code = _code()
     await _event(database, "support", "execution.unknown", code)
+    await _event(database, "support", "tool.called", "not_found")
     audit = AuditService(database)
-    assert code in {p.code for p in await audit.problems_since(("support",), 24)}
+    found = {(p.kind, p.code) for p in await audit.problems_since(("support",), 24)}
+    assert ("execution.unknown", code) in found
+    # A missing object is an answer of the system, not a failure.
+    assert ("tool.called", "not_found") not in found
     # Written in an earlier transaction, so older than "now" with a window of zero hours.
     assert code not in {p.code for p in await audit.problems_since(("support",), 0)}
 
@@ -212,17 +216,24 @@ async def test_the_status_keeps_the_last_call_and_counts_failures_of_a_day(
     assert (jira.code, jira.failures, jira.last_error_code) == ("ok", 2, "not_executed")
     assert jira.failures_since is not None
 
-    # A day later the count starts again; until then old failures are not shown as recent.
-    async with database.transaction() as s:
-        await s.execute(
-            text(
-                "UPDATE connectors.pipeline_status SET failures_since = :since"
-                " WHERE system = 'jira'"
-            ),
-            {"since": jira.failures_since - timedelta(days=2)},
-        )
+    # Failures stay visible while the last one is less than a day old, counted since the first.
+    async def move(column: str, days: int) -> None:
+        async with database.transaction() as s:
+            await s.execute(
+                text(
+                    f"UPDATE connectors.pipeline_status SET {column} = {column} - :age"  # noqa: S608
+                    " WHERE system = 'jira'"
+                ),
+                {"age": timedelta(days=days)},
+            )
+
+    await move("failures_since", 2)
+    (jira, _) = await store.list_status()
+    assert (jira.failures, jira.failures_since is not None) == (2, True)
+    await move("last_error_at", 2)
     (jira, _) = await store.list_status()
     assert (jira.failures, jira.failures_since, jira.last_error_code) == (0, None, "not_executed")
+    # The next failure after a day without one starts the count again.
     await store.record("jira", "write", "pipeline_error", 5)
     (jira, _) = await store.list_status()
     assert (jira.failures, jira.last_error_code) == (1, "pipeline_error")

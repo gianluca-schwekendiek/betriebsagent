@@ -105,6 +105,6 @@ async def live(websocket: WebSocket) -> None:
         await _follow(websocket, state, token, user.areas)
     except WebSocketDisconnect, RuntimeError:
         # The page went away while a message was being sent.
-        pass
+        log.info("live connection ended while sending")
     finally:
         _Connections.count -= 1

@@ -9,6 +9,7 @@ from typing import Any
 import httpx2
 import pytest
 
+from app.connectors import status
 from app.connectors.canonical import DocumentDraft, MessageDraft, TicketDraft, TicketUpdate
 from app.connectors.errors import (
     ConnectorError,
@@ -19,7 +20,7 @@ from app.connectors.errors import (
     WriteOutcomeUnknownError,
 )
 from app.connectors.n8n_client import N8nReader, N8nWriter
-from app.connectors.status import disable_recording, enable_recording
+from app.connectors.status import disable_recording, enable_recording, flush_recording
 
 pytestmark = pytest.mark.anyio
 
@@ -377,6 +378,7 @@ async def test_every_call_reports_its_outcome_without_content(seen: Seen) -> Non
         await _writer(_respond(500, {})).create_ticket("mock-tickets", DRAFT)
     with pytest.raises(WriteNotExecutedError):
         await _writer(_fail(httpx2.ConnectError("x"))).create_ticket("jira", DRAFT)
+    await flush_recording()
     assert seen.calls == [
         ("mock-tickets", "read", "ok"),
         ("mock-tickets", "read", "not_found"),
@@ -391,6 +393,7 @@ async def test_every_call_reports_its_outcome_without_content(seen: Seen) -> Non
 async def test_a_cancelled_call_reports_nothing(seen: Seen) -> None:
     with pytest.raises(asyncio.CancelledError):
         await _reader(Recorder(_cancel)).get_ticket("mock-tickets", "T-1")
+    await flush_recording()
     assert seen.calls == []
 
 
@@ -401,5 +404,28 @@ async def test_a_broken_status_store_does_not_change_the_outcome() -> None:
         assert ticket.external_id == "T-1"
         with pytest.raises(NotFoundError):
             await _reader(_respond(404, {"error": "not_found"})).get_ticket("mock-tickets", "T-2")
+        await flush_recording()
+    finally:
+        disable_recording()
+
+
+class SlowStore:
+    async def record(self, system: str, direction: str, code: str, duration_ms: int) -> None:
+        del system, direction, code, duration_ms
+        await asyncio.sleep(60)
+
+
+async def test_a_slow_status_store_never_delays_a_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(status, "_RECORD_SECONDS", 0.05)
+    enable_recording(SlowStore())
+    try:
+        started = asyncio.get_running_loop().time()
+        ticket = await _writer(_respond(200, {"items": [TICKET]})).create_ticket(
+            "mock-tickets", DRAFT
+        )
+        assert ticket.external_id == "T-1"
+        assert asyncio.get_running_loop().time() - started < 0.05
+        # The recording gives up on its own, without an error for the caller.
+        await flush_recording()
     finally:
         disable_recording()
