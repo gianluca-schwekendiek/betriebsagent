@@ -40,7 +40,7 @@ curl.exe -s -o NUL -w "%{http_code}`n" --resolve "${h}:443:$ip" -X POST "https:/
 
 Ungeprüft: diese PowerShell-Fassung. Im Test vom 03.12.2026 lief dieselbe Prüfung mit `curl --resolve` in Git Bash.
 
-Offen aus dem Review (0038): Ob Geräte im Tailnet über den Tunnel die internen Ports von Caddy erreichen (2019, 8443, 8081), ist ungeprüft. Das prüfen wir gemeinsam mit laufendem Tunnel, bevor sipgate die Adresse bekommt.
+**Achtung (geprüft am 04.12.2026, siehe 0039):** Solange der Tunnel läuft, erreichen Geräte im Tailnet über ihn alle Ports von Caddy, auch die Admin-API (2019) und die Web-UI (8443). Bis zur Abhilfe den Tunnel nur für Tests starten und die Adresse nicht an sipgate geben.
 
 ## 3. Token erzeugen und bei sipgate eintragen
 

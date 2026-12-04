@@ -495,7 +495,7 @@ Phase 2 beginnt erst nach Abnahme 1. Der erste Echtbetrieb ist an Verträge und 
 4. **Wissen:** Ingestion der Beispieldaten, Sync, Suche mit Rechtefilter, Antworten mit Quellen. Abnahme: Geänderte und gelöschte Dokumente stimmen nach einem Sync-Lauf; eine Rolle ohne Recht findet nichts.
 5. **Ticket-Triage:** Workflow über Web-Chat und Slack bis zur Aktion in Jira. Abnahme: End-to-End-Test grün.
 6. **Eingangsrechnungen:** Workflow vom Postfach oder Upload bis zur Buchung im Mock. Abnahme: End-to-End-Test mit XML, ZUGFeRD und PDF grün.
-7. **Telefon:** sipgate Flow eingehend mit Ansage, Einwilligung, Auskunft und Übergabe. Abnahme: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch.
+7. **Telefon:** sipgate Flow eingehend mit Ansage, Einwilligung, Auskunft und Übergabe. Abnahme: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch. Am 03.12.2026 auf deinen Wunsch geteilt, weil der sipgate-Zugang noch nicht steht: M7 wird mit nachgebildeten sipgate-Ereignissen über Caddy abgenommen (E2E); der echte Testanruf folgt, sobald der Zugang steht.
 8. **Dashboard und Benchmark:** Alle Ansichten der Phase 1, Live-Daten per WebSocket, Benchmark-Läufe für drei Modelle. Abnahme: Der Modellvergleich steht im Dashboard.
 9. **Betrieb:** Deploy auf dem VPS, Backups, Überwachung, Doku. Abnahme: Die Wiederherstellung aus dem Backup ist getestet.
 

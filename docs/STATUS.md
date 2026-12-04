@@ -12,7 +12,7 @@ Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
-| 7 | Telefon | umgesetzt auf `m7-phone`, E2E grün mit nachgebildeten Anrufen, Tunnel getestet; echter Testanruf (Abnahme) offen, wartet auf den sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
+| 7 | Telefon | umgesetzt auf `m7-phone`; auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), der echte Testanruf folgt mit dem sipgate-Zugang; offen: Der Tunnel trennt das Tailnet nicht von Caddy (04.12.2026) | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | offen | – |
 | 9 | Betrieb | offen | – |
 
@@ -297,7 +297,7 @@ Nicht geprüft: ein echtes Postfach und die Bedienung am Handy.
 
 ## Nachweis Meilenstein 7
 
-Abnahmekriterium laut Plan: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch. **Noch nicht belegt:** Der echte Testanruf braucht Konto, Flow und Rufnummer bei sipgate. Belegt ist bisher der ganze Ablauf mit nachgebildeten sipgate-Ereignissen über Caddy. Umsetzung nach den Entscheidungen 0038 (Telefon) und 0039 (Tunnel).
+Abnahmekriterium laut Plan: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch. Am 03.12.2026 auf deinen Wunsch geteilt, weil der sipgate-Zugang noch nicht steht: M7 ist mit nachgebildeten sipgate-Ereignissen über Caddy abgenommen (E2E, siehe „Prüfungen“). Der echte Testanruf folgt, sobald Konto, Flow und Rufnummer bei sipgate stehen. Umsetzung nach den Entscheidungen 0038 (Telefon) und 0039 (Tunnel).
 
 ### Test des Tunnels (03.12.2026)
 
@@ -307,6 +307,21 @@ Tailscale Funnel im Container, im Netz eines Caddy-Stubs, nur im Scratchpad. Gep
 - 18 von 18 Anfragen ok, im Mittel 0,18 s.
 
 Danach wurden Container, Volumes und Gerät gelöscht. Einzelheiten stehen in Entscheidung 0039.
+
+### Tunnel mit dem ganzen Stack (04.12.2026)
+
+`phone-tunnel` aus dem Repo mit laufendem Stack und neuem einmaligem Key. Getestet von deinem PC aus, der im Tailnet ist, über die Tailnet-Adresse des Tunnels; von außen über ein öffentliches Relay mit `curl --resolve`:
+
+| Weg | Ergebnis |
+| --- | --- |
+| Funnel von außen | wie vorgesehen: `/api/phone/sipgate` erreicht `api` (404, weil kein Token gesetzt ist); `/`, `/api/auth/me` und `/api/phone/../auth/me` ergeben 404 von Tailscale; 70 KB ergeben 413 von Caddy; 2019, 8081 und 8443 am Relay zu |
+| Tailnet → 2019 (Admin-API) | **erreichbar:** 403 „host not allowed“; mit `Host: localhost:2019` liefert ein GET die ganze Konfiguration (200). Annahme: Damit kann ein Gerät im Tailnet Caddy auch umkonfigurieren (nicht getestet) |
+| Tailnet → 8443, 80 | **erreichbar:** Web-UI 200, Weiterleitung 308 |
+| Tailnet → 8081 | erreichbar, nur `/api/phone/*` |
+| `tailscale set --shields-up` | abgelehnt: „Cannot enable shields-up when Funnel is enabled.“ |
+| Gegenprobe: derselbe Knoten mit eigenem Netz-Namespace im Compose-Netz, Proxy auf `http://api:8000/api/phone/` (nur per `docker run`, nichts im Repo) | Serve nimmt das Ziel an. Aus dem Tailnet sind 2019, 8081, 8443, 80 und 8000 zu, nur 443 (Serve, nur `/api/phone/*`) antwortet. Funnel von außen unverändert |
+
+Danach: Test-Container entfernt, Tunnel gestoppt, Key-Datei gelöscht (`tailscale-key delete`). Der Zustand in `tailscale_state` und das Gerät `phone-webhook` bleiben für einen Nachtest. Die Abhilfe ist offen.
 
 ### Prüfungen
 
@@ -324,8 +339,6 @@ Alle auf Commit `52f417e`, Stand nach dem Review.
 
 Nicht geprüft:
 - ein echter Anruf über sipgate: Header-Name, `configure_transcription`, deutsche Spracherkennung, Auflegen nach der Ansage, Weiterleitung, Format unterdrückter Nummern
-- ob Geräte im Tailnet über den Tunnel die Ports von Caddy erreichen
-- der Tunnel mit dem ganzen Stack
 - die Aufgabe `phone` mit Bedrock
 - die PowerShell-Fassung der Prüfung von außen in `docs/PHONE.md`
 
@@ -361,7 +374,8 @@ Nicht geprüft:
 - Web-UI: Passwortänderung durch den Nutzer selbst (in M1 nur per CLI).
 - Telefon (Entscheidungen 0038, 0039):
   - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
-  - **Vor dem echten Testanruf:** Mit laufendem Tunnel prüfen, ob Geräte im Tailnet die Ports von Caddy erreichen.
+  - **Echter Testanruf:** nachholen, sobald der sipgate-Zugang steht (Abnahme am 03.12.2026 auf deinen Wunsch geteilt).
+  - **Tunnel und Tailnet (04.12.2026):** Geräte im Tailnet erreichen über den Tunnel alle Ports im Netz von Caddy, auch die Admin-API. Die Abhilfe ist offen. Bis dahin den Tunnel nur für Tests starten und die Adresse nicht an sipgate geben.
   - **Datenschutz:** Der Satz in der Ansage ist ein Platzhalter; die echte Datenschutzseite folgt vor dem Echtbetrieb.
   - **Bekannte Grenzen:**
     - Ein Absturz von `api` in einem kurzen Fenster lässt den Anruf bis zur Übergabe hängen.

@@ -32,6 +32,18 @@ Datum: 03.12.2026 · Status: angenommen · Meilenstein 7 · gehört zu 0038
 | Zweimal beide Container neu erzeugt | dieselbe Tailnet-Adresse, keine neue Anmeldung, Funnel wieder an |
 | 18 Anfragen über drei IPv4-Relays | 18 ok, im Mittel 0,18 s; davor einmal ein TLS-Abbruch beim Handshake |
 
+**Test mit dem ganzen Stack am 04.12.2026** (Dienst aus dem Repo, neuer einmaliger Key). Von außen wie oben über ein Relay; aus dem Tailnet von deinem PC über die Tailnet-Adresse des Tunnels:
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Funnel von außen | wie vorgesehen: nur `/api/phone/*` erreicht `api`, sonst 404 von Tailscale, 70 KB ergeben 413, 2019, 8081 und 8443 am Relay zu |
+| Tailnet → 2019 | erreichbar; die Host-Prüfung von Caddy gibt 403, mit `Host: localhost:2019` liefert ein GET die Konfiguration (200) |
+| Tailnet → 8443, 80, 8081 | erreichbar: Web-UI 200, Weiterleitung 308, `/api/phone/*` an `api` |
+| `tailscale set --shields-up` | abgelehnt: „Cannot enable shields-up when Funnel is enabled.“ |
+| Derselbe Knoten mit eigenem Netz-Namespace, Proxy auf `http://api:8000/api/phone/` (nur per `docker run`) | Serve nimmt das Ziel an, obwohl die CLI-Doku nur `127.0.0.1` nennt; aus dem Tailnet sind alle Ports zu außer 443 (nur `/api/phone/*`); Funnel unverändert |
+
+Damit trennt `network_mode: service:caddy` das Tailnet nicht von Caddy: Der Userspace-Modus reicht Verbindungen an die eigene Tailnet-Adresse an die Ports im Namespace weiter, auch an `127.0.0.1`. Die Abhilfe ist offen.
+
 **Alternativen:**
 - ngrok, von mir empfohlen: TLS endet bei ngrok, ngrok sähe also die Gespräche.
 - VPS vorziehen: Der ganze Stack wäre öffentlich, bevor M9 ihn härtet.
