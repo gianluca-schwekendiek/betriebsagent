@@ -333,9 +333,9 @@ Danach: Test-Container entfernt, Tunnel gestoppt, Key-Datei gelöscht (`tailscal
 | Funnel von außen | unverändert wie oben; 70 KB ergeben 413 von Caddy, der Weg geht also über den Listener |
 | `docker compose restart caddy` bei laufendem Tunnel | Funnel erreicht `api` sofort wieder, ohne Neustart des Tunnels |
 | Start ohne Key-Datei | angemeldet aus `tailscale_state` |
-| `docker compose down`, `up`, dann Tunnel starten | **scheitert:** `network … not found`, weil der gestoppte Container am gelöschten Netz hängt. Mit `up -d --force-recreate phone-tunnel` läuft er wieder, Caddy bleibt derselbe Container; steht in `docs/PHONE.md` |
+| `docker compose down`, `up`, dann Tunnel starten | **scheitert:** `network … not found`, weil der gestoppte Container am gelöschten Netz hängt. Mit `up -d --force-recreate phone-tunnel` läuft er wieder, Caddy bleibt derselbe Container. Auf deinen Wunsch ist das seit 04.12.2026 der Startbefehl in `CLAUDE.md`, `docs/PHONE.md`, im Kommentar in Compose und im Hinweis von `tailscale-key` |
 
-Danach Tunnel gestoppt. Lint, Typprüfung und Unit-Tests habe ich nicht erneut ausgeführt: Seit `52f417e` haben sich nur Compose, Caddyfile, `serve.json` und Doku geändert, und keiner dieser Tests liest diese Dateien.
+Danach Tunnel gestoppt. Auf dem Endstand, nach der Umstellung des Startbefehls: `docker compose run --rm dev check` mit Exit 0; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (207 Dateien); pytest 922 passed; Vitest 106 passed.
 
 ### Prüfungen
 
@@ -389,7 +389,6 @@ Nicht geprüft:
 - Telefon (Entscheidungen 0038, 0039):
   - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
   - **Echter Testanruf:** nachholen, sobald der sipgate-Zugang steht (Abnahme am 03.12.2026 auf deinen Wunsch geteilt).
-  - **Tunnel nach `docker compose down`:** Der Startbefehl in `CLAUDE.md` scheitert dann; nötig ist `--force-recreate` (siehe `docs/PHONE.md`). Ob der Befehl in `CLAUDE.md` angepasst wird, entscheidest du.
   - **Gerät `phone-webhook`:** bleibt im Tailnet für den echten Testanruf, bis du es unter Machines löschst.
   - **Datenschutz:** Der Satz in der Ansage ist ein Platzhalter; die echte Datenschutzseite folgt vor dem Echtbetrieb.
   - **Bekannte Grenzen:**

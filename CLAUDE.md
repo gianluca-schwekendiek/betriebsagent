@@ -122,7 +122,7 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Slack-Tokens eingeben oder löschen (nur für Menschen, siehe `docs/SLACK.md`), danach `api` neu starten | `docker compose run --rm slack-key` · `docker compose run --rm slack-key delete` · danach `docker compose up -d --wait --no-deps --force-recreate api` |
 | Token des sipgate-Webhooks erzeugen (einmal angezeigt) oder löschen (nur für Menschen, siehe `docs/PHONE.md`) | `docker compose run --rm sipgate-key` · `docker compose run --rm sipgate-key delete` |
 | Tailscale-Auth-Key des Telefon-Tunnels eingeben oder löschen (nur für Menschen, siehe `docs/PHONE.md`) | `docker compose run --rm tailscale-key` · `docker compose run --rm tailscale-key delete` |
-| Telefon-Tunnel starten, Adresse anzeigen, stoppen (nie in der CI) | `docker compose --profile phone-tunnel up -d phone-tunnel` · `docker compose --profile phone-tunnel exec phone-tunnel tailscale funnel status` · `docker compose --profile phone-tunnel stop phone-tunnel` |
+| Telefon-Tunnel starten, Adresse anzeigen, stoppen (nie in der CI) | `docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel` · `docker compose --profile phone-tunnel exec phone-tunnel tailscale funnel status` · `docker compose --profile phone-tunnel stop phone-tunnel` |
 | Wissensdatenbank sofort abgleichen (ruft kein Modell auf) | `docker compose exec api python -m app.knowledge.cli sync` · `… sync --source tickets` |
 | Im Wissen suchen wie eine Rolle (nur Volltext) | `docker compose exec api python -m app.knowledge.cli search "<Text>" --role employee --area support` |
 | Test-PDFs und -DOCX in `data/knowledge` neu erzeugen | `docker compose run --rm dev knowledge-files` |

@@ -24,7 +24,7 @@ In PowerShell im Projektordner, in deinem eigenen Fenster:
 ```powershell
 docker compose up -d --wait --build
 docker compose run --rm tailscale-key
-docker compose --profile phone-tunnel up -d phone-tunnel
+docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel
 docker compose --profile phone-tunnel exec phone-tunnel tailscale funnel status
 ```
 
@@ -96,11 +96,7 @@ docker compose run --rm sipgate-key delete
 
 Das Gerät bleibt im Tailnet, bis du es auf der Seite Machines löschst. Ein Neustart von `caddy` trennt den Tunnel nicht (geprüft am 04.12.2026). Stoppe den Tunnel vor `docker compose down`; ungeprüft ist, was `down` mit dem laufenden Tunnel macht.
 
-Nach `docker compose down` hängt der gestoppte Tunnel noch am gelöschten Netz, und der Start bricht mit `network … not found` ab. Dann startet ihn dieser Befehl neu, Caddy bleibt dabei unberührt und die Anmeldung erhalten (geprüft am 04.12.2026):
-
-```powershell
-docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel
-```
+Der Startbefehl erzeugt den Tunnel mit `--force-recreate` jedes Mal neu. Ohne das hinge ein gestoppter Tunnel nach `docker compose down` noch am gelöschten Netz, und der Start bräche mit `network … not found` ab. Caddy bleibt dabei unberührt, die Anmeldung bleibt erhalten (geprüft am 04.12.2026).
 
 ## Auskunft und Löschung je Rufnummer
 

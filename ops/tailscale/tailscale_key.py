@@ -15,7 +15,7 @@ from pathlib import Path
 
 TARGET = Path("/run/tailscale-secrets/authkey")
 PREFIX = "tskey-auth-"
-START = "docker compose --profile phone-tunnel up -d phone-tunnel"
+START = "docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel"
 
 
 def store(target: Path, value: str) -> None:
