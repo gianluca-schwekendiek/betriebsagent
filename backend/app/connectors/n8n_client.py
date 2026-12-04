@@ -3,9 +3,11 @@
 Reads are retried once if no connection could be established. Writes are never retried.
 """
 
+import json
 import logging
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any, Literal
 
@@ -13,6 +15,7 @@ import httpx2
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.connectors.canonical import (
+    MAX_FILE_BYTES,
     Article,
     CanonicalBase,
     Contact,
@@ -42,6 +45,19 @@ Direction = Literal["read", "write"]
 # Raised before anything was sent.
 _CONNECT_ERRORS = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
 
+# The largest answer a pipeline should give: one message with ten attachments of MAX_FILE_BYTES
+# (the mock mailbox's limit) in base64, 4/3 of their size, plus its fields. A larger answer is a
+# failure before it fills the memory.
+MAX_RESPONSE_BYTES = 14 * MAX_FILE_BYTES
+
+
+@dataclass(frozen=True, slots=True)
+class _Reply:
+    """A pipeline's answer, read completely and within MAX_RESPONSE_BYTES."""
+
+    status_code: int
+    content: bytes
+
 
 class _Envelope(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -55,19 +71,19 @@ def _failure(direction: Direction, message: str) -> PipelineError:
     return PipelineError(message)
 
 
-def _error_code(response: httpx2.Response) -> object:
+def _error_code(content: bytes) -> object:
     try:
-        body = response.json()
+        body = json.loads(content)
     except ValueError:
         return None
     return body.get("error") if isinstance(body, dict) else None
 
 
-def _check_status(response: httpx2.Response, direction: Direction, target: str) -> None:
-    status = response.status_code
+def _check_status(reply: _Reply, direction: Direction, target: str) -> None:
+    status = reply.status_code
     if status == HTTPStatus.OK:
         return
-    code = _error_code(response)
+    code = _error_code(reply.content)
     if status == HTTPStatus.NOT_FOUND and code == "not_found":
         raise NotFoundError(target)
     if status == HTTPStatus.BAD_REQUEST and code == "invalid_request":
@@ -125,10 +141,10 @@ class _N8nClient:
     ) -> list[T]:
         target = f"{system}/{direction} {model.object_name}.{op}"
         body = {"object": model.object_name, "op": op, "params": params}
-        response = await self._post(f"/webhook/{system}/{direction}", body, direction, target)
-        _check_status(response, direction, target)
+        reply = await self._post(f"/webhook/{system}/{direction}", body, direction, target)
+        _check_status(reply, direction, target)
         try:
-            envelope = _Envelope.model_validate_json(response.content)
+            envelope = _Envelope.model_validate_json(reply.content)
             items = [model.model_validate(item) for item in envelope.items]
         except ValidationError:
             # The validation error contains response data, so it must not be chained.
@@ -139,20 +155,36 @@ class _N8nClient:
 
     async def _post(
         self, path: str, body: Mapping[str, Any], direction: Direction, target: str
-    ) -> httpx2.Response:
+    ) -> _Reply:
         try:
             try:
-                return await self._http.post(path, json=body)
+                return await self._send(path, body, direction, target)
             except _CONNECT_ERRORS:
                 if direction == "write":
                     raise
-                return await self._http.post(path, json=body)
+                return await self._send(path, body, direction, target)
         except _CONNECT_ERRORS as exc:
             message = f"{target}: n8n not reachable ({type(exc).__name__})"
             error = WriteNotExecutedError if direction == "write" else PipelineError
             raise error(message) from None
         except httpx2.RequestError as exc:
             raise _failure(direction, f"{target}: {type(exc).__name__}") from None
+
+    async def _send(
+        self, path: str, body: Mapping[str, Any], direction: Direction, target: str
+    ) -> _Reply:
+        """Reads the answer only up to MAX_RESPONSE_BYTES, after decompression."""
+        too_large = f"{target}: response larger than {MAX_RESPONSE_BYTES} bytes"
+        async with self._http.stream("POST", path, json=body) as response:
+            declared = response.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > MAX_RESPONSE_BYTES:
+                raise _failure(direction, too_large)
+            content = bytearray()
+            async for chunk in response.aiter_bytes():
+                content += chunk
+                if len(content) > MAX_RESPONSE_BYTES:
+                    raise _failure(direction, too_large)
+            return _Reply(response.status_code, bytes(content))
 
 
 class N8nReader(_N8nClient):
@@ -211,7 +243,7 @@ class N8nWriter(_N8nClient):
         except httpx2.RequestError:
             return False
         is_rejected = response.status_code == HTTPStatus.BAD_REQUEST
-        return is_rejected and _error_code(response) == "invalid_request"
+        return is_rejected and _error_code(response.content) == "invalid_request"
 
     async def create_ticket(self, system: SourceSystem, draft: TicketDraft) -> Ticket:
         return await self._write(Ticket, system, "create", None, draft.model_dump(mode="json"))
