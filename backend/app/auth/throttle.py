@@ -12,7 +12,8 @@ import ipaddress
 import math
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 # 2**30 seconds is far above any wait; the exponent stops there.
@@ -34,15 +35,43 @@ class LoginThrottle:
         free_failures: int,
         max_wait_seconds: float,
         forget_seconds: float,
+        *,
         max_addresses: int = 10_000,
         clock: Callable[[], float] = time.monotonic,
+        max_in_flight: int = 2,
     ) -> None:
         self._free = free_failures
         self._max_wait = max_wait_seconds
         self._forget = forget_seconds
         self._max_addresses = max_addresses
         self._clock = clock
+        self._max_in_flight = max_in_flight
         self._entries: OrderedDict[str, _Failures] = OrderedDict()
+        self._in_flight: dict[str, int] = {}
+
+    @contextmanager
+    def attempt(self, address: str | None) -> Iterator[int]:
+        """One check of a password or code: yields the seconds to wait, 0 means go ahead.
+
+        At most max_in_flight checks run at once per address. Otherwise, a burst of parallel
+        requests would pass this point before the first of their failures counts (review M9).
+        """
+        key = _key(address)
+        wait = self.wait_seconds(address)
+        if wait == 0 and self._in_flight.get(key, 0) >= self._max_in_flight:
+            wait = 1
+        if wait > 0:
+            yield wait
+            return
+        self._in_flight[key] = self._in_flight.get(key, 0) + 1
+        try:
+            yield 0
+        finally:
+            left = self._in_flight[key] - 1
+            if left:
+                self._in_flight[key] = left
+            else:
+                del self._in_flight[key]
 
     def wait_seconds(self, address: str | None) -> int:
         """Whole seconds until the address may try again; 0 means now."""

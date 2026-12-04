@@ -281,6 +281,8 @@ class AuthService:
             )
             if user is None or user.totp_secret_enc is not None:
                 return None
+            # A setup begun with the old code cannot be finished any more (review M9).
+            user.totp_pending_secret_enc = None
             return self._store_setup_code(user, totp.new_setup_code())
 
     def _store_setup_code(self, user: User, code: str) -> SetupCode:
@@ -296,6 +298,9 @@ class AuthService:
             row = await self._session_in_stage(s, session_id, "totp_setup_required")
             user = await s.get_one(User, row.user_id, with_for_update=True)
             if user.totp_pending_secret_enc is None or self._is_locked(user, now):
+                raise SessionStageError
+            # The setup code must still be valid: an expired one ends a setup that was begun.
+            if user.setup_code_expires_at is None or user.setup_code_expires_at <= now:
                 raise SessionStageError
             secret = self._box.decrypt(user.totp_pending_secret_enc, _totp_aad(user.id)).decode()
             timecode = totp.verify_code(secret, code, None)

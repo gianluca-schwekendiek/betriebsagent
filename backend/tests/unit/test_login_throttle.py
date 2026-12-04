@@ -115,3 +115,27 @@ def test_many_failures_do_not_overflow(clock: Clock) -> None:
     throttle = _throttle(clock)
     _fail(throttle, 5_000)
     assert throttle.wait_seconds(ADDRESS) == 60
+
+
+def test_at_most_two_checks_run_at_once_per_address(clock: Clock) -> None:
+    """Review M9: a burst must not pass the check before its failures count."""
+    throttle = _throttle(clock)
+    with (
+        throttle.attempt(ADDRESS) as first,
+        throttle.attempt(ADDRESS) as second,
+        throttle.attempt(ADDRESS) as third,
+        throttle.attempt("203.0.113.8") as other,
+    ):
+        assert (first, second, third, other) == (0, 0, 1, 0)
+    with throttle.attempt(ADDRESS) as again:
+        assert again == 0
+
+
+def test_a_waiting_address_starts_no_check(clock: Clock) -> None:
+    throttle = _throttle(clock)
+    _fail(throttle, 4)
+    with throttle.attempt(ADDRESS) as wait:
+        assert wait == 1
+    clock.now += 1
+    with throttle.attempt(ADDRESS) as wait:
+        assert wait == 0

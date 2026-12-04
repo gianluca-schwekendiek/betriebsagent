@@ -151,6 +151,20 @@ async def test_an_address_with_too_many_failures_waits_without_locking_the_accou
         assert (await _login(person)).json() == {"stage": "totp_setup_required"}
 
 
+async def test_a_burst_of_parallel_logins_does_not_pass_the_limit(
+    migrated: Settings, database: Database, service: AuthService
+) -> None:
+    """Review M9: without the cap on parallel checks, all of them would be checked."""
+    await _create(service)
+    app = _limited_app(migrated, database, free_failures=2)
+    async with app.router.lifespan_context(app), _from(app, "203.0.113.11") as guesser:
+        burst = [_login(guesser, password=f"falsch-{n}") for n in range(8)]
+        statuses = [response.status_code for response in await asyncio.gather(*burst)]
+    assert set(statuses) == {401, 429}
+    # At most the free failures and one more reach the password check.
+    assert statuses.count(401) <= 3
+
+
 async def test_wrong_codes_count_for_the_address_and_a_complete_login_resets_it(
     migrated: Settings, database: Database, service: AuthService
 ) -> None:
@@ -244,6 +258,37 @@ async def test_the_setup_code_is_used_up_and_a_reset_needs_a_new_one(
     assert (await _login(client)).json() == {"stage": "totp_setup_required"}
     assert (await _begin_setup(client, code)).status_code == 401
     assert (await _begin_setup(client, await setup_code(service, EMAIL))).status_code == 200
+
+
+async def _confirm(http: httpx2.AsyncClient, secret: str) -> httpx2.Response:
+    code = {"code": pyotp.TOTP(secret).now()}
+    return await http.post("/api/auth/totp/confirm", json=code, headers=await _csrf(http))
+
+
+async def test_a_new_setup_code_ends_a_setup_begun_with_the_old_one(
+    client: httpx2.AsyncClient, service: AuthService
+) -> None:
+    """Review M9: whoever kept the secret of an old setup cannot finish it later."""
+    code = await _create(service)
+    await _login(client)
+    secret = (await _begin_setup(client, code)).json()["secret"]
+    await setup_code(service, EMAIL)
+    assert (await _confirm(client, secret)).status_code == 409
+
+
+async def test_an_expired_setup_code_ends_a_begun_setup(
+    client: httpx2.AsyncClient, service: AuthService, database: Database
+) -> None:
+    code = await _create(service)
+    await _login(client)
+    secret = (await _begin_setup(client, code)).json()["secret"]
+    async with database.transaction() as s:
+        await s.execute(
+            update(User)
+            .where(User.email == EMAIL)
+            .values(setup_code_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
+    assert (await _confirm(client, secret)).status_code == 409
 
 
 async def test_seeded_test_users_get_the_password_as_setup_code(

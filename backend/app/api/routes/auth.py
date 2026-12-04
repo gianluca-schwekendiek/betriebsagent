@@ -1,6 +1,8 @@
 """Login, second factor, session state and logout."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -47,16 +49,19 @@ def _address(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def _refuse_while_waiting(state: AppState, address: str | None) -> None:
-    """Too many failures from this address: nothing is checked, nothing counts for an account."""
-    wait = state.auth.throttle.wait_seconds(address)
-    if wait > 0:
-        log.warning("auth.address_waiting seconds=%s", wait)
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            f"Zu viele Fehlversuche. Bitte in {wait} Sekunden erneut versuchen.",
-            headers={"Retry-After": str(wait)},
-        )
+@contextmanager
+def _checked(state: AppState, address: str | None) -> Iterator[None]:
+    """One check of a password or code. While the address waits after too many failures, or
+    while two of its checks still run, nothing is checked and nothing counts for an account."""
+    with state.auth.throttle.attempt(address) as wait:
+        if wait > 0:
+            log.warning("auth.address_waiting seconds=%s", wait)
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                f"Zu viele Anmeldeversuche. Bitte in {wait} Sekunden erneut versuchen.",
+                headers={"Retry-After": str(wait)},
+            )
+        yield
 
 
 @router.get("/session")
@@ -82,15 +87,15 @@ async def login(
     body: LoginRequest, request: Request, response: Response, state: StateDep
 ) -> StageResponse:
     address = _address(request)
-    _refuse_while_waiting(state, address)
-    previous = request.cookies.get(SESSION_COOKIE)
-    if previous:
-        await state.auth.end_session(previous)
-    try:
-        new = await state.auth.authenticate(body.email, body.password)
-    except InvalidCredentialsError:
-        state.auth.throttle.failed(address)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Anmeldung fehlgeschlagen.") from None
+    with _checked(state, address):
+        previous = request.cookies.get(SESSION_COOKIE)
+        if previous:
+            await state.auth.end_session(previous)
+        try:
+            new = await state.auth.authenticate(body.email, body.password)
+        except InvalidCredentialsError:
+            state.auth.throttle.failed(address)
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Anmeldung fehlgeschlagen.") from None
     set_session_cookie(response, new.token)
     return StageResponse(stage=new.session.stage)
 
@@ -100,14 +105,14 @@ async def totp_setup(
     body: TotpSetupRequest, request: Request, state: StateDep, session: SetupSession
 ) -> TotpSetupResponse:
     address = _address(request)
-    _refuse_while_waiting(state, address)
-    try:
-        setup = await state.auth.begin_totp_setup(session.id, body.setup_code)
-    except InvalidSetupCodeError:
-        state.auth.throttle.failed(address)
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, "Einrichtungscode ungültig oder abgelaufen."
-        ) from None
+    with _checked(state, address):
+        try:
+            setup = await state.auth.begin_totp_setup(session.id, body.setup_code)
+        except InvalidSetupCodeError:
+            state.auth.throttle.failed(address)
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED, "Einrichtungscode ungültig oder abgelaufen."
+            ) from None
     return TotpSetupResponse(
         otpauth_uri=setup.otpauth_uri, secret=setup.secret, qr_svg_data_uri=setup.qr_svg_data_uri
     )
@@ -122,12 +127,12 @@ async def totp_confirm(
     session: SetupSession,
 ) -> RecoveryCodesResponse:
     address = _address(request)
-    _refuse_while_waiting(state, address)
-    try:
-        enabled = await state.auth.confirm_totp_setup(session.id, body.code)
-    except InvalidSecondFactorError:
-        state.auth.throttle.failed(address)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code ungültig.") from None
+    with _checked(state, address):
+        try:
+            enabled = await state.auth.confirm_totp_setup(session.id, body.code)
+        except InvalidSecondFactorError:
+            state.auth.throttle.failed(address)
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code ungültig.") from None
     state.auth.throttle.succeeded(address)
     set_session_cookie(response, enabled.new_session.token)
     return RecoveryCodesResponse(recovery_codes=list(enabled.recovery_codes))
@@ -142,14 +147,14 @@ async def totp_verify(
     session: VerifySession,
 ) -> StageResponse:
     address = _address(request)
-    _refuse_while_waiting(state, address)
-    try:
-        new = await state.auth.verify_second_factor(
-            session.id, code=body.code, recovery_code=body.recovery_code
-        )
-    except InvalidSecondFactorError:
-        state.auth.throttle.failed(address)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code ungültig.") from None
+    with _checked(state, address):
+        try:
+            new = await state.auth.verify_second_factor(
+                session.id, code=body.code, recovery_code=body.recovery_code
+            )
+        except InvalidSecondFactorError:
+            state.auth.throttle.failed(address)
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code ungültig.") from None
     state.auth.throttle.succeeded(address)
     set_session_cookie(response, new.token)
     return StageResponse(stage="authenticated")
