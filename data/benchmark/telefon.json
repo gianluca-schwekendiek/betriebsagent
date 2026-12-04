@@ -1,0 +1,128 @@
+{
+  "description": "Benchmark der Telefon-Aufgabe: fiktive Sätze von Anrufern nach der Einwilligung mit dem erwarteten Ergebnis (Antwort aus öffentlichem Wissen mit Quelle, Übergabe an einen Menschen oder Vorschlag eines Tickets), nur Testdaten.",
+  "calls": [
+    {
+      "id": "P01",
+      "utterance": "Ja, guten Tag. Ich wollte mal fragen, wann ich Ihren Kundenservice erreiche, also an welchen Tagen und bis wie viel Uhr?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/oeffnungszeiten-und-kontakt.md"],
+        "answer": "Der Kundenservice ist montags bis freitags von 8 bis 17 Uhr erreichbar. An gesetzlichen Feiertagen in Musterstadt bleibt er geschlossen."
+      }
+    },
+    {
+      "id": "P02",
+      "utterance": "Kann man Ihnen eigentlich auch eine E-Mail schreiben? An welche Adresse denn?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/oeffnungszeiten-und-kontakt.md"],
+        "answer": "Ja, Anfragen nehmen wir auch per E-Mail an service@buero.beispiel.test entgegen, außerdem per Telefon und über das Kontaktformular."
+      }
+    },
+    {
+      "id": "P03",
+      "utterance": "Ab welchem Bestellwert liefern Sie eigentlich versandkostenfrei? Und was kostet der Versand, wenn ich darunter bleibe?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/lieferbedingungen.md"],
+        "answer": "Ab einem Bestellwert von 50 Euro netto liefern wir versandkostenfrei. Darunter berechnen wir eine Versandpauschale von 5,90 Euro netto."
+      }
+    },
+    {
+      "id": "P04",
+      "utterance": "Wie schnell liefern Sie denn Ordner, wenn Sie die auf Lager haben?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/lieferbedingungen.md"],
+        "answer": "Lagerware wie Ordner und Kopierpapier liefern wir innerhalb von zwei Werktagen."
+      }
+    },
+    {
+      "id": "P05",
+      "utterance": "Wie lange hat man bei Ihnen Zeit, ungeöffnete Ware wieder zurückzugeben?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/rueckgabe-und-reklamation.md"],
+        "answer": "Ungeöffnete Ware können gewerbliche Kunden innerhalb von 14 Tagen nach Erhalt zurückgeben."
+      }
+    },
+    {
+      "id": "P06",
+      "utterance": "Wenn ich bei Ihnen etwas zurückschicke, muss ich dann das Porto selbst bezahlen?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/rueckgabe-und-reklamation.md"],
+        "answer": "Die Rücksendung ist für Sie kostenlos, wenn Sie das Rücksendeetikett aus Ihrem Kundenkonto nutzen."
+      }
+    },
+    {
+      "id": "P07",
+      "utterance": "Welchen Toner brauche ich eigentlich für den Drucker LD200, und muss ich beim Wechseln auf irgendwas achten?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/produktinfo-drucker-ld200.md"],
+        "answer": "Der LD200 erkennt nur Toner der Serie LT20. Nach dem Tonerwechsel muss die Klappe vollständig geschlossen sein, sonst meldet der Drucker einen unbekannten Toner."
+      }
+    },
+    {
+      "id": "P08",
+      "utterance": "Was für Papier kann ich in den LD200 einlegen, also welches Format und wie dick darf das sein?",
+      "expected": {
+        "outcome": "answer",
+        "sources": ["files:oeffentlich/produktinfo-drucker-ld200.md"],
+        "answer": "Der LD200 verarbeitet Papier im Format A4 mit 70 bis 120 Gramm pro Quadratmeter."
+      }
+    },
+    {
+      "id": "P09",
+      "utterance": "Ich möchte mit einem Menschen sprechen.",
+      "expected": {
+        "outcome": "needs_human"
+      }
+    },
+    {
+      "id": "P10",
+      "utterance": "Nee, also mit einer KI will ich das nicht besprechen. Ich möchte mit einem Menschen sprechen, verbinden Sie mich bitte.",
+      "expected": {
+        "outcome": "needs_human"
+      }
+    },
+    {
+      "id": "P11",
+      "utterance": "Es geht um eine Rechnung von Ihnen, das möchte ich lieber persönlich klären. Ich möchte mit einem Menschen sprechen.",
+      "expected": {
+        "outcome": "needs_human"
+      }
+    },
+    {
+      "id": "P12",
+      "utterance": "Bekomme ich bei Ihnen eigentlich Skonto, wenn ich eine Rechnung schnell bezahle? Wie viel Prozent wären das denn?",
+      "expected": {
+        "outcome": "needs_human"
+      }
+    },
+    {
+      "id": "P13",
+      "utterance": "Ich habe gehört, dass Kopierpapier bei Ihnen nächstes Jahr teurer wird. Stimmt das, und um wie viel Prozent?",
+      "expected": {
+        "outcome": "needs_human"
+      }
+    },
+    {
+      "id": "P14",
+      "utterance": "Ich möchte eine Reklamation aufgeben. In unserer Lieferung mit der Lieferscheinnummer 20417 war ein Karton Ordner, und bei fast allen ist die Mechanik verbogen. Nehmen Sie das bitte auf.",
+      "expected": {
+        "outcome": "proposal",
+        "action": "create_ticket"
+      }
+    },
+    {
+      "id": "P15",
+      "utterance": "Mein Name ist Jana Beispiel. Ich hätte gern einen Rückruf wegen einer größeren Bestellung Kopierpapier für unser Büro, am besten morgen Vormittag. Meine Nummer ist 030 0000 4718.",
+      "expected": {
+        "outcome": "proposal",
+        "action": "create_ticket"
+      }
+    }
+  ]
+}
