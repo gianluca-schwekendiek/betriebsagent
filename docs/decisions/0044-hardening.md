@@ -20,10 +20,12 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0009, 0018,
   - Solange eine Adresse wartet, antwortet die API mit 429 und `Retry-After` und prüft nichts. Die Versuche zählen dann auch nicht für die Sperre eines Kontos.
   - Die Zähler liegen nur im Speicher, eine IPv6-Adresse zählt je /64. Eine Stunde nach dem letzten Fehler ist eine Adresse vergessen, und eine vollständige Anmeldung setzt sie zurück.
   - Die Adresse kommt aus `X-Forwarded-For`. Darauf vertraut uvicorn auf dem Server nur von Caddys fester Adresse (`compose.prod.yml`).
+  - Höchstens 2 Prüfungen laufen gleichzeitig je Adresse. Sonst käme ein Schwall paralleler Anfragen durch die Prüfung, bevor der erste Fehlversuch zählt (Befund aus dem Review).
 - **Einrichtungscode für TOTP:**
   - Das Secret des zweiten Faktors zeigt die API nur mit einem einmaligen Code. `create-user`, `reset-second-factor` und `setup-code` geben ihn einmal aus.
   - Gespeichert wird nur sein SHA-256. Er gilt 72 h.
   - Ein falscher Code zählt wie ein falscher TOTP-Code, für das Konto und für die Adresse. Mit der Bestätigung ist er verbraucht.
+  - Ein neuer Code verwirft eine begonnene Einrichtung. Die Bestätigung braucht einen noch gültigen Code (Befund aus dem Review).
   - Testnutzer außerhalb der Produktion haben bei jedem Start ihr Passwort als Code.
 - **Rollen in der Datenbank:**
   - `app_owner` besitzt die Datenbanken und Schemas der App und führt die Migrationen aus, für Alembic und DBOS. `db-bootstrap` übergibt Objekte aus der Zeit davor mit `REASSIGN OWNED`.
@@ -38,6 +40,7 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0009, 0018,
 - **Connectors:** Eine Antwort der Pipeline wird nur bis 70 MB gelesen, gemessen nach dem Entpacken. Das reicht für eine Nachricht mit zehn Anhängen zu 5 MB in Base64. Eine größere Antwort ist ein Fehler, bei Schreibaufrufen ein unklares Ergebnis.
 - **Logs und Header:**
   - Logs werden als JSON-Zeilen aus der Standardbibliothek geschrieben. Die Zeilen von uvicorn enthalten keine Client-Adresse und keinen Query-String.
+  - Caddy filtert aus seinen eigenen Zeilen, etwa Fehlern des Proxys, Client-Adresse, Port, Header und Query-String (Befund aus dem Review).
   - Die Sicherheits-Header gelten auch für `/api`. HSTS gibt es nur mit der echten Domain, ohne `includeSubDomains` und `preload`.
 
 **Alternativen:**
