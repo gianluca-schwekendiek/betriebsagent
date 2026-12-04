@@ -174,7 +174,9 @@ def _estimate(plan: _Plan, settings: Settings) -> tuple[list[str], bool]:
     if searches and settings.agent_model_mode == "bedrock":
         # The knowledge search embeds every query with the embedding model of the app.
         paid = True
-        lines.append("knowledge search embeds queries with Bedrock (a few cents)")
+        lines.append(
+            "knowledge search embeds missing chunks and queries with Bedrock (a few cents)"
+        )
     for test_set in plan.sets:
         cases = len(load(test_set))
         tokens_in, tokens_out = _CASE_TOKENS[test_set]
@@ -214,6 +216,17 @@ def _print_run(info: RunInfo) -> None:
     sys.stdout.write("json: " + json.dumps(figures, default=str, ensure_ascii=False) + "\n")
 
 
+async def _embed_missing(knowledge: KnowledgeService, plan: _Plan, settings: Settings) -> int:
+    """With Bedrock embeddings, the search needs a vector for every chunk, as in operation.
+
+    The sync on the command line makes none; the API makes them only in bedrock mode.
+    """
+    searches = any(test_set != "rechnungen" for test_set in plan.sets)
+    if not searches or settings.agent_model_mode != "bedrock":
+        return 0
+    return await knowledge.embed_missing()
+
+
 async def _run_sets(plan: _Plan, settings: Settings) -> int:
     db = Database(database_url(settings))
     try:
@@ -222,10 +235,14 @@ async def _run_sets(plan: _Plan, settings: Settings) -> int:
             sys.stderr.write("nothing indexed: sync the knowledge base first\n")
             return 1
         embedder = create_embedder(settings)
+        searching = KnowledgeService(db, settings, embedder)
+        added = await _embed_missing(searching, plan, settings)
+        if added:
+            sys.stdout.write(f"embedded {added} chunks for the knowledge search\n")
         runner = BenchmarkRunner(
             BenchmarkStore(db),
             settings,
-            knowledge=KnowledgeService(db, settings, embedder),
+            knowledge=searching,
             embedder=embedder,
             assignees=list(ApprovalService(db, settings).policy.assignees),
         )

@@ -280,4 +280,26 @@ def test_a_search_with_bedrock_embeddings_needs_yes(
     settings = Settings(agent_model_mode="bedrock")
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
     assert cli.main(["run", "--set", "telefon", "--models", "scripted"]) == 3
-    assert "embeds queries with Bedrock" in capsys.readouterr().out
+    assert "with Bedrock (a few cents)" in capsys.readouterr().out
+
+
+class Embedding:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def embed_missing(self) -> int:
+        self.calls += 1
+        return 14
+
+
+@pytest.mark.parametrize(
+    ("mode", "sets", "expected"),
+    [("bedrock", ("wissen",), 14), ("scripted", ("wissen",), 0), ("bedrock", ("rechnungen",), 0)],
+)
+async def test_missing_chunks_get_bedrock_embeddings_only_where_the_search_needs_them(
+    mode: str, sets: tuple[str, ...], expected: int
+) -> None:
+    plan = cli._Plan(sets=sets, models=("scripted",), judge=None, max_usd=None, eur_per_usd=None)  # type: ignore[arg-type]
+    knowledge = Embedding()
+    added = await cli._embed_missing(knowledge, plan, Settings(agent_model_mode=mode))  # type: ignore[arg-type]
+    assert (added, knowledge.calls) == (expected, 1 if expected else 0)
