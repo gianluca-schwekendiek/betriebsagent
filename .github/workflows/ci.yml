@@ -119,7 +119,8 @@ jobs:
           phase approve
           docker compose --profile tools run --rm -T backup-key init
           docker compose --profile ops run --rm backup
-          docker compose down
+          # With the profiles: backup-dump stays as a stopped container and holds the volumes.
+          docker compose --profile ops --profile tools down
           for volume in secrets owner_secrets pgdata n8n_data caddy_data caddy_config \
             bedrock_secrets slack_secrets sipgate_secrets aws_ca aws_secrets sandbox_jobs \
             knowledge_test backup_staging; do
@@ -138,7 +139,7 @@ jobs:
           AGENT_DAILY_COST_LIMIT_USD: "1"
           BACKUP_REPOSITORY: /repository
         run: |
-          docker compose down -v
+          docker compose --profile ops --profile tools down -v
           docker compose up -d --wait --wait-timeout 300
           docker compose run --rm --no-deps -T --entrypoint python e2e - <<'EOF'
           import ssl, httpx2
@@ -160,7 +161,7 @@ jobs:
         run: docker compose logs --no-color
       - name: Clean up
         if: always()
-        run: docker compose --profile tools down -v
+        run: docker compose --profile ops --profile tools down -v
 
   # Images for the server (decision 0042): only on main and only after all checks, for arm64 on a
   # native runner, tagged with the commit. Deploying stays a person's step (ops/server/deploy.sh).

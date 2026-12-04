@@ -179,7 +179,7 @@ docker compose -p $p stop n8n
 docker compose -p $p run --rm --no-deps -e E2E_RUN_ID=$run e2e backup-approve
 docker compose -p $p --profile tools run --rm backup-key init
 docker compose -p $p --profile ops run --rm backup
-docker compose -p $p down
+docker compose -p $p --profile ops --profile tools down
 foreach ($v in 'secrets','owner_secrets','pgdata','n8n_data','caddy_data','caddy_config','bedrock_secrets','slack_secrets','sipgate_secrets','aws_ca','aws_secrets','sandbox_jobs','knowledge_test','backup_staging') { docker volume rm "${p}_$v" }
 docker compose -p $p --profile ops run --rm restore-files
 docker compose -p $p --profile ops run --rm restore-approvals
