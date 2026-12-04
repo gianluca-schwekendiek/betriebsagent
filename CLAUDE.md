@@ -129,6 +129,7 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Test-Rechnungen in `data/invoices` neu erzeugen | `docker compose run --rm dev invoice-files` |
 | Isolation des Sandbox-Runners prüfen (Umgebung muss laufen) | `docker compose exec -T sandbox python -m sandbox_runner.selfcheck` |
 | Embedding-Benchmark: lokales Modell · Bedrock (kostet, nur nach Freigabe) | `docker compose run --rm benchmark embeddings --embedder local` · `docker compose exec api python -m app.benchmark.cli embeddings --embedder bedrock` |
+| Benchmark der Testsätze: mit dem Testmodell · mit Bedrock (kostet, nur nach Freigabe; ohne `--yes` nur eine Schätzung, siehe Entscheidung 0041) | `docker compose exec api python -m app.benchmark.cli run --set all --models scripted` · `docker compose exec api python -m app.benchmark.cli run --set <Testsatz oder all> --models <Modelle> --judge <Modell> --max-usd <USD> --eur-per-usd <Kurs>` |
 | Web-UI | https://localhost:8443 |
 | n8n-Editor | https://n8n.localhost:8443 |
 
