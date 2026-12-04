@@ -3,6 +3,9 @@
 The running API deletes the data; `delete-person` waits for the result and only reports success
 when every part is done. The export contains personal data: do not store it in the project.
 
+A caller on the phone is found by the number (`--phone`): only its HMAC is stored, and each call
+has its own pseudonym (decision 0038).
+
 Exit codes: 0 done, 1 unknown user or not finished yet, 2 invalid input or not confirmed.
 """
 
@@ -16,8 +19,9 @@ from collections.abc import Sequence
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
+from app.channels.interface import HMAC_KEY, caller_hmac
 from app.core.db import Database, database_url
-from app.core.settings import get_settings
+from app.core.settings import Settings, get_settings
 from app.privacy.interface import JobInfo, PrivacyService
 
 _POLL_SECONDS = 1.0
@@ -27,31 +31,65 @@ def _write(text: str) -> None:
     sys.stdout.write(text + "\n")
 
 
-async def _export(service: PrivacyService, email: str) -> int:
-    data = await service.export_person(email)
+def _caller(settings: Settings, number: str) -> str | None:
+    key = settings.read_secret(HMAC_KEY).get_secret_value().encode()
+    return caller_hmac(key, number)
+
+
+async def _export(service: PrivacyService, settings: Settings, args: argparse.Namespace) -> int:
+    if args.phone is not None:
+        found = _caller(settings, args.phone)
+        if found is None:
+            _write("invalid phone number")
+            return 2
+        data = await service.export_caller(found)
+        unknown = "no call with consent from this number"
+    else:
+        data = await service.export_person(args.email)
+        unknown = "unknown user"
     if data is None:
-        _write("unknown user")
+        _write(unknown)
         return 1
     _write(json.dumps(data, ensure_ascii=False, indent=2, default=str))
     return 0
 
 
-async def _delete(service: PrivacyService, email: str, wait_seconds: float) -> int:
-    job: JobInfo | None = await service.request_erasure(email)
+async def _wait(service: PrivacyService, jobs: list[JobInfo], wait_seconds: float) -> int:
+    for job in jobs:
+        _write(f"erasure job {job.id}")
+    deadline = time.monotonic() + wait_seconds
+    pending: list[JobInfo | None] = list(jobs)
+    while True:
+        pending = [job for job in pending if job is None or job.status != "done"]
+        if not pending or time.monotonic() >= deadline:
+            break
+        await asyncio.sleep(_POLL_SECONDS)
+        pending = [await service.get_job(job.id) if job is not None else None for job in pending]
+    if not pending:
+        _write("deleted")
+        return 0
+    first = pending[0]
+    reason = first.code if first is not None and first.code is not None else "still running"
+    _write(f"not finished yet ({reason}); the API continues the job while it is running")
+    return 1
+
+
+async def _delete(service: PrivacyService, settings: Settings, args: argparse.Namespace) -> int:
+    if args.phone is not None:
+        found = _caller(settings, args.phone)
+        if found is None:
+            _write("invalid phone number")
+            return 2
+        jobs = await service.request_caller_erasure(found)
+        if not jobs:
+            _write("no call with consent from this number")
+            return 1
+        return await _wait(service, jobs, args.wait_seconds)
+    job = await service.request_erasure(args.email)
     if job is None:
         _write("unknown user")
         return 1
-    _write(f"erasure job {job.id}")
-    deadline = time.monotonic() + wait_seconds
-    while job is not None and job.status != "done" and time.monotonic() < deadline:
-        await asyncio.sleep(_POLL_SECONDS)
-        job = await service.get_job(job.id)
-    if job is not None and job.status == "done":
-        _write("deleted")
-        return 0
-    reason = job.code if job is not None and job.code is not None else "still running"
-    _write(f"not finished yet ({reason}); the API continues the job while it is running")
-    return 1
+    return await _wait(service, [job], args.wait_seconds)
 
 
 async def _run(args: argparse.Namespace) -> int:
@@ -62,12 +100,12 @@ async def _run(args: argparse.Namespace) -> int:
     try:
         match args.command:
             case "export-person":
-                return await _export(service, args.email)
+                return await _export(service, settings, args)
             case "delete-person":
                 if not args.yes:
                     _write("refusing to delete without --yes")
                     return 2
-                return await _delete(service, args.email, args.wait_seconds)
+                return await _delete(service, settings, args)
             case "set-retention":
                 await service.set_retention_days(args.days)
         days = await service.get_retention_days()
@@ -90,7 +128,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.privacy.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("export-person", "delete-person"):
-        sub.add_parser(name).add_argument("--email", required=True)
+        who = sub.add_parser(name).add_mutually_exclusive_group(required=True)
+        who.add_argument("--email")
+        who.add_argument("--phone", help="the caller's number, e.g. +49 30 1234567")
     delete = sub.choices["delete-person"]
     delete.add_argument("--yes", action="store_true")
     delete.add_argument("--wait-seconds", type=float, default=60.0)

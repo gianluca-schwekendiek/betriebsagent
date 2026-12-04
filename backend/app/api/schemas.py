@@ -210,7 +210,7 @@ class MessageResponse(BaseModel):
 
 class ConversationSummaryResponse(BaseModel):
     id: uuid.UUID
-    channel: Literal["web", "slack"]
+    channel: Literal["web", "slack", "phone"]
     title: str
     created_at: datetime
     updated_at: datetime

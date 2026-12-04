@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, type ChatMessage, type Conversation, type LinkCode } from '../api/client'
+import { api, type ChatMessage, type Conversation, type ConversationSummary, type LinkCode } from '../api/client'
 import { Alert, Button } from '../components/ui'
 import { ActionValues, Panel, PlainText } from '../work/components'
 import { DecisionControls } from '../work/decision'
@@ -13,6 +13,12 @@ import { useApproval, useConversation, useConversations, useReloadWork, useSlack
 const AI_HINT =
   'Hier antwortet eine KI. Sie sucht im Wissen, liest Tickets und Kontakte und schlägt Änderungen nur vor: ' +
   'Jede Änderung prüft und gibt ein Mensch frei. Bitte nur Testdaten eingeben.'
+
+const CHANNEL: Record<ConversationSummary['channel'], string> = {
+  web: 'Web',
+  slack: 'Slack',
+  phone: 'Telefon',
+}
 
 const KIND_LABEL: Record<string, string> = {
   notice: 'Hinweis',
@@ -258,7 +264,7 @@ export function ChatPage() {
                 <PlainText text={item.title} />
               </Link>
               <p className="text-xs text-slate-500">
-                {item.channel === 'slack' ? 'Slack' : 'Web'}, zuletzt {formatTime(item.updated_at)}
+                {CHANNEL[item.channel]}, zuletzt {formatTime(item.updated_at)}
               </p>
             </li>
           ))}

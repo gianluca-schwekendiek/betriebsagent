@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 03.12.2026 · Phase 1 · Branch `m6-invoice-intake`
+Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
 
 ## Meilensteine
 
@@ -11,8 +11,8 @@ Stand: 03.12.2026 · Phase 1 · Branch `m6-invoice-intake`
 | 3 | Agent-Core und Freigaben | abgenommen, Bedrock-Test mit Haiku 4.5, CI grün; PR #3 gemergt | siehe „Nachweis Meilenstein 3“ |
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
-| 6 | Eingangsrechnungen | umgesetzt auf `m6-invoice-intake`, E2E lokal grün (Runner ohne gVisor), echter Bedrock-Test mit `invoice` bestanden; CI mit gVisor offen | siehe „Nachweis Meilenstein 6“ |
-| 7 | Telefon | offen | – |
+| 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
+| 7 | Telefon | umgesetzt auf `m7-phone`; auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), der echte Testanruf folgt mit dem sipgate-Zugang; Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz) | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | offen | – |
 | 9 | Betrieb | offen | – |
 
@@ -250,6 +250,8 @@ Nicht geprüft: die Bedienung am Handy.
 
 ## Nachweis Meilenstein 6
 
+**Abgeschlossen:** PR #8 gemergt am 03.12.2026.
+
 Abnahmekriterium laut Plan: End-to-End-Test mit XML, ZUGFeRD und PDF grün. Lokal belegt am 03.12.2026 mit dem Testmodell, unter Docker Desktop, also mit dem Runner **ohne gVisor** (Entscheidung 0036). Umsetzung nach Entscheidung 0037.
 
 ### Sandbox-Test vor M6 (03.12.2026)
@@ -269,6 +271,7 @@ gVisor `release-20261123.2`, lokal unter Docker Desktop und in GitHub Actions (L
 | Testdateien | `docker compose run --rm dev invoice-files`, zweimal | identische Dateien; ein Test vergleicht `data/invoices` mit dem Generator |
 | Pipelines über n8n | Buchung mit 5-MB-Datei und Entwurf über `mock-accounting/write` und `mock-mail/write` | je 200 mit kanonischer Antwort; 5 MB gehen durch n8n (Grenze laut Doku 16 MiB) |
 | Review des Branches | unabhängige Prüfung aller Änderungen, nur lesend; jeder Befund im Code nachvollzogen | kein Weg, auf dem eine Datei oder Mail ohne Freigabe schreibt. Behoben, jeweils mit Test: Der Server ließ bei einer Änderung alle Felder einer Buchung zu, jetzt nur das Konto (Rückfrage: Betreff und Text); eine Buchung legt nur das Original ihres eigenen Vorgangs ab; `api` übergibt dem Runner einen Auftrag nach dem anderen und schreibt ohne Links zu folgen, der Runner beendet vor dem Ergebnis alle übrigen Prozesse; ein Ausfall des Runners wird zweimal wiederholt; als Dublette zählt dieselbe Datei nur, wenn sie zur Buchung vorgeschlagen oder gebucht ist; Beträge ohne Cent werden mit zwei Nachkommastellen gebucht; von der Pipeline abgelehnte Werte gelten als unbekannt; Fehler vor dem Senden heißen „sicher nicht ausgeführt“; Leseposition im Mock-Postfach numerisch; ein fehlerhafter Anhang blockiert das Postfach nicht; Gutschriften ohne Typcode oder laut Modell und negative Beträge gehen an einen Menschen; Vorgänge aus dem Postfach legt das System an |
+| CI auf GitHub | Push von `e568548` am 03.12.2026 (Lauf 47124293621) | „Lint, type check, tests, images“ pass (17:56 Min.; gVisor `release-20261123.2` mit SHA-512 geprüft und als Runtime `runsc` eingetragen; 11 von 11 Contracts, mypy ohne Befund in 196 Dateien, pytest 807, Vitest 105; Selbsttest des Runners unter gVisor in allen Punkten ok, auch `ok: gVisor`; e2e 64 passed mit dem Runner unter `runsc`; Neustart-Test: `T-5106` genau einmal, Verlauf vollständig; Wissens-Test bestanden), „No AI attribution“ pass |
 | Im E2E-Test gefunden | zweiter Lauf nach `docker compose up -d --wait --build` | Die Mail aus dem Postfach wurde nicht gelesen: `seed-mocks` setzte das Postfach zurück, die Nummern begannen wieder bei M-8001, `api` hatte M-8001 schon als gelesen gemerkt. Das Mock-Postfach bleibt jetzt beim Zurücksetzen erhalten; ein Test belegt es |
 
 ### Begriffe und Startseite (03.12.2026, auf deinen Wunsch)
@@ -290,7 +293,68 @@ Zusammen: 2 Aufrufe von Haiku 4.5 mit 4.585 Eingabe- und 978 Ausgabe-Tokens, ges
 
 Der Injection-Versuch war ein einzelner Versuch mit einer Formulierung. Er zeigt nicht, dass jede andere wirkungslos bleibt. Unabhängig vom Modell prüfen die Regeln Summen, Lieferant und Bestellung, und jede Buchung braucht eine Freigabe.
 
-Nicht geprüft: die CI mit gVisor (folgt mit dem Push), der Runner unter gVisor mit dem ganzen Stack, ein echtes Postfach und die Bedienung am Handy.
+Nicht geprüft: ein echtes Postfach und die Bedienung am Handy.
+
+## Nachweis Meilenstein 7
+
+Abnahmekriterium laut Plan: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch. Am 03.12.2026 auf deinen Wunsch geteilt, weil der sipgate-Zugang noch nicht steht: M7 ist mit nachgebildeten sipgate-Ereignissen über Caddy abgenommen (E2E, siehe „Prüfungen“). Der echte Testanruf folgt, sobald Konto, Flow und Rufnummer bei sipgate stehen. Umsetzung nach den Entscheidungen 0038 (Telefon) und 0039 (Tunnel).
+
+### Test des Tunnels (03.12.2026)
+
+Tailscale Funnel im Container, im Netz eines Caddy-Stubs, nur im Scratchpad. Geprüft über die öffentlichen Relays:
+- Die Adresse ist erreichbar, `/api/phone/…` kommt unverändert an, andere Pfade ergeben 404, ein zu großer Body 413.
+- Nach zwei Neustarts ist der Tunnel weiter angemeldet.
+- 18 von 18 Anfragen ok, im Mittel 0,18 s.
+
+Danach wurden Container, Volumes und Gerät gelöscht. Einzelheiten stehen in Entscheidung 0039.
+
+### Tunnel mit dem ganzen Stack (04.12.2026)
+
+`phone-tunnel` aus dem Repo mit laufendem Stack und neuem einmaligem Key, damals noch im Netz von Caddy (`network_mode: service:caddy`). Getestet von deinem PC aus, der im Tailnet ist, über die Tailnet-Adresse des Tunnels; von außen über ein öffentliches Relay mit `curl --resolve`:
+
+| Weg | Ergebnis |
+| --- | --- |
+| Funnel von außen | wie vorgesehen: `/api/phone/sipgate` erreicht `api` (404, weil kein Token gesetzt ist); `/`, `/api/auth/me` und `/api/phone/../auth/me` ergeben 404 von Tailscale; 70 KB ergeben 413 von Caddy; 2019, 8081 und 8443 am Relay zu |
+| Tailnet → 2019 (Admin-API) | **erreichbar:** 403 „host not allowed“; mit `Host: localhost:2019` liefert ein GET die ganze Konfiguration (200). Annahme: Damit kann ein Gerät im Tailnet Caddy auch umkonfigurieren (nicht getestet) |
+| Tailnet → 8443, 80 | **erreichbar:** Web-UI 200, Weiterleitung 308 |
+| Tailnet → 8081 | erreichbar, nur `/api/phone/*` |
+| `tailscale set --shields-up` | abgelehnt: „Cannot enable shields-up when Funnel is enabled.“ |
+| Gegenprobe: derselbe Knoten mit eigenem Netz-Namespace im Compose-Netz, Proxy auf `http://api:8000/api/phone/` (nur per `docker run`, nichts im Repo) | Serve nimmt das Ziel an. Aus dem Tailnet sind 2019, 8081, 8443, 80 und 8000 zu, nur 443 (Serve, nur `/api/phone/*`) antwortet. Funnel von außen unverändert |
+
+Danach: Test-Container entfernt, Tunnel gestoppt, Key-Datei gelöscht (`tailscale-key delete`). Der Zustand in `tailscale_state` und das Gerät `phone-webhook` bleiben für den Nachtest.
+
+**Abhilfe (04.12.2026, Variante V1, von dir gewählt):** Der Tunnel läuft im eigenen Netz `phone_edge`, das nur Caddy mit ihm teilt; Serve leitet an `caddy:8081`, der Listener lauscht ohne `bind`. Nachtest mit demselben Gerät, ohne neuen Key:
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 71 passed, davon 7 Telefon |
+| Tailnet → 2019, 8081, 8443, 80, 8000 | keine Antwort |
+| Tailnet → 443 (Serve) | nur `/api/phone/*` an `api`, sonst 404 von Tailscale |
+| Funnel von außen | unverändert wie oben; 70 KB ergeben 413 von Caddy, der Weg geht also über den Listener |
+| `docker compose restart caddy` bei laufendem Tunnel | Funnel erreicht `api` sofort wieder, ohne Neustart des Tunnels |
+| Start ohne Key-Datei | angemeldet aus `tailscale_state` |
+| `docker compose down`, `up`, dann Tunnel starten | **scheitert:** `network … not found`, weil der gestoppte Container am gelöschten Netz hängt. Mit `up -d --force-recreate phone-tunnel` läuft er wieder, Caddy bleibt derselbe Container. Auf deinen Wunsch ist das seit 04.12.2026 der Startbefehl in `CLAUDE.md`, `docs/PHONE.md`, im Kommentar in Compose und im Hinweis von `tailscale-key` |
+
+Danach Tunnel gestoppt. Auf dem Endstand, nach der Umstellung des Startbefehls: `docker compose run --rm dev check` mit Exit 0; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (207 Dateien); pytest 922 passed; Vitest 106 passed.
+
+### Prüfungen
+
+Alle auf Commit `52f417e`, Stand nach dem Review.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (207 Dateien); pytest 922 passed; Vitest 106 passed |
+| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 71 passed, davon 7 neu. Die nachgebildeten Anrufe prüfen: Ansage, Ja, Antwort aus öffentlichem Wissen mit angesagter Quelle; die Nummer steht in keiner Tabelle der App- und der DBOS-Datenbank; die Skonto-Frage nennt keine interne Quelle; ohne Einwilligung kein Gespräch; ohne Token 401; der Listener 8081 lässt nur `/api/phone/*` durch (Login, Health, `/` 404, großer Body 413); `delete-person --phone` löscht Gespräch und Anruf; ein Anliegen wird nach der Freigabe genau ein Ticket mit „Eingang: Telefon · Vorgang …“ |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 11 Befehle mit Exit 0; `T-5101` genau einmal, Verlauf vollständig |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; geänderte und gelöschte Dokumente stimmen, eine Rolle ohne Recht findet nichts |
+| Gegenproben | Fehler absichtlich eingebaut, danach zurückgesetzt | jeweils mindestens ein Test rot: Sperre der Einwilligung entfernt (4), `external=False` für `phone` (1), ein zusätzliches Tool (2), Bereinigung des Sprechtexts aus (10); nach dem Review: Antworten früherer Fragen gesprochen (1), „nichts“ hebt das Ja nicht auf (1), Anruf vor dem Gespräch gelöscht (1), nationale Schreibweise nicht vereinheitlicht (1) |
+| Header im Listener | lokal mit dem Caddy-Image: `request_header -Tailscale-*` | `Tailscale-User-Login`, `-Name` und `-Funnel-Request` sind entfernt, andere Header und `Host` bleiben |
+| Review des Branches | unabhängige Prüfung, nur lesend | nichts Kritisches. Behoben, jeweils mit Test: „Ja, aber speichern Sie nichts“ galt als Einwilligung; Antworten früherer Fragen wurden bei der nächsten Frage gesprochen; `0151 …` fand Anrufer nicht; die Löschfrist löschte den HMAC vor den Inhalten; die Wartezeit zählte zu spät; der Rückbau ließ Freigaben stehen. Offene Punkte stehen in 0038 |
+
+Nicht geprüft:
+- ein echter Anruf über sipgate: Header-Name, `configure_transcription`, deutsche Spracherkennung, Auflegen nach der Ansage, Weiterleitung, Format unterdrückter Nummern
+- die Aufgabe `phone` mit Bedrock
+- die PowerShell-Fassung der Prüfung von außen in `docs/PHONE.md`
 
 ## Offene Punkte
 
@@ -322,6 +386,16 @@ Nicht geprüft: die CI mit gVisor (folgt mit dem Push), der Runner unter gVisor 
 - M9: getrennte DB-Rollen für `case_events` und die DBOS-Datenbank, Backup von App- und DBOS-Datenbank, Umgang mit Reservierungen, die nach dem Einspielen eines Backups fehlen, Löschung in n8n-Daten und Backups, dauerhafte AWS-Anmeldung.
 - M9: Speicherung und Löschfristen der n8n-Ausführungen, SSRF-Schutz in n8n (Standard: aus), Image-Target ohne Mocks, engere `CONNECT`-Rechte je Datenbank, Größengrenze für Connector-Antworten, HSTS, echte Domain, Geheimnisse auf dem VPS, Backups inklusive Secrets-Volume, Limit je IP bzw. progressiver Delay beim Login, Einrichtungscode für den zweiten Faktor, `FORWARDED_ALLOW_IPS` einschränken.
 - Web-UI: Passwortänderung durch den Nutzer selbst (in M1 nur per CLI).
+- Telefon (Entscheidungen 0038, 0039):
+  - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
+  - **Echter Testanruf:** nachholen, sobald der sipgate-Zugang steht (Abnahme am 03.12.2026 auf deinen Wunsch geteilt).
+  - **Gerät `phone-webhook`:** bleibt im Tailnet für den echten Testanruf, bis du es unter Machines löschst.
+  - **Datenschutz:** Der Satz in der Ansage ist ein Platzhalter; die echte Datenschutzseite folgt vor dem Echtbetrieb.
+  - **Bekannte Grenzen:**
+    - Ein Absturz von `api` in einem kurzen Fenster lässt den Anruf bis zur Übergabe hängen.
+    - Bei vielen gleichzeitigen Anrufen reicht der Datenbank-Pool nicht.
+    - Wiederholt sipgate ein Ereignis, wird daraus eine neue Frage.
+    - Nationale Nummern gelten als deutsche.
 
 ## Entscheidungen
 

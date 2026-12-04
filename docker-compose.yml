@@ -149,6 +149,7 @@ services:
       BEDROCK_MODEL_SUPPORT: ${BEDROCK_MODEL_SUPPORT:-}
       BEDROCK_MODEL_TRIAGE: ${BEDROCK_MODEL_TRIAGE:-}
       BEDROCK_MODEL_INVOICE: ${BEDROCK_MODEL_INVOICE:-}
+      BEDROCK_MODEL_PHONE: ${BEDROCK_MODEL_PHONE:-}
       BEDROCK_ALLOWED_MODELS: ${BEDROCK_ALLOWED_MODELS:-}
       # Daily limit of the estimated model costs in USD; required in bedrock mode (decision 0032).
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}
@@ -160,12 +161,25 @@ services:
       INVOICE_ACCOUNTS: ${INVOICE_ACCOUNTS:-}
       # How often the agent's mailbox is read; short for the mock mailbox and the E2E test.
       MAILBOX_POLL_SECONDS: ${MAILBOX_POLL_SECONDS:-15}
+      # Phone over sipgate Flow (decision 0038, docs/PHONE.md); empty: the default in the code.
+      PHONE_COMPANY_NAME: ${PHONE_COMPANY_NAME:-}
+      PHONE_PRIVACY_REFERENCE: ${PHONE_PRIVACY_REFERENCE:-}
+      PHONE_TRANSFER_NUMBER: ${PHONE_TRANSFER_NUMBER:-}
+      PHONE_CALLER_ID_NAME: ${PHONE_CALLER_ID_NAME:-}
+      PHONE_CALLER_ID_NUMBER: ${PHONE_CALLER_ID_NUMBER:-}
+      PHONE_TTS_PROVIDER: ${PHONE_TTS_PROVIDER:-}
+      PHONE_TTS_VOICE: ${PHONE_TTS_VOICE:-}
+      PHONE_TTS_LANGUAGE: ${PHONE_TTS_LANGUAGE:-}
+      PHONE_STT_PROVIDER: ${PHONE_STT_PROVIDER:-}
+      PHONE_STT_LANGUAGE: ${PHONE_STT_LANGUAGE:-}
     volumes:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.
       - bedrock_secrets:/run/bedrock-secrets:ro
       # Slack tokens (docs/SLACK.md); without them, Slack stays off.
       - slack_secrets:/run/slack-secrets:ro
+      # Shared secret of the sipgate webhook (docs/PHONE.md); without it, the phone endpoint is off.
+      - sipgate_secrets:/run/sipgate-secrets:ro
       # Knowledge base: the example documents, and a folder only for the acceptance test.
       - ./data/knowledge:/srv/knowledge:ro
       - knowledge_test:/knowledge-test:ro
@@ -307,6 +321,10 @@ services:
       dockerfile: ops/caddy/Dockerfile
     ports:
       - "127.0.0.1:8443:8443"
+    networks:
+      - default
+      # Shared only with phone-tunnel (decision 0039).
+      - phone_edge
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -318,6 +336,34 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+
+  # Public HTTPS address for sipgate Flow (decision 0039), only on demand and never in CI:
+  # docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel (after
+  # `docker compose down` a stopped tunnel still points at the removed network). It has its own
+  # network namespace on phone_edge, which only Caddy shares: a tailnet device that reaches the
+  # tunnel's address finds no other port there. Tailscale Funnel forwards only /api/phone/ to
+  # Caddy's listener caddy:8081.
+  phone-tunnel:
+    image: tailscale/tailscale:v1.106.3@sha256:c5566a976f36ba480daa74c8cb059eba6004e902c9998c08ab876a643ce050b4
+    profiles: ["phone-tunnel"]
+    networks:
+      - phone_edge
+    environment:
+      # Entered with tailscale-key; used once, at the first login. The state volume keeps it.
+      TS_AUTHKEY: file:/run/tailscale-secrets/authkey
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      # Public in the certificate logs: no name of a company or person.
+      TS_HOSTNAME: ${PHONE_TUNNEL_HOSTNAME:-phone-webhook}
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - tailscale_secrets:/run/tailscale-secrets:ro
+      - ./ops/tailscale/serve:/config:ro
+    depends_on:
+      caddy:
+        condition: service_healthy
     restart: unless-stopped
 
   # Hidden input of the Bedrock API key, for people only: docker compose run --rm bedrock-key
@@ -346,6 +392,36 @@ services:
     volumes:
       - slack_secrets:/run/slack-secrets
       - ./ops/slack:/ops:ro
+    restart: "no"
+
+  # Creates the shared secret of the sipgate webhook and shows it once, for people only:
+  # docker compose run --rm sipgate-key
+  sipgate-key:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/sipgate_key.py"]
+    command: ["set"]
+    volumes:
+      - sipgate_secrets:/run/sipgate-secrets
+      - ./ops/sipgate:/ops:ro
+    restart: "no"
+
+  # Hidden input of the Tailscale auth key of the phone tunnel, for people only:
+  # docker compose run --rm tailscale-key
+  tailscale-key:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/tailscale_key.py"]
+    command: ["set"]
+    volumes:
+      - tailscale_secrets:/run/tailscale-secrets
+      - ./ops/tailscale:/ops:ro
     restart: "no"
 
   dev:
@@ -408,6 +484,8 @@ services:
       - secrets:/run/secrets:ro
       - caddy_data:/caddy-data:ro
       - knowledge_test:/knowledge-test
+      # The phone test uses the webhook token, or sets one for its run (tests/e2e/test_phone_e2e.py).
+      - sipgate_secrets:/run/sipgate-secrets
     depends_on:
       caddy:
         condition: service_healthy
@@ -416,11 +494,18 @@ services:
       mocks:
         condition: service_healthy
 
+networks:
+  # Only Caddy and phone-tunnel (decision 0039). Not internal: the tunnel needs the internet.
+  phone_edge: {}
+
 volumes:
   secrets:
   sandbox_jobs:
   bedrock_secrets:
   slack_secrets:
+  sipgate_secrets:
+  tailscale_secrets:
+  tailscale_state:
   knowledge_test:
   benchmark_models:
   pgdata:

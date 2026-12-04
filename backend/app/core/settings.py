@@ -1,12 +1,16 @@
 """Settings from environment variables; secrets are read from files in the secrets directory."""
 
+import re
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# A phone number in E.164 without "+", as sipgate's transfer expects it.
+_PHONE_NUMBER = re.compile(r"[0-9]{6,15}")
 
 
 class SecretNotFoundError(RuntimeError):
@@ -86,6 +90,7 @@ class Settings(BaseSettings):
     bedrock_model_support: str = ""
     bedrock_model_triage: str = ""
     bedrock_model_invoice: str = ""
+    bedrock_model_phone: str = ""
     # Comma-separated inference profiles that tasks may use; empty means the tested default list
     # in app.agent.providers.
     bedrock_allowed_models: str = ""
@@ -127,11 +132,73 @@ class Settings(BaseSettings):
     # How often the API looks for new states of the cases of all conversations.
     chat_follow_seconds: float = 1.0
 
+    # Phone over sipgate Flow (milestone 7, decision 0038). The webhook's shared secret lies in its
+    # own folder, entered with the short-lived service sipgate-key; without it, the endpoint is off.
+    phone_secrets_dir: Path = Path("/run/sipgate-secrets")
+    # Spoken in the announcement: whom the caller reached and where the privacy notice is.
+    phone_company_name: str = "Beispiel GmbH"
+    phone_privacy_reference: str = "Hinweise zum Datenschutz finden Sie auf unserer Website."
+    # Handover: the number in E.164 without "+", and the caller ID shown there; sipgate needs all
+    # three. Without a number, the caller hears where to get help and the call ends.
+    phone_transfer_number: str = ""
+    phone_caller_id_name: str = ""
+    phone_caller_id_number: str = ""
+    # Voice services hosted by sipgate (decision 0038). Voice and language belong to the provider.
+    phone_tts_provider: Literal["kugelaudio", "azure", "eleven_labs"] = "kugelaudio"
+    phone_tts_voice: str = "963"
+    phone_tts_language: str = "de"
+    phone_stt_provider: Literal[
+        "SIPGATE_QWEN", "SIPGATE_PARAKEET", "AZURE", "DEEPGRAM", "ELEVEN_LABS"
+    ] = "SIPGATE_QWEN"
+    phone_stt_language: str = "de-DE"
+    # Design values. How long a webhook waits for an answer before the caller hears a hold line
+    # (sipgate allows about 5 s), hold lines in a row before a handover, and questions per call.
+    phone_wait_seconds: float = Field(default=3.0, gt=0, le=4.0)
+    phone_hold_lines_max: int = Field(default=3, ge=1, le=10)
+    phone_questions_max: int = Field(default=10, ge=1, le=50)
+
     @field_validator("agent_daily_cost_limit_usd", mode="before")
     @classmethod
     def _empty_means_no_limit(cls, value: object) -> object:
         """Compose passes an unset variable as an empty text."""
         return None if value == "" else value
+
+    @field_validator(
+        "phone_company_name",
+        "phone_privacy_reference",
+        "phone_tts_provider",
+        "phone_tts_voice",
+        "phone_tts_language",
+        "phone_stt_provider",
+        "phone_stt_language",
+        mode="before",
+    )
+    @classmethod
+    def _empty_means_default(cls, value: object, info: ValidationInfo) -> object:
+        """Compose passes an unset variable as an empty text; then the default applies."""
+        if isinstance(value, str) and not value.strip() and info.field_name:
+            return cls.model_fields[info.field_name].default
+        return value
+
+    @field_validator("phone_transfer_number", "phone_caller_id_number")
+    @classmethod
+    def _phone_number(cls, value: str) -> str:
+        """E.164 without "+": digits only, as sipgate's transfer expects."""
+        value = value.strip()
+        if value and not _PHONE_NUMBER.fullmatch(value):
+            raise ValueError("a phone number needs 6 to 15 digits, without + or spaces")
+        return value
+
+    @model_validator(mode="after")
+    def _transfer_complete(self) -> Self:
+        """sipgate refuses a transfer without the caller ID name and number."""
+        if self.phone_transfer_number and not (
+            self.phone_caller_id_name.strip() and self.phone_caller_id_number
+        ):
+            raise ValueError(
+                "PHONE_TRANSFER_NUMBER needs PHONE_CALLER_ID_NAME and PHONE_CALLER_ID_NUMBER"
+            )
+        return self
 
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""
@@ -144,6 +211,10 @@ class Settings(BaseSettings):
     def read_slack_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<slack_secrets_dir>/<name>`."""
         return _read_secret_file(self.slack_secrets_dir, name)
+
+    def read_phone_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<phone_secrets_dir>/<name>`."""
+        return _read_secret_file(self.phone_secrets_dir, name)
 
 
 @lru_cache(maxsize=1)

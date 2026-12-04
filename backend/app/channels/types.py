@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-Channel = Literal["web", "slack"]
+# phone: calls over sipgate Flow (decision 0038); the owner is a pseudonym per call, no account.
+Channel = Literal["web", "slack", "phone"]
 Role = Literal["user", "agent"]
 
 # Holds the account of a person while its messages and cases are stored (see the privacy module).

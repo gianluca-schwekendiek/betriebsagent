@@ -31,35 +31,53 @@ from app.approvals.interface import (
     ResolutionRequest,
     may_decide,
 )
-from app.auth.interface import AREA_SUPPORT
+from app.auth.interface import AREA_SUPPORT, ROLE_EMPLOYEE, ROLE_MANAGEMENT, UserInfo
+from app.channels.interface import ConversationRecords
 from app.workflows.interface import MAILBOX_USER, CaseInfo
 
 router = APIRouter(tags=["work"])
 
 DELETED_USER = "gelöschter Nutzer"
 MAILBOX = "Postfach des Agenten"
+CALLER = "Anrufer (Telefon)"
 _TITLE_LENGTH = 120
 _HIDDEN = "Chat-Nachricht, nur für die fragende Person sichtbar"
+_HIDDEN_CALL = "Anruf, nur für Mitarbeiter und Leitung im Support sichtbar"
+# Who reads what callers said (decision 0038); deciding follows the rules of the approval.
+_CALL_READERS = frozenset({ROLE_EMPLOYEE, ROLE_MANAGEMENT})
 
 
-def _for_viewer(info: CaseInfo, viewer: uuid.UUID) -> CaseInfo:
+def _for_viewer(info: CaseInfo, viewer: UserInfo) -> CaseInfo:
     """Chat cases are answered with the rights of the person who asked; only they see the content.
+    Calls are read by employees and management of the support area.
 
     Others in the area see the state and the approval.
     """
-    if info.task != "triage" or info.requested_by == viewer:
+    if info.task == "phone":
+        if _CALL_READERS.intersection(viewer.roles):
+            return info
+        hidden = _HIDDEN_CALL
+    elif info.task != "triage" or info.requested_by == viewer.id:
         return info
-    return replace(info, request_text=_HIDDEN, answer_text=None, answer_sources=(), history=())
+    else:
+        hidden = _HIDDEN
+    return replace(info, request_text=hidden, answer_text=None, answer_sources=(), history=())
 
 
 async def _names(state: AppState, user_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
     names: dict[uuid.UUID, str] = {}
+    unknown: set[uuid.UUID] = set()
     for user_id in {user_id for user_id in user_ids if user_id is not None}:
         if user_id == MAILBOX_USER:
             names[user_id] = MAILBOX
             continue
         name = await state.auth.get_display_name(user_id)
         names[user_id] = name if name is not None else DELETED_USER
+        if name is None:
+            unknown.add(user_id)
+    # Callers have no account: each call has its own pseudonym.
+    for user_id in await ConversationRecords(state.db).callers_among(unknown):
+        names[user_id] = CALLER
     return names
 
 
@@ -152,13 +170,13 @@ async def create_case(body: CaseCreateRequest, state: StateDep, user: WritingUse
 async def list_cases(state: StateDep, user: CurrentUser) -> list[CaseResponse]:
     cases = await state.workflows.cases.list_cases(user.areas)
     names = await _names(state, (info.requested_by for info in cases))
-    return [_case(_for_viewer(info, user.id), names) for info in cases]
+    return [_case(_for_viewer(info, user), names) for info in cases]
 
 
 @router.get("/cases/{case_id}")
 async def get_case(case_id: uuid.UUID, state: StateDep, user: CurrentUser) -> CaseDetailResponse:
     decider = to_decider(user)
-    info = _for_viewer(await state.workflows.cases.get(case_id, user.areas), user.id)
+    info = _for_viewer(await state.workflows.cases.get(case_id, user.areas), user)
     approvals = await state.approvals.list_for_case(case_id, decider)
     events = await state.audit.list_events(case_id, user.areas)
     users = [info.requested_by, *(event.actor_user_id for event in events)]

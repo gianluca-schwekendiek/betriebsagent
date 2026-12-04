@@ -36,12 +36,17 @@ log = logging.getLogger("app.workflows")
 CaseStatus = Literal["new", "waiting", "unclear", "completed", "needs_human"]
 # Test requests from the form; chat messages are ticket triage (`triage`).
 CASE_TASK: Final[AgentTask] = "support"
+# Questions of callers (decision 0038). Callers are external whatever their pseudonym is.
+PHONE_TASK: Final[AgentTask] = "phone"
+_PHONE_ORIGIN: Final = "Eingang: Telefon · Vorgang {case_id}"
 _ASSIGN_TICKET: Final = "assign_ticket"
 
 
 MAX_REQUEST_LENGTH: Final = 10_000
 _MAX_ANSWER_LENGTH: Final = 20_000
 _MAX_REASON_LENGTH: Final = 2_000
+# As long as approvals allows the description of a ticket.
+_MAX_DESCRIPTION_LENGTH: Final = 20_000
 _RUN_NO: Final = 1
 # Only in the database: such cases have no content and are never shown.
 _DELETING: Final = "deleting"
@@ -141,6 +146,15 @@ def approval_ids(case_id: uuid.UUID) -> list[uuid.UUID]:
 def _storable(text: str, limit: int) -> str:
     """Model text: Postgres cannot store null characters."""
     return text.replace("\x00", "")[:limit]
+
+
+def _with_origin(description: object, case_id: uuid.UUID) -> object:
+    """A ticket from the phone says where it came from; the code adds it, not the model."""
+    if not isinstance(description, str):
+        return description  # approvals refuses it
+    origin = _PHONE_ORIGIN.format(case_id=case_id)
+    room = _MAX_DESCRIPTION_LENGTH - len(origin) - 2
+    return f"{description[:room].rstrip()}\n\n{origin}"
 
 
 def _settled_status(seen: UnsettledApproval) -> tuple[CaseStatus, str]:
@@ -350,7 +364,11 @@ class CaseService:
             await self._record_step(case_id, area, step)
 
         try:
-            access = await self._access(requested_by)
+            if task == PHONE_TASK:
+                # Set by the task, never by the model or an account: public knowledge only.
+                access = AgentAccess(external=True)
+            else:
+                access = await self._access(requested_by)
             result = await self._model_client.run(task, text, record, access, history)
         except Exception as exc:  # whatever happens, a person takes over
             # Only the type: the message could contain content.
@@ -412,6 +430,8 @@ class CaseService:
             if result.proposal.action == _ASSIGN_TICKET:
                 # The model names the person; the id comes only from the configured list.
                 args["assignee_id"] = policy.assignees.get(str(args.get("assignee_name")))
+            if row.task == PHONE_TASK:
+                args["description"] = _with_origin(args.get("description"), row.id)
             new = NewApproval(
                 case_id=row.id,
                 run_no=_RUN_NO,

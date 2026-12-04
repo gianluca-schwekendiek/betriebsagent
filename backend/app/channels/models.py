@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -31,7 +32,7 @@ class Conversation(ChannelsBase):
     """A conversation of exactly one person in one channel. Its content is personal data."""
 
     __tablename__ = "conversations"
-    __table_args__ = (CheckConstraint("channel IN ('web', 'slack')", name="channel"),)
+    __table_args__ = (CheckConstraint("channel IN ('web', 'slack', 'phone')", name="channel"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     channel: Mapped[str] = mapped_column(String(16))
@@ -103,3 +104,45 @@ class SlackLinkCode(ChannelsBase):
     user_id: Mapped[uuid.UUID] = mapped_column(index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PhoneCall(ChannelsBase):
+    """One call over sipgate Flow (decision 0038) and where it stands.
+
+    Until the caller agrees, the row holds the state only, no content. The caller's number is never
+    stored: only its HMAC, after the consent, for export and deletion per number. The owner is a
+    pseudonym of this call; the conversation holds the transcript.
+    """
+
+    __tablename__ = "phone_calls"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('consent', 'talking', 'waiting', 'transfer', 'transferring', 'closing', "
+            "'ended')",
+            name="state",
+        ),
+    )
+
+    session_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    state: Mapped[str] = mapped_column(String(16))
+    # Questions without an answer in a row: the consent question, or silence while talking.
+    retries: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    # Hold lines while the caller waits for the current answer.
+    hold_lines: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    questions: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    owner_id: Mapped[uuid.UUID | None]
+    caller_hmac: Mapped[str | None] = mapped_column(String(64), index=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(f"{SCHEMA}.conversations.id", ondelete="SET NULL"), index=True
+    )
+    # The caller's message that waits for its answer.
+    pending_message_id: Mapped[uuid.UUID | None]
+    # How the call ended, as a short code.
+    outcome: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

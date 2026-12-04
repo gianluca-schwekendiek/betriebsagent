@@ -9,7 +9,7 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timedelta
 from typing import Final, cast
 
@@ -17,9 +17,9 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.interface import ChatTurn
+from app.agent.interface import AgentTask, ChatTurn
 from app.approvals.interface import ApprovalInfo, ApprovalService
-from app.channels.models import Conversation, Message, SlackLink, SlackLinkCode
+from app.channels.models import Conversation, Message, PhoneCall, SlackLink, SlackLinkCode
 from app.channels.render import AI_NOTICE, Reply, reply_for
 from app.channels.types import (
     AccountNotActiveError,
@@ -47,6 +47,9 @@ from app.workflows.interface import (
 )
 
 log = logging.getLogger("app.channels")
+
+# The reply of the agent for one state of a case; None while the agent is still working.
+Render = Callable[[CaseInfo, ApprovalInfo | None], Reply | None]
 
 _TITLE_LENGTH: Final = 120
 _FOLLOW_LIMIT: Final = 200
@@ -116,7 +119,11 @@ async def _db_now(session: AsyncSession) -> datetime:
 
 
 class ConversationService:
-    """Conversations of the person who is signed in; nobody else sees their content."""
+    """Conversations of the person who is signed in; nobody else sees their content.
+
+    One service follows the conversations of its channels: by default the chat channels with the
+    triage task. The phone has its own (decision 0038): its own task, notice and replies.
+    """
 
     def __init__(
         self,
@@ -128,6 +135,10 @@ class ConversationService:
         wake: Callable[[], None],
         keep_account: KeepAccount,
         area: str = "support",
+        task: AgentTask = "triage",
+        notice: str = AI_NOTICE,
+        render: Render = reply_for,
+        channels: Collection[Channel] = ("web", "slack"),
     ) -> None:
         self._db = db
         self._settings = settings
@@ -137,6 +148,10 @@ class ConversationService:
         self._wake = wake
         self._keep_account = keep_account
         self._area = area
+        self._task: AgentTask = task
+        self._notice = notice
+        self._render = render
+        self._channels = tuple(channels)
 
     # ----- reading --------------------------------------------------------------------
 
@@ -258,7 +273,7 @@ class ConversationService:
                         conversation_id=conversation_id,
                         role="agent",
                         kind="notice",
-                        text=AI_NOTICE,
+                        text=self._notice,
                         settled=True,
                     )
                 )
@@ -346,7 +361,7 @@ class ConversationService:
             request_id=message_id,
             area=self._area,
             text=text,
-            task="triage",
+            task=self._task,
             history=history,
         )
         async with self._db.transaction() as s:
@@ -375,7 +390,9 @@ class ConversationService:
                 pending = list(
                     await s.scalars(
                         select(Message)
+                        .join(Conversation, Conversation.id == Message.conversation_id)
                         .where(
+                            Conversation.channel.in_(self._channels),
                             Message.role == "user",
                             Message.settled.is_(False),
                             Message.seq > after,
@@ -388,6 +405,58 @@ class ConversationService:
                 return written
             written += await self._follow(pending)
             after = pending[-1].seq
+
+    async def follow_conversation(self, conversation_id: uuid.UUID) -> int:
+        """Write the replies of one conversation now, for a channel that waits for them."""
+        async with self._db.transaction() as s:
+            pending = list(
+                await s.scalars(
+                    select(Message)
+                    .join(Conversation, Conversation.id == Message.conversation_id)
+                    .where(
+                        Conversation.id == conversation_id,
+                        Conversation.channel.in_(self._channels),
+                        Message.role == "user",
+                        Message.settled.is_(False),
+                    )
+                    .order_by(Message.seq)
+                )
+            )
+        return await self._follow(pending) if pending else 0
+
+    async def undelivered_replies(self, message_id: uuid.UUID) -> list[Outgoing]:
+        """The replies to one message that have not been delivered yet, oldest first.
+
+        Replies to earlier messages, for example the result of an approval, are not among them.
+        """
+        async with self._db.transaction() as s:
+            request = await s.get(Message, message_id)
+            if request is None or request.case_id is None:
+                return []
+            rows = await s.execute(
+                select(Message, Conversation)
+                .join(Conversation, Conversation.id == Message.conversation_id)
+                .where(
+                    Conversation.id == request.conversation_id,
+                    Message.role == "agent",
+                    Message.case_id == request.case_id,
+                    Message.delivered_at.is_(None),
+                )
+                .order_by(Message.seq)
+            )
+            return [
+                Outgoing(
+                    message_id=message.id,
+                    conversation_id=conversation.id,
+                    owner_id=conversation.owner_id,
+                    external_ref=conversation.external_ref or "",
+                    kind=message.kind,
+                    text=message.text,
+                    sources=tuple(MessageSource(**source) for source in message.sources or ()),
+                    approval_id=message.approval_id,
+                )
+                for message, conversation in rows
+            ]
 
     async def _follow(self, pending: Sequence[Message]) -> int:
         for message in pending:
@@ -422,7 +491,7 @@ class ConversationService:
     ) -> bool:
         if info is None:
             return await self._settle_with(message.id, "gone", Reply(kind="error", text=_GONE))
-        reply = reply_for(info, approval)
+        reply = self._render(info, approval)
         stage = f"{info.status}:{info.code}"
         if reply is None or stage == message.reported:
             # Nothing new: no transaction and no lock for messages that wait for a decision.
@@ -522,11 +591,47 @@ class ConversationRecords:
                 "created_at": row.created_at,
             }
 
+    async def owners_of_caller(self, caller_hmac: str) -> list[uuid.UUID]:
+        """The pseudonyms of the calls from one number (decision 0038), oldest first."""
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(PhoneCall.owner_id)
+                .where(PhoneCall.caller_hmac == caller_hmac, PhoneCall.owner_id.is_not(None))
+                .order_by(PhoneCall.created_at)
+            )
+            return [owner for owner in rows if owner is not None]
+
+    async def callers_among(self, user_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+        """Which of these IDs are pseudonyms of calls, for showing them as callers."""
+        if not user_ids:
+            return set()
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(PhoneCall.owner_id).where(PhoneCall.owner_id.in_(user_ids))
+            )
+            return {owner for owner in rows if owner is not None}
+
+    async def export_call(self, owner_id: uuid.UUID) -> dict[str, object] | None:
+        """What is known about the call itself; its content is in the conversation."""
+        async with self._db.transaction() as s:
+            row = await s.scalar(select(PhoneCall).where(PhoneCall.owner_id == owner_id))
+            if row is None:
+                return None
+            return {
+                "session_id": row.session_id,
+                "questions": row.questions,
+                "outcome": row.outcome,
+                "created_at": row.created_at,
+                "ended_at": row.ended_at,
+            }
+
     async def delete_by_owner(self, owner_id: uuid.UUID) -> int:
-        """Delete all conversations of a person with their messages, and the Slack link."""
+        """Delete all conversations of a person with their messages, the Slack link and, for a
+        caller, the call."""
         async with self._db.transaction() as s:
             await s.execute(delete(SlackLinkCode).where(SlackLinkCode.user_id == owner_id))
             await s.execute(delete(SlackLink).where(SlackLink.user_id == owner_id))
+            await s.execute(delete(PhoneCall).where(PhoneCall.owner_id == owner_id))
             result = await s.execute(
                 delete(Conversation)
                 .where(Conversation.owner_id == owner_id)
@@ -535,12 +640,24 @@ class ConversationRecords:
             return len(result.all())
 
     async def delete_inactive(self, older_than: timedelta) -> int:
-        """Delete conversations without a message for longer than the period."""
+        """Delete conversations without a message for longer than the period. A call goes, with
+        the HMAC of the caller's number, once its conversation is gone and it started before the
+        period; until then, export and erasure per number still find the content.
+
+        A later state of a case, for example its approval, adds a message, so the conversation
+        lasts about as long as its cases.
+        """
         async with self._db.transaction() as s:
+            cutoff = func.clock_timestamp() - older_than
             result = await s.execute(
                 delete(Conversation)
-                .where(Conversation.updated_at <= func.clock_timestamp() - older_than)
+                .where(Conversation.updated_at <= cutoff)
                 .returning(Conversation.id)
+            )
+            await s.execute(
+                delete(PhoneCall).where(
+                    PhoneCall.conversation_id.is_(None), PhoneCall.created_at <= cutoff
+                )
             )
             return len(result.all())
 

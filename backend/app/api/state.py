@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
-from app.channels.interface import ConversationService, SlackLinks
+from app.channels.interface import ConversationService, PhoneCalls, SlackLinks
 from app.core.db import Database
 from app.core.settings import Settings
 from app.privacy.interface import PrivacyService
@@ -25,3 +25,5 @@ class AppState:
     slack_links: SlackLinks
     # Whether the Slack channel runs: both tokens are present.
     slack_enabled: bool = False
+    # Calls over sipgate Flow; None without the key for callers' numbers.
+    phone: PhoneCalls | None = None

@@ -1,5 +1,6 @@
 """FastAPI application: lifespan, routers, error handling."""
 
+import logging
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -23,21 +24,25 @@ from app.api.routes import auth as auth_routes
 from app.api.routes import chat as chat_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
+from app.api.routes import phone as phone_routes
 from app.api.routes import work as work_routes
 from app.api.state import AppState
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService, SessionStageError
 from app.channels.interface import (
+    HMAC_KEY,
     AccountNotActiveError,
     ConversationRuntime,
     ConversationService,
+    PhoneCalls,
     SlackLinks,
     SlackRuntime,
+    phone_conversations,
 )
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
-from app.core.settings import Settings, get_settings
+from app.core.settings import SecretNotFoundError, Settings, get_settings
 from app.knowledge.interface import (
     KnowledgeRuntime,
     KnowledgeService,
@@ -47,6 +52,8 @@ from app.knowledge.interface import (
 from app.privacy.interface import AccountNotAvailableError, PrivacyRuntime, PrivacyService
 from app.sandbox.interface import create_sandbox
 from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
+
+log = logging.getLogger("app.api")
 
 
 def _costs_of_the_day(audit: AuditService) -> SpentToday:
@@ -67,7 +74,7 @@ def _costs_of_the_day(audit: AuditService) -> SpentToday:
 
 
 class _Chat:
-    """Web chat and Slack: conversations, their follow-up loop and the Slack connection."""
+    """Web chat, Slack and phone: conversations, their follow-up loops and the Slack connection."""
 
     def __init__(  # noqa: PLR0917
         self,
@@ -105,6 +112,30 @@ class _Chat:
             wake=workflows.wake,
             interval_seconds=cfg.chat_follow_seconds,
         )
+        # Calls (decision 0038): their own conversations, followed by their own loop.
+        phone_chats = phone_conversations(db, cfg, workflows.cases, approvals, wake=workflows.wake)
+        self.phone_runtime = ConversationRuntime(phone_chats, cfg.chat_follow_seconds)
+        self.phone = _phone_calls(cfg, db, phone_chats)
+
+    async def start(self) -> None:
+        await self.runtime.start()
+        await self.phone_runtime.start()
+        await self.slack.start()
+
+    async def stop(self) -> None:
+        await self.slack.stop()
+        await self.phone_runtime.stop()
+        await self.runtime.stop()
+
+
+def _phone_calls(cfg: Settings, db: Database, chats: ConversationService) -> PhoneCalls | None:
+    """Without the key for callers' numbers (init-secrets), the phone stays off."""
+    try:
+        key = cfg.read_secret(HMAC_KEY).get_secret_value().encode()
+    except SecretNotFoundError:
+        log.warning("phone is off: the key for callers' numbers is missing")
+        return None
+    return PhoneCalls(db, cfg, chats, key)
 
 
 def create_app(
@@ -181,6 +212,7 @@ def create_app(
             conversations=chat.conversations,
             slack_links=chat.links,
             slack_enabled=chat.slack.enabled,
+            phone=chat.phone,
         )
         try:
             # If the engine cannot start, the API does not start either.
@@ -188,12 +220,10 @@ def create_app(
             try:
                 await privacy.start()
                 await knowledge.start()
-                await chat.runtime.start()
-                await chat.slack.start()
+                await chat.start()
                 yield
             finally:
-                await chat.slack.stop()
-                await chat.runtime.stop()
+                await chat.stop()
                 await knowledge.stop()
                 await privacy.stop()
                 await workflows.stop()
@@ -220,4 +250,5 @@ def create_app(
     app.include_router(work_routes.router, prefix="/api")
     app.include_router(chat_routes.router, prefix="/api")
     app.include_router(invoice_routes.router, prefix="/api")
+    app.include_router(phone_routes.router, prefix="/api/phone")
     return app

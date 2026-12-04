@@ -240,7 +240,11 @@ Jeder Adapter übersetzt in zwei Formate: eingehend Kanal, Unterhaltung, Absende
 - Dauert eine Suche länger, sagt der Agent eine kurze Wartezeile, statt zu schweigen.
 - Ausgehende Anrufe startet ein API-Aufruf. Den Zugang dafür schaltet sipgate nur auf Anfrage frei ([Doku](https://flow.sipgate.io/llms-full.txt)).
 
-Offen sind der Preis von sipgate Flow, der in der Doku nicht steht, und die Dienste, die sipgate für Spracherkennung und Sprachausgabe einsetzt.
+Stand 03.12.2026 (Entscheidungen 0038 und 0039):
+
+- Preis: nur Minutenpakete, ab 249,95 € netto im Monat ([sipgate.de/flow](https://www.sipgate.de/flow)).
+- Sprachdienste: Kugelaudio (Sprachausgabe) sowie SIPGATE_QWEN und SIPGATE_PARAKEET (Spracherkennung) laufen bei sipgate ohne Drittanbieter; Azure, Deepgram und ElevenLabs sind wählbar.
+- sipgate baut die Verbindung immer selbst auf. Bis zum VPS (M9) erreicht sipgate den lokalen Stack über Tailscale Funnel, nur unter `/api/phone/`.
 
 ### Teams ab Phase 2
 
@@ -389,13 +393,13 @@ Phase 1 verarbeitet nur Testdaten. Die Schutzmaßnahmen werden trotzdem von Anfa
 
 ## Betrieb
 
-Der Prototyp läuft auf einem einzelnen VPS in der EU mit Docker Compose. Ob das Budget von 200 € hält, entscheidet vor allem der noch offene Telefonpreis.
+Der Prototyp läuft auf einem einzelnen VPS in der EU mit Docker Compose. Mit dem Telefonpreis von sipgate (ab 249,95 € netto im Monat, Stand 03.12.2026) hält das Budget von 200 € nicht; wie es weitergeht, ist offen.
 
 | Posten | Annahme | Kosten pro Monat |
 | --- | --- | --- |
 | Server | 8 vCPU, 16 GB RAM, 160 GB NVMe; Referenz Hetzner CX43 | 19,62 € inkl. MwSt. und IPv4 ([Hetzner](https://www.hetzner.com/de/cloud/cost-optimized/)) |
 | Modelle | Testbetrieb und Benchmark über Bedrock | 40 bis 100 €, Schätzung |
-| Telefon | sipgate-Konto, Rufnummer, Flow | Offen, Preis anfragen |
+| Telefon | sipgate-Konto, Rufnummer, Flow | ab 249,95 € netto (Minutenpaket, [sipgate.de/flow](https://www.sipgate.de/flow)); über dem Budget, Entscheidung offen |
 | Slack und Jira | Kleinste Pläne für Tests | Bei der Einrichtung prüfen |
 | n8n, DBOS, Postgres | Selbst gehostet | Keine Lizenzkosten |
 
@@ -491,7 +495,7 @@ Phase 2 beginnt erst nach Abnahme 1. Der erste Echtbetrieb ist an Verträge und 
 4. **Wissen:** Ingestion der Beispieldaten, Sync, Suche mit Rechtefilter, Antworten mit Quellen. Abnahme: Geänderte und gelöschte Dokumente stimmen nach einem Sync-Lauf; eine Rolle ohne Recht findet nichts.
 5. **Ticket-Triage:** Workflow über Web-Chat und Slack bis zur Aktion in Jira. Abnahme: End-to-End-Test grün.
 6. **Eingangsrechnungen:** Workflow vom Postfach oder Upload bis zur Buchung im Mock. Abnahme: End-to-End-Test mit XML, ZUGFeRD und PDF grün.
-7. **Telefon:** sipgate Flow eingehend mit Ansage, Einwilligung, Auskunft und Übergabe. Abnahme: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch.
+7. **Telefon:** sipgate Flow eingehend mit Ansage, Einwilligung, Auskunft und Übergabe. Abnahme: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch. Am 03.12.2026 auf deinen Wunsch geteilt, weil der sipgate-Zugang noch nicht steht: M7 wird mit nachgebildeten sipgate-Ereignissen über Caddy abgenommen (E2E); der echte Testanruf folgt, sobald der Zugang steht.
 8. **Dashboard und Benchmark:** Alle Ansichten der Phase 1, Live-Daten per WebSocket, Benchmark-Läufe für drei Modelle. Abnahme: Der Modellvergleich steht im Dashboard.
 9. **Betrieb:** Deploy auf dem VPS, Backups, Überwachung, Doku. Abnahme: Die Wiederherstellung aus dem Backup ist getestet.
 

@@ -115,10 +115,14 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Zugangsdaten der Testnutzer (nur für Menschen) | `docker compose run --rm dev test-logins` |
 | Lockfiles aktualisieren | `docker compose run --rm dev lock` |
 | Daten einer Person exportieren oder löschen | `docker compose exec api python -m app.privacy.cli export-person --email <E-Mail>` · `… delete-person --email <E-Mail> --yes` |
+| Daten eines Anrufers je Rufnummer exportieren oder löschen | `docker compose exec api python -m app.privacy.cli export-person --phone <Nummer>` · `… delete-person --phone <Nummer> --yes` |
 | Löschfrist für abgeschlossene Vorgänge anzeigen, setzen, abschalten | `docker compose exec api python -m app.privacy.cli show-retention` · `… set-retention --days <Tage>` · `… set-retention --none` |
 | Bedrock-Schlüssel eingeben oder löschen (nur für Menschen, siehe `docs/BEDROCK.md`) | `docker compose run --rm bedrock-key` · `docker compose run --rm bedrock-key delete` |
 | Bedrock-Zugang prüfen (ruft kein Modell auf) | `docker compose exec api python -m app.agent.cli bedrock-check` |
 | Slack-Tokens eingeben oder löschen (nur für Menschen, siehe `docs/SLACK.md`), danach `api` neu starten | `docker compose run --rm slack-key` · `docker compose run --rm slack-key delete` · danach `docker compose up -d --wait --no-deps --force-recreate api` |
+| Token des sipgate-Webhooks erzeugen (einmal angezeigt) oder löschen (nur für Menschen, siehe `docs/PHONE.md`) | `docker compose run --rm sipgate-key` · `docker compose run --rm sipgate-key delete` |
+| Tailscale-Auth-Key des Telefon-Tunnels eingeben oder löschen (nur für Menschen, siehe `docs/PHONE.md`) | `docker compose run --rm tailscale-key` · `docker compose run --rm tailscale-key delete` |
+| Telefon-Tunnel starten, Adresse anzeigen, stoppen (nie in der CI) | `docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel` · `docker compose --profile phone-tunnel exec phone-tunnel tailscale funnel status` · `docker compose --profile phone-tunnel stop phone-tunnel` |
 | Wissensdatenbank sofort abgleichen (ruft kein Modell auf) | `docker compose exec api python -m app.knowledge.cli sync` · `… sync --source tickets` |
 | Im Wissen suchen wie eine Rolle (nur Volltext) | `docker compose exec api python -m app.knowledge.cli search "<Text>" --role employee --area support` |
 | Test-PDFs und -DOCX in `data/knowledge` neu erzeugen | `docker compose run --rm dev knowledge-files` |
