@@ -213,7 +213,7 @@ Links läuft das Einlesen im Takt, rechts die Antwort auf eine Frage. Beide tref
 - **Antwort:** Immer mit Quellenangabe. Ohne belastbaren Treffer sagt der Agent, dass er es nicht weiß.
 - **Rechte:** Rollen wie Mitarbeiter, Buchhaltung und Leitung, dazu Bereiche wie Support und Finanzen. Anrufer am Telefon gelten als extern und sehen nur öffentliche Inhalte.
 
-Embedding-Modell ist Titan Text Embeddings V2 in Frankfurt; der Benchmark vergleicht es mit einem lokal laufenden Modell (Entscheidung 0029). Spätere Quellen wie SharePoint, Wiki, Tickets und E-Mails hängen an derselben Schnittstelle; wo eine Quelle Webhooks bietet, kommt die Änderung sofort.
+Embedding-Modell ist Titan Text Embeddings V2 in Frankfurt; der Benchmark vergleicht es mit einem lokal laufenden Modell (Entscheidung 0029). Nach dem Benchmark in M8 ist die Wahl offen: Titan war schwächer als das lokale Modell und Cohere Embed v4 (0041). Spätere Quellen wie SharePoint, Wiki, Tickets und E-Mails hängen an derselben Schnittstelle; wo eine Quelle Webhooks bietet, kommt die Änderung sofort.
 
 ## Kanäle
 
@@ -321,7 +321,9 @@ Jedes Modell durchläuft dieselben Testsätze. Verglichen werden Qualität, Zuve
 Jeder Lauf speichert Modell, Prompt-Version, Datum und fünf Kennzahlen: Qualität in Prozent, Erfolgsquote der Tool-Aufgaben, Latenz als Median und 95. Perzentil, Kosten je Vorgang in Euro und Tokens.
 
 - **Ablauf:** Ein Befehl startet einen Testsatz gegen mehrere Modelle, die Ergebnisse landen in `benchmark_results` und im Dashboard.
-- **Modelle:** Drei Kandidaten aus den EU-Inferenzprofilen von Bedrock: ein starkes, ein schnelles und ein günstiges. Am 04.12.2026 von dir gewählt: Claude Sonnet 5.5, Claude Haiku 4.5 und Amazon Nova 2 Lite; Prüfmodell Claude Opus 5.5 (Entscheidung 0041).
+- **Modelle:** Drei Kandidaten aus den EU-Inferenzprofilen von Bedrock: ein starkes, ein schnelles und ein günstiges. Am 04.12.2026 von dir gewählt: Claude Sonnet 5.5, Claude Haiku 4.5 und Amazon Nova 2 Lite.
+  - Das geplante Prüfmodell Claude Opus 5.5 und Sonnet 5.5 bekamen von AWS das Kontingent 0.
+  - Prüfmodell ist deshalb Amazon Nova Pro, zugleich vierter Kandidat (deine Entscheidung P3, Entscheidung 0041).
 - **Stimme:** sipgate Flow lässt Anbieter und Stimme der Sprachausgabe je Flow wählen, die Beispiele nennen Azure und ElevenLabs ([Doku](https://flow.sipgate.io/llms-full.txt)). Der Benchmark vergleicht zwei deutsche Stimmen im Hörtest.
 - **Spracherkennung:** Wird an den 15 Skripten gemessen. Ob sie sich bei sipgate Flow tauschen lässt, ist offen.
 - **Regel:** Kein Modellwechsel im Betrieb ohne Benchmark-Lauf.
@@ -507,22 +509,22 @@ Die zwei größten Unbekannten sind der Preis von sipgate Flow und die Verfügba
 
 | Punkt | Auswirkung | Nächster Schritt |
 | --- | --- | --- |
-| Preis und eingesetzte Sprachdienste von sipgate Flow | Budget und Datenschutz-Bewertung des Telefon-Kanals | Bei sipgate anfragen, vor Meilenstein 7 |
-| Server-Verfügbarkeit | Start verzögert oder teurer | Bei der Bestellung prüfen, sonst anderer EU-Anbieter |
+| Eingesetzte Sprachdienste und Vertrag von sipgate Flow | Datenschutz-Bewertung des Telefon-Kanals | Der Preis ist geklärt (ab 249,95 € netto im Monat, Abschnitt Telefon). Dienste und Auftragsverarbeitung klären, vor dem ersten echten Anruf |
+| Server-Verfügbarkeit | Start verzögert oder teurer | Geklärt am 04.12.2026: CX43 nicht bestellbar, gewählt ist ein Hetzner CAX21 (arm64, Entscheidung 0042) |
 | Kosten der Modelle | Budget | Benchmark misst Kosten je Vorgang; Tagesgrenze im System |
 | Betrieb der Sandbox | Zugriff auf Docker gibt Rechte auf Root-Ebene, Bubblewrap ist keine Sandbox für nicht vertrauenswürdigen Code (Entscheidung 0027) | gVisor gewählt (Entscheidung 0036); lokal ohne gVisor, Einrichtung des VPS-Hosts in Meilenstein 9 |
 | DBOS statt Temporal | Weniger Werkzeuge und Erfahrungswerte (Einschätzung) | Das Interface `WorkflowEngine` hält den Wechsel offen |
 | n8n-Lizenz | Kundeneinsatz kann eingeschränkt sein | Je Einsatz prüfen |
 | Community-Nodes für sevDesk und Lexware Office | Wartung und Sicherheit unklar | Vor Phase 2 prüfen, sonst HTTP-Request-Node |
-| Embedding-Modell | Suchqualität auf Deutsch | Titan V2 gewählt, Benchmark in Meilenstein 4 (Entscheidung 0029) |
+| Embedding-Modell | Suchqualität auf Deutsch | Titan V2 im Einsatz (0029). Im Benchmark schwächer als das lokale Modell und Cohere Embed v4 (0041); die Wahl ist offen |
 | Voice in Teams | Vermutlich der schwerste Kanal (ungeprüft) | Machbarkeit vor Phase 3 prüfen |
 | Verbrauch mit ultracode | Mehr Tokens beim Bauen | Prompt in Meilensteine mit Freigabe-Stopps schneiden |
 
 ### Offene Entscheidungen bei dir
 
 - [ ] Zieldatum für Phase 1
-- [ ] Domain für die Web-UI und das Postfach des Agenten
-- [ ] Hosting-Anbieter, falls der Referenz-Server nicht lieferbar ist
+- [x] Domain für die Web-UI (am 04.12.2026 festgelegt, steht nur in der `.env` des Servers); das Postfach des Agenten ist noch offen
+- [x] Hosting: Hetzner CAX21 in Falkenstein (04.12.2026, Entscheidung 0042)
 - [ ] Programme aus dem Katalog für Phase 2
 
 ## Nächster Schritt

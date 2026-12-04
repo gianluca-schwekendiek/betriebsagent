@@ -130,6 +130,11 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Isolation des Sandbox-Runners prüfen (Umgebung muss laufen) | `docker compose exec -T sandbox python -m sandbox_runner.selfcheck` |
 | Embedding-Benchmark: lokales Modell · Bedrock (kostet, nur nach Freigabe) | `docker compose run --rm benchmark embeddings --embedder local` · `docker compose exec api python -m app.benchmark.cli embeddings --embedder bedrock` |
 | Benchmark der Testsätze: mit dem Testmodell · mit Bedrock (kostet, nur nach Freigabe; ohne `--yes` nur eine Schätzung, siehe Entscheidung 0041) | `docker compose exec api python -m app.benchmark.cli run --set all --models scripted` · `docker compose exec api python -m app.benchmark.cli run --set <Testsatz oder all> --models <Modelle> --judge <Modell> --max-usd <USD> --eur-per-usd <Kurs>` |
+| Einrichtungscode für den zweiten Faktor neu ausgeben (nur für Menschen; `create-user` und `reset-second-factor` geben ihn auch aus) | `docker compose exec api python -m app.auth.cli setup-code --email <E-Mail>` |
+| Backup: Schlüssel anlegen (einmal, zeigt das Passwort einmal) · Lauf (lokal in ein Test-Repository, auf dem Server täglich per Timer, siehe `docs/OPERATIONS.md`) | `docker compose --profile tools run --rm backup-key init` · `docker compose --profile ops run --rm backup` |
+| Wiederherstellen, nur in eine frische Umgebung (siehe `docs/OPERATIONS.md`) | `docker compose --profile ops run --rm restore-files` · danach `docker compose --profile ops run --rm restore-approvals` |
+| Identität des Servers für AWS IAM Roles Anywhere (nur für Menschen, siehe `docs/OPERATIONS.md`) | `docker compose run --rm aws-identity status` · `… aws-identity init --name <Name>` · `… aws-identity renew` · `… aws-identity configure --trust-anchor-arn <ARN> --profile-arn <ARN> --role-arn <ARN>` |
+| Deploy eines Commits von `main` auf den Server (nur nach meiner Zustimmung) | `ssh deploy@<server> ./deploy <commit>` |
 | Web-UI | https://localhost:8443 |
 | n8n-Editor | https://n8n.localhost:8443 |
 
@@ -160,6 +165,28 @@ docker compose kill api
 docker compose up -d --wait --no-deps api
 docker compose up -d --wait --no-deps n8n
 docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e restart-verify
+```
+
+Wiederherstellungs-Test (Meilenstein 9, läuft auch in der CI). Er läuft in einem eigenen Compose-Projekt, damit die lokalen Daten bleiben; der lokale Stack hält dafür an. Nach jedem Befehl muss `$LASTEXITCODE` 0 sein; der Test ruft kein Modell auf:
+
+```powershell
+$run = [guid]::NewGuid().ToString('N')
+$p = 'bwl-restoretest'
+docker compose stop
+docker compose -p $p up -d --wait --build
+docker compose -p $p run --rm --no-deps -e E2E_RUN_ID=$run e2e backup-prepare
+docker compose -p $p stop n8n
+docker compose -p $p run --rm --no-deps -e E2E_RUN_ID=$run e2e backup-approve
+docker compose -p $p --profile tools run --rm backup-key init
+docker compose -p $p --profile ops run --rm backup
+docker compose -p $p down
+foreach ($v in 'secrets','owner_secrets','pgdata','n8n_data','caddy_data','caddy_config','bedrock_secrets','slack_secrets','sipgate_secrets','aws_ca','aws_secrets','sandbox_jobs','knowledge_test','backup_staging') { docker volume rm "${p}_$v" }
+docker compose -p $p --profile ops run --rm restore-files
+docker compose -p $p --profile ops run --rm restore-approvals
+docker compose -p $p up -d --wait --no-deps postgres sandbox mocks n8n api caddy
+docker compose -p $p run --rm --no-deps -e E2E_RUN_ID=$run e2e backup-verify
+docker compose -p $p --profile ops --profile tools down -v
+docker compose up -d --wait
 ```
 
 ## Tests und Abnahme

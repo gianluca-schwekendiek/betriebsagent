@@ -22,7 +22,7 @@ Danach läuft die Web-Oberfläche unter https://localhost:8443. Die Zugangsdaten
 docker compose run --rm dev test-logins
 ```
 
-Beim ersten Login richtest du den zweiten Faktor mit einer Authenticator-App ein (TOTP).
+Beim ersten Login richtest du den zweiten Faktor mit einer Authenticator-App ein (TOTP). Dafür fragt die Seite nach dem Einrichtungscode; bei den Testnutzern ist es ihr Passwort.
 
 ## Testanfrage und Freigabe
 
@@ -34,7 +34,7 @@ Melde dich mit einem Testnutzer aus dem Bereich Support an, der Mitarbeiter ist 
 
 Ist ein Ergebnis unklar, wird nicht noch einmal geschrieben. Dann prüft ein Mensch das Zielsystem und trägt das Ergebnis bei der Freigabe ein.
 
-Standardmäßig antwortet ein fest programmiertes Testmodell, und es werden keine Daten an AWS gesendet. Den Test mit Claude über AWS Bedrock beschreibt `docs/BEDROCK.md`.
+Standardmäßig antwortet ein fest programmiertes Testmodell, und es werden keine Daten an AWS gesendet. Den Test mit Claude über AWS Bedrock beschreibt `docs/BEDROCK.md`, den Betrieb auf dem Server mit Deploy, Backup und Überwachung `docs/OPERATIONS.md`.
 
 ## Wissensdatenbank
 
