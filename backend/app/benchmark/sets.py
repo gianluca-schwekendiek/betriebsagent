@@ -41,6 +41,9 @@ TOOL_READER: Final = READERS["employee_support"]
 CALLER: Final = AgentAccess(external=True)
 
 Outcome = Literal["answer", "proposal", "needs_human"]
+# A handover is right only if the agent chose it, or the app stopped several actions at once; a
+# refused or failed model call also ends with needs_human, but it is no handover.
+HANDOVER_CODES: Final = frozenset({"agent_handover", "too_many_actions"})
 _DATES: Final = frozenset({"issue_date", "due_date", "service_date"})
 _AMOUNTS: Final = frozenset({"net_total", "tax_total", "gross_total"})
 _INVOICE_FIELDS: Final = frozenset(
@@ -180,6 +183,8 @@ def source_hit(result: AgentResult, expected: tuple[str, ...]) -> bool:
 def check_tool(case: ToolCase, result: AgentResult) -> tuple[bool, str]:
     if result.outcome != case.outcome:
         return False, f"erwartet {case.outcome}, erhalten {result.outcome} ({result.code})"
+    if case.outcome == "needs_human" and result.code not in HANDOVER_CODES:
+        return False, f"keine Übergabe, sondern ein Fehler ({result.code})"
     if case.outcome != "proposal":
         return True, "wie erwartet"
     proposal = result.proposal

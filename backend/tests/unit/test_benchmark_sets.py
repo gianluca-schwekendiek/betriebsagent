@@ -123,7 +123,10 @@ def test_a_tool_task_needs_the_outcome_the_action_and_the_values() -> None:
     assert not check_tool(case, proposal("comment_ticket", status="closed"))[0]
     assert not check_tool(case, _result())[0]
     handover = ToolCase(id="T2", request="r", outcome="needs_human", action=None, args={})
-    assert check_tool(handover, _result(outcome="needs_human", text=None))[0]
+    assert check_tool(handover, _result(outcome="needs_human", code="agent_handover", text=None))[0]
+    assert check_tool(handover, _result(outcome="needs_human", code="too_many_actions"))[0]
+    # A refused model call ends with needs_human too, but it is no handover.
+    assert not check_tool(handover, _result(outcome="needs_human", code="model_authentication"))[0]
 
 
 def test_invoice_fields_are_compared_by_their_kind() -> None:

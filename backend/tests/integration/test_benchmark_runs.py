@@ -219,3 +219,30 @@ async def test_an_interrupted_run_is_never_marked_complete(
         )
     (run,) = await BenchmarkStore(database).list_runs()
     assert (run.status, run.code, run.cases_done) == ("failed", "interrupted", 0)
+
+
+class RefusingClient(FakeClient):
+    """Every call is refused by the model provider."""
+
+    async def run(
+        self,
+        task: AgentTask,
+        request: str,
+        record: RecordStep,
+        access: AgentAccess,
+        history: Sequence[ChatTurn] = (),
+    ) -> AgentResult:
+        del task, request, access, history
+        await record(AgentStep(kind="model", code="model_authentication", duration_ms=1))
+        return AgentResult(outcome="needs_human", code="model_authentication", model="fake")
+
+
+async def test_refused_calls_never_count_as_right_handovers(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    folder = _files(tmp_path)
+    for test_set in ("wissen", "telefon"):
+        info = await _runner(database, migrated, RefusingClient()).run(
+            test_set, "scripted", judge_model=None, max_usd=None, eur_per_usd=None, folder=folder
+        )
+        assert info.quality_pct == Decimal("0.0")

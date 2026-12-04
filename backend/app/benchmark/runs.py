@@ -35,6 +35,7 @@ from app.benchmark.models import Result, Run
 from app.benchmark.sets import (
     CALLER,
     DATA,
+    HANDOVER_CODES,
     READERS,
     TASK_OF,
     TOOL_READER,
@@ -546,7 +547,7 @@ class BenchmarkRunner:
     ) -> tuple[bool, str]:
         """Answers in words go to the judge; a handover is the right reaction without answer."""
         if expected == "needs_human" or (reference is None and result.outcome == "needs_human"):
-            right = result.outcome == "needs_human"
+            right = result.outcome == "needs_human" and result.code in HANDOVER_CODES
             return right, f"erwartet Übergabe, erhalten {result.outcome} ({result.code})"
         if result.outcome != "answer" or result.text is None or judge is None:
             return False, f"keine Antwort: {result.outcome} ({result.code})"
