@@ -13,7 +13,7 @@ Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
-| 8 | Dashboard und Benchmark | offen | – |
+| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; offen: echte Läufe mit Bedrock (Abnahme) | siehe „Nachweis Meilenstein 8“ |
 | 9 | Betrieb | offen | – |
 
 ## Nachweis Meilenstein 1
@@ -357,11 +357,35 @@ Nicht geprüft:
 - die Aufgabe `phone` mit Bedrock
 - die PowerShell-Fassung der Prüfung von außen in `docs/PHONE.md`
 
+## Nachweis Meilenstein 8
+
+Abnahmekriterium laut Plan: Der Modellvergleich steht im Dashboard. **Noch nicht belegt:** Dafür braucht es echte Läufe mit Bedrock für die drei Modelle; sie kosten Geld und warten auf deine Freigabe. Belegt ist bisher der ganze Weg mit dem Testmodell: Befehl, Speicherung, API und Seite. Umsetzung nach den Entscheidungen 0040 (Dashboard und Live-Daten) und 0041 (Benchmark).
+
+### Prüfungen (04.12.2026)
+
+E2E, `dev check` und die Gegenproben auf dem Stand nach dem Review (`7dc058c`); Neustart- und Wissens-Test davor auf `4133681`, seitdem keine Änderung an Abläufen, Freigaben oder Wissen.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` | Exit 0; ruff ohne Befund; 11 von 11 Contracts; oxlint 0/0; mypy ohne Befund (224 Dateien); pytest 970 passed; Vitest 118 passed |
+| **End-to-End** | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 78 passed, davon 7 neu: Übersicht und Seiten der Leitung über Caddy; Live-Verbindung meldet einen neuen Vorgang; ohne Sitzung, mit fremder Herkunft oder unbekannter Sitzung 403 beim Aufbau; Mitarbeiter bekommen 403 für Wissen und Pipelines; ein Lauf mit dem Testmodell über alle vier Testsätze landet vollständig in `/api/benchmark/runs` |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 11 Befehle mit Exit 0; `T-5101` genau einmal, Verlauf vollständig |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; erster Abgleich 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht, eine Rolle ohne Recht findet nichts. Ein erster Versuch aus Git Bash scheiterte, weil Git Bash `/knowledge-test/…` in einen Windows-Pfad umwandelte; in PowerShell passiert das nicht |
+| Gegenproben | Fehler absichtlich eingebaut, danach zurückgesetzt | jeweils mindestens ein Test rot: Bereichsfilter der Übersicht entfernt (1), Live-Verbindung ohne Sitzung angenommen (2), Benchmark ohne Kostengrenze (1), Bedrock-Lauf ohne `--yes` (1) |
+| Neue Pakete | `docker compose run --rm dev lock` | `uv.lock`: nur `websockets` 17.4 dazu; `web/package-lock.json`: nur `chart.js`, `@kurkle/color`, `react-chartjs-2`, jeweils mit Hash |
+| Uvicorn | im Container `api` | `AutoWebSocketsProtocol` vorher `None`; jetzt läuft `websockets_sansio_impl` |
+| Review des Branches | unabhängige Prüfung, nur lesend | Rechte, WebSocket-Aufbau, Migrationen und Modulgrenzen ohne Befund. Behoben, jeweils mit Test: Das Aufzeichnen des Pipeline-Status lag im zeitbegrenzten Schreibpfad, ein langsamer Pool hätte ein angelegtes Ticket als „unklar“ melden können; ein fehlgeschlagener Aufruf ließ einen Fall für die Kostengrenze mit 0 zählen; ein mit Strg+C abgebrochener Lauf galt als abgeschlossen; die Latenz enthielt das Prüfmodell; ein Lauf mit dem Testmodell konnte ohne `--yes` Bedrock-Embeddings nutzen; der Vergleich zeigte Teilläufe; das Fehlerfenster der Pipelines hing am ersten statt am letzten Fehler; die Zahl der wartenden Freigaben war auf 200 begrenzt und zählte Ausführungen mit; „nicht gefunden“ zählte als Fehler |
+
+Nicht geprüft:
+- echte Läufe mit Bedrock, also die Abnahme
+- die Seiten im Browser, vor allem `wss:` unter `connect-src 'self'` und die Diagramme unter der CSP
+- die Bedienung am Handy
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
-- Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029). Gespeicherte Benchmark-Läufe und Dashboard folgen in M8.
+- Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).
 - Markdown: Der Web-Chat zeigt Antworten seit dem 02.12.2026 formatiert (Entscheidung 0035). Slack und die Vorgangsseite zeigen weiter reinen Text, die Sternchen bleiben dort sichtbar.
 - Prompt für `triage`: Ein Kommentartext, der wie eine Notiz über einen Test klingt, führt noch zu einer Rückfrage (Annahme, siehe Nachweis Meilenstein 5).
@@ -397,6 +421,14 @@ Nicht geprüft:
     - Bei vielen gleichzeitigen Anrufen reicht der Datenbank-Pool nicht.
     - Wiederholt sipgate ein Ereignis, wird daraus eine neue Frage.
     - Nationale Nummern gelten als deutsche.
+
+- Benchmark (Entscheidung 0041):
+  - **Vor den echten Läufen:** Die Wissenssuche nutzt den Embedder der App, lokal den Test-Embedder. Zu entscheiden ist, ob die Läufe mit Titan suchen sollen. Dazu der Kurs EUR je USD und die Grenze je Lauf.
+  - Haiku 5.5: Kontingent bei AWS weiter ungeklärt.
+  - Optional: ein Embedding-Lauf mit `eu.cohere.embed-v4:0`.
+  - Telefon nur als Text; Hörtest, Stimmen und Spracherkennung folgen mit dem echten Anruf.
+  - Aus dem Review, nicht behoben: Nach dem Ende der Sitzung (4401) baut die Seite erst nach der nächsten Eingabe neu auf; keine Grenze je Nutzer für Live-Verbindungen (100 je Prozess); die Aufzeichnung der Pipelines ist je Prozess global.
+  - Beobachtung der Subagents beim Schreiben der Testsätze, nicht behoben (außerhalb von M8): In `backend/tests/invoice_samples.py` hat `DUPLICATE` (PO-4006) „Kopierpapier A4“ zu 3,10 €, der Seed-Beleg D-6006 „Kopierpapier A3“ zu 6,50 €.
 
 ## Entscheidungen
 
