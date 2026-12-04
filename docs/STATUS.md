@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
+Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
 
 ## Meilensteine
 
@@ -12,7 +12,7 @@ Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
-| 7 | Telefon | umgesetzt auf `m7-phone`; auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), der echte Testanruf folgt mit dem sipgate-Zugang; Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz) | siehe „Nachweis Meilenstein 7“ |
+| 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | offen | – |
 | 9 | Betrieb | offen | – |
 
@@ -350,6 +350,7 @@ Alle auf Commit `52f417e`, Stand nach dem Review.
 | Gegenproben | Fehler absichtlich eingebaut, danach zurückgesetzt | jeweils mindestens ein Test rot: Sperre der Einwilligung entfernt (4), `external=False` für `phone` (1), ein zusätzliches Tool (2), Bereinigung des Sprechtexts aus (10); nach dem Review: Antworten früherer Fragen gesprochen (1), „nichts“ hebt das Ja nicht auf (1), Anruf vor dem Gespräch gelöscht (1), nationale Schreibweise nicht vereinheitlicht (1) |
 | Header im Listener | lokal mit dem Caddy-Image: `request_header -Tailscale-*` | `Tailscale-User-Login`, `-Name` und `-Funnel-Request` sind entfernt, andere Header und `Host` bleiben |
 | Review des Branches | unabhängige Prüfung, nur lesend | nichts Kritisches. Behoben, jeweils mit Test: „Ja, aber speichern Sie nichts“ galt als Einwilligung; Antworten früherer Fragen wurden bei der nächsten Frage gesprochen; `0151 …` fand Anrufer nicht; die Löschfrist löschte den HMAC vor den Inhalten; die Wartezeit zählte zu spät; der Rückbau ließ Freigaben stehen. Offene Punkte stehen in 0038 |
+| CI auf GitHub | PR #9 auf `bb2cef9` (Lauf 47264936515), dann Push des Merge-Commits `b099d6c` am 04.12.2026 (Lauf 47267201012) | beide grün. Lauf 47267201012: „Lint, type check, tests, images“ pass (18:30 Min.; gVisor `release-20261123.2` mit SHA-512 geprüft und als Runtime `runsc` eingetragen; 11 von 11 Contracts, mypy ohne Befund in 207 Dateien, pytest 922, Vitest 106; Selbsttest des Runners unter gVisor in allen Punkten ok, auch `ok: gVisor`; e2e 71 passed mit dem Runner unter `runsc`; Neustart-Test: `T-5107` genau einmal, Verlauf vollständig; Wissens-Test: erster Sync 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht, eine Rolle ohne Recht findet nichts), „No AI attribution“ pass |
 
 Nicht geprüft:
 - ein echter Anruf über sipgate: Header-Name, `configure_transcription`, deutsche Spracherkennung, Auflegen nach der Ansage, Weiterleitung, Format unterdrückter Nummern
