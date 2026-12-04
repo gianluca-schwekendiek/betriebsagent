@@ -5,9 +5,29 @@
 	skip_install_trust
 }
 
-# Locally https://localhost:8443 with Caddy's internal CA; in production the real domain (M9).
+# For the web UI and the API alike.
+(security-headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		X-Frame-Options "DENY"
+	}
+}
+
+# HSTS only with the real domain: CADDY_HSTS=on in compose.prod.yml. A browser applies it to the
+# host on every port, so never for localhost. Without includeSubDomains and without preload.
+(hsts-on) {
+	header Strict-Transport-Security "max-age=31536000"
+}
+(hsts-off) {
+}
+
+# Locally https://localhost:8443 with Caddy's internal CA; on the server the real domain with a
+# certificate from Let's Encrypt (compose.prod.yml).
 {$SITE_ADDRESS:localhost:8443} {
 	encode zstd gzip
+	import hsts-{$CADDY_HSTS:off}
+	import security-headers
 
 	# Invoice files up to 5 MB (decision 0037), with a little room for the request itself.
 	request_body /api/invoices {
@@ -25,12 +45,7 @@
 	}
 
 	handle {
-		header {
-			Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-			X-Content-Type-Options "nosniff"
-			Referrer-Policy "same-origin"
-			X-Frame-Options "DENY"
-		}
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		root * /srv/web
 		try_files {path} /index.html
 		file_server
@@ -56,7 +71,8 @@ http://:8081 {
 	}
 }
 
-# n8n editor, local only (Caddy listens on 127.0.0.1). Webhooks are internal: the API calls
+# n8n editor, never public: Caddy publishes this port only on 127.0.0.1, locally and on the server
+# (there through an SSH tunnel, docs/OPERATIONS.md). Webhooks are internal: the API calls
 # http://n8n:5678 directly, so every webhook and form path is closed here.
 {$N8N_SITE_ADDRESS:n8n.localhost:8443} {
 	encode zstd gzip

@@ -71,6 +71,17 @@ def test_web_ui_is_served_with_spa_fallback_and_csp() -> None:
         assert '<div id="root">' in http.get("/login/setup").text
 
 
+def test_web_ui_and_api_share_the_security_headers_without_hsts_locally() -> None:
+    """HSTS comes only with the real domain (compose.prod.yml): never for localhost."""
+    with _client() as http:
+        for response in (http.get("/"), http.get("/api/health/ready")):
+            assert response.status_code == 200
+            assert response.headers["x-content-type-options"] == "nosniff"
+            assert response.headers["x-frame-options"] == "DENY"
+            assert response.headers["referrer-policy"] == "same-origin"
+            assert "strict-transport-security" not in response.headers
+
+
 def test_login_with_totp_and_recovery_code(e2e_user: tuple[str, str]) -> None:
     email, password = e2e_user
     credentials = {"email": email, "password": password}
