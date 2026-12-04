@@ -8,12 +8,13 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · ergänzt 0026
 - **Übersicht** auf `/`:
   - Vorgänge je Ablauf und Status, die wartenden Freigaben und die Fehler der letzten 24 h, jeweils nur in den eigenen Bereichen.
   - Als Fehler zählen fehlgeschlagene Modell- und Tool-Aufrufe sowie Aktionen mit den Ergebnissen gesperrt, sicher nicht ausgeführt oder unklar.
+  - Die wartenden Freigaben zählt eine eigene Abfrage ohne Obergrenze; laufende oder ungeklärte Ausführungen zählen nicht mit.
   - Die Leitung sieht zusätzlich die geschätzten Modellkosten des Tages gegen die Tagesgrenze, gerechnet wie in 0032.
 - **Wissen**, nur Leitung: je Quelle der letzte Abgleich, das Ergebnis, die Zahl der Dokumente und was der letzte Lauf aktualisiert, gelöscht oder nicht lesen konnte. Dafür speichert `knowledge.sync_state` den Bericht jedes Laufs mit (Migration 0014).
 - **Pipelines**, nur Leitung (B1):
   - Je Pipeline, also je System und Richtung, gibt es eine Statuszeile in `connectors.pipeline_status`. Jeder Aufruf überschreibt sie mit Zeit, Ergebnis-Code und Dauer, ohne Inhalt.
-  - Fehler zählen einen Tag ab dem ersten. „Objekt nicht gefunden“ ist eine Antwort der Pipeline, kein Fehler.
-  - Aufgezeichnet wird, solange die `WorkflowRuntime` läuft. Ein Fehler beim Aufzeichnen ändert nie das Ergebnis des Aufrufs.
+  - Fehler zählen, solange der letzte jünger als ein Tag ist, und zwar ab dem ersten. Nach einem Tag ohne Fehler beginnt die Zählung neu. „Objekt nicht gefunden“ ist eine Antwort der Pipeline, kein Fehler; auch die Übersicht zählt es nicht.
+  - Aufgezeichnet wird, solange die `WorkflowRuntime` läuft, im Hintergrund und mit höchstens 2 s Wartezeit: Ein Schreibaufruf wartet nach der Antwort seiner Pipeline auf nichts mehr. Ein Fehler oder eine Verzögerung beim Aufzeichnen ändert nie das Ergebnis des Aufrufs (Befund aus dem Review).
   - `api` liest den Status über `workflows`; die Modulgrenze von `connectors` bleibt.
 - **Live-Daten** (A2, WebSocket):
   - Endpunkt `/api/live`.

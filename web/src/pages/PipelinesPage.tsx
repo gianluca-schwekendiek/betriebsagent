@@ -11,7 +11,7 @@ export function PipelinesPage() {
   return (
     <Panel title="Pipelines">
       <p className="mb-3 text-sm text-slate-600">
-        Eine Pipeline erscheint nach ihrem ersten Aufruf durch die App. Fehler zählen für einen Tag ab dem ersten.
+        Eine Pipeline erscheint nach ihrem ersten Aufruf durch die App. Fehler zählen, solange der letzte jünger als ein Tag ist.
       </p>
       {pipelines.error !== null && <Alert>{pipelines.error.message}</Alert>}
       {pipelines.isPending && <p className="text-sm text-slate-600">Lade …</p>}
