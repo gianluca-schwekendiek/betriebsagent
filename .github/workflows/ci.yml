@@ -109,6 +109,27 @@ jobs:
           phase change
           sync
           phase verify
+      - name: Restore test (backup, fresh volumes, restore; decision 0043)
+        # A local repository; on the server, the backup goes to the Storage Box.
+        run: |
+          run=$(openssl rand -hex 16)
+          phase() { docker compose run --rm --no-deps -e E2E_RUN_ID="$run" e2e "backup-$1"; }
+          phase prepare
+          docker compose stop n8n
+          phase approve
+          docker compose --profile tools run --rm -T backup-key init
+          docker compose --profile ops run --rm backup
+          docker compose down
+          for volume in secrets owner_secrets pgdata n8n_data caddy_data caddy_config \
+            bedrock_secrets slack_secrets sipgate_secrets aws_ca aws_secrets sandbox_jobs \
+            knowledge_test backup_staging; do
+            docker volume rm "business-agent_$volume"
+          done
+          docker compose --profile ops run --rm restore-files
+          docker compose --profile ops run --rm restore-approvals
+          # --no-deps: otherwise, seed-mocks would reset the restored mock systems.
+          docker compose up -d --wait --no-deps postgres sandbox mocks n8n api caddy
+          phase verify
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color

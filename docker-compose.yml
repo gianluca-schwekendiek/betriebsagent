@@ -29,6 +29,11 @@ x-hardened: &hardened
   tmpfs:
     - /tmp:size=64m,mode=1777
 
+x-postgres-image: &postgres-image pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+
+# restic 0.20.0 (BSD-2-Clause), multi-arch index, queried 04.12.2026 (decision 0043).
+x-restic-image: &restic-image restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+
 x-dev-build: &dev-build
   context: .
   dockerfile: backend/Dockerfile
@@ -476,6 +481,110 @@ services:
       - ./ops/tailscale:/ops:ro
     restart: "no"
 
+  # Backup (decision 0043): docker compose --profile ops run --rm backup. First the database dumps,
+  # then restic. On the server, a systemd timer runs it daily (ops/server). Without
+  # BACKUP_REPOSITORY, the repository is the local volume backup_local (tests only).
+  backup-dump:
+    image: *postgres-image
+    profiles: ["ops"]
+    entrypoint: ["sh", "/ops/dump.sh"]
+    volumes:
+      - ./ops/backup:/ops:ro
+      - secrets:/run/secrets:ro
+      - backup_staging:/backup/staging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backup:
+    image: *restic-image
+    profiles: ["ops"]
+    entrypoint: ["sh", "/ops/backup.sh"]
+    environment:
+      RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:-/repository}
+    volumes:
+      - ./ops/backup:/ops:ro
+      - backup_secrets:/run/backup-secrets:ro
+      - backup_local:/repository
+      - backup_staging:/backup/staging:ro
+      - secrets:/backup/volumes/secrets:ro
+      - owner_secrets:/backup/volumes/owner_secrets:ro
+      - bedrock_secrets:/backup/volumes/bedrock_secrets:ro
+      - slack_secrets:/backup/volumes/slack_secrets:ro
+      - sipgate_secrets:/backup/volumes/sipgate_secrets:ro
+      - aws_ca:/backup/volumes/aws_ca:ro
+      - aws_secrets:/backup/volumes/aws_secrets:ro
+      - n8n_data:/backup/volumes/n8n_data:ro
+      - caddy_data:/backup/volumes/caddy_data:ro
+    depends_on:
+      backup-dump:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # Restore, only into a fresh environment (docs/OPERATIONS.md): first restore-files with nothing
+  # else running, then restore-approvals, which loads the dumps (restore-db) and settles open
+  # approvals before api starts. RESTORE_SNAPSHOT picks a snapshot; default: the newest.
+  restore-files:
+    image: *restic-image
+    profiles: ["ops"]
+    entrypoint: ["sh", "/ops/restore-files.sh"]
+    environment:
+      RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:-/repository}
+      RESTORE_SNAPSHOT: ${RESTORE_SNAPSHOT:-latest}
+    volumes:
+      - ./ops/backup:/ops:ro
+      - backup_secrets:/run/backup-secrets:ro
+      - backup_local:/repository
+      - backup_staging:/backup/staging
+      - secrets:/backup/volumes/secrets
+      - owner_secrets:/backup/volumes/owner_secrets
+      - bedrock_secrets:/backup/volumes/bedrock_secrets
+      - slack_secrets:/backup/volumes/slack_secrets
+      - sipgate_secrets:/backup/volumes/sipgate_secrets
+      - aws_ca:/backup/volumes/aws_ca
+      - aws_secrets:/backup/volumes/aws_secrets
+      - n8n_data:/backup/volumes/n8n_data
+      - caddy_data:/backup/volumes/caddy_data
+    restart: "no"
+
+  restore-db:
+    image: *postgres-image
+    profiles: ["ops"]
+    entrypoint: ["sh", "/ops/restore-db.sh"]
+    volumes:
+      - ./ops/backup:/ops:ro
+      - secrets:/run/secrets:ro
+      - backup_staging:/backup/staging:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
+  restore-approvals:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["ops"]
+    command: ["python", "-m", "app.approvals.cli", "after-restore"]
+    environment: *backend-env
+    volumes:
+      - secrets:/run/secrets:ro
+    depends_on:
+      restore-db:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # Keys of the backup, for people only: docker compose --profile tools run --rm backup-key init
+  backup-key:
+    image: *restic-image
+    profiles: ["tools"]
+    entrypoint: ["sh", "/ops/keys.sh"]
+    command: ["show"]
+    volumes:
+      - ./ops/backup:/ops:ro
+      - backup_secrets:/run/backup-secrets
+    restart: "no"
+
   dev:
     image: business-agent/dev:local
     build: *dev-build
@@ -561,6 +670,10 @@ volumes:
   bedrock_secrets:
   aws_ca:
   aws_secrets:
+  # Backup (decision 0043): keys, the dumps of the last run, and a local repository for tests.
+  backup_secrets:
+  backup_staging:
+  backup_local:
   slack_secrets:
   sipgate_secrets:
   tailscale_secrets:

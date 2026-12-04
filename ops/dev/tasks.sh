@@ -57,13 +57,16 @@ case "$task" in
   # Phases of the knowledge acceptance test (CLAUDE.md), only in the e2e service.
   knowledge-prepare|knowledge-change|knowledge-verify)
     py_sync; python -m tests.knowledge_acceptance.phases "${task#knowledge-}" ;;
+  # Phases of the restore test (decision 0043, CLAUDE.md), only in the e2e service.
+  backup-prepare|backup-approve|backup-verify)
+    py_sync; python -m tests.backup_acceptance.phases "${task#backup-}" ;;
   knowledge-files) py_sync; python ops/dev/knowledge_files.py ;;
   invoice-files) py_sync; python ops/dev/invoice_files.py ;;
   lock) uv lock; (cd web && npm install --package-lock-only --ignore-scripts --no-audit --no-fund) ;;
   test-logins) py_sync; python -m app.auth.cli test-logins ;;
   shell) exec sh ;;
   help)
-    echo "tasks: lint | format | typecheck | test | web-test | check | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | knowledge-prepare | knowledge-change | knowledge-verify | lock | knowledge-files | invoice-files | test-logins | shell"
+    echo "tasks: lint | format | typecheck | test | web-test | check | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | knowledge-prepare | knowledge-change | knowledge-verify | backup-prepare | backup-approve | backup-verify | lock | knowledge-files | invoice-files | test-logins | shell"
     ;;
   *)
     echo "unknown task: $task" >&2
