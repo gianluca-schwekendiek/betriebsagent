@@ -96,6 +96,15 @@ class CaseSource:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CaseCount:
+    """How many cases of one task have one status (overview of the dashboard)."""
+
+    task: str
+    status: CaseStatus
+    count: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class CaseInfo:
     id: uuid.UUID
     area: str
@@ -331,6 +340,20 @@ class CaseService:
                 .limit(_LIST_LIMIT)
             )
             return [_info(row) for row in rows]
+
+    async def count_cases(self, areas: Collection[str]) -> list[CaseCount]:
+        """All cases of the given areas, counted by task and status; no limit, no content."""
+        async with self._db.transaction() as s:
+            rows = await s.execute(
+                select(Case.task, Case.status, func.count())
+                .where(Case.area.in_(areas), Case.status != _DELETING)
+                .group_by(Case.task, Case.status)
+                .order_by(Case.task, Case.status)
+            )
+            return [
+                CaseCount(task=task, status=cast("CaseStatus", status), count=int(count))
+                for task, status, count in rows
+            ]
 
     async def get(self, case_id: uuid.UUID, areas: Collection[str]) -> CaseInfo:
         async with self._db.transaction() as s:

@@ -8,6 +8,7 @@ from app.auth.interface import AuthService
 from app.channels.interface import ConversationService, PhoneCalls, SlackLinks
 from app.core.db import Database
 from app.core.settings import Settings
+from app.knowledge.interface import KnowledgeService
 from app.privacy.interface import PrivacyService
 from app.workflows.interface import WorkflowRuntime
 
@@ -20,6 +21,7 @@ class AppState:
     audit: AuditService
     approvals: ApprovalService
     workflows: WorkflowRuntime
+    knowledge: KnowledgeService
     privacy: PrivacyService
     conversations: ConversationService
     slack_links: SlackLinks

@@ -3,7 +3,7 @@
 import uuid
 from collections.abc import Collection
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Final, Literal
 
@@ -17,6 +17,8 @@ from app.core.db import Database
 Actor = Literal["user", "agent", "system"]
 
 _COST_STEP: Final = Decimal("0.000001")
+# Outcomes of an approved action that need a person (overview of the dashboard).
+_EXECUTION_PROBLEMS: Final = ("execution.blocked", "execution.not_executed", "execution.unknown")
 
 
 class EventConflictError(Exception):
@@ -117,6 +119,15 @@ class ModelCosts:
     unmeasured_calls: int
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProblemCount:
+    """How often a step failed with one code: failed calls and actions without a clear result."""
+
+    kind: str
+    code: str | None
+    count: int
+
+
 class AuditService:
     def __init__(self, db: Database) -> None:
         self._db = db
@@ -152,6 +163,26 @@ class AuditService:
             unpriced_output_tokens=int(unpriced_out),
             unmeasured_calls=int(calls),
         )
+
+    async def problems_since(self, areas: Collection[str], hours: int) -> list[ProblemCount]:
+        """Failed model and tool calls and unclear actions of the last hours, in the given areas."""
+        failed_call = and_(
+            CaseEvent.kind.like("%.called"), CaseEvent.code.is_not(None), CaseEvent.code != "ok"
+        )
+        count = func.count()
+        query = (
+            select(CaseEvent.kind, CaseEvent.code, count)
+            .where(
+                CaseEvent.area.in_(areas),
+                CaseEvent.created_at >= func.now() - timedelta(hours=hours),
+                or_(failed_call, CaseEvent.kind.in_(_EXECUTION_PROBLEMS)),
+            )
+            .group_by(CaseEvent.kind, CaseEvent.code)
+            .order_by(count.desc(), CaseEvent.kind, CaseEvent.code)
+        )
+        async with self._db.transaction() as s:
+            rows = await s.execute(query)
+            return [ProblemCount(kind=kind, code=code, count=int(n)) for kind, code, n in rows]
 
     async def list_events(self, case_id: uuid.UUID, areas: Collection[str]) -> list[RecordedEvent]:
         """The whole history of a case, if it belongs to one of the given areas."""

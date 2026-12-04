@@ -270,3 +270,59 @@ class InvoiceResponse(BaseModel):
     issues: list[IssueResponse]
     proposal: str | None
     query_case_id: uuid.UUID | None
+
+
+# ----- dashboard (decision 0040) -------------------------------------------------------
+
+
+class CaseCountResponse(BaseModel):
+    task: str
+    status: CaseStatus
+    count: int
+
+
+class ProblemResponse(BaseModel):
+    kind: str
+    code: str | None
+    count: int
+
+
+class DayCostResponse(BaseModel):
+    """Model costs of the day (UTC) in all areas; `estimated_usd` is None if not estimable."""
+
+    estimated_usd: Decimal | None
+    limit_usd: Decimal | None
+    mode: Literal["disabled", "scripted", "bedrock"]
+
+
+class OverviewResponse(BaseModel):
+    cases: list[CaseCountResponse]
+    open_approvals: int
+    problems: list[ProblemResponse]
+    problem_hours: int
+    # Only for management.
+    costs: DayCostResponse | None
+
+
+class SourceStatusResponse(BaseModel):
+    source: str
+    last_run_at: datetime | None
+    last_success_at: datetime | None
+    code: str | None
+    documents: int
+    updated: int | None
+    deleted: int | None
+    failed: int | None
+
+
+class PipelineResponse(BaseModel):
+    system: str
+    direction: Literal["read", "write"]
+    last_run_at: datetime
+    code: str
+    duration_ms: int
+    last_ok_at: datetime | None
+    last_error_at: datetime | None
+    last_error_code: str | None
+    failures: int
+    failures_since: datetime | None

@@ -3,7 +3,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import httpx2
@@ -19,6 +19,7 @@ from app.connectors.errors import (
     WriteOutcomeUnknownError,
 )
 from app.connectors.n8n_client import N8nReader, N8nWriter
+from app.connectors.status import disable_recording, enable_recording
 
 pytestmark = pytest.mark.anyio
 
@@ -337,3 +338,68 @@ async def test_each_write_leaves_one_log_line_without_content(
         f"{prefix} op=create external_id='T-1' outcome=ok",
         f"{prefix} op=comment external_id='T\\n2' outcome=WriteOutcomeUnknownError",
     ]
+
+
+# ----- pipeline status (dashboard) ----------------------------------------------------
+
+
+class Seen:
+    """Records what the connector reports, as the status store of the app would."""
+
+    def __init__(self, *, broken: bool = False) -> None:
+        self.broken = broken
+        self.calls: list[tuple[str, str, str]] = []
+
+    async def record(self, system: str, direction: str, code: str, duration_ms: int) -> None:
+        assert duration_ms >= 0
+        if self.broken:
+            raise RuntimeError("database gone")
+        self.calls.append((system, direction, code))
+
+
+@pytest.fixture
+def seen() -> Iterator[Seen]:
+    recorder = Seen()
+    enable_recording(recorder)
+    yield recorder
+    disable_recording()
+
+
+async def test_every_call_reports_its_outcome_without_content(seen: Seen) -> None:
+    await _reader(_respond(200, {"items": [TICKET]})).get_ticket("mock-tickets", "T-1")
+    with pytest.raises(NotFoundError):
+        await _reader(_respond(404, {"error": "not_found"})).get_ticket("mock-tickets", "T-2")
+    with pytest.raises(InvalidRequestError):
+        await _reader(_respond(400, {"error": "invalid_request"})).get_ticket("mock-crm", "x")
+    with pytest.raises(PipelineError):
+        await _reader(_respond(500, {})).get_ticket("mock-tickets", "T-3")
+    with pytest.raises(WriteOutcomeUnknownError):
+        await _writer(_respond(500, {})).create_ticket("mock-tickets", DRAFT)
+    with pytest.raises(WriteNotExecutedError):
+        await _writer(_fail(httpx2.ConnectError("x"))).create_ticket("jira", DRAFT)
+    assert seen.calls == [
+        ("mock-tickets", "read", "ok"),
+        ("mock-tickets", "read", "not_found"),
+        ("mock-crm", "read", "invalid_request"),
+        ("mock-tickets", "read", "pipeline_error"),
+        ("mock-tickets", "write", "outcome_unknown"),
+        ("jira", "write", "not_executed"),
+    ]
+    assert SECRET_TEXT not in repr(seen.calls)
+
+
+async def test_a_cancelled_call_reports_nothing(seen: Seen) -> None:
+    with pytest.raises(asyncio.CancelledError):
+        await _reader(Recorder(_cancel)).get_ticket("mock-tickets", "T-1")
+    assert seen.calls == []
+
+
+async def test_a_broken_status_store_does_not_change_the_outcome() -> None:
+    enable_recording(Seen(broken=True))
+    try:
+        ticket = await _reader(_respond(200, {"items": [TICKET]})).get_ticket("mock-tickets", "T-1")
+        assert ticket.external_id == "T-1"
+        with pytest.raises(NotFoundError):
+            await _reader(_respond(404, {"error": "not_found"})).get_ticket("mock-tickets", "T-2")
+    finally:
+        disable_recording()

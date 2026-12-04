@@ -206,6 +206,37 @@ async def test_a_broken_document_keeps_the_cursor_and_the_others_are_indexed(
     assert await _titles(service, "Inhalt", CALLER) == {"gut"}
 
 
+async def test_the_status_of_each_source_names_the_last_run_and_its_documents(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    support = {"roles": ["employee"], "areas": ["support"]}
+    source = _write(
+        tmp_path,
+        {"a.md": "# A\n\nEins.", "b.md": "# B\n\nZwei."},
+        {"a.md": support, "b.md": support},
+    )
+    service = _service(database, migrated)
+    await service.sync(source)
+    (tmp_path / "b.md").unlink()
+    await service.sync(source)
+    await service.sync(FailingSource())
+    await service.sync(FailingSource(error=True))
+
+    status = {entry.source: entry for entry in await service.source_status()}
+    files = status["files"]
+    assert (files.documents, files.updated, files.deleted, files.failed) == (1, 0, 1, 0)
+    assert (files.code, files.last_success_at is not None) == (None, True)
+    failing = status["failing"]
+    # The listing failed: this run changed nothing it could count; the earlier document stays.
+    assert (failing.documents, failing.updated, failing.deleted, failing.failed) == (
+        1,
+        None,
+        None,
+        None,
+    )
+    assert (failing.code, failing.last_success_at) == ("source_error", None)
+
+
 async def test_only_one_sync_of_a_source_runs_at_a_time(
     database: Database, migrated: Settings, tmp_path: Path
 ) -> None:

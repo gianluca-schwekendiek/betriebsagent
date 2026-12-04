@@ -3,11 +3,13 @@
 Other modules import from this module only via this file. DBOS stays behind WorkflowEngine.
 """
 
+from app.connectors.interface import PipelineInfo
 from app.core.settings import Settings
 from app.workflows.cases import (
     MAX_REQUEST_LENGTH,
     AccessOf,
     CaseConflictError,
+    CaseCount,
     CaseDeletionBlockedError,
     CaseInfo,
     CaseNotFoundError,
@@ -55,6 +57,7 @@ __all__ = [
     "MAX_REQUEST_LENGTH",
     "AccessOf",
     "CaseConflictError",
+    "CaseCount",
     "CaseDeletionBlockedError",
     "CaseInfo",
     "CaseNotFoundError",
@@ -66,6 +69,7 @@ __all__ = [
     "InvalidRequestTextError",
     "InvoiceDetails",
     "InvoiceService",
+    "PipelineInfo",
     "Process",
     "ProcessDefinition",
     "RunStep",

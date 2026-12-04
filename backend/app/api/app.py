@@ -9,19 +9,19 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.agent.interface import (
-    SCRIPTED_MODEL_NAME,
     AgentAccess,
     DayCosts,
     ModelClient,
-    ScriptedEmbedder,
     SpentToday,
     check_cost_limit,
     create_embedder,
     create_model_client,
 )
+from app.api.costs import day_costs
 from app.api.errors import add_error_handlers
 from app.api.routes import auth as auth_routes
 from app.api.routes import chat as chat_routes
+from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
 from app.api.routes import phone as phone_routes
@@ -58,17 +58,9 @@ log = logging.getLogger("app.api")
 
 def _costs_of_the_day(audit: AuditService) -> SpentToday:
     """Reads the model costs of the day for the daily limit (decision 0032)."""
-    # The scripted models cost nothing and report no tokens.
-    free_models = (SCRIPTED_MODEL_NAME, ScriptedEmbedder().model)
 
     async def spent_today() -> DayCosts:
-        costs = await audit.model_costs_today(free_models)
-        return DayCosts(
-            priced_usd=costs.priced_usd,
-            unpriced_input_tokens=costs.unpriced_input_tokens,
-            unpriced_output_tokens=costs.unpriced_output_tokens,
-            unmeasured_calls=costs.unmeasured_calls,
-        )
+        return await day_costs(audit)
 
     return spent_today
 
@@ -208,6 +200,7 @@ def create_app(
             audit=audit,
             approvals=approvals,
             workflows=workflows,
+            knowledge=knowledge_service,
             privacy=privacy_service,
             conversations=chat.conversations,
             slack_links=chat.links,
@@ -251,4 +244,5 @@ def create_app(
     app.include_router(chat_routes.router, prefix="/api")
     app.include_router(invoice_routes.router, prefix="/api")
     app.include_router(phone_routes.router, prefix="/api/phone")
+    app.include_router(dashboard_routes.router, prefix="/api")
     return app

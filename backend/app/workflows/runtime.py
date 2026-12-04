@@ -16,6 +16,7 @@ from app.approvals.interface import (
     ExecutionNotAllowedError,
     UnsettledApproval,
 )
+from app.connectors.interface import PipelineStatusStore, disable_recording, enable_recording
 from app.core.db import Database
 from app.core.settings import Settings
 from app.sandbox.interface import SandboxError, SandboxResult, SandboxRunner
@@ -102,6 +103,8 @@ class WorkflowRuntime:
             sandbox=sandbox or _NoSandbox(),
         )
         self.cases.after_settle = self.invoices.after_settle
+        # Every pipeline call of this process is recorded while the runtime runs (dashboard).
+        self.pipelines = PipelineStatusStore(db)
         self._approvals = approvals
         self._engine = engine
         self._executor = executor or ActionExecutor(settings, files=self.invoices.file)
@@ -123,6 +126,7 @@ class WorkflowRuntime:
     # ----- lifecycle ------------------------------------------------------------------
 
     async def start(self) -> None:
+        enable_recording(self.pipelines)
         await self._engine.launch(
             [
                 ProcessDefinition(
@@ -155,6 +159,7 @@ class WorkflowRuntime:
             # The outcome becomes "unknown" after its deadline; nothing is written again.
             log.warning("stopping during an execution")
         await self._engine.shutdown()
+        disable_recording()
 
     def wake(self) -> None:
         """Look for work now. Optional: the dispatcher also looks regularly."""

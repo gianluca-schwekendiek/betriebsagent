@@ -21,6 +21,7 @@ from app.knowledge.types import (
     Reader,
     SearchHit,
     SourceDocument,
+    SourceStatus,
     SyncReport,
 )
 
@@ -53,6 +54,7 @@ __all__ = [
     "Reader",
     "SearchHit",
     "SourceDocument",
+    "SourceStatus",
     "SyncReport",
     "TicketSource",
     "file_source",
