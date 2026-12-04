@@ -306,6 +306,59 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token
 }
 
+/** Dashboard (decision 0040): only counts, times and codes, never content. */
+export interface CaseCount {
+  task: string
+  status: CaseStatus
+  count: number
+}
+
+export interface Problem {
+  kind: string
+  code: string | null
+  count: number
+}
+
+export interface DayCosts {
+  /** null: some calls have neither a price nor tokens */
+  estimated_usd: string | null
+  limit_usd: string | null
+  mode: 'disabled' | 'scripted' | 'bedrock'
+}
+
+export interface Overview {
+  cases: CaseCount[]
+  open_approvals: number
+  problems: Problem[]
+  problem_hours: number
+  /** Only for management. */
+  costs: DayCosts | null
+}
+
+export interface SourceStatus {
+  source: string
+  last_run_at: string | null
+  last_success_at: string | null
+  code: string | null
+  documents: number
+  updated: number | null
+  deleted: number | null
+  failed: number | null
+}
+
+export interface PipelineStatus {
+  system: string
+  direction: 'read' | 'write'
+  last_run_at: string
+  code: string
+  duration_ms: number
+  last_ok_at: string | null
+  last_error_at: string | null
+  last_error_code: string | null
+  failures: number
+  failures_since: string | null
+}
+
 async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -380,6 +433,9 @@ export const api = {
       text,
     }),
   slackLink: () => request<SlackLink>('/api/slack/link'),
+  overview: () => request<Overview>('/api/overview'),
+  knowledgeStatus: () => request<SourceStatus[]>('/api/knowledge/status'),
+  pipelines: () => request<PipelineStatus[]>('/api/pipelines'),
   slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
   slackUnlink: () => request<SlackLink>('/api/slack/unlink', 'POST'),
 }

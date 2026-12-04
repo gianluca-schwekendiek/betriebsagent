@@ -58,6 +58,18 @@ export function useSlackLink() {
   return useWork(['slack-link'], api.slackLink)
 }
 
+export function useOverview() {
+  return useWork(['overview'], api.overview)
+}
+
+export function useKnowledgeStatus() {
+  return useWork(['knowledge-status'], api.knowledgeStatus)
+}
+
+export function usePipelines() {
+  return useWork(['pipelines'], api.pipelines)
+}
+
 export function useInvoices() {
   return useWork(['invoices'], api.invoices)
 }

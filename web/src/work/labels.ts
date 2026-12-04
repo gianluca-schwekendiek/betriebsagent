@@ -134,3 +134,43 @@ const DATE_TIME = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeSt
 export function formatTime(value: string): string {
   return DATE_TIME.format(new Date(value))
 }
+
+/** The workflows of phase 1 as the overview names them. */
+const TASK: Record<string, string> = {
+  support: 'Testanfragen',
+  triage: 'Ticket-Triage (Chat, Slack)',
+  invoice: 'Eingangsrechnungen',
+  phone: 'Telefon',
+}
+
+export function taskLabel(task: string): string {
+  return TASK[task] ?? task
+}
+
+const PIPELINE_CODE: Record<string, string> = {
+  ok: 'erfolgreich',
+  not_found: 'erfolgreich, Objekt nicht gefunden',
+  invalid_request: 'Anfrage abgelehnt',
+  pipeline_error: 'Fehler der Pipeline',
+  not_executed: 'Schreiben sicher nicht ausgeführt',
+  outcome_unknown: 'Ergebnis des Schreibens unklar',
+}
+
+export function pipelineCode(code: string): string {
+  return PIPELINE_CODE[code] ?? code
+}
+
+const SYNC_CODE: Record<string, string> = {
+  source_error: 'Quelle nicht lesbar',
+  fetch_failed: 'Einzelne Dokumente nicht lesbar',
+}
+
+export function syncCode(code: string | null): string {
+  return code === null ? 'erfolgreich' : (SYNC_CODE[code] ?? code)
+}
+
+const USD = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 })
+
+export function formatUsd(value: string): string {
+  return USD.format(Number(value))
+}
