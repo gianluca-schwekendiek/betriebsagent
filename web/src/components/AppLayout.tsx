@@ -10,10 +10,12 @@ const PAGES = [
 ]
 // Incoming invoices only for the finance area; the server checks the rights again.
 const INVOICES = { to: '/rechnungen', label: 'Rechnungen' }
-// Knowledge sources and pipelines concern all areas: only for management (decision 0040).
+// Knowledge sources, pipelines and the benchmark concern all areas: only for management
+// (decisions 0040, 0041).
 const MANAGEMENT = [
   { to: '/wissen', label: 'Wissen' },
   { to: '/pipelines', label: 'Pipelines' },
+  { to: '/benchmark', label: 'Benchmark' },
 ]
 
 export function AppLayout() {

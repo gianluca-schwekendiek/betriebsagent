@@ -359,6 +359,54 @@ export interface PipelineStatus {
   failures_since: string | null
 }
 
+/** Benchmark (decision 0041): runs of the test sets, started on the command line. */
+export type TestSet = 'wissen' | 'werkzeuge' | 'rechnungen' | 'telefon'
+
+export interface BenchmarkRun {
+  id: string
+  test_set: TestSet
+  model: string
+  task: string
+  prompt_version: string
+  judge_model: string | null
+  status: 'running' | 'completed' | 'cost_limit' | 'failed'
+  code: string | null
+  started_at: string
+  finished_at: string | null
+  cases_total: number
+  cases_done: number
+  max_usd: string | null
+  eur_per_usd: string | null
+  quality_pct: string | null
+  tool_success_pct: string | null
+  latency_p50_ms: number | null
+  latency_p95_ms: number | null
+  cost_per_case_eur: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: string | null
+  judge_cost_usd: string | null
+}
+
+export interface BenchmarkResult {
+  case_id: string
+  ok: boolean
+  score: string
+  outcome: string
+  code: string
+  detail: string | null
+  latency_ms: number
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: string | null
+  /** The answer to a fictional test question, for the sample by hand. */
+  answer: string | null
+}
+
+export interface BenchmarkRunDetail extends BenchmarkRun {
+  results: BenchmarkResult[]
+}
+
 async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -436,6 +484,8 @@ export const api = {
   overview: () => request<Overview>('/api/overview'),
   knowledgeStatus: () => request<SourceStatus[]>('/api/knowledge/status'),
   pipelines: () => request<PipelineStatus[]>('/api/pipelines'),
+  benchmarkRuns: () => request<BenchmarkRun[]>('/api/benchmark/runs'),
+  benchmarkRun: (id: string) => request<BenchmarkRunDetail>(`/api/benchmark/runs/${encodeURIComponent(id)}`),
   slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
   slackUnlink: () => request<SlackLink>('/api/slack/unlink', 'POST'),
 }

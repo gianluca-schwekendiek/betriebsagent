@@ -73,6 +73,14 @@ export function usePipelines() {
   return useWork(['pipelines'], api.pipelines)
 }
 
+export function useBenchmarkRuns() {
+  return useWork(['benchmark-runs'], api.benchmarkRuns)
+}
+
+export function useBenchmarkRun(id: string) {
+  return useWork(['benchmark-run', id], () => api.benchmarkRun(id))
+}
+
 export function useInvoices() {
   return useWork(['invoices'], api.invoices)
 }

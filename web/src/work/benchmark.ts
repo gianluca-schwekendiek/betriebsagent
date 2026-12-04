@@ -1,0 +1,30 @@
+import type { BenchmarkRun, TestSet } from '../api/client'
+
+export const TEST_SETS: { id: TestSet; label: string; task: string }[] = [
+  { id: 'wissen', label: 'Wissensfragen', task: 'Ticket-Triage im Chat' },
+  { id: 'werkzeuge', label: 'Tool-Aufgaben', task: 'Ticket-Triage im Chat' },
+  { id: 'rechnungen', label: 'Rechnungen', task: 'Eingangsrechnungen' },
+  { id: 'telefon', label: 'Telefon (nur Text)', task: 'Telefon' },
+]
+
+export const RUN_STATUS: Record<BenchmarkRun['status'], string> = {
+  running: 'läuft',
+  completed: 'abgeschlossen',
+  cost_limit: 'an der Kostengrenze beendet',
+  failed: 'fehlgeschlagen',
+}
+
+/** The newest finished run of each model in a test set; running and failed runs do not count. */
+export function latestPerModel(runs: BenchmarkRun[], testSet: TestSet): BenchmarkRun[] {
+  const latest = new Map<string, BenchmarkRun>()
+  for (const run of runs) {
+    if (run.test_set !== testSet || (run.status !== 'completed' && run.status !== 'cost_limit')) continue
+    const known = latest.get(run.model)
+    if (known === undefined || run.started_at > known.started_at) latest.set(run.model, run)
+  }
+  return [...latest.values()].sort((a, b) => a.model.localeCompare(b.model))
+}
+
+export function figure(value: string | number | null, unit = ''): string {
+  return value === null ? '–' : `${String(value)}${unit}`
+}

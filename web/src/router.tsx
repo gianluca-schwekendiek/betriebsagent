@@ -4,6 +4,8 @@ import { RequireStage } from './auth/RequireStage'
 import { AppLayout } from './components/AppLayout'
 import { ApprovalPage } from './pages/ApprovalPage'
 import { ApprovalsPage } from './pages/ApprovalsPage'
+import { BenchmarkPage } from './pages/BenchmarkPage'
+import { BenchmarkRunPage } from './pages/BenchmarkRunPage'
 import { CasePage } from './pages/CasePage'
 import { CasesPage } from './pages/CasesPage'
 import { ChatPage, ConversationPage } from './pages/ChatPage'
@@ -51,6 +53,8 @@ export const routes: RouteObject[] = [
       { path: '/rechnungen', element: signedIn(<InvoicesPage />) },
       { path: '/wissen', element: signedIn(<KnowledgePage />) },
       { path: '/pipelines', element: signedIn(<PipelinesPage />) },
+      { path: '/benchmark', element: signedIn(<BenchmarkPage />) },
+      { path: '/benchmark/:id', element: signedIn(<BenchmarkRunPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
