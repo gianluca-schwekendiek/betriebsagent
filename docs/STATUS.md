@@ -12,7 +12,7 @@ Stand: 03.12.2026 · Phase 1 · Branch `m7-phone`
 | 4 | Wissen | abgenommen, Bedrock-Test mit Titan und Haiku 4.5 bestanden, CI grün; PR #5 gemergt | siehe „Nachweis Meilenstein 4“ |
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
-| 7 | Telefon | umgesetzt auf `m7-phone`; auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), der echte Testanruf folgt mit dem sipgate-Zugang; offen: Der Tunnel trennt das Tailnet nicht von Caddy (04.12.2026) | siehe „Nachweis Meilenstein 7“ |
+| 7 | Telefon | umgesetzt auf `m7-phone`; auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), der echte Testanruf folgt mit dem sipgate-Zugang; Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz) | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | offen | – |
 | 9 | Betrieb | offen | – |
 
@@ -310,7 +310,7 @@ Danach wurden Container, Volumes und Gerät gelöscht. Einzelheiten stehen in En
 
 ### Tunnel mit dem ganzen Stack (04.12.2026)
 
-`phone-tunnel` aus dem Repo mit laufendem Stack und neuem einmaligem Key. Getestet von deinem PC aus, der im Tailnet ist, über die Tailnet-Adresse des Tunnels; von außen über ein öffentliches Relay mit `curl --resolve`:
+`phone-tunnel` aus dem Repo mit laufendem Stack und neuem einmaligem Key, damals noch im Netz von Caddy (`network_mode: service:caddy`). Getestet von deinem PC aus, der im Tailnet ist, über die Tailnet-Adresse des Tunnels; von außen über ein öffentliches Relay mit `curl --resolve`:
 
 | Weg | Ergebnis |
 | --- | --- |
@@ -321,7 +321,21 @@ Danach wurden Container, Volumes und Gerät gelöscht. Einzelheiten stehen in En
 | `tailscale set --shields-up` | abgelehnt: „Cannot enable shields-up when Funnel is enabled.“ |
 | Gegenprobe: derselbe Knoten mit eigenem Netz-Namespace im Compose-Netz, Proxy auf `http://api:8000/api/phone/` (nur per `docker run`, nichts im Repo) | Serve nimmt das Ziel an. Aus dem Tailnet sind 2019, 8081, 8443, 80 und 8000 zu, nur 443 (Serve, nur `/api/phone/*`) antwortet. Funnel von außen unverändert |
 
-Danach: Test-Container entfernt, Tunnel gestoppt, Key-Datei gelöscht (`tailscale-key delete`). Der Zustand in `tailscale_state` und das Gerät `phone-webhook` bleiben für einen Nachtest. Die Abhilfe ist offen.
+Danach: Test-Container entfernt, Tunnel gestoppt, Key-Datei gelöscht (`tailscale-key delete`). Der Zustand in `tailscale_state` und das Gerät `phone-webhook` bleiben für den Nachtest.
+
+**Abhilfe (04.12.2026, Variante V1, von dir gewählt):** Der Tunnel läuft im eigenen Netz `phone_edge`, das nur Caddy mit ihm teilt; Serve leitet an `caddy:8081`, der Listener lauscht ohne `bind`. Nachtest mit demselben Gerät, ohne neuen Key:
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0; 71 passed, davon 7 Telefon |
+| Tailnet → 2019, 8081, 8443, 80, 8000 | keine Antwort |
+| Tailnet → 443 (Serve) | nur `/api/phone/*` an `api`, sonst 404 von Tailscale |
+| Funnel von außen | unverändert wie oben; 70 KB ergeben 413 von Caddy, der Weg geht also über den Listener |
+| `docker compose restart caddy` bei laufendem Tunnel | Funnel erreicht `api` sofort wieder, ohne Neustart des Tunnels |
+| Start ohne Key-Datei | angemeldet aus `tailscale_state` |
+| `docker compose down`, `up`, dann Tunnel starten | **scheitert:** `network … not found`, weil der gestoppte Container am gelöschten Netz hängt. Mit `up -d --force-recreate phone-tunnel` läuft er wieder, Caddy bleibt derselbe Container; steht in `docs/PHONE.md` |
+
+Danach Tunnel gestoppt. Lint, Typprüfung und Unit-Tests habe ich nicht erneut ausgeführt: Seit `52f417e` haben sich nur Compose, Caddyfile, `serve.json` und Doku geändert, und keiner dieser Tests liest diese Dateien.
 
 ### Prüfungen
 
@@ -375,7 +389,8 @@ Nicht geprüft:
 - Telefon (Entscheidungen 0038, 0039):
   - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
   - **Echter Testanruf:** nachholen, sobald der sipgate-Zugang steht (Abnahme am 03.12.2026 auf deinen Wunsch geteilt).
-  - **Tunnel und Tailnet (04.12.2026):** Geräte im Tailnet erreichen über den Tunnel alle Ports im Netz von Caddy, auch die Admin-API. Die Abhilfe ist offen. Bis dahin den Tunnel nur für Tests starten und die Adresse nicht an sipgate geben.
+  - **Tunnel nach `docker compose down`:** Der Startbefehl in `CLAUDE.md` scheitert dann; nötig ist `--force-recreate` (siehe `docs/PHONE.md`). Ob der Befehl in `CLAUDE.md` angepasst wird, entscheidest du.
+  - **Gerät `phone-webhook`:** bleibt im Tailnet für den echten Testanruf, bis du es unter Machines löschst.
   - **Datenschutz:** Der Satz in der Ansage ist ein Platzhalter; die echte Datenschutzseite folgt vor dem Echtbetrieb.
   - **Bekannte Grenzen:**
     - Ein Absturz von `api` in einem kurzen Fenster lässt den Anruf bis zur Übergabe hängen.

@@ -40,7 +40,7 @@ curl.exe -s -o NUL -w "%{http_code}`n" --resolve "${h}:443:$ip" -X POST "https:/
 
 Ungeprüft: diese PowerShell-Fassung. Im Test vom 03.12.2026 lief dieselbe Prüfung mit `curl --resolve` in Git Bash.
 
-**Achtung (geprüft am 04.12.2026, siehe 0039):** Solange der Tunnel läuft, erreichen Geräte im Tailnet über ihn alle Ports von Caddy, auch die Admin-API (2019) und die Web-UI (8443). Bis zur Abhilfe den Tunnel nur für Tests starten und die Adresse nicht an sipgate geben.
+Der Tunnel hat ein eigenes Netz, das nur Caddy mit ihm teilt. Geräte in deinem Tailnet erreichen über ihn nur dieselben Pfade wie sipgate, keinen weiteren Port von Caddy (geprüft am 04.12.2026, siehe 0039).
 
 ## 3. Token erzeugen und bei sipgate eintragen
 
@@ -94,7 +94,13 @@ docker compose --profile phone-tunnel stop phone-tunnel
 docker compose run --rm sipgate-key delete
 ```
 
-Das Gerät bleibt im Tailnet, bis du es auf der Seite Machines löschst. Startet `caddy` neu, verliert der Tunnel sein Netz: dann `docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel`. Stoppe den Tunnel vor `docker compose down`; ungeprüft ist, was `down` mit dem laufenden Tunnel macht.
+Das Gerät bleibt im Tailnet, bis du es auf der Seite Machines löschst. Ein Neustart von `caddy` trennt den Tunnel nicht (geprüft am 04.12.2026). Stoppe den Tunnel vor `docker compose down`; ungeprüft ist, was `down` mit dem laufenden Tunnel macht.
+
+Nach `docker compose down` hängt der gestoppte Tunnel noch am gelöschten Netz, und der Start bricht mit `network … not found` ab. Dann startet ihn dieser Befehl neu, Caddy bleibt dabei unberührt und die Anmeldung erhalten (geprüft am 04.12.2026):
+
+```powershell
+docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel
+```
 
 ## Auskunft und Löschung je Rufnummer
 

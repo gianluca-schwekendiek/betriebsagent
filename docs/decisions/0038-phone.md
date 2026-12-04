@@ -57,7 +57,7 @@ Datum: 03.12.2026 · Status: angenommen (Stufe A von M7) · Meilenstein 7 · erg
 - Der Rückbau der Migration ließ die Freigaben von Telefon-Vorgängen stehen.
 
 Offen aus dem Review:
-- Am 04.12.2026 mit laufendem Tunnel geprüft, es trifft zu: Geräte im Tailnet erreichen über `phone-tunnel` (Userspace-Modus im Netz von Caddy) alle Ports von Caddy, auch die auf `127.0.0.1`, also Admin-API 2019, Web-UI 8443 und den Listener 8081 (Ergebnis in 0039). Die Abhilfe ist offen.
+- Am 04.12.2026 mit laufendem Tunnel geprüft, es traf zu: Geräte im Tailnet erreichten über `phone-tunnel` (Userspace-Modus im Netz von Caddy) alle Ports von Caddy, auch die auf `127.0.0.1`, also Admin-API 2019, Web-UI 8443 und den Listener 8081. Am selben Tag behoben: Der Tunnel hat ein eigenes Netz, im Nachtest sind diese Ports aus dem Tailnet zu (0039).
 - Stürzt `api` genau zwischen dem Speichern von „wartet“ und dem Speichern der Frage ab, hört der Anrufer nur noch Wartezeilen bis zur Übergabe; schweigt er, passiert nichts, bis er auflegt.
 - Jede Zustellung hält kurz zwei Datenbankverbindungen; bei vielen gleichzeitigen Anrufen reicht der Pool nicht. Für Phase 1 hingenommen.
 - Wiederholt sipgate ein Ereignis, wird ein wiederholter Satz zur neuen Frage (Ungeprüft, ob sipgate wiederholt).
