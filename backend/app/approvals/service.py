@@ -677,6 +677,43 @@ class ApprovalService:
 
     # ----- follow-up work (dispatcher) ------------------------------------------------
 
+    async def settle_after_restore(self) -> tuple[int, int]:
+        """After a restore (decisions 0021, 0043): what happened after the backup is unknown.
+
+        A pending approval may have been approved and executed after the backup; a second
+        approval would write twice, so it is cancelled. An approved action without an execution
+        may have been performed after the backup too: it gets an execution with an unknown
+        outcome, which a person clarifies in the target system. Executions without a result
+        become unknown at their deadline anyway. Returns (cancelled, unknown).
+        """
+        async with self._db.transaction() as s:
+            now = await _db_now(s)
+            rows = list(
+                await s.scalars(
+                    select(Approval)
+                    .where(Approval.status.in_(("pending", "approved")))
+                    .order_by(Approval.id)
+                    .with_for_update()
+                )
+            )
+            cancelled = unknown = 0
+            for row in rows:
+                if row.status == "pending":
+                    row.status = "cancelled"
+                    await _record(s, row, "restored", "approval.cancelled", "restored")
+                    cancelled += 1
+                elif await s.get(Execution, row.id) is None:
+                    execution = self._new_execution(row, now)
+                    # Nothing runs any more: a person may clarify it right away.
+                    execution.deadline_at = now
+                    execution.outcome = "unknown"
+                    execution.outcome_code = "restored"
+                    execution.finished_at = now
+                    s.add(execution)
+                    await _record(s, row, "restored", "execution.unknown", "restored")
+                    unknown += 1
+        return cancelled, unknown
+
     async def expire_due(self) -> int:
         """Expire approvals whose decision period has passed."""
         async with self._db.transaction() as s:
