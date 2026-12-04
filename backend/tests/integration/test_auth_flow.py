@@ -15,11 +15,11 @@ from app.api.interface import create_app
 from app.api.security import require_roles
 from app.auth.interface import UserInfo
 from app.auth.models import User, UserSession
-from app.auth.service import AuthService
+from app.auth.service import TEST_USERS, AuthService
 from app.core.db import Database
 from app.core.settings import Settings
 from tests.integration.fakes import FakeEngine
-from tests.integration.helpers import ORIGIN
+from tests.integration.helpers import ORIGIN, setup_code
 
 pytestmark = pytest.mark.anyio
 
@@ -27,8 +27,10 @@ EMAIL = "mitarbeiter@beispiel.test"
 PASSWORD = "ein-langes-test-passwort"
 
 
-async def _create(service: AuthService, roles: tuple[str, ...] = ("employee",)) -> None:
+async def _create(service: AuthService, roles: tuple[str, ...] = ("employee",)) -> str:
+    """The user, and the code that setting up their second factor needs."""
     await service.create_user(EMAIL, "Testnutzer", PASSWORD, roles, ("support",))
+    return await setup_code(service, EMAIL)
 
 
 async def _csrf(http: httpx2.AsyncClient) -> dict[str, str]:
@@ -40,9 +42,11 @@ async def _login(http: httpx2.AsyncClient, password: str = PASSWORD) -> httpx2.R
     return await http.post("/api/auth/login", json={"email": EMAIL, "password": password})
 
 
-async def _enroll(http: httpx2.AsyncClient) -> tuple[str, list[str]]:
+async def _enroll(http: httpx2.AsyncClient, code: str) -> tuple[str, list[str]]:
     assert (await _login(http)).json() == {"stage": "totp_setup_required"}
-    setup = await http.post("/api/auth/totp/setup", headers=await _csrf(http))
+    setup = await http.post(
+        "/api/auth/totp/setup", json={"setup_code": code}, headers=await _csrf(http)
+    )
     secret = setup.json()["secret"]
     confirm = await http.post(
         "/api/auth/totp/confirm", json={"code": pyotp.TOTP(secret).now()}, headers=await _csrf(http)
@@ -52,8 +56,8 @@ async def _enroll(http: httpx2.AsyncClient) -> tuple[str, list[str]]:
 
 
 async def test_full_login_flow(client: httpx2.AsyncClient, service: AuthService) -> None:
-    await _create(service)
-    secret, codes = await _enroll(client)
+    code = await _create(service)
+    secret, codes = await _enroll(client, code)
     assert len(codes) == 10
 
     state = (await client.get("/api/auth/session")).json()
@@ -90,10 +94,12 @@ async def test_full_login_flow(client: httpx2.AsyncClient, service: AuthService)
 async def test_session_id_changes_after_second_factor(
     client: httpx2.AsyncClient, service: AuthService
 ) -> None:
-    await _create(service)
+    code = await _create(service)
     await _login(client)
     pre_auth = client.cookies.get("__Host-ba_session")
-    setup = await client.post("/api/auth/totp/setup", headers=await _csrf(client))
+    setup = await client.post(
+        "/api/auth/totp/setup", json={"setup_code": code}, headers=await _csrf(client)
+    )
     await client.post(
         "/api/auth/totp/confirm",
         json={"code": pyotp.TOTP(setup.json()["secret"]).now()},
@@ -148,10 +154,10 @@ async def test_an_address_with_too_many_failures_waits_without_locking_the_accou
 async def test_wrong_codes_count_for_the_address_and_a_complete_login_resets_it(
     migrated: Settings, database: Database, service: AuthService
 ) -> None:
-    await _create(service)
+    code = await _create(service)
     app = _limited_app(migrated, database, free_failures=1)
     async with app.router.lifespan_context(app), _from(app, "203.0.113.9") as http:
-        secret, _ = await _enroll(http)
+        secret, _ = await _enroll(http, code)
         await http.post("/api/auth/logout", headers=await _csrf(http))
         assert (await _login(http)).json() == {"stage": "totp_required"}
         wrong = {"code": "000000"}
@@ -162,13 +168,94 @@ async def test_wrong_codes_count_for_the_address_and_a_complete_login_resets_it(
 
         await asyncio.sleep(1.1)
         # The next time step: the current one was used during setup.
-        code = {"code": pyotp.TOTP(secret).at(time.time() + 30)}
-        verified = await http.post("/api/auth/totp/verify", json=code, headers=await _csrf(http))
+        right = {"code": pyotp.TOTP(secret).at(time.time() + 30)}
+        verified = await http.post("/api/auth/totp/verify", json=right, headers=await _csrf(http))
         assert verified.json() == {"stage": "authenticated"}
         # The complete login reset the address: one more failure is free again.
         await http.post("/api/auth/logout", headers=await _csrf(http))
         assert (await _login(http, password="falsch-falsch")).status_code == 401
         assert (await _login(http)).status_code == 200
+
+
+async def _begin_setup(http: httpx2.AsyncClient, code: str) -> httpx2.Response:
+    return await http.post(
+        "/api/auth/totp/setup", json={"setup_code": code}, headers=await _csrf(http)
+    )
+
+
+async def test_the_password_alone_does_not_set_up_the_second_factor(
+    client: httpx2.AsyncClient, service: AuthService
+) -> None:
+    """Setup code (milestone 9): without it, no secret; a wrong one counts like a wrong code."""
+    code = await _create(service)
+    assert (await _login(client)).json() == {"stage": "totp_setup_required"}
+    missing = await client.post("/api/auth/totp/setup", json={}, headers=await _csrf(client))
+    wrong = await _begin_setup(client, "AAAA-BBBB-CCCC-DDDD")
+    assert (missing.status_code, wrong.status_code) == (422, 401)
+    assert wrong.json()["detail"] == "Einrichtungscode ungültig oder abgelaufen."
+    assert "secret" not in wrong.text
+    # Lower case and spaces are fine, as with recovery codes.
+    assert (await _begin_setup(client, code.lower().replace("-", " "))).status_code == 200
+
+
+async def test_wrong_setup_codes_lock_the_account(
+    client: httpx2.AsyncClient, service: AuthService, database: Database
+) -> None:
+    await _create(service)
+    await _login(client)
+    for _ in range(5):
+        assert (await _begin_setup(client, "AAAA-BBBB-CCCC-DDDD")).status_code == 401
+    async with database.transaction() as s:
+        locked_until = await s.scalar(select(User.locked_until).where(User.email == EMAIL))
+    assert locked_until is not None
+    assert locked_until > datetime.now(UTC)
+    # The pre-auth session is gone, and the locked account cannot log in, not even with the
+    # right password.
+    assert (await client.get("/api/auth/session")).json()["stage"] == "anonymous"
+    assert (await _login(client)).status_code == 401
+
+
+async def test_an_expired_setup_code_is_refused(
+    client: httpx2.AsyncClient, service: AuthService, database: Database
+) -> None:
+    code = await _create(service)
+    async with database.transaction() as s:
+        await s.execute(
+            update(User)
+            .where(User.email == EMAIL)
+            .values(setup_code_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
+    await _login(client)
+    assert (await _begin_setup(client, code)).status_code == 401
+    # A new code from the CLI's path works, and the old one stays invalid.
+    new_code = await setup_code(service, EMAIL)
+    assert (await _begin_setup(client, code)).status_code == 401
+    assert (await _begin_setup(client, new_code)).status_code == 200
+
+
+async def test_the_setup_code_is_used_up_and_a_reset_needs_a_new_one(
+    client: httpx2.AsyncClient, service: AuthService
+) -> None:
+    code = await _create(service)
+    await _enroll(client, code)
+    # Set up already: no new code.
+    assert await service.issue_setup_code(EMAIL) is None
+    assert await service.reset_second_factor(EMAIL)
+    assert (await _login(client)).json() == {"stage": "totp_setup_required"}
+    assert (await _begin_setup(client, code)).status_code == 401
+    assert (await _begin_setup(client, await setup_code(service, EMAIL))).status_code == 200
+
+
+async def test_seeded_test_users_get_the_password_as_setup_code(
+    client: httpx2.AsyncClient, service: AuthService
+) -> None:
+    """Only outside production; at every start again for test users without a second factor."""
+    await service.seed_test_users(PASSWORD)
+    await service.seed_test_users(PASSWORD)
+    email = TEST_USERS[0][0]
+    login = await client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+    assert login.json() == {"stage": "totp_setup_required"}
+    assert (await _begin_setup(client, PASSWORD)).status_code == 200
 
 
 async def test_csrf_and_origin_are_enforced(
@@ -189,8 +276,7 @@ async def test_csrf_and_origin_are_enforced(
 async def test_idle_timeout_ends_session(
     client: httpx2.AsyncClient, service: AuthService, database: Database
 ) -> None:
-    await _create(service)
-    await _enroll(client)
+    await _enroll(client, await _create(service))
     async with database.transaction() as s:
         await s.execute(
             update(UserSession).values(idle_expires_at=datetime.now(UTC) - timedelta(seconds=1))
@@ -209,22 +295,21 @@ async def test_require_roles(migrated: Settings, database: Database, service: Au
         return {"email": user.email}
 
     app.include_router(router)
-    await _create(service, roles=("employee",))
+    code = await _create(service, roles=("employee",))
     async with (
         app.router.lifespan_context(app),
         httpx2.AsyncClient(
             transport=httpx2.ASGITransport(app=app), base_url=ORIGIN, headers={"Origin": ORIGIN}
         ) as http,
     ):
-        await _enroll(http)
+        await _enroll(http, code)
         assert (await http.get("/api/test/management-only")).status_code == 403
 
 
 async def test_second_factor_failures_lock_the_account(
     client: httpx2.AsyncClient, service: AuthService
 ) -> None:
-    await _create(service)
-    await _enroll(client)
+    await _enroll(client, await _create(service))
     await client.post("/api/auth/logout", headers=await _csrf(client))
     # 2 + 2 + 1 wrong codes over three logins: the account counter reaches 5 and locks.
     for wrong_codes in (2, 2, 1):

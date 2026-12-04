@@ -18,7 +18,7 @@ from app.connectors.interface import PipelineStatusStore
 from app.core.db import Database
 from app.core.settings import Settings
 from tests.integration.fakes import FakeEngine, FakeModel
-from tests.integration.helpers import ORIGIN
+from tests.integration.helpers import ORIGIN, setup_code
 
 pytestmark = pytest.mark.anyio
 
@@ -31,10 +31,12 @@ class User:
         self.email = email
         self.csrf: dict[str, str] = {}
 
-    async def sign_in(self) -> None:
+    async def sign_in(self, code: str) -> None:
         await self.http.post("/api/auth/login", json={"email": self.email, "password": PASSWORD})
         await self.refresh()
-        setup = await self.http.post("/api/auth/totp/setup", headers=self.csrf)
+        setup = await self.http.post(
+            "/api/auth/totp/setup", json={"setup_code": code}, headers=self.csrf
+        )
         code = pyotp.TOTP(setup.json()["secret"]).now()
         await self.http.post("/api/auth/totp/confirm", json={"code": code}, headers=self.csrf)
         await self.refresh()
@@ -63,7 +65,7 @@ class Api:
         )
         self.clients.append(http)
         user = User(http, email)
-        await user.sign_in()
+        await user.sign_in(await setup_code(self.service, email))
         return user
 
 

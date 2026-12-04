@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import hmac
 import logging
 import secrets
 import uuid
@@ -24,9 +25,11 @@ from app.auth.types import (
     ROLE_MANAGEMENT,
     InvalidCredentialsError,
     InvalidSecondFactorError,
+    InvalidSetupCodeError,
     NewSession,
     SessionInfo,
     SessionStageError,
+    SetupCode,
     Stage,
     TotpEnabled,
     TotpSetup,
@@ -66,6 +69,13 @@ def _sha256(value: str) -> bytes:
 
 def _totp_aad(user_id: uuid.UUID) -> bytes:
     return b"totp:" + user_id.bytes
+
+
+def _setup_code_matches(user: User, code: str, now: datetime) -> bool:
+    expected, expires_at = user.setup_code_hash, user.setup_code_expires_at
+    if expected is None or expires_at is None or expires_at <= now:
+        return False
+    return hmac.compare_digest(expected, _sha256(totp.normalize_recovery_code(code)))
 
 
 def normalize_email(email: str) -> str:
@@ -236,16 +246,48 @@ class AuthService:
 
     # ----- second factor --------------------------------------------------------------
 
-    async def begin_totp_setup(self, session_id: uuid.UUID) -> TotpSetup:
+    async def begin_totp_setup(self, session_id: uuid.UUID, setup_code: str) -> TotpSetup:
+        """Show the secret only with the one-time code from the CLI (milestone 9): a password
+        alone must not be enough to set up the second factor. Wrong codes count like wrong TOTP
+        codes."""
+        now = _now()
+        outcome: TotpSetup | None = None
         async with self._db.transaction() as s:
             row = await self._session_in_stage(s, session_id, "totp_setup_required")
             user = await s.get_one(User, row.user_id, with_for_update=True)
-            secret = totp.new_secret()
-            user.totp_pending_secret_enc = self._box.encrypt(secret.encode(), _totp_aad(user.id))
-            uri = totp.provisioning_uri(secret, user.email)
-            return TotpSetup(
-                otpauth_uri=uri, secret=secret, qr_svg_data_uri=totp.qr_svg_data_uri(uri)
+            if self._is_locked(user, now):
+                raise SessionStageError
+            if not _setup_code_matches(user, setup_code, now):
+                await self._count_failed_factor(s, row, user)
+            else:
+                secret = totp.new_secret()
+                user.totp_pending_secret_enc = self._box.encrypt(
+                    secret.encode(), _totp_aad(user.id)
+                )
+                uri = totp.provisioning_uri(secret, user.email)
+                outcome = TotpSetup(
+                    otpauth_uri=uri, secret=secret, qr_svg_data_uri=totp.qr_svg_data_uri(uri)
+                )
+        if outcome is None:
+            raise InvalidSetupCodeError
+        return outcome
+
+    async def issue_setup_code(self, email: str) -> SetupCode | None:
+        """A new one-time code for setting up the second factor, replacing an older one. None:
+        the user is unknown or has set up the second factor already."""
+        async with self._db.transaction() as s:
+            user = await s.scalar(
+                select(User).where(User.email == normalize_email(email)).with_for_update()
             )
+            if user is None or user.totp_secret_enc is not None:
+                return None
+            return self._store_setup_code(user, totp.new_setup_code())
+
+    def _store_setup_code(self, user: User, code: str) -> SetupCode:
+        expires_at = _now() + timedelta(hours=self._settings.totp_setup_code_hours)
+        user.setup_code_hash = _sha256(totp.normalize_recovery_code(code))
+        user.setup_code_expires_at = expires_at
+        return SetupCode(code=code, expires_at=expires_at)
 
     async def confirm_totp_setup(self, session_id: uuid.UUID, code: str) -> TotpEnabled:
         now = _now()
@@ -263,6 +305,9 @@ class AuthService:
                 user.totp_secret_enc = user.totp_pending_secret_enc
                 user.totp_pending_secret_enc = None
                 user.totp_enabled_at = now
+                # The setup code is used up.
+                user.setup_code_hash = None
+                user.setup_code_expires_at = None
                 user.totp_last_timecode = timecode
                 user.failed_factor_count = 0
                 await s.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
@@ -399,13 +444,17 @@ class AuthService:
             user.totp_pending_secret_enc = None
             user.totp_enabled_at = None
             user.totp_last_timecode = None
+            # Setting up again needs a new code (python -m app.auth.cli setup-code).
+            user.setup_code_hash = None
+            user.setup_code_expires_at = None
             user.failed_factor_count = 0
             await s.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
             await s.execute(delete(UserSession).where(UserSession.user_id == user.id))
             return True
 
     async def seed_test_users(self, password: str) -> list[str]:
-        """Create the fictitious local test users if missing (never in production)."""
+        """Create the fictitious local test users if missing (never in production). Those without
+        a second factor get the password as their setup code again, at every start."""
         if self._settings.app_env == "production":
             msg = "seeding test users is disabled in production"
             raise RuntimeError(msg)
@@ -414,8 +463,15 @@ class AuthService:
             try:
                 await self.create_user(email, name, password, roles, areas)
             except UserExistsError:
-                continue
-            created.append(email)
+                pass
+            else:
+                created.append(email)
+            async with self._db.transaction() as s:
+                user = await s.scalar(
+                    select(User).where(User.email == normalize_email(email)).with_for_update()
+                )
+                if user is not None and user.totp_secret_enc is None:
+                    self._store_setup_code(user, password)
         return created
 
     # ----- data subject rights (export and erasure per person) ------------------------

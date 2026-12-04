@@ -450,7 +450,8 @@ export const api = {
   session: () => request<SessionState>('/api/auth/session'),
   login: (email: string, password: string) =>
     request<{ stage: Stage }>('/api/auth/login', 'POST', { email, password }),
-  startTotpSetup: () => request<TotpSetup>('/api/auth/totp/setup', 'POST'),
+  startTotpSetup: (setupCode: string) =>
+    request<TotpSetup>('/api/auth/totp/setup', 'POST', { setup_code: setupCode }),
   confirmTotp: (code: string) =>
     request<{ stage: Stage; recovery_codes: string[] }>('/api/auth/totp/confirm', 'POST', { code }),
   verifyTotp: (input: { code: string } | { recovery_code: string }) =>

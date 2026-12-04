@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     login_ip_free_failures: int = 10
     login_ip_max_wait_seconds: int = 900
     login_ip_forget_minutes: int = 60
+    # How long a code for setting up the second factor stays valid (milestone 9, design value).
+    totp_setup_code_hours: int = 72
     n8n_base_url: str = "http://n8n:5678"
     connector_timeout_seconds: float = 30.0
     # The one ticket system that ticket actions write to and the agent reads tickets from.

@@ -42,6 +42,9 @@ class User(AuthBase):
     totp_pending_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     totp_last_timecode: Mapped[int | None] = mapped_column(BigInteger)
+    # One-time code that setting up the second factor needs (milestone 9): SHA-256 and expiry.
+    setup_code_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
+    setup_code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

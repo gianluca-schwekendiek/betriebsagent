@@ -12,6 +12,7 @@ from app.api.schemas import (
     SessionResponse,
     StageResponse,
     TotpCodeRequest,
+    TotpSetupRequest,
     TotpSetupResponse,
     UserResponse,
 )
@@ -26,7 +27,12 @@ from app.api.security import (
     set_session_cookie,
 )
 from app.api.state import AppState
-from app.auth.interface import InvalidCredentialsError, InvalidSecondFactorError, SessionInfo
+from app.auth.interface import (
+    InvalidCredentialsError,
+    InvalidSecondFactorError,
+    InvalidSetupCodeError,
+    SessionInfo,
+)
 
 router = APIRouter(tags=["auth"])
 
@@ -90,8 +96,18 @@ async def login(
 
 
 @router.post("/totp/setup")
-async def totp_setup(state: StateDep, session: SetupSession) -> TotpSetupResponse:
-    setup = await state.auth.begin_totp_setup(session.id)
+async def totp_setup(
+    body: TotpSetupRequest, request: Request, state: StateDep, session: SetupSession
+) -> TotpSetupResponse:
+    address = _address(request)
+    _refuse_while_waiting(state, address)
+    try:
+        setup = await state.auth.begin_totp_setup(session.id, body.setup_code)
+    except InvalidSetupCodeError:
+        state.auth.throttle.failed(address)
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "Einrichtungscode ungültig oder abgelaufen."
+        ) from None
     return TotpSetupResponse(
         otpauth_uri=setup.otpauth_uri, secret=setup.secret, qr_svg_data_uri=setup.qr_svg_data_uri
     )

@@ -8,6 +8,7 @@ from typing import Final
 import pytest
 from alembic.config import Config
 
+from app.auth.interface import AuthService
 from app.core.db import database_url
 from app.core.settings import Settings
 
@@ -23,6 +24,13 @@ async def wait_until(condition: Callable[[], Awaitable[bool]], seconds: float = 
             return
         await asyncio.sleep(_POLL_SECONDS)
     pytest.fail(f"condition not met within {seconds} seconds")
+
+
+async def setup_code(service: AuthService, email: str) -> str:
+    """The one-time code that setting up the second factor needs (milestone 9)."""
+    issued = await service.issue_setup_code(email)
+    assert issued is not None
+    return issued.code
 
 
 def alembic_config(settings: Settings) -> Config:
