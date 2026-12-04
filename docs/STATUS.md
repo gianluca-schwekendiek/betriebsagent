@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
+Stand: 04.12.2026 · Phase 1 · Branch `m9-operations`
 
 ## Meilensteine
 
@@ -13,8 +13,8 @@ Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
-| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; echte Läufe am 04.12.2026 mit Haiku 4.5, Nova 2 Lite und Nova Pro, der Vergleich steht im Dashboard; von dir am 04.12.2026 im Browser abgenommen | siehe „Nachweis Meilenstein 8“ |
-| 9 | Betrieb | offen | – |
+| 8 | Dashboard und Benchmark | abgenommen am 04.12.2026 mit echten Läufen (Haiku 4.5, Nova 2 Lite, Nova Pro), CI grün; PR #10 gemergt | siehe „Nachweis Meilenstein 8“ |
+| 9 | Betrieb | in Arbeit auf `m9-operations` | – |
 
 ## Nachweis Meilenstein 1
 
@@ -375,6 +375,7 @@ E2E, `dev check` und die Gegenproben auf dem Stand nach dem Review (`7dc058c`); 
 | Neue Pakete | `docker compose run --rm dev lock` | `uv.lock`: nur `websockets` 17.4 dazu; `web/package-lock.json`: nur `chart.js`, `@kurkle/color`, `react-chartjs-2`, jeweils mit Hash |
 | Uvicorn | im Container `api` | `AutoWebSocketsProtocol` vorher `None`; jetzt läuft `websockets_sansio_impl` |
 | Review des Branches | unabhängige Prüfung, nur lesend | Rechte, WebSocket-Aufbau, Migrationen und Modulgrenzen ohne Befund. Behoben, jeweils mit Test: Das Aufzeichnen des Pipeline-Status lag im zeitbegrenzten Schreibpfad, ein langsamer Pool hätte ein angelegtes Ticket als „unklar“ melden können; ein fehlgeschlagener Aufruf ließ einen Fall für die Kostengrenze mit 0 zählen; ein mit Strg+C abgebrochener Lauf galt als abgeschlossen; die Latenz enthielt das Prüfmodell; ein Lauf mit dem Testmodell konnte ohne `--yes` Bedrock-Embeddings nutzen; der Vergleich zeigte Teilläufe; das Fehlerfenster der Pipelines hing am ersten statt am letzten Fehler; die Zahl der wartenden Freigaben war auf 200 begrenzt und zählte Ausführungen mit; „nicht gefunden“ zählte als Fehler |
+| CI auf GitHub | PR #10 auf `da9a78a` (Lauf 47282749734), dann Push des Merge-Commits `24e4154` am 04.12.2026 (Lauf 47284776549) | beide grün. Lauf 47284776549: „Lint, type check, tests, images“ pass (19:03 Min.; gVisor `release-20261123.2` mit SHA-512 geprüft und als Runtime `runsc` eingetragen; 11 von 11 Contracts, mypy ohne Befund in 224 Dateien, pytest 974, Vitest 118; Selbsttest des Runners unter gVisor in allen Punkten ok, auch `ok: gVisor`; e2e 78 passed mit dem Runner unter `runsc`; Neustart-Test: `T-5107` genau einmal, Verlauf vollständig; Wissens-Test: erster Sync 3 Dokumente, zweiter 2 aktualisiert, eine Rolle ohne Recht findet nichts), „No AI attribution“ pass |
 
 ### Echte Läufe mit Bedrock (04.12.2026)
 
