@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     pre_auth_minutes: int = 10
     login_max_failures: int = 5
     login_lock_minutes: int = 15
+    # Limit per client address (milestone 9, design values): failed passwords and codes that are
+    # free, the longest wait after more, and when an address without new failures is forgotten.
+    login_ip_free_failures: int = 10
+    login_ip_max_wait_seconds: int = 900
+    login_ip_forget_minutes: int = 60
     n8n_base_url: str = "http://n8n:5678"
     connector_timeout_seconds: float = 30.0
     # The one ticket system that ticket actions write to and the agent reads tickets from.

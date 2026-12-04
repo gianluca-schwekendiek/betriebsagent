@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import passwords, totp
 from app.auth.crypto import SecretBox
 from app.auth.models import Area, RecoveryCode, Role, User, UserArea, UserRole, UserSession
+from app.auth.throttle import LoginThrottle
 from app.auth.types import (
     AREA_FINANCE,
     AREA_SUPPORT,
@@ -94,6 +95,12 @@ class AuthService:
         self._settings = settings
         self._box = SecretBox(settings.read_secret("totp_encryption_key").get_secret_value())
         self._hash_slots = asyncio.Semaphore(_HASH_CONCURRENCY)
+        # Checked by the API before a password or code is looked at (milestone 9).
+        self.throttle = LoginThrottle(
+            settings.login_ip_free_failures,
+            settings.login_ip_max_wait_seconds,
+            settings.login_ip_forget_minutes * 60,
+        )
 
     async def _hash_work[**P, T](self, fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
         """Run Argon2 work in a thread, at most _HASH_CONCURRENCY at a time."""

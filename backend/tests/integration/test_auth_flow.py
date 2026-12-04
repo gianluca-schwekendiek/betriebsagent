@@ -1,5 +1,6 @@
 """End-to-end flow of the auth module through the HTTP API (ASGI, without Caddy)."""
 
+import asyncio
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -7,7 +8,7 @@ from typing import Annotated
 import httpx2
 import pyotp
 import pytest
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy import select, update
 
 from app.api.interface import create_app
@@ -112,6 +113,62 @@ async def test_wrong_password_and_lockout(client: httpx2.AsyncClient, service: A
         "/api/auth/login", json={"email": "x@beispiel.test", "password": PASSWORD}
     )
     assert unknown.json() == locked.json()
+
+
+def _from(app: FastAPI, address: str) -> httpx2.AsyncClient:
+    transport = httpx2.ASGITransport(app=app, client=(address, 4711))
+    return httpx2.AsyncClient(transport=transport, base_url=ORIGIN, headers={"Origin": ORIGIN})
+
+
+def _limited_app(migrated: Settings, database: Database, free_failures: int) -> FastAPI:
+    settings = migrated.model_copy(update={"login_ip_free_failures": free_failures})
+    return create_app(settings=settings, database=database, engine=lambda _settings: FakeEngine())
+
+
+async def test_an_address_with_too_many_failures_waits_without_locking_the_account(
+    migrated: Settings, database: Database, service: AuthService
+) -> None:
+    """Limit per address (milestone 9): while it waits, nothing it sends is checked or counted."""
+    await _create(service)
+    app = _limited_app(migrated, database, free_failures=2)
+    async with (
+        app.router.lifespan_context(app),
+        _from(app, "203.0.113.7") as guesser,
+        _from(app, "198.51.100.1") as person,
+    ):
+        statuses = [(await _login(guesser, password="falsch-falsch")).status_code for _ in range(3)]
+        assert statuses == [401, 401, 401]
+        waiting = [await _login(guesser, password="falsch-falsch") for _ in range(5)]
+        assert {(r.status_code, r.headers["retry-after"]) for r in waiting} == {(429, "1")}
+        assert "Sekunden" in waiting[-1].json()["detail"]
+        # 3 of 5 failures reached the account: it is not locked, and another address gets in.
+        assert (await _login(person)).json() == {"stage": "totp_setup_required"}
+
+
+async def test_wrong_codes_count_for_the_address_and_a_complete_login_resets_it(
+    migrated: Settings, database: Database, service: AuthService
+) -> None:
+    await _create(service)
+    app = _limited_app(migrated, database, free_failures=1)
+    async with app.router.lifespan_context(app), _from(app, "203.0.113.9") as http:
+        secret, _ = await _enroll(http)
+        await http.post("/api/auth/logout", headers=await _csrf(http))
+        assert (await _login(http)).json() == {"stage": "totp_required"}
+        wrong = {"code": "000000"}
+        first = await http.post("/api/auth/totp/verify", json=wrong, headers=await _csrf(http))
+        second = await http.post("/api/auth/totp/verify", json=wrong, headers=await _csrf(http))
+        third = await http.post("/api/auth/totp/verify", json=wrong, headers=await _csrf(http))
+        assert [first.status_code, second.status_code, third.status_code] == [401, 401, 429]
+
+        await asyncio.sleep(1.1)
+        # The next time step: the current one was used during setup.
+        code = {"code": pyotp.TOTP(secret).at(time.time() + 30)}
+        verified = await http.post("/api/auth/totp/verify", json=code, headers=await _csrf(http))
+        assert verified.json() == {"stage": "authenticated"}
+        # The complete login reset the address: one more failure is free again.
+        await http.post("/api/auth/logout", headers=await _csrf(http))
+        assert (await _login(http, password="falsch-falsch")).status_code == 401
+        assert (await _login(http)).status_code == 200
 
 
 async def test_csrf_and_origin_are_enforced(
