@@ -95,6 +95,10 @@ class Settings(BaseSettings):
     agent_fallback_input_usd_per_mtok: Decimal = Decimal("1.10")
     agent_fallback_output_usd_per_mtok: Decimal = Decimal("5.50")
     bedrock_region: str = "eu-central-1"
+    # How the API signs in at AWS: the Bedrock API key (local, docs/BEDROCK.md) or IAM Roles
+    # Anywhere with the server's certificate (decision 0045): the AWS profile "bedrock" in
+    # AWS_CONFIG_FILE, written by the tool aws-identity.
+    bedrock_auth: Literal["api_key", "roles_anywhere"] = "api_key"
     # Model for every task without its own entry.
     bedrock_model: str = "eu.anthropic.claude-haiku-5-5"
     # Model per task; empty means bedrock_model.

@@ -45,6 +45,8 @@ services:
       APP_PUBLIC_ORIGIN: https://${SITE_ADDRESS:?set SITE_ADDRESS in .env}
       FORWARDED_ALLOW_IPS: *caddy-ip
       AGENT_MODEL_MODE: bedrock
+      # No long-term key on the server: short-lived credentials from IAM Roles Anywhere.
+      BEDROCK_AUTH: roles_anywhere
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:?set AGENT_DAILY_COST_LIMIT_USD in .env}
     # Without seed-test-users: the API waits for the migrations directly.
     depends_on: !override

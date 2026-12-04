@@ -182,6 +182,10 @@ services:
       BEDROCK_ALLOWED_MODELS: ${BEDROCK_ALLOWED_MODELS:-}
       # Models the benchmark may call (decision 0041).
       BENCHMARK_MODELS: ${BENCHMARK_MODELS:-}
+      # Sign-in at AWS: api_key (default, docs/BEDROCK.md) or roles_anywhere with the server's
+      # certificate (decision 0045); then boto3 reads the profile written by aws-identity.
+      BEDROCK_AUTH: ${BEDROCK_AUTH:-api_key}
+      AWS_CONFIG_FILE: /run/aws-secrets/config
       # Daily limit of the estimated model costs in USD; required in bedrock mode (decision 0032).
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}
       # Ticket actions write only to this system: mock-tickets (default, CI) or jira.
@@ -207,6 +211,8 @@ services:
       - secrets:/run/secrets:ro
       # No other running service mounts the Bedrock API key.
       - bedrock_secrets:/run/bedrock-secrets:ro
+      # The server's certificate and key for IAM Roles Anywhere (decision 0045), no CA key.
+      - aws_secrets:/run/aws-secrets:ro
       # Slack tokens (docs/SLACK.md); without them, Slack stays off.
       - slack_secrets:/run/slack-secrets:ro
       # Shared secret of the sipgate webhook (docs/PHONE.md); without it, the phone endpoint is off.
@@ -409,6 +415,23 @@ services:
       - ./ops/bedrock:/ops:ro
     restart: "no"
 
+  # The server's identity for IAM Roles Anywhere (decision 0045), for people only:
+  # docker compose run --rm aws-identity init --name <name> | renew | configure ... | status
+  aws-identity:
+    image: business-agent/api:local
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/identity.py"]
+    command: ["status"]
+    volumes:
+      # The CA's key lies only here; api never mounts this volume.
+      - aws_ca:/run/aws-ca
+      - aws_secrets:/run/aws-secrets
+      - ./ops/aws:/ops:ro
+    restart: "no"
+
   # Hidden input of the Slack tokens, for people only: docker compose run --rm slack-key
   slack-key:
     image: business-agent/api:local
@@ -536,6 +559,8 @@ volumes:
   owner_secrets:
   sandbox_jobs:
   bedrock_secrets:
+  aws_ca:
+  aws_secrets:
   slack_secrets:
   sipgate_secrets:
   tailscale_secrets:

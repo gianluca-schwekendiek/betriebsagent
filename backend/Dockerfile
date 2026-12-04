@@ -26,7 +26,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --locked --no-dev
 
+# Credential helper of AWS IAM Roles Anywhere (decision 0045), for the build's architecture and
+# checked against the SHA-256 in ops/aws/fetch_signing_helper.py.
+FROM ${PYTHON_IMAGE} AS signing-helper
+ARG TARGETARCH
+RUN --mount=type=bind,source=ops/aws/fetch_signing_helper.py,target=/fetch.py \
+    python /fetch.py "$TARGETARCH" /aws_signing_helper
+
 FROM base AS runtime
+COPY --from=signing-helper /aws_signing_helper /usr/local/bin/aws_signing_helper
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
  && mkdir /sandbox-jobs && chown app:app /sandbox-jobs

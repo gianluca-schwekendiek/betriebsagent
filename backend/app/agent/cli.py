@@ -15,7 +15,8 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from app.agent.providers import BEDROCK_KEY_NAME, check_model_settings, model_id_for
+from app.agent.aws import BEDROCK_KEY_NAME, roles_anywhere_client
+from app.agent.providers import check_model_settings, model_id_for
 from app.agent.types import AGENT_TASKS, AgentConfigurationError
 from app.core.settings import SecretNotFoundError, Settings, get_settings
 
@@ -98,14 +99,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = get_settings()
     try:
         check_model_settings(settings.model_copy(update={"agent_model_mode": "bedrock"}))
-        key = settings.read_bedrock_secret(BEDROCK_KEY_NAME).get_secret_value()
+        if settings.bedrock_auth == "roles_anywhere":
+            # With the server's certificate (decision 0045); no key on the server.
+            client = roles_anywhere_client(settings, "bedrock")
+        else:
+            key = settings.read_bedrock_secret(BEDROCK_KEY_NAME).get_secret_value()
+            client = _client(settings, key)
     except AgentConfigurationError as exc:
         sys.stderr.write(f"invalid settings: {exc}\n")
         return 2
     except SecretNotFoundError:
         sys.stderr.write("no API key stored, see docs/BEDROCK.md\n")
         return 2
-    return check(settings, _client(settings, key), sys.stdout.write)
+    return check(settings, client, sys.stdout.write)
 
 
 if __name__ == "__main__":
