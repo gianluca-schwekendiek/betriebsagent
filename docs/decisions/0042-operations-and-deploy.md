@@ -6,7 +6,7 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0013, 0018,
 
 **Entscheidung (Stufe A vom 04.12.2026, Varianten D1 und M1, dazu deine Antworten in Schritt 3):**
 - **Server:**
-  - Hetzner CAX21 (arm64, 4 vCPU, 8 GB) in Falkenstein mit Ubuntu 24.04, gewählt von dir. Der Stack braucht im Leerlauf etwa 1,1 GB RAM, gemessen am 04.12.2026.
+  - Hetzner CAX21 (arm64, 4 vCPU, 8 GB) in Falkenstein mit Ubuntu 26.04 LTS, beides gewählt von dir; `setup.sh` nimmt auch 24.04. Der Stack braucht im Leerlauf etwa 1,1 GB RAM, gemessen am 04.12.2026.
   - Firewall ist die Cloud Firewall von Hetzner, offen nur für TCP 22, 80 und 443 und UDP 443. Eine Firewall auf dem Host umgehen veröffentlichte Docker-Ports.
 - **Einrichtung:** `ops/server/setup.sh` richtet den Server ein:
   - Docker aus der Paketquelle von Docker
