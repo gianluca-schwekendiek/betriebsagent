@@ -10,7 +10,7 @@ import sys
 from collections.abc import Awaitable, Callable
 
 from app.auth.service import TEST_USERS, AuthService
-from app.auth.types import AuthError
+from app.auth.types import AuthError, SetupCode
 from app.core.db import Database, database_url
 from app.core.settings import Settings, get_settings
 
@@ -32,13 +32,24 @@ def _report(*, ok: bool, message: str) -> int:
     return 0 if ok else 1
 
 
+def _show_setup_code(issued: SetupCode | None) -> int:
+    """Shown once: only its hash is stored. Hand it to the person on another way than the
+    password (milestone 9)."""
+    if issued is None:
+        _write("no setup code: unknown user, or the second factor is set up already")
+        return 1
+    expires = issued.expires_at.isoformat(timespec="minutes")
+    _write(f"setup code for the second factor (valid until {expires}): {issued.code}")
+    return 0
+
+
 async def _create_user(service: AuthService, _settings: Settings, args: argparse.Namespace) -> int:
     password = _read_password(from_stdin=args.password_stdin)
     user_id = await service.create_user(
         args.email, args.name, password, tuple(args.role), tuple(args.area)
     )
     _write(f"created user {user_id}")
-    return 0
+    return _show_setup_code(await service.issue_setup_code(args.email))
 
 
 async def _set_password(service: AuthService, _settings: Settings, args: argparse.Namespace) -> int:
@@ -49,7 +60,15 @@ async def _set_password(service: AuthService, _settings: Settings, args: argpars
 async def _reset_second_factor(
     service: AuthService, _settings: Settings, args: argparse.Namespace
 ) -> int:
-    return _report(ok=await service.reset_second_factor(args.email), message="second factor reset")
+    if not await service.reset_second_factor(args.email):
+        return _report(ok=False, message="")
+    _write("second factor reset")
+    return _show_setup_code(await service.issue_setup_code(args.email))
+
+
+async def _setup_code(service: AuthService, _settings: Settings, args: argparse.Namespace) -> int:
+    """A new code, for example after the old one expired; the old one stops working."""
+    return _show_setup_code(await service.issue_setup_code(args.email))
 
 
 async def _purge_sessions(
@@ -76,6 +95,7 @@ async def _test_logins(_service: AuthService, settings: Settings, _args: argpars
         _write(f"{email}  ({name})")
     password = settings.read_secret("seed_user_password").get_secret_value()
     _write(f"password for all test users: {password}")
+    _write("setup code of the second factor, for test users without one: the same")
     return 0
 
 
@@ -83,6 +103,7 @@ HANDLERS: dict[str, Handler] = {
     "create-user": _create_user,
     "set-password": _set_password,
     "reset-second-factor": _reset_second_factor,
+    "setup-code": _setup_code,
     "purge-sessions": _purge_sessions,
     "seed-test-users": _seed_test_users,
     "test-logins": _test_logins,
@@ -118,6 +139,9 @@ def main() -> int:
 
     reset = sub.add_parser("reset-second-factor")
     reset.add_argument("--email", required=True)
+
+    setup_code = sub.add_parser("setup-code")
+    setup_code.add_argument("--email", required=True)
 
     sub.add_parser("purge-sessions")
     sub.add_parser("seed-test-users")

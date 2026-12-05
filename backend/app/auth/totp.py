@@ -46,12 +46,18 @@ def verify_code(
     return timecode
 
 
+def _new_code() -> str:
+    raw = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(_RECOVERY_LENGTH))
+    return "-".join(raw[i : i + 4] for i in range(0, _RECOVERY_LENGTH, 4))
+
+
 def new_recovery_codes() -> list[str]:
-    codes: list[str] = []
-    for _ in range(RECOVERY_CODE_COUNT):
-        raw = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(_RECOVERY_LENGTH))
-        codes.append("-".join(raw[i : i + 4] for i in range(0, _RECOVERY_LENGTH, 4)))
-    return codes
+    return [_new_code() for _ in range(RECOVERY_CODE_COUNT)]
+
+
+def new_setup_code() -> str:
+    """The code for setting up the second factor, in the format of the recovery codes."""
+    return _new_code()
 
 
 def normalize_recovery_code(code: str) -> str:

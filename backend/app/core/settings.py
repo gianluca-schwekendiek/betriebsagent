@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     db_port: int = 5432
     db_name: str = "business_agent"
     db_user: str = "app"
+    # Owns the schemas and runs the migrations (milestone 9); db_user only reads and writes data.
+    # Its password lies in a folder that api does not mount.
+    db_owner_user: str = "app_owner"
+    owner_secrets_dir: Path = Path("/run/owner-secrets")
     workflow_db_name: str = "business_agent_dbos"
     workflow_db_pool_size: int = 5
     session_idle_minutes: int = 30
@@ -46,6 +50,13 @@ class Settings(BaseSettings):
     pre_auth_minutes: int = 10
     login_max_failures: int = 5
     login_lock_minutes: int = 15
+    # Limit per client address (milestone 9, design values): failed passwords and codes that are
+    # free, the longest wait after more, and when an address without new failures is forgotten.
+    login_ip_free_failures: int = 10
+    login_ip_max_wait_seconds: int = 900
+    login_ip_forget_minutes: int = 60
+    # How long a code for setting up the second factor stays valid (milestone 9, design value).
+    totp_setup_code_hours: int = 72
     n8n_base_url: str = "http://n8n:5678"
     connector_timeout_seconds: float = 30.0
     # The one ticket system that ticket actions write to and the agent reads tickets from.
@@ -84,6 +95,10 @@ class Settings(BaseSettings):
     agent_fallback_input_usd_per_mtok: Decimal = Decimal("1.10")
     agent_fallback_output_usd_per_mtok: Decimal = Decimal("5.50")
     bedrock_region: str = "eu-central-1"
+    # How the API signs in at AWS: the Bedrock API key (local, docs/BEDROCK.md) or IAM Roles
+    # Anywhere with the server's certificate (decision 0045): the AWS profile "bedrock" in
+    # AWS_CONFIG_FILE, written by the tool aws-identity.
+    bedrock_auth: Literal["api_key", "roles_anywhere"] = "api_key"
     # Model for every task without its own entry.
     bedrock_model: str = "eu.anthropic.claude-haiku-5-5"
     # Model per task; empty means bedrock_model.
@@ -206,6 +221,10 @@ class Settings(BaseSettings):
     def read_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<app_secrets_dir>/<name>`."""
         return _read_secret_file(self.app_secrets_dir, name)
+
+    def read_owner_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<owner_secrets_dir>/<name>`."""
+        return _read_secret_file(self.owner_secrets_dir, name)
 
     def read_bedrock_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<bedrock_secrets_dir>/<name>`."""

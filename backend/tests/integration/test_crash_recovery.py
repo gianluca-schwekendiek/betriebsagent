@@ -24,7 +24,7 @@ from sqlalchemy import create_engine, text
 
 from app.approvals.interface import ApprovalInfo, ApprovalService, Decision
 from app.audit.interface import AuditService
-from app.core.db import Database, database_url
+from app.core.db import Database, database_url, owner_database_url
 from app.core.settings import Settings
 from app.workflows.dbos_engine import migrate_system_database
 from app.workflows.interface import CaseInfo, CaseService
@@ -258,7 +258,8 @@ def n8n() -> Iterator[TestN8n]:
 def stack(database: Database, migrated: Settings, n8n: TestN8n, tmp_path: Path) -> Stack:
     assert WORKFLOW_DATABASE.endswith("_test")
     settings = Settings(app_env="test", workflow_db_name=WORKFLOW_DATABASE)
-    engine = create_engine(database_url(settings, database=WORKFLOW_DATABASE))
+    # Only the owner may drop the schema; the stack itself runs as app.
+    engine = create_engine(owner_database_url(settings, database=WORKFLOW_DATABASE))
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS dbos CASCADE"))
     engine.dispose()
@@ -451,7 +452,8 @@ async def test_graceful_stop_lets_a_running_write_finish(stack: Stack) -> None:
 def _api_command() -> list[str]:
     """The command of the API container, on a free local port."""
     lines = (ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8").splitlines()
-    (command,) = [line.removeprefix("CMD ") for line in lines if line.startswith('CMD ["uvicorn"')]
+    api = 'CMD ["uvicorn", "app.main:app"'
+    (command,) = [line.removeprefix("CMD ") for line in lines if line.startswith(api)]
     arguments: list[str] = json.loads(command)
     assert arguments[0] == "uvicorn"
     arguments[arguments.index("--host") + 1] = "127.0.0.1"

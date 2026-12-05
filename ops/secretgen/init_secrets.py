@@ -5,6 +5,9 @@ services is additionally group-readable (0440) for the second service's group:
 postgres (uid 999) reads the superuser password, n8n (uid 1000) its database password and
 encryption key, the app user (uid 10001) the rest.
 Root-run tools (db-bootstrap, dev, e2e) can read all of them.
+
+The password of the owner role app_owner goes to a second folder (milestone 9): only migrate,
+migrate-workflows, db-bootstrap and dev mount it, never api, which runs as the same user.
 """
 
 import base64
@@ -48,10 +51,22 @@ SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
     "phone_number_hmac_key": (_aes_key, APP_UID, APP_UID),
 }
 
+# Owner of the application's schemas; the migrations run as this role.
+OWNER_SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
+    "app_owner_db_password": (_token, APP_UID, APP_UID),
+}
 
-def main(target: Path) -> int:
+
+def main(target: Path, owner_target: Path | None = None) -> int:
+    _create(target, SECRETS)
+    if owner_target is not None:
+        _create(owner_target, OWNER_SECRETS)
+    return 0
+
+
+def _create(target: Path, wanted: dict[str, tuple[Callable[[], str], int, int]]) -> None:
     target.mkdir(parents=True, exist_ok=True)
-    for name, (generate, owner, group) in SECRETS.items():
+    for name, (generate, owner, group) in wanted.items():
         path = target / name
         if not (path.exists() and path.read_text(encoding="utf-8").strip()):
             tmp = path.with_name(f".{name}.tmp")
@@ -61,8 +76,8 @@ def main(target: Path) -> int:
         # Enforce owner and mode on every run (idempotent).
         os.chown(path, owner, group)
         path.chmod(0o400 if owner == group else 0o440)
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1] if len(sys.argv) > 1 else "/run/secrets")))
+    targets = [Path(arg) for arg in sys.argv[1:3]]
+    sys.exit(main(*targets) if targets else main(Path("/run/secrets")))

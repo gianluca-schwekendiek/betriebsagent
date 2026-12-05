@@ -9,7 +9,7 @@ from dbos._sys_db import SystemDatabase
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import OperationalError
 
-from app.core.db import database_url
+from app.core.db import owner_database_url
 from app.core.settings import Settings
 from app.workflows import dbos_engine
 from app.workflows.dbos_engine import DbosEngine, migrate_system_database
@@ -29,8 +29,10 @@ def dbos_settings() -> Settings:
 
 @pytest.fixture
 def workflow_db(dbos_settings: Settings) -> Iterator[Engine]:
-    """The DBOS test database with a new, empty schema."""
-    engine = create_engine(database_url(dbos_settings, database=dbos_settings.workflow_db_name))
+    """The DBOS test database with a new, empty schema; the owner's connection, while the
+    engine runs as app."""
+    owner = owner_database_url(dbos_settings, database=dbos_settings.workflow_db_name)
+    engine = create_engine(owner)
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS dbos CASCADE"))
     migrate_system_database(dbos_settings)

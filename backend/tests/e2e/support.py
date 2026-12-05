@@ -13,7 +13,7 @@ import httpx2
 import pyotp
 from sqlalchemy import create_engine, inspect, select, text
 
-from app.core.db import database_url
+from app.core.db import owner_database_url
 from app.core.settings import Settings
 from mock_systems.config import MockSettings
 from mock_systems.models import SupportTicket, TicketComment
@@ -23,9 +23,16 @@ CA_FILE = os.environ.get("E2E_CA_FILE", "")
 STATUS_TIMEOUT_SECONDS = 60
 
 
-def run_cli(module: str, *args: str, stdin: str | None = None) -> None:
+def run_cli(module: str, *args: str, stdin: str | None = None) -> str:
     command = [sys.executable, "-m", module, *args]
-    subprocess.run(command, input=stdin, text=True, check=True, capture_output=True)
+    done = subprocess.run(command, input=stdin, text=True, check=True, capture_output=True)
+    return done.stdout
+
+
+def setup_code_from(output: str) -> str:
+    """The one-time code that create-user, reset-second-factor and setup-code print."""
+    (line,) = [line for line in output.splitlines() if line.startswith("setup code")]
+    return line.rsplit(" ", 1)[-1]
 
 
 def https_client() -> httpx2.Client:
@@ -76,8 +83,9 @@ def comment_authors(ticket_no: str, marker: str) -> list[str]:
 
 
 def tables_containing(database: str, value: str) -> list[str]:
-    """Tables in any schema of an application database with this text anywhere in a row."""
-    engine = create_engine(database_url(Settings(), database=database))
+    """Tables in any schema of an application database with this text anywhere in a row. As the
+    owner, who reads every table; the API's role may not (milestone 9)."""
+    engine = create_engine(owner_database_url(Settings(), database=database))
     found: list[str] = []
     try:
         with engine.connect() as connection:
@@ -111,14 +119,14 @@ class TestUser:
         password = secrets.token_urlsafe(18)
         arguments = ["--email", self.email, "--name", "E2E-Testnutzer", "--role", role]
         arguments += ["--area", area, "--password-stdin"]
-        run_cli("app.auth.cli", "create-user", *arguments, stdin=password)
-        self.sign_in(password)
+        output = run_cli("app.auth.cli", "create-user", *arguments, stdin=password)
+        self.sign_in(password, setup_code_from(output))
 
-    def sign_in(self, password: str) -> None:
+    def sign_in(self, password: str, setup_code: str) -> None:
         """Sign in for the first time, which sets up the second factor."""
         credentials = {"email": self.email, "password": password}
         self.http.post("/api/auth/login", json=credentials).raise_for_status()
-        setup = self.post("/api/auth/totp/setup", {})
+        setup = self.post("/api/auth/totp/setup", {"setup_code": setup_code})
         self.post("/api/auth/totp/confirm", {"code": pyotp.TOTP(setup["secret"]).now()})
 
     def get(self, path: str) -> Any:

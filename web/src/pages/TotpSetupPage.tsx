@@ -9,7 +9,8 @@ export function TotpSetupPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [code, setCode] = useState('')
-  const setup = useMutation({ mutationFn: api.startTotpSetup })
+  const [setupCode, setSetupCode] = useState('')
+  const setup = useMutation({ mutationFn: () => api.startTotpSetup(setupCode) })
   const confirm = useMutation({ mutationFn: () => api.confirmTotp(code) })
 
   if (confirm.isSuccess) {
@@ -39,16 +40,23 @@ export function TotpSetupPage() {
   return (
     <Card title="Zweiten Faktor einrichten">
       {setup.data === undefined ? (
-        <div className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            setup.mutate()
+          }}
+        >
           <p className="text-sm text-slate-700">
-            Für die Anmeldung brauchst du eine Authenticator-App (TOTP). Starte die Einrichtung, um den QR-Code
-            zu sehen.
+            Für die Anmeldung brauchst du eine Authenticator-App (TOTP). Gib den Einrichtungscode ein, den du
+            getrennt vom Passwort bekommen hast, um den QR-Code zu sehen.
           </p>
+          <TextField label="Einrichtungscode" autoComplete="off" value={setupCode} onChange={setSetupCode} />
           {setup.isError && <Alert>{setup.error.message}</Alert>}
-          <Button onClick={() => setup.mutate()} disabled={setup.isPending}>
+          <Button type="submit" disabled={setup.isPending}>
             Einrichtung starten
           </Button>
-        </div>
+        </form>
       ) : (
         <form
           className="space-y-4"

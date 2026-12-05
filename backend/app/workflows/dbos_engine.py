@@ -7,8 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Final
 
 from dbos import DBOS, DBOSConfig, DBOSPortableJSONSerializer, SetWorkflowID
+from sqlalchemy import NullPool, create_engine, text
 
-from app.core.db import database_url
+from app.core.db import database_url, owner_database_url
 from app.core.settings import Settings
 from app.workflows.engine import ProcessDefinition, Step, WorkflowState
 
@@ -21,6 +22,17 @@ APPLICATION_VERSION: Final = "1"
 # These variables would override the configuration below or connect to DBOS services.
 _FORBIDDEN_ENV_PREFIX: Final = "DBOS__"
 _ACTIVE: Final = frozenset({"PENDING", "ENQUEUED", "DELAYED"})
+# What DBOS 3.7.0 grants an application role on its default schema dbos (dbos/_migration.py,
+# get_dbos_schema_permissions_sql); {role} is the quoted runtime role.
+_RUNTIME_GRANTS: Final = (
+    "GRANT USAGE ON SCHEMA dbos TO {role}",
+    "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA dbos TO {role}",
+    "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA dbos TO {role}",
+    "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA dbos TO {role}",
+    "ALTER DEFAULT PRIVILEGES IN SCHEMA dbos GRANT ALL ON TABLES TO {role}",
+    "ALTER DEFAULT PRIVILEGES IN SCHEMA dbos GRANT ALL ON SEQUENCES TO {role}",
+    "ALTER DEFAULT PRIVILEGES IN SCHEMA dbos GRANT EXECUTE ON FUNCTIONS TO {role}",
+)
 
 
 class EngineConfigurationError(RuntimeError):
@@ -53,9 +65,19 @@ def dbos_config(settings: Settings) -> DBOSConfig:
 
 
 def migrate_system_database(settings: Settings) -> None:
-    """Create or update the DBOS schema. DBOS manages it with its own migrations, not Alembic."""
-    # Without application_role: with it, DBOS would log the URL.
-    DBOS.migrate(system_database_url(settings))
+    """Create or update the DBOS schema as the owner of the database (milestone 9), then let the
+    runtime role use it. DBOS manages the schema with its own migrations, not Alembic."""
+    owner = owner_database_url(settings, database=settings.workflow_db_name)
+    # Without application_role, which would make DBOS log the URL: the same grants follow here.
+    DBOS.migrate(owner.render_as_string(hide_password=False))
+    engine = create_engine(owner, poolclass=NullPool, hide_parameters=True)
+    try:
+        role = engine.dialect.identifier_preparer.quote(settings.db_user)
+        with engine.begin() as connection:
+            for grant in _RUNTIME_GRANTS:
+                connection.execute(text(grant.format(role=role)))
+    finally:
+        engine.dispose()
 
 
 async def _run_step(name: str, step: Step) -> str:

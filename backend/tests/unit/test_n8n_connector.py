@@ -1,16 +1,23 @@
 """N8nReader and N8nWriter: requests, error mapping, retries, readiness and logging."""
 
 import asyncio
+import base64
 import json
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any
 
 import httpx2
 import pytest
 
-from app.connectors import status
-from app.connectors.canonical import DocumentDraft, MessageDraft, TicketDraft, TicketUpdate
+from app.connectors import n8n_client, status
+from app.connectors.canonical import (
+    MAX_FILE_BYTES,
+    DocumentDraft,
+    MessageDraft,
+    TicketDraft,
+    TicketUpdate,
+)
 from app.connectors.errors import (
     ConnectorError,
     InvalidRequestError,
@@ -262,6 +269,52 @@ async def test_non_json_response_is_a_pipeline_error() -> None:
     recorder = Recorder(lambda: httpx2.Response(200, text="<html>"))
     with pytest.raises(PipelineError):
         await _reader(recorder).get_ticket("mock-tickets", "T-1")
+
+
+async def _chunks(size: int) -> AsyncIterator[bytes]:
+    """A body without Content-Length, as a pipeline might stream it."""
+    for _ in range(size // 10):
+        yield b'"' + SECRET_TEXT[:8].encode() + b'"'
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(lambda: httpx2.Response(200, content=_chunks(400)), id="streamed"),
+        pytest.param(
+            lambda: httpx2.Response(200, headers={"Content-Length": "400"}, content=b"x"),
+            id="declared",
+        ),
+    ],
+)
+async def test_an_answer_above_the_limit_is_a_failure_without_content(
+    monkeypatch: pytest.MonkeyPatch, answer: Callable[[], httpx2.Response]
+) -> None:
+    monkeypatch.setattr(n8n_client, "MAX_RESPONSE_BYTES", 100)
+    with pytest.raises(ConnectorError) as read:
+        await _reader(Recorder(answer)).get_ticket("mock-tickets", "T-1")
+    with pytest.raises(ConnectorError) as write:
+        await _writer(Recorder(answer)).create_ticket("mock-tickets", DRAFT)
+
+    # The write may have happened: its outcome is unknown, as with any broken answer.
+    assert (read.type, write.type) == (PipelineError, WriteOutcomeUnknownError)
+    assert "larger than 100 bytes" in str(read.value)
+    assert SECRET_TEXT[:8] not in f"{read.value} {write.value}"
+
+
+async def test_an_answer_at_the_limit_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = json.dumps({"items": [TICKET]}).encode()
+    monkeypatch.setattr(n8n_client, "MAX_RESPONSE_BYTES", len(body))
+    recorder = Recorder(lambda: httpx2.Response(200, content=body))
+
+    ticket = await _reader(recorder).get_ticket("mock-tickets", "T-1")
+
+    assert ticket.external_id == "T-1"
+
+
+def test_the_limit_holds_a_message_with_ten_full_attachments() -> None:
+    attachments = 10 * len(base64.b64encode(bytes(MAX_FILE_BYTES)))
+    assert attachments < n8n_client.MAX_RESPONSE_BYTES
 
 
 @pytest.mark.parametrize(

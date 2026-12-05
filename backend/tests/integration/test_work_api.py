@@ -20,7 +20,7 @@ from app.workflows import interface as workflows_interface
 from app.workflows.execution import ActionExecutor
 from tests import invoice_samples as samples
 from tests.integration.fakes import PROPOSAL_ARGS, FakeEngine, FakeModel, FakeWriter
-from tests.integration.helpers import ORIGIN, wait_until
+from tests.integration.helpers import ORIGIN, setup_code, wait_until
 
 pytestmark = pytest.mark.anyio
 
@@ -36,10 +36,12 @@ class User:
         self.email = email
         self.csrf: dict[str, str] = {}
 
-    async def sign_in(self) -> None:
+    async def sign_in(self, code: str) -> None:
         await self.http.post("/api/auth/login", json={"email": self.email, "password": PASSWORD})
         await self.refresh()
-        setup = await self.http.post("/api/auth/totp/setup", headers=self.csrf)
+        setup = await self.http.post(
+            "/api/auth/totp/setup", json={"setup_code": code}, headers=self.csrf
+        )
         code = pyotp.TOTP(setup.json()["secret"]).now()
         await self.http.post("/api/auth/totp/confirm", json={"code": code}, headers=self.csrf)
         await self.refresh()
@@ -75,7 +77,7 @@ class Api:
         email = f"{uuid.uuid4().hex}@beispiel.test"
         await self.service.create_user(email, f"Test {role} {area}", PASSWORD, (role,), (area,))
         user = User(self.client(), email)
-        await user.sign_in()
+        await user.sign_in(await setup_code(self.service, email))
         return user
 
     async def waiting(self, user: User) -> dict[str, Any]:

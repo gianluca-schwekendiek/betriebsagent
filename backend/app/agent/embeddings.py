@@ -15,11 +15,11 @@ from typing import Final, Literal
 
 from pydantic_ai.embeddings.bedrock import BedrockEmbeddingModel, BedrockEmbeddingSettings
 from pydantic_ai.exceptions import ModelAPIError
-from pydantic_ai.providers.bedrock import BedrockProvider
 
-from app.agent.providers import BEDROCK_KEY_NAME, check_region
+from app.agent.aws import bedrock_provider
+from app.agent.providers import check_region
 from app.agent.types import AgentConfigurationError, AgentStep, RecordStep
-from app.core.settings import SecretNotFoundError, Settings
+from app.core.settings import Settings
 
 log = logging.getLogger("app.agent")
 
@@ -101,17 +101,7 @@ class BedrockEmbedder:
         return self._settings.bedrock_embedding_model
 
     def _model(self) -> BedrockEmbeddingModel:
-        try:
-            key = self._settings.read_bedrock_secret(BEDROCK_KEY_NAME).get_secret_value()
-        except SecretNotFoundError:
-            msg = "no Bedrock API key"
-            raise AgentConfigurationError(msg) from None
-        provider = BedrockProvider(
-            api_key=key,
-            region_name=self._settings.bedrock_region,
-            aws_connect_timeout=self._settings.bedrock_connect_timeout_seconds,
-            aws_read_timeout=self._settings.bedrock_read_timeout_seconds,
-        )
+        provider = bedrock_provider(self._settings)
         settings = BedrockEmbeddingSettings(
             dimensions=self._settings.bedrock_embedding_dimensions, bedrock_titan_normalize=True
         )

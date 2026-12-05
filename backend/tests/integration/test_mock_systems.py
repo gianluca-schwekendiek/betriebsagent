@@ -8,12 +8,12 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from sqlalchemy import make_url
+from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from mock_systems.config import MockSettings
 from mock_systems.main import create_app
-from mock_systems.seed import load_seed, reset_and_seed
+from mock_systems.seed import load_seed, reset_and_seed, seed_if_empty
 
 pytestmark = pytest.mark.anyio
 
@@ -263,6 +263,23 @@ async def test_reset_restores_the_seed_state(http: httpx2.AsyncClient) -> None:
     assert (await http.get("/tickets/T-5101")).status_code == 404
     recreated = await http.post("/tickets", json={"title": "Testticket"})
     assert recreated.json()["ticket_no"] == "T-5101"
+
+
+async def test_the_server_seeds_only_an_empty_database(http: httpx2.AsyncClient) -> None:
+    """--keep-existing (compose.prod.yml): deploys and restores keep the tickets."""
+    created = (await http.post("/tickets", json={"title": "Testticket"})).json()["ticket_no"]
+    engine = create_async_engine(SETTINGS.database_url())
+    try:
+        assert not await seed_if_empty(engine, load_seed(SEED_DIR))
+        assert (await http.get(f"/tickets/{created}")).status_code == 200
+        async with engine.begin() as connection:
+            for schema in ("crm", "erp", "accounting", "tickets"):
+                await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        assert await seed_if_empty(engine, load_seed(SEED_DIR))
+    finally:
+        await engine.dispose()
+    assert (await http.get("/tickets/T-5004")).status_code == 200
+    assert (await http.get(f"/tickets/{created}")).status_code == 404
 
 
 async def test_reset_refuses_other_databases() -> None:

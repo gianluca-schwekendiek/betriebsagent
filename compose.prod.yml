@@ -1,0 +1,122 @@
+# Server (milestone 9): applied on top of docker-compose.yml, never alone.
+#   docker compose -f docker-compose.yml -f compose.prod.yml <command>
+# On the server, COMPOSE_FILE in .env names both files (docs/OPERATIONS.md).
+# Required in .env: SITE_ADDRESS (the domain, without https://), AGENT_DAILY_COST_LIMIT_USD and
+# BACKUP_REPOSITORY (the Storage Box, docs/OPERATIONS.md).
+
+# Caddy's fixed address in the compose network: the API trusts X-Forwarded-For only from here,
+# because the login limit per IP depends on it.
+x-caddy-ip: &caddy-ip 10.250.0.10
+
+# Docker keeps at most 5 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  init-secrets:
+    logging: *logging
+
+  postgres:
+    logging: *logging
+
+  db-bootstrap:
+    logging: *logging
+
+  migrate:
+    environment:
+      APP_ENV: production
+    logging: *logging
+
+  migrate-workflows:
+    environment:
+      APP_ENV: production
+    logging: *logging
+
+  # No test users on the server: only in the profile, which is never started there.
+  seed-test-users:
+    profiles: ["test-users"]
+    logging: *logging
+
+  api:
+    environment:
+      APP_ENV: production
+      APP_PUBLIC_ORIGIN: https://${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+      FORWARDED_ALLOW_IPS: *caddy-ip
+      AGENT_MODEL_MODE: bedrock
+      # No long-term key on the server: short-lived credentials from IAM Roles Anywhere.
+      BEDROCK_AUTH: roles_anywhere
+      AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:?set AGENT_DAILY_COST_LIMIT_USD in .env}
+    # Without seed-test-users: the API waits for the migrations directly.
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+      migrate-workflows:
+        condition: service_completed_successfully
+      sandbox:
+        condition: service_started
+    logging: *logging
+
+  # Files of unknown origin only under gVisor (decision 0036); without it, the runner refuses.
+  sandbox:
+    runtime: runsc
+    environment:
+      SANDBOX_REQUIRE_GVISOR: "1"
+    logging: *logging
+
+  # Deploys and restores keep the data of the mock systems; only an empty database is seeded.
+  seed-mocks:
+    command: ["python", "-m", "mock_systems.seed", "--keep-existing"]
+    logging: *logging
+
+  mocks:
+    logging: *logging
+
+  n8n-import:
+    logging: *logging
+
+  n8n:
+    logging: *logging
+
+  caddy:
+    # Web UI and API public with a certificate from Let's Encrypt; port 80 for the redirect and
+    # the ACME challenge. The n8n editor stays on 127.0.0.1, reached through an SSH tunnel.
+    # Only IPv4: over IPv6, Docker's proxy would hide the client address behind the network's
+    # gateway, and the login limit would count every IPv6 client as one (review M9). Hence also
+    # no AAAA record for the domain.
+    ports: !override
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:443:443/udp"
+      - "127.0.0.1:8443:8443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+      CADDY_HSTS: "on"
+    networks:
+      default:
+        ipv4_address: *caddy-ip
+      phone_edge: {}
+    logging: *logging
+
+  # Backups go only to the Storage Box (decision 0043), never to the local volume.
+  backup-dump:
+    logging: *logging
+
+  backup:
+    environment:
+      RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:?set BACKUP_REPOSITORY in .env}
+    logging: *logging
+
+  restore-files:
+    environment:
+      RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:?set BACKUP_REPOSITORY in .env}
+
+networks:
+  default:
+    ipam:
+      config:
+        # Dynamic addresses only from the upper half: nothing else can take Caddy's.
+        - subnet: 10.250.0.0/24
+          ip_range: 10.250.0.128/25

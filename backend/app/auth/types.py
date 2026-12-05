@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 Stage = Literal["totp_required", "totp_setup_required", "authenticated"]
@@ -23,6 +24,10 @@ class InvalidCredentialsError(AuthError):
 
 class InvalidSecondFactorError(AuthError):
     """Wrong, reused or expired TOTP or recovery code."""
+
+
+class InvalidSetupCodeError(AuthError):
+    """Wrong or expired code for setting up the second factor."""
 
 
 class SessionStageError(AuthError):
@@ -71,3 +76,11 @@ class TotpSetup:
 class TotpEnabled:
     new_session: NewSession
     recovery_codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SetupCode:
+    """One-time code to set up the second factor; only its hash is stored (milestone 9)."""
+
+    code: str
+    expires_at: datetime

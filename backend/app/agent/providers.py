@@ -16,14 +16,13 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import Model
 from pydantic_ai.models.bedrock import BedrockConverseModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
-from pydantic_ai.providers.bedrock import BedrockProvider
 
+from app.agent.aws import bedrock_provider
 from app.agent.invoice import scripted_invoice
 from app.agent.types import AGENT_TASKS, AgentConfigurationError, AgentTask
-from app.core.settings import SecretNotFoundError, Settings
+from app.core.settings import Settings
 
 SCRIPTED_MODEL_NAME: Final = "scripted"
-BEDROCK_KEY_NAME: Final = "bedrock_api_key"
 
 # From Frankfurt, the EU profiles of the Claude 5.5 models route only to regions in the EU. From
 # Zurich or London they would also use regions outside the EU (docs/BEDROCK.md).
@@ -279,22 +278,11 @@ def allowed_models(settings: Settings) -> frozenset[str]:
 
 
 def bedrock_model(settings: Settings, model_id: str) -> Model:
-    """Read the API key for every run, so a new key works without a restart."""
-    try:
-        key = settings.read_bedrock_secret(BEDROCK_KEY_NAME).get_secret_value()
-    except SecretNotFoundError:
-        msg = "no Bedrock API key"
-        raise AgentConfigurationError(msg) from None
+    """A new provider for every run: a new API key works without a restart (app/agent/aws.py)."""
     # Otherwise, botocore sends a request up to three times, for example after a timeout. The
     # limits and the history would only show one call. The provider has no option for this.
     os.environ["AWS_MAX_ATTEMPTS"] = "1"
-    provider = BedrockProvider(
-        api_key=key,
-        region_name=settings.bedrock_region,
-        aws_connect_timeout=settings.bedrock_connect_timeout_seconds,
-        aws_read_timeout=settings.bedrock_read_timeout_seconds,
-    )
-    return BedrockConverseModel(model_id, provider=provider)
+    return BedrockConverseModel(model_id, provider=bedrock_provider(settings))
 
 
 def check_region(settings: Settings) -> None:

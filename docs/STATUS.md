@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
+Stand: 04.12.2026 · Phase 1 · Branch `m9-operations`
 
 ## Meilensteine
 
@@ -13,8 +13,8 @@ Stand: 04.12.2026 · Phase 1 · Branch `m8-dashboard`
 | 5 | Ticket-Triage | abgenommen, echter Slack-, Jira- und Bedrock-Test bestanden, CI grün; PR #6 gemergt; Entscheiden im Chat, Markdown und Prompt: PR #7 gemergt | siehe „Nachweis Meilenstein 5“ |
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
-| 8 | Dashboard und Benchmark | umgesetzt auf `m8-dashboard`: Übersicht, Wissen, Pipelines, Live-Daten per WebSocket, Benchmark mit vier Testsätzen und Seite; Prüfungen grün; echte Läufe am 04.12.2026 mit Haiku 4.5, Nova 2 Lite und Nova Pro, der Vergleich steht im Dashboard; von dir am 04.12.2026 im Browser abgenommen | siehe „Nachweis Meilenstein 8“ |
-| 9 | Betrieb | offen | – |
+| 8 | Dashboard und Benchmark | abgenommen am 04.12.2026 mit echten Läufen (Haiku 4.5, Nova 2 Lite, Nova Pro), CI grün; PR #10 gemergt | siehe „Nachweis Meilenstein 8“ |
+| 9 | Betrieb | in Arbeit auf `m9-operations` | – |
 
 ## Nachweis Meilenstein 1
 
@@ -375,6 +375,7 @@ E2E, `dev check` und die Gegenproben auf dem Stand nach dem Review (`7dc058c`); 
 | Neue Pakete | `docker compose run --rm dev lock` | `uv.lock`: nur `websockets` 17.4 dazu; `web/package-lock.json`: nur `chart.js`, `@kurkle/color`, `react-chartjs-2`, jeweils mit Hash |
 | Uvicorn | im Container `api` | `AutoWebSocketsProtocol` vorher `None`; jetzt läuft `websockets_sansio_impl` |
 | Review des Branches | unabhängige Prüfung, nur lesend | Rechte, WebSocket-Aufbau, Migrationen und Modulgrenzen ohne Befund. Behoben, jeweils mit Test: Das Aufzeichnen des Pipeline-Status lag im zeitbegrenzten Schreibpfad, ein langsamer Pool hätte ein angelegtes Ticket als „unklar“ melden können; ein fehlgeschlagener Aufruf ließ einen Fall für die Kostengrenze mit 0 zählen; ein mit Strg+C abgebrochener Lauf galt als abgeschlossen; die Latenz enthielt das Prüfmodell; ein Lauf mit dem Testmodell konnte ohne `--yes` Bedrock-Embeddings nutzen; der Vergleich zeigte Teilläufe; das Fehlerfenster der Pipelines hing am ersten statt am letzten Fehler; die Zahl der wartenden Freigaben war auf 200 begrenzt und zählte Ausführungen mit; „nicht gefunden“ zählte als Fehler |
+| CI auf GitHub | PR #10 auf `da9a78a` (Lauf 47282749734), dann Push des Merge-Commits `24e4154` am 04.12.2026 (Lauf 47284776549) | beide grün. Lauf 47284776549: „Lint, type check, tests, images“ pass (19:03 Min.; gVisor `release-20261123.2` mit SHA-512 geprüft und als Runtime `runsc` eingetragen; 11 von 11 Contracts, mypy ohne Befund in 224 Dateien, pytest 974, Vitest 118; Selbsttest des Runners unter gVisor in allen Punkten ok, auch `ok: gVisor`; e2e 78 passed mit dem Runner unter `runsc`; Neustart-Test: `T-5107` genau einmal, Verlauf vollständig; Wissens-Test: erster Sync 3 Dokumente, zweiter 2 aktualisiert, eine Rolle ohne Recht findet nichts), „No AI attribution“ pass |
 
 ### Echte Läufe mit Bedrock (04.12.2026)
 
@@ -396,6 +397,66 @@ Nicht geprüft:
 - `wss:` unter `connect-src 'self'` in anderen Browsern als deinem (die Seiten selbst hast du bei der Abnahme gesehen)
 - die Bedienung am Handy
 
+## Nachweis Meilenstein 9
+
+**Abnahmekriterium laut Plan:** Die Wiederherstellung aus dem Backup ist getestet.
+
+**Stand 04.12.2026:**
+- Lokal und in der CI ist sie mit einem lokalen Repository bestanden.
+- Die Abnahme aus dem echten Backup auf der Storage Box folgt nach der Einrichtung des Servers (Stopp 10).
+
+Umgesetzt nach den Entscheidungen 0042 (Betrieb und Deploy), 0043 (Backup), 0044 (Härtung) und 0045 (Anmeldung bei AWS). Die Schritte für den Server stehen in `docs/OPERATIONS.md`.
+
+### Prüfungen (04.12.2026)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Wiederherstellung | Befehlsfolge in `CLAUDE.md`, eigenes Compose-Projekt | bestanden im dritten Lauf (Einzelheiten unter der Tabelle) |
+| Server-Konfiguration auf `localhost` | `compose.prod.yml`, lokal mit `runc` statt gVisor | alle Dienste gesund; HTTPS mit HSTS `max-age=31536000`; `http://` leitet mit 308 um; `/api/docs` 404; `test-logins` meldet „not available in production“ (Exit 2); `seed-test-users` fehlt; `FORWARDED_ALLOW_IPS=10.250.0.10` |
+| Härtung | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | `api`, `mocks`, `n8n` und `caddy` laufen nur lesbar, ohne Capabilities, und sind gesund; E2E 78 passed nach Schritt 3 |
+| Rollen in der Datenbank | Abfrage als Superuser | alle Schemas gehören `app_owner`; `app` hat auf `audit.case_events` nur `INSERT` und `SELECT`; `CONNECT` auf `business_agent` nur für `app_owner` und `app`, auf `n8n` nur für `n8n` |
+| AWS-Helfer | `docker compose exec -T api aws_signing_helper version` | `1.8.6` im Debian-Image, beim Bau mit SHA-256 geprüft |
+| `dev check` und E2E | `docker compose up -d --wait --build`, `docker compose run --rm dev check`, `docker compose run --rm e2e` | Exit 0 auf dem Endstand nach dem Review (`7a1f675`): ruff ohne Befund, 11 von 11 Contracts, oxlint 0/0, mypy ohne Befund (236 Dateien), pytest 1061 passed, Vitest 119 passed; E2E 79 passed |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen bestanden; `T-5101` genau einmal, Verlauf vollständig |
+| Wissens-Test | Befehlsfolge in `CLAUDE.md` | erster Abgleich 3 Dokumente, zweiter 2 aktualisiert und 1 gelöscht; eine Rolle ohne Recht findet nichts |
+| Review des Branches | unabhängige Prüfung, nur lesend, in eigener Arbeitskopie | 8 Befunde, alle behoben (Liste unter der Tabelle) |
+| Gegenproben | Fehler absichtlich eingebaut, danach mit `git checkout` zurückgesetzt | jeweils Tests rot: Limit je IP aus (9), Rechte auf `case_events` wieder breit (2), Einrichtungscode übersprungen (4), Client-Adresse in den Zeilen von uvicorn (4), keine Größengrenze für Antworten (1), offene Freigaben nach der Wiederherstellung nicht abgebrochen (1); Wiederherstellung ohne das Volume `secrets` im Backup: n8n wird nicht gesund, der Test endet mit Exit 1 |
+
+**Wiederherstellung im Einzelnen:**
+- **Backup:** ein Snapshot mit 29 Dateien; `restic check` ohne Fehler.
+- **Einspielen:** nach dem Löschen der Volumes der App. Ausgabe: „1 pending approvals cancelled, 1 approved actions to clarify“.
+- **Danach:**
+  - Der ausgeführte Vorgang hat genau ein Ticket und einen vollständigen Verlauf.
+  - Die offene Freigabe ist abgebrochen.
+  - Die genehmigte Aktion ohne Ausführung steht in der Klärung. Ein Mensch hat sie geklärt, geschrieben wurde nichts.
+  - Ein neuer Vorgang legt über n8n ein Ticket an.
+- **Frühere Läufe:**
+  - Lauf 1 scheiterte erst beim Aufräumen: Die Löschung war bei unklarer Ausführung gesperrt, wie gewollt.
+  - Lauf 2 scheiterte an der Frist der Klärung.
+  - Beides ist behoben.
+
+**Befunde aus dem Review**, alle behoben:
+- Parallele Anmeldungen kamen an der Prüfung je Adresse vorbei. Jetzt laufen höchstens 2 gleichzeitig; mit Test und Gegenprobe.
+- Ein begonnenes Setup des zweiten Faktors ließ sich nach einem neuen Einrichtungscode noch abschließen; mit Test.
+- `deploy.sh` war nicht ausführbar.
+- Über IPv6 hätte Dockers Proxy alle Clients hinter einer Adresse versteckt. Ports werden deshalb nur über IPv4 veröffentlicht, es gibt keinen AAAA-Eintrag; ungeprüft bis zum Server.
+- Caddys feste Adresse hatte keinen reservierten Bereich; jetzt mit `ip_range`.
+- DBOS wurde nach der App gesichert. Jetzt kommt DBOS zuerst, damit DBOS nach dem Einspielen höchstens hinter der App liegt.
+- Die Wiederherstellung prüfte nicht, ob die Umgebung frisch ist, und las neuere Daten vor der Migration. Jetzt gibt es Schutzprüfungen, `restore-migrate` und den Commit in der Doku.
+- Caddy hätte bei Fehlern Client-Adressen geloggt. Jetzt filtert er sie heraus, geprüft mit einem provozierten 502.
+- Dazu, aus einer Beobachtung: Die Dumps im Klartext werden nach dem Backup vom Server gelöscht.
+
+### Abweichungen von der Stufe A
+
+- **n8n-Editor:** auf dem Server nur über einen SSH-Tunnel, statt unter einer eigenen Subdomain (deine Entscheidung).
+- **Code auf dem Server:** per Git mit einem Deploy-Key (deine Entscheidung). In Stufe A stand fälschlich, nur D2 brauche einen.
+- **`develop.watch`** von `api` ist entfernt (deine Entscheidung).
+- **Server:** dein CAX21 mit arm64. Die CI baut die Images deshalb auf einem ARM-Runner.
+- **Nach einer Wiederherstellung:**
+  - Offene Freigaben werden abgebrochen (deine Entscheidung).
+  - Die Mock-Systeme sind im Backup (deine Entscheidung) und behalten auf dem Server ihre Daten (`--keep-existing`).
+- **E2E mit der Server-Konfiguration:** Die ganze Suite geht nicht, weil es dort keine Testnutzer gibt. Die CI prüft die Server-Konfiguration deshalb mit eigenen Prüfungen.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -407,10 +468,10 @@ Nicht geprüft:
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
-- M9: Betriebseinstellungen über die Oberfläche für eine Rolle `admin` (Entscheidung 0034).
+- Admin-Einstellungen (Entscheidung 0034): als eigener PR direkt nach M9 (deine Wahl S1), abweichend von 0034.
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
-- Beobachtung aus dem Review, nicht behoben (außerhalb von M6): Der Code im Image von `api` gehört dem Nutzer `app`, der Container ist nicht schreibgeschützt. Für M9 vormerken: Code root-owned, Dateisystem nur lesbar.
+- Code im Image gehört seit M9 `root`, die Container laufen nur lesbar (Entscheidung 0044).
 - Eingangsrechnungen (Entscheidung 0037): Vorgänge aus dem Postfach gehören der festen ID „Postfach des Agenten“ statt einem technischen Konto (Abweichung von der Stufe A). Ein echtes Postfach braucht eine Domain und eine IMAP-/SMTP-Pipeline. Kleinbetragsrechnungen werden wie volle geprüft. Aufbewahrungspflicht für Belege gegen die Löschung je Person vor dem Echtbetrieb klären. Der Rückbau der Migration 0012 löscht alle Rechnungsvorgänge.
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
@@ -423,8 +484,8 @@ Nicht geprüft:
 - Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.
 - n8n: Ob die weiter aktiven Module, zum Beispiel `chat-hub` und `workflow-builder`, Modelle aufrufen können, ist nicht geklärt. Aus dem Repo entfernte Workflows bleiben in n8n aktiv; nur die Jira-Workflows gehen bei leerer `JIRA_SITE_URL` offline.
 - n8n: Dass `mock-token` für andere Hosts blockiert wird, ist nicht getestet.
-- M9: getrennte DB-Rollen für `case_events` und die DBOS-Datenbank, Backup von App- und DBOS-Datenbank, Umgang mit Reservierungen, die nach dem Einspielen eines Backups fehlen, Löschung in n8n-Daten und Backups, dauerhafte AWS-Anmeldung.
-- M9: Speicherung und Löschfristen der n8n-Ausführungen, SSRF-Schutz in n8n (Standard: aus), Image-Target ohne Mocks, engere `CONNECT`-Rechte je Datenbank, Größengrenze für Connector-Antworten, HSTS, echte Domain, Geheimnisse auf dem VPS, Backups inklusive Secrets-Volume, Limit je IP bzw. progressiver Delay beim Login, Einrichtungscode für den zweiten Faktor, `FORWARDED_ALLOW_IPS` einschränken.
+- Erledigt in M9 (Entscheidungen 0043 bis 0045): getrennte DB-Rollen, Backup von App-, DBOS-, n8n- und Mock-Datenbank, Umgang mit fehlenden Reservierungen nach dem Einspielen, Anmeldung bei AWS mit IAM Roles Anywhere. Offen: Löschung in Backups wirkt erst nach 3 Monaten, vor Echtdaten rechtlich klären.
+- Erledigt in M9 (Entscheidung 0044): Löschfrist und SSRF-Schutz in n8n, Image ohne Mocks, `CONNECT` je Datenbank, Größengrenze der Connectors, HSTS, Limit je IP, Einrichtungscode, `FORWARDED_ALLOW_IPS`. Offen bis Stopp 9: Domain, Geheimnisse und gVisor auf dem Server.
 - Web-UI: Passwortänderung durch den Nutzer selbst (in M1 nur per CLI).
 - Telefon (Entscheidungen 0038, 0039):
   - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.

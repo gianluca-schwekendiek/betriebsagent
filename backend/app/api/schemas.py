@@ -27,6 +27,11 @@ class TotpCodeRequest(_Strict):
     code: str = Field(min_length=6, max_length=12)
 
 
+class TotpSetupRequest(_Strict):
+    # From python -m app.auth.cli create-user, reset-second-factor or setup-code (milestone 9).
+    setup_code: str = Field(min_length=1, max_length=128)
+
+
 class SecondFactorRequest(_Strict):
     code: str | None = Field(default=None, min_length=6, max_length=12)
     recovery_code: str | None = Field(default=None, min_length=16, max_length=32)

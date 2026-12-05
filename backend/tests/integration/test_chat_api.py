@@ -14,7 +14,7 @@ from app.auth.service import AuthService
 from app.core.db import Database
 from app.core.settings import Settings
 from tests.integration.fakes import FakeEngine, FakeModel
-from tests.integration.helpers import ORIGIN, wait_until
+from tests.integration.helpers import ORIGIN, setup_code, wait_until
 
 pytestmark = pytest.mark.anyio
 
@@ -28,10 +28,12 @@ class Person:
         self.http = http
         self.csrf: dict[str, str] = {}
 
-    async def sign_in(self, email: str) -> None:
+    async def sign_in(self, email: str, code: str) -> None:
         await self.http.post("/api/auth/login", json={"email": email, "password": PASSWORD})
         await self._refresh()
-        setup = await self.http.post("/api/auth/totp/setup", headers=self.csrf)
+        setup = await self.http.post(
+            "/api/auth/totp/setup", json={"setup_code": code}, headers=self.csrf
+        )
         code = pyotp.TOTP(setup.json()["secret"]).now()
         await self.http.post("/api/auth/totp/confirm", json={"code": code}, headers=self.csrf)
         await self._refresh()
@@ -63,7 +65,7 @@ class Chat:
         )
         self.clients.append(http)
         person = Person(http)
-        await person.sign_in(email)
+        await person.sign_in(email, await setup_code(self.service, email))
         return person
 
 

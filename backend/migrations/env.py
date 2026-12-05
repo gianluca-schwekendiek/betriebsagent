@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql.base import PGDialect
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.core.db import database_url
+from app.core.db import owner_database_url
 from app.core.settings import Settings
 from migrations.target_metadata import MODULE_SCHEMAS, TARGET_METADATA
 
@@ -48,7 +48,8 @@ def _run(connection: Connection) -> None:
 async def _run_online() -> None:
     url = config.attributes.get("sqlalchemy_url")
     if not isinstance(url, URL):
-        url = database_url(Settings())
+        # The owner of the schemas; the API's role may not change them (milestone 9).
+        url = owner_database_url(Settings())
     engine = create_async_engine(url, poolclass=pool.NullPool)
     async with engine.connect() as connection:
         await connection.run_sync(_run)

@@ -781,3 +781,40 @@ async def test_events_contain_no_content(database: Database, approvals: Approval
     events = str(await AuditService(database).list_events(info.case_id, ["support"]))
     for content in (SECRET_TEXT, "T-99", info.fingerprint, info.reason):
         assert content not in events
+
+
+# ----- after a restore ----------------------------------------------------------------
+
+
+async def test_after_a_restore_nothing_open_can_write_twice(
+    database: Database, approvals: ApprovalService
+) -> None:
+    """Decisions 0021, 0043: what happened after the backup is unknown."""
+    pending = await _create(database, approvals)
+    approved = await _approved(database, approvals)
+    executed = await _approved(database, approvals)
+    assert await approvals.execute_once(executed.id, Performer()) == "executed"
+
+    assert await approvals.settle_after_restore() == (1, 1)
+
+    decider = _decider()
+    assert (await approvals.get(pending.id, decider)).status == "cancelled"
+    assert ("approval.cancelled", "restored") in await _events(database, pending)
+    clarify = (await approvals.get(approved.id, decider)).execution
+    assert clarify is not None
+    assert (clarify.outcome, clarify.outcome_code) == ("unknown", "restored")
+    assert ("execution.unknown", "restored") in await _events(database, approved)
+    # The action is never performed: the execution exists.
+    performer = Performer()
+    assert await approvals.execute_once(approved.id, performer) == "unknown"
+    assert performer.calls == []
+    # Nothing runs any more, so a person may clarify it at once.
+    checked = ResolutionRequest(resolution="not_executed", reason="checked after the restore")
+    resolved = (await approvals.resolve(approved.id, decider, checked)).execution
+    assert resolved is not None
+    assert resolved.resolution == "not_executed"
+    done = (await approvals.get(executed.id, decider)).execution
+    assert done is not None
+    assert done.outcome == "executed"
+    # A second run finds nothing more.
+    assert await approvals.settle_after_restore() == (0, 0)
