@@ -1,5 +1,6 @@
 """Knowledge base against Postgres: sync, access filter in the query, embeddings and search."""
 
+import asyncio
 import hashlib
 import json
 import math
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.core.db import Database
 from app.core.settings import Settings
@@ -26,6 +27,7 @@ from app.knowledge.interface import (
 )
 from app.knowledge.models import Chunk, ChunkEmbedding, Document, SyncState
 from app.knowledge.service import _lock_key
+from tests.integration.helpers import wait_until
 
 pytestmark = pytest.mark.anyio
 
@@ -58,6 +60,22 @@ class WordEmbedder:
     async def embed(self, texts: Sequence[str], kind: EmbedKind) -> list[list[float]]:
         self.calls.append((len(texts), kind))
         return [self._vector(value) for value in texts]
+
+
+class GatedEmbedder(WordEmbedder):
+    """Holds every call until the test opens the gate, so two runs surely overlap."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = 0
+        self.reached = asyncio.Event()
+        self.gate = asyncio.Event()
+
+    async def embed(self, texts: Sequence[str], kind: EmbedKind) -> list[list[float]]:
+        self.entered += 1
+        self.reached.set()
+        await self.gate.wait()
+        return await super().embed(texts, kind)
 
 
 def _write(folder: Path, files: Mapping[str, str], access: Mapping[str, Any]) -> FileSource:
@@ -324,6 +342,49 @@ async def test_embeddings_are_added_once_per_model_and_used_by_the_search(
     assert await other.embed_missing() == 2
     assert await _count(database, ChunkEmbedding) == 4
     assert (await other.search("Drucker Toner", CALLER))[0].external_id == "b.md"
+
+
+async def _waiting_advisory_locks(database: Database) -> int:
+    async with database.engine.connect() as connection:
+        query = text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+        return int(await connection.scalar(query))
+
+
+async def test_only_one_run_embeds_at_a_time(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    """The background runs of all sources start together; each chunk is still embedded once.
+
+    Without the lock, the second run read the same missing chunks and paid for them again.
+    """
+    source = _write(
+        tmp_path,
+        {"a.md": "Alpha", "b.md": "Beta"},
+        {"a.md": {"public": True}, "b.md": {"public": True}},
+    )
+    embedder = GatedEmbedder()
+    first = _service(database, migrated, embedder)
+    second = _service(database, migrated, embedder)
+    await first.sync(source)
+    running = asyncio.create_task(first.embed_missing())
+    waiting: asyncio.Task[int] | None = None
+
+    async def second_run_decided() -> bool:
+        # Either the second run waits for the lock, or it reaches the embedder as well.
+        return embedder.entered > 1 or await _waiting_advisory_locks(database) > 0
+
+    try:
+        async with asyncio.timeout(10):
+            await embedder.reached.wait()
+        waiting = asyncio.create_task(second.embed_missing())
+        await wait_until(second_run_decided, seconds=10)
+        assert embedder.entered == 1, "the second run embedded the same chunks"
+    finally:
+        embedder.gate.set()
+        done = await asyncio.gather(running, *([waiting] if waiting is not None else []))
+    assert done == [2, 0]
+    assert embedder.entered == 1
+    assert await _count(database, ChunkEmbedding) == 2
 
 
 async def test_search_without_embedder_uses_full_text(

@@ -97,6 +97,10 @@ def _lock_key(source: str) -> int:
     return zlib.crc32(f"knowledge:{source}".encode())
 
 
+# One lock for all embedding runs, apart from the per-source keys (no colon after "knowledge").
+EMBEDDING_LOCK_KEY: Final = zlib.crc32(b"knowledge-embeddings")
+
+
 class KnowledgeService:
     def __init__(self, db: Database, settings: Settings, embedder: Embedder | None) -> None:
         self._db = db
@@ -262,34 +266,47 @@ class KnowledgeService:
         )
         return [(str(chunk_id), f"{heading}\n\n{content}") for chunk_id, heading, content in rows]
 
+    @contextlib.asynccontextmanager
+    async def _one_embedding_run(self) -> AsyncIterator[None]:
+        """Waits while another run embeds, in any process.
+
+        The background runs of all sources start together and would otherwise embed the same
+        chunks and pay twice. The lock belongs to the transaction, so it ends with it, also on
+        errors and cancellation.
+        """
+        async with self._db.engine.connect() as connection, connection.begin():
+            await connection.execute(select(func.pg_advisory_xact_lock(EMBEDDING_LOCK_KEY)))
+            yield
+
     async def embed_missing(self) -> int:
         """Adds embeddings of the current model where they are missing; returns their number.
 
         Also fills the index after a model change. Chunks without embeddings are still found by
-        full-text search.
+        full-text search. One run at a time; a waiting run then finds only what is left.
         """
         if self._embedder is None:
             return 0
         model, done = self._embedder.model, 0
-        while True:
-            async with self._db.transaction() as s:
-                batch = await self._missing(s, model, self._settings.knowledge_embed_batch)
-            if not batch:
-                return done
-            vectors = await self._embedder.embed([content for _, content in batch], "document")
-            if len(vectors) != len(batch):
-                raise KnowledgeError("embedder returned a wrong number of vectors")
-            async with self._db.transaction() as s:
-                statement = insert(ChunkEmbedding).values(
-                    [
-                        {"chunk_id": chunk_id, "model": model, "embedding": vector}
-                        for (chunk_id, _), vector in zip(batch, vectors, strict=True)
-                    ]
-                )
-                # The chunk may have been replaced meanwhile: then its row is gone, and the
-                # foreign key fails the whole batch. A later run tries again.
-                await s.execute(statement.on_conflict_do_nothing())
-            done += len(batch)
+        async with self._one_embedding_run():
+            while True:
+                async with self._db.transaction() as s:
+                    batch = await self._missing(s, model, self._settings.knowledge_embed_batch)
+                if not batch:
+                    return done
+                vectors = await self._embedder.embed([content for _, content in batch], "document")
+                if len(vectors) != len(batch):
+                    raise KnowledgeError("embedder returned a wrong number of vectors")
+                async with self._db.transaction() as s:
+                    statement = insert(ChunkEmbedding).values(
+                        [
+                            {"chunk_id": chunk_id, "model": model, "embedding": vector}
+                            for (chunk_id, _), vector in zip(batch, vectors, strict=True)
+                        ]
+                    )
+                    # The chunk may have been replaced meanwhile: then its row is gone, and the
+                    # foreign key fails the whole batch. A later run tries again.
+                    await s.execute(statement.on_conflict_do_nothing())
+                done += len(batch)
 
     async def chunk_count(self) -> int:
         async with self._db.transaction() as s:
