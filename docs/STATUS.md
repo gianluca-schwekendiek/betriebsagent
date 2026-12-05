@@ -447,6 +447,23 @@ Umgesetzt nach den Entscheidungen 0042 (Betrieb und Deploy), 0043 (Backup), 0044
 - Caddy hätte bei Fehlern Client-Adressen geloggt. Jetzt filtert er sie heraus, geprüft mit einem provozierten 502.
 - Dazu, aus einer Beobachtung: Die Dumps im Klartext werden nach dem Backup vom Server gelöscht.
 
+### Einrichtung des Servers (05.12.2026, Stopp 9)
+
+Hetzner CAX21 (arm64) mit Ubuntu 26.04.1 LTS, nach `docs/OPERATIONS.md`. Die Befehle ohne Geheimnisse liefen über SSH mit deinem Schlüssel im ssh-agent. Alles mit Geheimnissen hast du in deinem eigenen Fenster eingegeben: Anmeldung bei GHCR, dein Passwort, das Owner-Konto in n8n.
+
+| Schritt | Ergebnis |
+| --- | --- |
+| Zugang | Der Rebuild übernahm den später hinterlegten Schlüssel nicht; `root` erlaubt nur Schlüssel. Eingetragen über das Rettungssystem von Hetzner; zwei ältere Schlüssel von `root` entfernt (deine Wahl) |
+| `setup.sh` | Exit 0: Docker 29.10.1, Compose v5.8.1, gVisor `release-20261123.2` für aarch64 mit SHA-512 geprüft und als `runsc` eingetragen; SSH ohne Passwörter; automatische Updates; Nutzer `deploy` mit Deploy-Key |
+| DNS | Die Domain lag bei Cloudflare als Proxy; auf „DNS only“ umgestellt, nur ein A-Eintrag |
+| Erster Deploy | `./deploy 9da12a8…` Exit 0, mit deinem Ja |
+| Von außen | HTTPS mit Zertifikat von Let's Encrypt (`YE2`, bis 05.03.2027), HSTS, CSP; `/api/health/ready` 200; `/api/docs` 404; `http://` mit 308; Port 8443 zu |
+| Auf dem Server | alle Dienste gesund; Selbsttest der Sandbox **`ok: gVisor`** auf ARM; `test-logins` „not available in production“; `FORWARDED_ALLOW_IPS=10.250.0.10`; JSON-Logs ohne Client-Adressen; 1,6 GiB von 7,5 GiB belegt |
+| n8n und Nutzer | Owner-Konto in n8n über den SSH-Tunnel; dein Nutzer mit Einrichtungscode und zweitem Faktor |
+| AWS | Trust Anchor, Rolle und Profil in `eu-central-1` (zuerst in `us-east-1` angelegt und neu gemacht). Die Rolle brauchte zusätzlich Leserechte für `bedrock-check`. `bedrock-check`: alle Ziele in der EU, Abo `AVAILABLE`, ohne Modellaufruf. Der erste echte Aufruf war die Einbettung der Beispieldokumente mit Titan (etwa 4.500 Tokens) |
+
+Offen bis Stopp 10: Backup auf die Storage Box mit Timer, UptimeRobot und healthchecks.io, dann die Wiederherstellung aus dem echten Backup.
+
 ### Abweichungen von der Stufe A
 
 - **n8n-Editor:** auf dem Server nur über einen SSH-Tunnel, statt unter einer eigenen Subdomain (deine Entscheidung).
