@@ -1,5 +1,5 @@
 #!/bin/bash
-# One-time setup of the server (decision 0042), as root on a fresh Ubuntu 24.04 (amd64 or arm64):
+# One-time setup of the server (decision 0042), as root on a fresh Ubuntu 24.04 or 26.04 LTS (amd64 or arm64):
 #   bash setup.sh
 # Installs Docker from Docker's apt repository, gVisor from its checked release, automatic
 # security updates and SSH with keys only, and creates the user deploy, who runs everything
@@ -20,8 +20,8 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 . /etc/os-release
-if [ "$ID" != ubuntu ] || [ "$VERSION_ID" != 24.04 ]; then
-  echo "expected Ubuntu 24.04, found $PRETTY_NAME" >&2
+if [ "$ID" != ubuntu ] || { [ "$VERSION_ID" != 24.04 ] && [ "$VERSION_ID" != 26.04 ]; }; then
+  echo "expected Ubuntu 24.04 or 26.04 LTS, found $PRETTY_NAME" >&2
   exit 1
 fi
 export DEBIAN_FRONTEND=noninteractive

@@ -2,7 +2,7 @@
 
 Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0042 Betrieb und Deploy, 0043 Backup, 0044 Härtung, 0045 Anmeldung bei AWS.
 
-- **Server:** Hetzner CAX21 (arm64) in Falkenstein mit Ubuntu 24.04.
+- **Server:** Hetzner CAX21 (arm64) in Falkenstein mit Ubuntu 26.04 LTS; `setup.sh` nimmt auch 24.04.
 - **Backup:** Storage Box BX11 in Finnland, also an einem zweiten Ort.
 - **Platzhalter:** `<server>` ist die IPv4-Adresse des Servers, `<domain>` die Domain der Web-Oberfläche.
 - **Wo die Befehle laufen:** Befehle mit `ssh` oder `scp` laufen in PowerShell auf deinem PC. Alle anderen laufen auf dem Server, nach `ssh deploy@<server>`.
@@ -25,7 +25,7 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
 
 ## 1. Server einrichten (einmalig)
 
-1. **Hetzner Console, Server:** Den CAX21 mit **Rebuild** neu installieren, mit Ubuntu 24.04 und deinem Schlüssel `id_ed25519.pub`. Das löscht alles auf dem Server.
+1. **Hetzner Console, Server:** Den CAX21 mit **Rebuild** neu installieren, mit Ubuntu 26.04 oder 24.04 LTS und deinem Schlüssel `id_ed25519.pub`. Das löscht alles auf dem Server.
 2. **Hetzner Console, Firewalls:**
    - Eine Firewall für den Server anlegen. Eingehend erlaubt sind nur TCP 22, TCP 80, TCP 443, UDP 443 und ICMP.
    - Eine Firewall auf dem Server selbst (ufw) hilft nicht: Ports, die Docker veröffentlicht, umgehen sie ([Docker-Doku](https://docs.docker.com/engine/install/ubuntu/)).
