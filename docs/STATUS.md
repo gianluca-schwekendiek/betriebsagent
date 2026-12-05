@@ -462,6 +462,8 @@ Hetzner CAX21 (arm64) mit Ubuntu 26.04.1 LTS, nach `docs/OPERATIONS.md`. Die Bef
 | n8n und Nutzer | Owner-Konto in n8n über den SSH-Tunnel; dein Nutzer mit Einrichtungscode und zweitem Faktor |
 | AWS | Trust Anchor, Rolle und Profil in `eu-central-1` (zuerst in `us-east-1` angelegt und neu gemacht). Die Rolle brauchte zusätzlich Leserechte für `bedrock-check`. `bedrock-check`: alle Ziele in der EU, Abo `AVAILABLE`, ohne Modellaufruf. Der erste echte Aufruf war die Einbettung der Beispieldokumente mit Titan (etwa 4.500 Tokens) |
 
+| Erster echter Lauf (mit deinem Ja) | Haiku 4.5 über Roles Anywhere, von dir in der Oberfläche gestartet. Die Frage zur Rückgabe: zwei Aufrufe (757 und 945 ms; 2.376/73 und 3.033/77 Tokens), dazu die Einbettung der Frage mit Titan und `search_knowledge`; Ergebnis `answered`. Die Bitte um ein Ticket: ein Aufruf (1.520 ms; 2.381/265 Tokens), Vorschlag `create_ticket`, von dir freigegeben, über n8n im Mock-Ticketsystem angelegt (`executed`). Zusammen etwa 0,011 USD geschätzt; keine Fehler in `api` |
+
 Offen bis Stopp 10: Backup auf die Storage Box mit Timer, UptimeRobot und healthchecks.io, dann die Wiederherstellung aus dem echten Backup.
 
 ### Abweichungen von der Stufe A
