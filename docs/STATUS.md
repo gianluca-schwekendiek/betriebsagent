@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 04.12.2026 · Phase 1 · Branch `m9-operations`
+Stand: 05.12.2026 · Phase 1 · Branch `m9-server`
 
 ## Meilensteine
 
@@ -14,7 +14,7 @@ Stand: 04.12.2026 · Phase 1 · Branch `m9-operations`
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | abgenommen am 04.12.2026 mit echten Läufen (Haiku 4.5, Nova 2 Lite, Nova Pro), CI grün; PR #10 gemergt | siehe „Nachweis Meilenstein 8“ |
-| 9 | Betrieb | in Arbeit auf `m9-operations` | – |
+| 9 | Betrieb | gebaut, CI grün; PR #11 gemergt; Einrichtung des Servers und Abnahme auf `m9-server` | siehe „Nachweis Meilenstein 9“ |
 
 ## Nachweis Meilenstein 1
 
@@ -411,6 +411,7 @@ Umgesetzt nach den Entscheidungen 0042 (Betrieb und Deploy), 0043 (Backup), 0044
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
+| CI auf GitHub | PR #11 auf `10a7faa` (Lauf 47451402841), dann Push des Merge-Commits `9da12a8` am 05.12.2026 (Lauf 47481301031) | beide grün; der erste Lauf auf `f2d8914` scheiterte im neuen Wiederherstellungs-Test (`docker compose down` ohne Profile ließ den beendeten Container von `backup-dump` stehen), behoben in `10a7faa`. Lauf 47481301031: „Lint, type check, tests, images“ pass (21:31 Min.; 11 von 11 Contracts, mypy ohne Befund in 236 Dateien, pytest 1061, Vitest 119; Selbsttest des Runners `ok: gVisor`; e2e 79 passed; Neustart-Test `T-5107` genau einmal; Wissens-Test bestanden; Wiederherstellung: „4 pending approvals cancelled, 1 approved actions to clarify“, „restore verified“; Server-Konfiguration: HTTPS, HSTS, Umleitung, keine API-Doku, keine Testnutzer, `ok: gVisor`), „Server images (arm64)“ pass (1:00 Min. auf `ubuntu-26.04-arm`; `aws_signing_helper 1.8.6 (Aarch64) checked`; `api`, `mocks`, `sandbox`, `caddy` mit Tag `9da12a8…` nach GHCR geschoben), „No AI attribution“ pass |
 | Wiederherstellung | Befehlsfolge in `CLAUDE.md`, eigenes Compose-Projekt | bestanden im dritten Lauf (Einzelheiten unter der Tabelle) |
 | Server-Konfiguration auf `localhost` | `compose.prod.yml`, lokal mit `runc` statt gVisor | alle Dienste gesund; HTTPS mit HSTS `max-age=31536000`; `http://` leitet mit 308 um; `/api/docs` 404; `test-logins` meldet „not available in production“ (Exit 2); `seed-test-users` fehlt; `FORWARDED_ALLOW_IPS=10.250.0.10` |
 | Härtung | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | `api`, `mocks`, `n8n` und `caddy` laufen nur lesbar, ohne Capabilities, und sind gesund; E2E 78 passed nach Schritt 3 |
