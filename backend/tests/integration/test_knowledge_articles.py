@@ -264,7 +264,10 @@ async def test_the_page_shows_and_changes_articles_by_rights(api: Api) -> None:
     assert [(d["title"], d["editable"]) for d in listed["documents"]] == [("Eskalation", True)]
     assert listed["may_create"] is False
     assert (await accounting.get("/knowledge/documents?source=articles")).json()["documents"] == []
-    assert (await accounting.get(f"/knowledge/documents/articles/{article_id}")).status_code == 404
+    not_visible = await accounting.get(f"/knowledge/documents/articles/{article_id}")
+    assert not_visible.status_code == 404
+    # A link from a chat may lead here: the text names both reasons without saying which.
+    assert "nicht mehr verfügbar, oder dir fehlt die Berechtigung" in not_visible.json()["detail"]
 
     change = {"title": "Eskalation", "text": "Erst Support.", "expected_version": 1}
     status, edited = await post(employee, f"/articles/{article_id}", change)

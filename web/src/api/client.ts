@@ -206,6 +206,8 @@ export interface ChatSource {
   title: string
   heading: string
   source: string
+  /** For the link to the knowledge page; null in messages from before decision 0048. */
+  external_id: string | null
 }
 
 /** user: request; agent: notice, answer, proposal, result, handover or error. */

@@ -230,6 +230,10 @@ it('lists the cited knowledge sources with their labels as plain text', async ()
   expect(await screen.findByText('Vierzehn Tage [Q2].')).toBeInTheDocument()
   const source = screen.getByText(/oeffentlich\/rueckgabe-und-reklamation\.md/).closest('li')
   expect(source?.textContent).toBe(`[Q2] ${html} (oeffentlich/rueckgabe-und-reklamation.md)`)
+  expect(within(source as HTMLElement).getByRole('link')).toHaveAttribute(
+    'href',
+    '/wissen/files/oeffentlich/rueckgabe-und-reklamation.md',
+  )
   expect(document.querySelector('b')).toBeNull()
 })
 
