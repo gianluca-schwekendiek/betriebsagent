@@ -21,6 +21,7 @@ from app.auth.types import (
     AREA_FINANCE,
     AREA_SUPPORT,
     ROLE_ACCOUNTING,
+    ROLE_ADMIN,
     ROLE_EMPLOYEE,
     ROLE_MANAGEMENT,
     InvalidCredentialsError,
@@ -51,7 +52,7 @@ TEST_USERS: Final[tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...]]
     (
         "leitung@beispiel.test",
         "Testnutzer Leitung",
-        (ROLE_MANAGEMENT,),
+        (ROLE_MANAGEMENT, ROLE_ADMIN),
         (AREA_SUPPORT, AREA_FINANCE),
     ),
     ("buchhaltung@beispiel.test", "Testnutzer Buchhaltung", (ROLE_ACCOUNTING,), (AREA_FINANCE,)),
@@ -427,6 +428,29 @@ class AuthService:
             s.add_all(UserArea(user_id=user.id, area_code=a) for a in areas)
             return user.id
 
+    async def grant_role(self, email: str, role: str) -> bool:
+        """Adds a role to an existing user. False: there is no such user."""
+        async with self._db.transaction() as s:
+            if await s.scalar(select(Role.code).where(Role.code == role)) is None:
+                raise UnknownReferenceError(role)
+            user_id = await s.scalar(select(User.id).where(User.email == normalize_email(email)))
+            if user_id is None:
+                return False
+            if await s.get(UserRole, (user_id, role)) is None:
+                s.add(UserRole(user_id=user_id, role_code=role))
+            return True
+
+    async def revoke_role(self, email: str, role: str) -> bool:
+        """Removes a role; it takes effect with the next request. False: there is no such user."""
+        async with self._db.transaction() as s:
+            user_id = await s.scalar(select(User.id).where(User.email == normalize_email(email)))
+            if user_id is None:
+                return False
+            await s.execute(
+                delete(UserRole).where(UserRole.user_id == user_id, UserRole.role_code == role)
+            )
+            return True
+
     async def set_password(self, email: str, password: str) -> bool:
         password_hash = await self._hash_work(passwords.hash_password, password)
         async with self._db.transaction() as s:
@@ -468,7 +492,9 @@ class AuthService:
             try:
                 await self.create_user(email, name, password, roles, areas)
             except UserExistsError:
-                pass
+                # Test users from before a new role get it at the next start.
+                for role in roles:
+                    await self.grant_role(email, role)
             else:
                 created.append(email)
             async with self._db.transaction() as s:

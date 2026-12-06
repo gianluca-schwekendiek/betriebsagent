@@ -10,6 +10,8 @@ Stage = Literal["totp_required", "totp_setup_required", "authenticated"]
 ROLE_EMPLOYEE = "employee"
 ROLE_ACCOUNTING = "accounting"
 ROLE_MANAGEMENT = "management"
+# Changes the operating settings (decisions 0034, 0046); given only by the CLI.
+ROLE_ADMIN = "admin"
 AREA_SUPPORT = "support"
 AREA_FINANCE = "finance"
 
