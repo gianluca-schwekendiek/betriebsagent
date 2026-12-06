@@ -660,6 +660,15 @@ Umgesetzt auf dem Branch `models-frankfurt`. Stufe A am 06.12.2026 per Dialog: R
 
 **PR #27** gemergt als `8c63d21` nach grünem Push-Lauf 47699231812; der Lauf auf `main` (47701472835) war grün, mit übersprungenem Testjob. Deploy von `8c63d21` mit deinem Ja. Danach waren alle Dienste gesund, `/api/health/ready` antwortete 200, `bedrock-check` meldete „all destinations are in the EU“, und das Log von `api` zeigte keinen Fehler.
 
+## Nachweis Tempo-Grenze im Benchmark (Entscheidung 0041)
+
+Umgesetzt auf dem Branch `benchmark-pace`. Stufe A am 06.12.2026 per Dialog, Variante V1: `--max-tokens-per-minute N` mit gleitendem Fenster aus den gemessenen Tokens.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Betroffene Tests | `pytest` für `test_benchmark_pace.py`, `test_benchmark_sets.py`, `test_benchmark_runs.py` (gegen Postgres) | 40 passed. Ein Fall wartet nur, wenn die Minute keinen Platz mehr hat, bis der älteste Fall herausfällt. Ein Fall über dem Budget läuft, sobald das Fenster leer ist. Im Lauf gegen Postgres wartet der Runner vor drei von vier Fällen je 60 Sekunden (falsche Uhr), die Latenz jedes Falls bleibt unter 50 ms trotz echter Pause. Die CLI lehnt `0`, `-5`, `1.5` und Text ab und nennt die Grenze in der Schätzung |
+| Lint, Contracts, Typprüfung | ruff, `lint-imports`, mypy | ohne Befund, 13 von 13 Contracts |
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
