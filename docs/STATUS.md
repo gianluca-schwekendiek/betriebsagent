@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `frontend-lists`
+Stand: 06.12.2026 · Phase 1 · Branch `frontend-chat`
 
 ## Meilensteine
 
@@ -580,6 +580,14 @@ Freigaben, Vorgänge und Rechnungen als Karten mit Status-Badge; Hinweistexte ge
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
 | Web | `docker compose run --rm dev web-test`, Lint, Typprüfung | Vitest 134 passed; neu: aus der Liste entscheiden erst nach dem Aufklappen, mit Fingerabdruck |
+
+## Nachweis Frontend PR 3: Chat (Entscheidung 0051)
+
+Zweispaltig: links „+ Chat“, die Chats mit Markierung des offenen und Slack als kleines Feld; rechts der Verlauf mit Sprechblasen in fester Höhe. Er scrollt, die neueste Nachricht steht unten, ältere blenden unter der Kopfzeile aus. Jede Nachricht zeigt Datum und Uhrzeit; die Eingabe steht unten fest.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web | `vitest run src/pages/ChatPage.test.tsx`, Lint, Typprüfung | 19 passed; neu: Liste neben dem offenen Chat, dieser markiert, „Neuer Chat“ führt zu `/chat` |
 
 ## Offene Punkte
 
