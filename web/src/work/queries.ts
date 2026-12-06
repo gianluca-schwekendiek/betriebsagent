@@ -101,6 +101,25 @@ export function useTicketOptions() {
   return useQuery({ queryKey: [...WORK_KEY, 'ticket-options'], queryFn: api.ticketOptions, staleTime: 0, gcTime: 0 })
 }
 
+/** The knowledge the person may read (decision 0047); loaded on demand, not polled, so typing stays calm. */
+export function useKnowledgeDocuments(query: string, source: string) {
+  return useQuery({
+    queryKey: [...WORK_KEY, 'knowledge-documents', query, source],
+    queryFn: () => api.knowledgeDocuments(query, source),
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+export function useKnowledgeDocument(source: string, externalId: string) {
+  return useQuery({
+    queryKey: [...WORK_KEY, 'knowledge-document', source, externalId],
+    queryFn: () => api.knowledgeDocument(source, externalId),
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
 /** Operating settings and their history, only for admins; loaded when the page opens, not polled. */
 export function useConfig() {
   return useQuery({ queryKey: [...WORK_KEY, 'config'], queryFn: api.config, staleTime: 0, gcTime: 0 })

@@ -12,18 +12,25 @@ from datetime import datetime
 from typing import Final
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import bindparam, delete, func, select, text
+from sqlalchemy import ColumnElement, and_, bindparam, delete, func, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.types import Boolean, Float, Integer, String
 
+from app.auth.interface import AREA_FINANCE, AREA_SUPPORT, ROLE_MANAGEMENT
 from app.core.db import Database
 from app.core.settings import Settings
+from app.knowledge.articles import overlaps, visible_to
 from app.knowledge.chunking import split_sections
 from app.knowledge.models import Chunk, ChunkEmbedding, Document, SyncState
 from app.knowledge.types import (
+    AccessTags,
+    DocumentSection,
+    DocumentSummary,
+    DocumentView,
     Embedder,
     KnowledgeError,
+    KnowledgeOverview,
     KnowledgeSource,
     Reader,
     SearchHit,
@@ -99,6 +106,16 @@ def _lock_key(source: str) -> int:
 
 # One lock for all embedding runs, apart from the per-source keys (no colon after "knowledge").
 EMBEDDING_LOCK_KEY: Final = zlib.crc32(b"knowledge-embeddings")
+
+
+def _summary(row: Document) -> DocumentSummary:
+    return DocumentSummary(
+        source=row.source,
+        external_id=row.external_id,
+        title=row.title,
+        access=AccessTags(public=row.public, roles=tuple(row.roles), areas=tuple(row.areas)),
+        synced_at=row.synced_at,
+    )
 
 
 class KnowledgeService:
@@ -249,6 +266,92 @@ class KnowledgeService:
                 )
                 for state, count in rows
             ]
+
+    async def refresh(self, source: KnowledgeSource, external_id: str) -> None:
+        """Indexes one document at once, for example a saved article (decision 0047).
+
+        Waits for a running sync of the source. Full-text search finds the new text right away;
+        the next run of the source adds its vectors, so no model is called here.
+        """
+        async with self._db.engine.connect() as connection, connection.begin():
+            await connection.execute(select(func.pg_advisory_xact_lock(_lock_key(source.name))))
+            document = await source.fetch(external_id)
+            if document is None:
+                await self._remove(source.name, [external_id])
+            else:
+                await self._replace(source.name, document)
+
+    # ----- the knowledge page (decision 0047): the rights filter is part of every query ---
+
+    def _visible(self, reader: Reader) -> ColumnElement[bool]:
+        return visible_to(reader, Document.public, Document.roles, Document.areas)
+
+    async def documents(
+        self, reader: Reader, *, query: str = "", source: str | None = None, limit: int = 500
+    ) -> list[DocumentSummary]:
+        """Documents the reader may see, by source and title. `query` matches the title or
+        the words of the text."""
+        statement = select(Document).where(self._visible(reader))
+        if source is not None:
+            statement = statement.where(Document.source == source)
+        if query.strip():
+            words = func.plainto_tsquery("german", query)
+            in_text = (
+                select(Chunk.id)
+                .where(Chunk.document_id == Document.id, Chunk.search.op("@@")(words))
+                .exists()
+            )
+            in_title = func.strpos(func.lower(Document.title), query.strip().lower()) > 0
+            statement = statement.where(or_(in_title, in_text))
+        async with self._db.transaction() as s:
+            rows = await s.scalars(statement.order_by(Document.source, Document.title).limit(limit))
+            return [_summary(row) for row in rows]
+
+    async def document(self, reader: Reader, source: str, external_id: str) -> DocumentView | None:
+        """A document with its indexed sections; None if missing or not visible."""
+        async with self._db.transaction() as s:
+            row = await s.scalar(
+                select(Document).where(
+                    Document.source == source,
+                    Document.external_id == external_id,
+                    self._visible(reader),
+                )
+            )
+            if row is None:
+                return None
+            chunks = await s.scalars(
+                select(Chunk).where(Chunk.document_id == row.id).order_by(Chunk.position)
+            )
+            sections = tuple(DocumentSection(heading=c.heading, content=c.content) for c in chunks)
+            return DocumentView(summary=_summary(row), sections=sections)
+
+    async def overview(self, reader: Reader) -> KnowledgeOverview:
+        not_public = Document.public.is_(False)
+
+        def count(condition: ColumnElement[bool]) -> ColumnElement[int]:
+            return func.count().filter(condition)
+
+        async with self._db.transaction() as s:
+            row = (
+                await s.execute(
+                    select(
+                        count(Document.public.is_(True)),
+                        count(and_(not_public, overlaps(Document.areas, [AREA_SUPPORT]))),
+                        count(and_(not_public, overlaps(Document.areas, [AREA_FINANCE]))),
+                        count(
+                            and_(
+                                not_public,
+                                overlaps(Document.roles, [ROLE_MANAGEMENT]),
+                                func.cardinality(Document.roles) == 1,
+                            )
+                        ),
+                        func.count(),
+                    ).where(self._visible(reader))
+                )
+            ).one()
+            return KnowledgeOverview(
+                public=row[0], support=row[1], finance=row[2], management_only=row[3], total=row[4]
+            )
 
     # ----- embeddings ---------------------------------------------------------------
 

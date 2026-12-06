@@ -1,5 +1,6 @@
 """Data types of the knowledge module (re-exported by app.knowledge.interface)."""
 
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -115,3 +116,103 @@ class SourceStatus:
     updated: int | None
     deleted: int | None
     failed: int | None
+
+
+# ----- documents and articles for the knowledge page (decision 0047) -----------------------
+
+ArticleAction = Literal["create", "edit", "access", "revert", "archive"]
+
+
+class ArticleError(Exception):
+    """Base class of the errors of articles."""
+
+
+class ArticleNotFoundError(ArticleError):
+    """No such article, archived, or not visible to the person: deliberately the same."""
+
+
+class ArticleForbiddenError(ArticleError):
+    """The person sees the article but may not make this change."""
+
+
+class ArticleConflictError(ArticleError):
+    """Someone saved the article since the page showed it."""
+
+
+class InvalidArticleError(ArticleError):
+    """Title, text or rights break a rule. The message is for the person."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Editor:
+    """The person who changes an article, with the rights read for this request."""
+
+    user_id: uuid.UUID
+    roles: tuple[str, ...]
+    areas: tuple[str, ...]
+
+    @property
+    def reader(self) -> Reader:
+        return Reader(roles=self.roles, areas=self.areas)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentSummary:
+    """A document of any source as the list shows it, without its text."""
+
+    source: str
+    external_id: str
+    title: str
+    access: AccessTags
+    synced_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentSection:
+    heading: str
+    content: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentView:
+    """A document with its indexed text, in the order of its sections."""
+
+    summary: DocumentSummary
+    sections: tuple[DocumentSection, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KnowledgeOverview:
+    """Documents the reader sees, counted by who may read them; one may count in several."""
+
+    public: int
+    support: int
+    finance: int
+    management_only: int
+    total: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArticleInfo:
+    """The current state of an article."""
+
+    id: uuid.UUID
+    title: str
+    text: str
+    access: AccessTags
+    version: int
+    updated_by: uuid.UUID
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArticleChange:
+    """One saved state of an article, for the history and for going back to it."""
+
+    version: int
+    action: ArticleAction
+    title: str
+    text: str
+    access: AccessTags
+    changed_by: uuid.UUID
+    changed_at: datetime

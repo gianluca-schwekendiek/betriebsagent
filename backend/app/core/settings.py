@@ -131,6 +131,9 @@ class Settings(BaseSettings):
     knowledge_sync_enabled: bool = True
     knowledge_sync_minutes_files: float = 5.0
     knowledge_sync_minutes_tickets: float = 5.0
+    # Articles are indexed right after saving (decision 0047); the run adds their vectors.
+    knowledge_sync_minutes_articles: float = 5.0
+    knowledge_article_max_chars: int = 50_000
     knowledge_max_file_bytes: int = 5_000_000
     knowledge_chunk_chars: int = 1_200
     knowledge_embed_batch: int = 16

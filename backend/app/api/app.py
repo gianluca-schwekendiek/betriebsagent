@@ -28,6 +28,7 @@ from app.api.routes import config as config_routes
 from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
+from app.api.routes import knowledge as knowledge_routes
 from app.api.routes import live as live_routes
 from app.api.routes import phone as phone_routes
 from app.api.routes import work as work_routes
@@ -51,8 +52,10 @@ from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import CurrentSettings, SecretNotFoundError, Settings, get_settings
 from app.knowledge.interface import (
+    ArticleRecords,
     KnowledgeRuntime,
     KnowledgeService,
+    article_source,
     file_source,
     ticket_source,
 )
@@ -150,6 +153,7 @@ _ROUTERS: Final = (
     (invoice_routes.router, "/api"),
     (phone_routes.router, "/api/phone"),
     (dashboard_routes.router, "/api"),
+    (knowledge_routes.router, "/api"),
     (live_routes.router, "/api"),
     (benchmark_routes.router, "/api/benchmark"),
 )
@@ -192,11 +196,13 @@ def create_app(
         approvals = ApprovalService(db, cfg, current_settings)
         embedder = create_embedder(cfg)
         knowledge_service = KnowledgeService(db, cfg, embedder)
+        articles = article_source(db)
         knowledge = KnowledgeRuntime(
             knowledge_service,
             [
                 (file_source(cfg), cfg.knowledge_sync_minutes_files),
                 (ticket_source(cfg), cfg.knowledge_sync_minutes_tickets),
+                (articles, cfg.knowledge_sync_minutes_articles),
             ]
             if cfg.knowledge_sync_enabled
             else [],
@@ -245,6 +251,8 @@ def create_app(
             approvals=approvals,
             workflows=workflows,
             knowledge=knowledge_service,
+            articles=ArticleRecords(db, cfg),
+            article_source=articles,
             benchmark=BenchmarkStore(db),
             privacy=privacy_service,
             conversations=chat.conversations,

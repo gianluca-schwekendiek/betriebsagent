@@ -407,6 +407,58 @@ export interface BenchmarkRunDetail extends BenchmarkRun {
   results: BenchmarkResult[]
 }
 
+/** Who may read a document: everyone if public, otherwise a role and an area must match (decision 0047). */
+export interface AccessTags {
+  public: boolean
+  roles: string[]
+  areas: string[]
+}
+
+export interface KnowledgeDocument {
+  source: string
+  external_id: string
+  title: string
+  access: AccessTags
+  synced_at: string
+  /** Only articles can be changed, and only by those decision 0047 allows. */
+  editable: boolean
+}
+
+export interface KnowledgeList {
+  overview: { public: number; support: number; finance: number; management_only: number; total: number }
+  documents: KnowledgeDocument[]
+  may_create: boolean
+}
+
+export interface ArticleChange {
+  version: number
+  action: string
+  title: string
+  text: string
+  access: AccessTags
+  changed_at: string
+  changed_by_name: string | null
+}
+
+export interface Article {
+  id: string
+  title: string
+  text: string
+  access: AccessTags
+  version: number
+  updated_at: string
+  updated_by_name: string | null
+  may_edit_text: boolean
+  may_manage: boolean
+  history: ArticleChange[]
+}
+
+export interface KnowledgeDocumentDetail {
+  document: KnowledgeDocument
+  sections: { heading: string; content: string }[]
+  article: Article | null
+}
+
 /** One operating value as text, as in `.env` (decisions 0034, 0046). */
 export interface ConfigEntry {
   key: string
@@ -518,6 +570,40 @@ export const api = {
   benchmarkRun: (id: string) => request<BenchmarkRunDetail>(`/api/benchmark/runs/${encodeURIComponent(id)}`),
   slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
   slackUnlink: () => request<SlackLink>('/api/slack/unlink', 'POST'),
+  knowledgeDocuments: (query: string, source: string) => {
+    const params = new URLSearchParams()
+    if (query !== '') params.set('q', query)
+    if (source !== '') params.set('source', source)
+    const search = params.toString()
+    return request<KnowledgeList>(`/api/knowledge/documents${search === '' ? '' : `?${search}`}`)
+  },
+  /** File IDs contain folders: each part is encoded on its own. */
+  knowledgeDocument: (source: string, externalId: string) =>
+    request<KnowledgeDocumentDetail>(
+      `/api/knowledge/documents/${encodeURIComponent(source)}/${externalId.split('/').map(encodeURIComponent).join('/')}`,
+    ),
+  createArticle: (input: { title: string; text: string } & AccessTags) =>
+    request<Article>('/api/knowledge/articles', 'POST', input),
+  editArticle: (id: string, title: string, text: string, expectedVersion: number) =>
+    request<Article>(`/api/knowledge/articles/${encodeURIComponent(id)}`, 'POST', {
+      title,
+      text,
+      expected_version: expectedVersion,
+    }),
+  changeArticleAccess: (id: string, access: AccessTags, expectedVersion: number) =>
+    request<Article>(`/api/knowledge/articles/${encodeURIComponent(id)}/access`, 'POST', {
+      ...access,
+      expected_version: expectedVersion,
+    }),
+  revertArticle: (id: string, version: number, expectedVersion: number) =>
+    request<Article>(`/api/knowledge/articles/${encodeURIComponent(id)}/revert`, 'POST', {
+      version,
+      expected_version: expectedVersion,
+    }),
+  archiveArticle: (id: string, expectedVersion: number) =>
+    request<undefined>(`/api/knowledge/articles/${encodeURIComponent(id)}/archive`, 'POST', {
+      expected_version: expectedVersion,
+    }),
   config: () => request<ConfigPage>('/api/config'),
   configHistory: () => request<ConfigChange[]>('/api/config/history'),
   /** `expected` is the value the page showed; another one means someone changed it meanwhile. */

@@ -7,16 +7,40 @@ embedder comes from the agent module and is passed in by the API.
 from contextlib import AbstractAsyncContextManager
 
 from app.connectors.interface import SystemReader, open_reader
+from app.core.db import Database
 from app.core.settings import Settings
+from app.knowledge.articles import (
+    ACCESS_AREAS,
+    ACCESS_ROLES,
+    ARTICLE_SOURCE,
+    ArticleRecords,
+    ArticleSource,
+    article_changes_by,
+    checked_access,
+    may_edit_text,
+    may_manage,
+)
 from app.knowledge.files import ACCESS_FILE, FileSource
 from app.knowledge.service import KnowledgeRuntime, KnowledgeService
 from app.knowledge.tickets import TICKET_ACCESS, TicketSource
 from app.knowledge.types import (
     AccessTags,
+    ArticleChange,
+    ArticleConflictError,
+    ArticleError,
+    ArticleForbiddenError,
+    ArticleInfo,
+    ArticleNotFoundError,
     Changes,
+    DocumentSection,
+    DocumentSummary,
+    DocumentView,
+    Editor,
     Embedder,
     EmbedKind,
+    InvalidArticleError,
     KnowledgeError,
+    KnowledgeOverview,
     KnowledgeSource,
     Reader,
     SearchHit,
@@ -39,15 +63,37 @@ def ticket_source(settings: Settings) -> TicketSource:
     return TicketSource(reader)
 
 
+def article_source(db: Database) -> ArticleSource:
+    """Articles written in the interface (decision 0047)."""
+    return ArticleSource(db)
+
+
 __all__ = [
+    "ACCESS_AREAS",
     "ACCESS_FILE",
+    "ACCESS_ROLES",
+    "ARTICLE_SOURCE",
     "TICKET_ACCESS",
     "AccessTags",
+    "ArticleChange",
+    "ArticleConflictError",
+    "ArticleError",
+    "ArticleForbiddenError",
+    "ArticleInfo",
+    "ArticleNotFoundError",
+    "ArticleRecords",
+    "ArticleSource",
     "Changes",
+    "DocumentSection",
+    "DocumentSummary",
+    "DocumentView",
+    "Editor",
     "EmbedKind",
     "Embedder",
     "FileSource",
+    "InvalidArticleError",
     "KnowledgeError",
+    "KnowledgeOverview",
     "KnowledgeRuntime",
     "KnowledgeService",
     "KnowledgeSource",
@@ -57,6 +103,11 @@ __all__ = [
     "SourceStatus",
     "SyncReport",
     "TicketSource",
+    "article_changes_by",
+    "article_source",
+    "checked_access",
     "file_source",
+    "may_edit_text",
+    "may_manage",
     "ticket_source",
 ]

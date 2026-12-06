@@ -111,3 +111,62 @@ class SyncState(KnowledgeBase):
     last_updated: Mapped[int | None] = mapped_column(Integer)
     last_deleted: Mapped[int | None] = mapped_column(Integer)
     last_failed: Mapped[int | None] = mapped_column(Integer)
+
+
+class Article(KnowledgeBase):
+    """An article written in the interface (decision 0047): the current state.
+
+    The source `articles` indexes it like a file. Articles are archived, never deleted, so their
+    history stays.
+    """
+
+    __tablename__ = "articles"
+    __table_args__ = (
+        CheckConstraint(
+            "public OR (cardinality(roles) > 0 AND cardinality(areas) > 0)", name="access"
+        ),
+        CheckConstraint("version >= 1", name="version"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(300))
+    text: Mapped[str] = mapped_column(Text)
+    public: Mapped[bool] = mapped_column(Boolean)
+    roles: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    areas: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    version: Mapped[int] = mapped_column(Integer)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    updated_by: Mapped[uuid.UUID]
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ArticleVersion(KnowledgeBase):
+    """Every saved state of an article. Only appended: the runtime role may not change rows.
+
+    `changed_by` stays after the person is deleted, like decisions on approvals (0024).
+    """
+
+    __tablename__ = "article_versions"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('create', 'edit', 'access', 'revert', 'archive')", name="action"
+        ),
+    )
+
+    article_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("knowledge.articles.id"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(300))
+    text: Mapped[str] = mapped_column(Text)
+    public: Mapped[bool] = mapped_column(Boolean)
+    roles: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    areas: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    archived: Mapped[bool] = mapped_column(Boolean)
+    changed_by: Mapped[uuid.UUID] = mapped_column(index=True)
+    changed_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

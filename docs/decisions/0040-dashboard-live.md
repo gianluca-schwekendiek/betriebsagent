@@ -1,6 +1,6 @@
 # 0040 Dashboard und Live-Daten
 
-Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · ergänzt 0026
+Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · ergänzt 0026 · erweitert durch 0047 (Wissen für alle, der Abgleich bleibt bei der Leitung)
 
 **Kontext:** Der Plan verlangt für Phase 1 die Ansichten Übersicht, Freigabe-Queue, Verlauf je Vorgang, Pipelines, Wissen und Benchmark. Die Live-Daten sollen ab M8 per WebSocket aus `audit` kommen. Bis dahin laden die Seiten alle 5 s neu (0026). Vor M8 gab es Freigaben und Verlauf. Für Pipelines gab es keine Daten; den Bericht jedes Wissens-Abgleichs hat der Code verworfen.
 

@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `retention-history`
+Stand: 06.12.2026 · Phase 1 · Branch `knowledge-articles`
 
 ## Meilensteine
 
@@ -511,6 +511,22 @@ Umgesetzt nach den Entscheidungen 0034 und 0046 auf dem Branch `s1-admin-setting
 
 **PR #14** gemergt als `7c7bd05`. CI auf `main` (Lauf 47601674634) grün: „Lint, type check, tests, images“ (18:03 Min.), „Server images (arm64)“ (1:00 Min.), „No AI attribution“. Deploy von `7c7bd05` am 06.12.2026 durch dich, danach `grant-role --role admin` für deinen Nutzer. Auf dem Server geprüft: Migrationsstand `0019_config`, Schema `config` mit 2 Tabellen, ein Nutzer mit `admin`, alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
 
+## Nachweis Wissensseite (Entscheidung 0047)
+
+Umgesetzt auf dem Branch `knowledge-articles`. Stufe A am 06.12.2026 freigegeben (K1, E2, 3a, 4a). Danach von dir bestätigt: Anlegen und Archivieren nur durch die Leitung; Rechte, die einen selbst aussperren, werden abgelehnt. Über Nacht durfte ich über den Stopp nach der API hinaus weitermachen, bis vor den Push.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| `dev check` | `docker compose run --rm dev check` | Exit 0 am 06.12.2026: ruff ohne Befund, 12 von 12 Contracts, mypy ohne Befund in 253 Dateien, pytest 1119 passed, Vitest 131 passed |
+| E2E über Caddy | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0: 82 passed. Neu: Die Leitung legt einen Support-Artikel an, ein Mitarbeiter sieht und ändert ihn, die Buchhaltung bekommt 404. Die Suche findet den neuen Text sofort, nur mit den Rechten des Bereichs; der alte Text ist weg. Danach archiviert die Leitung ihn |
+| Rechte in der Abfrage | `test_knowledge_articles.py` | Liste, Ansicht und Übersicht filtern in SQL. Anrufer sehen nur Öffentliches. Fremdes gibt 404, Fehlendes auch |
+| Bearbeiten nach E2 | `test_knowledge_articles.py` (Unit und Integration) | Der Bereich ändert den Text, öffentliche Artikel und Rechte nur die Leitung; die Rolle `admin` allein ändert nichts. 409 bei veralteter Version, 422 bei ungültigen Werten und Selbst-Aussperren |
+| Verlauf | `test_knowledge_articles.py` | Jeder Stand bleibt; „Zurück zu Version n“ legt eine neue Version an. Für die API nur anfügbar (`permission denied`). Der Export je Person enthält die gespeicherten Stände |
+
+**Abweichung von der Stufe A:** Die Funktion `ArticleRecords.revert` setzt nur Titel und Text zurück, nicht die Rechte. Das entspricht 0047 („legt den Text dieser Version als neue Version an“), stand in der Stufe A aber nicht ausdrücklich.
+
+**Beobachtung beim Testen, behoben ohne Codeänderung:** Ein Lauf von `pytest` ohne vorheriges `uv sync` fand `websockets` im venv des Dev-Containers nicht (der Crash-Test startet uvicorn). `dev check` synchronisiert selbst und lief grün.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -523,8 +539,12 @@ Umgesetzt nach den Entscheidungen 0034 und 0046 auf dem Branch `s1-admin-setting
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - Beobachtung vom 06.12.2026, nicht untersucht: Bei jedem Schreibaufruf an die Mock-Systeme (`mock-tickets`, `mock-accounting`, `mock-mail`) loggt `api` etwa 50 ms vor dem 200 ein `400 Bad Request` von n8n, lokal wie auf dem Server. Der Connector loggt dabei nur eine Schreibaktion, und der Mock bekommt nur ein `POST`. Ursache ungeprüft.
+- Wissensseite (Entscheidung 0047): siehe „Nachweis Wissensseite“.
+  - Offen: eine Löschfrist für Artikel und ihren Verlauf; sie können Personendaten enthalten (Phase 1 nur Testdaten).
+  - Offen: Bearbeiteter Text geht in die Antworten des Agenten. Eingeschleuste Anweisungen bleiben ein Restrisiko wie bei Dateien.
+  - Offen: Quellenangaben in Chat und Vorgängen verlinken noch nicht auf die Wissensseite.
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
-  - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“.
+  - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“. PR #15 gemergt als `6550f08`. CI auf `main` (Lauf 47610139510) grün: „Lint, type check, tests, images“ (21:21 Min.), „Server images (arm64)“ (1:05 Min.), „No AI attribution“. Deploy durch dich; auf dem Server geprüft: alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
   - Offen: eine Löschfrist für den Verlauf der Einstellungen. Die Zuständigen darin sind Namen und IDs von Personen.
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
