@@ -1,6 +1,6 @@
 # 0046 Betriebseinstellungen: Umsetzung
 
-Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 (S1) · ergänzt 0034
+Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 (S1) · ergänzt 0034 · Löschfrist des Verlaufs durch 0049
 
 **Kontext:** 0034 legt fest, dass ein Admin Betriebswerte in der Oberfläche ändern kann, mit Verlauf und ohne Neustart. Offen waren das Modul, die Vergabe der Rolle, der Schutz der E2E-Tests und die Löschung je Person. Die Stufe A hast du am 05.12.2026 freigegeben (Variante V1, Name `config`, dazu die Änderung bestehender Funktionen).
 

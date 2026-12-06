@@ -1,6 +1,6 @@
 # 0024 Verlauf, Löschfristen, Auskunft und Löschung
 
-Datum: 30.11.2026 · Status: angenommen · Meilenstein 3
+Datum: 30.11.2026 · Status: angenommen · Meilenstein 3 · weitere Löschfristen durch 0049
 
 **Kontext:** Der Verlauf darf nur ergänzt werden, personenbezogene Daten müssen aber löschbar sein. Export und Löschung betreffen Daten aus mehreren Modulen.
 

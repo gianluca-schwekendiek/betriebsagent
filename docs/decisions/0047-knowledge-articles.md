@@ -1,6 +1,6 @@
 # 0047 Wissen für alle sichtbar und bearbeitbar
 
-Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0029 und 0040 · erweitert durch 0048 (Quellen-Links, Härtung)
+Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0029 und 0040 · erweitert durch 0048 (Quellen-Links, Härtung) und 0049 (Löschfrist)
 
 **Kontext:**
 - Den Inhalt des Wissens sieht heute niemand. Die Seite „Wissen“ zeigt nur der Leitung den Stand des Abgleichs (0040); Inhalte gelangen nur in die Antworten des Agenten.

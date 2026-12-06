@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `fix-acceptance-lookup`
+Stand: 06.12.2026 · Phase 1 · Branch `retention-knowledge-config`
 
 ## Meilensteine
 
@@ -548,6 +548,19 @@ Umgesetzt auf dem Branch `knowledge-followups`. Stufe A am 06.12.2026 freigegebe
 
 Behoben auf dem Branch `fix-acceptance-lookup` (deine Wahl): Beide Tests finden den Vorgang über den Betreff des Ticketvorschlags in seiner Freigabe; alle Prüfungen bleiben gleich. Lokal: Neustart-Test mit allen vier Phasen passed, Wiederherstellungs-Test Exit 0. Gemergt wird künftig erst nach dem Push-Lauf.
 
+## Nachweis Löschfristen und CI (Entscheidungen 0049, 0050)
+
+Umgesetzt auf dem Branch `retention-knowledge-config`, in der Nacht vom 06.12.2026 ohne Zwischenstopp (deine Freigabe vor dem Schlafen). Stufe A per Dialog gewählt: Löschen über Funktionen des Schema-Eigentümers (D2), eigene Fristen je Datenart, A2, B1, Seite Einstellungen und Befehl, Mindestfrist ein Tag; CI: kein zweiter Testlauf nach dem Merge.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Betroffene Integrationstests | `pytest` für `test_privacy.py`, `test_database_roles.py`, `test_config.py`, `test_migrations.py`, `test_knowledge_articles.py` | 76 passed. Der Löschlauf entfernt alte Stände und den abgelaufenen archivierten Artikel, behält den aktuellen Stand jedes Artikels und junge Einträge; `retention_runs` zählt 6 Stände und 1 Eintrag. Die Funktionen gehören `app_owner`, laufen mit `SECURITY DEFINER` und festem `search_path`, nur `app` darf sie ausführen, eine Frist unter einem Tag lehnen sie ab. Migration auf und ab passt zu den Modellen |
+| Web | `docker compose run --rm dev web-test`, Lint, Typprüfung | Vitest 133 passed; die beiden neuen Fristen haben wie die alte keinen Knopf zum Zurücksetzen |
+| Lint, Contracts, Typprüfung | ruff, `lint-imports`, mypy | ohne Befund, 12 von 12 Contracts |
+| CI-Logik | Tree-Vergleich und Abfrage an echten Merges | Für PR #16, #17 und #18 hat der Merge-Commit genau die Dateien des Branch-Commits; für PR #18 findet die Abfrage den grünen Push-Lauf, für PR #17 (roter Push-Lauf) keinen |
+
+Die vollständige Prüfung läuft im Push-Lauf der CI; lokal liefen nur die betroffenen Tests (deine Vorgabe: nichts doppelt testen).
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -562,13 +575,13 @@ Behoben auf dem Branch `fix-acceptance-lookup` (deine Wahl): Beide Tests finden 
 - Geklärt am 06.12.2026: Die `400 Bad Request` von n8n kurz vor jedem Schreibaufruf an die Mock-Systeme ist die Bereitschaftsprüfung des Connectors (`N8nWriter.is_ready`, Entscheidungen 0021 und 0025). Sie sendet eine leere Anfrage, die n8n ohne Aufruf des Fremdsystems ablehnt; die Zeile schreibt der Logger `httpx2`. Keine Folgen für Audit, Dashboard oder Kosten. Auf deine Wahl (V0) nur in `pipelines/README.md` beschrieben, kein Code geändert.
 - Beobachtung vom 06.12.2026, nicht untersucht: `connectors.pipeline_status` zählte in 24 Stunden 2 Lesefehler bei `mock-mail/read` und einen bei `mock-tickets/read` (`pipeline_error`).
 - Wissensseite (Entscheidung 0047): siehe „Nachweis Wissensseite“.
-  - Offen: eine Löschfrist für Artikel und ihren Verlauf; sie können Personendaten enthalten (Phase 1 nur Testdaten).
+  - Erledigt (Entscheidung 0049): eigene Löschfrist für alte Artikelstände und archivierte Artikel, anfangs aus.
   - Gesenkt (Entscheidung 0048): eingeschleuste Anweisungen. Unsichtbare Zeichen werden abgelehnt oder entfernt, jeder Treffer nennt seine Herkunft, der Benchmark prüft präparierte Dokumente. Sichtbarer Text, der wie eine Anweisung klingt, bleibt ein Restrisiko. Ein Lauf mit Bedrock für die drei neuen Fragen folgt nur nach deiner Freigabe.
   - Erledigt (Entscheidung 0048): Quellenangaben in Web-Chat, Vorgängen und Slack verlinken auf die Wissensseite; ältere Chat-Nachrichten bleiben ohne Link.
   - Erledigt (Entscheidung 0048): Vorgänge aus dem Testformular zeigten dem ganzen Bereich Antworten, die mit den Rechten der fragenden Person entstanden. Jetzt sieht die Inhalte nur sie.
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
   - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“. PR #15 gemergt als `6550f08`. CI auf `main` (Lauf 47610139510) grün: „Lint, type check, tests, images“ (21:21 Min.), „Server images (arm64)“ (1:05 Min.), „No AI attribution“. Deploy durch dich; auf dem Server geprüft: alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
-  - Offen: eine Löschfrist für den Verlauf der Einstellungen. Die Zuständigen darin sind Namen und IDs von Personen.
+  - Erledigt (Entscheidung 0049): eigene Löschfrist für den Verlauf der Einstellungen, anfangs aus. Offen bleibt, dass Export und Löschung je Person die Zuständigen in diesem Verlauf nicht finden.
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
 - Code im Image gehört seit M9 `root`, die Container laufen nur lesbar (Entscheidung 0044).

@@ -116,7 +116,7 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Lockfiles aktualisieren | `docker compose run --rm dev lock` |
 | Daten einer Person exportieren oder löschen | `docker compose exec api python -m app.privacy.cli export-person --email <E-Mail>` · `… delete-person --email <E-Mail> --yes` |
 | Daten eines Anrufers je Rufnummer exportieren oder löschen | `docker compose exec api python -m app.privacy.cli export-person --phone <Nummer>` · `… delete-person --phone <Nummer> --yes` |
-| Löschfrist für abgeschlossene Vorgänge anzeigen, setzen, abschalten | `docker compose exec api python -m app.privacy.cli show-retention` · `… set-retention --days <Tage>` · `… set-retention --none` |
+| Löschfristen anzeigen, setzen, abschalten: abgeschlossene Vorgänge, mit `--type articles` alte Artikelstände und archivierte Artikel, mit `--type settings_history` der Verlauf der Einstellungen (Entscheidung 0049) | `docker compose exec api python -m app.privacy.cli show-retention` · `… set-retention --days <Tage>` · `… set-retention --none` · `… set-retention --type articles --days <Tage>` |
 | Bedrock-Schlüssel eingeben oder löschen (nur für Menschen, siehe `docs/BEDROCK.md`) | `docker compose run --rm bedrock-key` · `docker compose run --rm bedrock-key delete` |
 | Bedrock-Zugang prüfen (ruft kein Modell auf) | `docker compose exec api python -m app.agent.cli bedrock-check` |
 | Slack-Tokens eingeben oder löschen (nur für Menschen, siehe `docs/SLACK.md`), danach `api` neu starten | `docker compose run --rm slack-key` · `docker compose run --rm slack-key delete` · danach `docker compose up -d --wait --no-deps --force-recreate api` |
