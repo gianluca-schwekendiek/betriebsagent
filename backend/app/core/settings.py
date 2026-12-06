@@ -1,6 +1,7 @@
 """Settings from environment variables; secrets are read from files in the secrets directory."""
 
 import re
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -242,3 +243,8 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+
+
+# The start values with those an admin changed in the interface, read anew at every call
+# (decision 0046). The API builds it; a module that needs a current value takes it.
+CurrentSettings = Callable[[], Awaitable[Settings]]

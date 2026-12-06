@@ -1,0 +1,79 @@
+"""Checks of the values an admin may change: the same rules as at the start (decision 0046).
+
+The rules belong to the modules that use the values; this file calls them via their interfaces.
+"""
+
+from decimal import Decimal, InvalidOperation
+from typing import Final
+
+from app.agent.interface import AgentConfigurationError, check_cost_limit
+from app.approvals.interface import TICKET_SYSTEMS, InvalidAssigneesError, parse_assignees
+from app.config.types import ConfigKey, InvalidConfigValueError
+from app.core.settings import Settings
+
+# Nine digits: far more than any history, and small enough for every integer type.
+_MAX_DIGITS: Final = 9
+
+
+def start_text(key: ConfigKey, settings: Settings) -> str:
+    """The start value from `.env` as text; empty for no daily limit."""
+    value = getattr(settings, key)
+    return "" if value is None else str(value)
+
+
+def typed(key: ConfigKey, text: str) -> object:
+    """The stored text as the type of the Settings field. Raises ValueError or ArithmeticError."""
+    match key:
+        case "ticket_system" | "ticket_assignees":
+            return text
+        case "agent_daily_cost_limit_usd":
+            return None if text == "" else Decimal(text)
+        case "chat_history_messages" | "chat_history_chars":
+            return int(text)
+
+
+def _limit(text: str, settings: Settings) -> str:
+    if text == "":
+        limit = None
+    else:
+        try:
+            limit = Decimal(text.replace(",", "."))
+        except InvalidOperation:
+            limit = Decimal("NaN")
+        if not limit.is_finite() or limit < 0:
+            msg = "Tagesgrenze: ein Betrag in USD ab 0, zum Beispiel 2 oder 2.50."
+            raise InvalidConfigValueError(msg)
+    try:
+        check_cost_limit(settings.model_copy(update={"agent_daily_cost_limit_usd": limit}))
+    except AgentConfigurationError as exc:
+        msg = "Tagesgrenze: Mit echten Modellen braucht die API einen Betrag über 0 USD."
+        raise InvalidConfigValueError(msg) from exc
+    return "" if limit is None else format(limit, "f")
+
+
+def normalize(key: ConfigKey, raw: str, settings: Settings) -> str:
+    """Checks a new value and returns the text to store. Raises InvalidConfigValueError."""
+    text = raw.strip()
+    match key:
+        case "ticket_system":
+            if text not in TICKET_SYSTEMS:
+                msg = "Ticketsystem: mock-tickets oder jira."
+                raise InvalidConfigValueError(msg)
+            return text
+        case "ticket_assignees":
+            try:
+                assignees = parse_assignees(text)
+            except InvalidAssigneesError as exc:
+                msg = (
+                    "Zuständige: jede Person als Name=ID, durch Kommas getrennt;"
+                    " jeder Name und jede ID nur einmal."
+                )
+                raise InvalidConfigValueError(msg) from exc
+            return ",".join(f"{name}={assignee_id}" for name, assignee_id in assignees.items())
+        case "agent_daily_cost_limit_usd":
+            return _limit(text, settings)
+        case "chat_history_messages" | "chat_history_chars":
+            if not text.isascii() or not text.isdigit() or len(text) > _MAX_DIGITS:
+                msg = "Chat-Verlauf: eine ganze Zahl ab 0; 0 schaltet den Verlauf ab."
+                raise InvalidConfigValueError(msg)
+            return str(int(text))

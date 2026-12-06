@@ -24,7 +24,7 @@ from app.agent.embeddings import (
     create_embedder,
 )
 from app.agent.local_embeddings import LOCAL_MODEL, LOCAL_REVISION, LocalEmbedder
-from app.agent.providers import SCRIPTED_MODEL_NAME, check_cost_limit
+from app.agent.providers import SCRIPTED_MODEL_NAME, check_cost_limit, model_id_for
 from app.agent.types import (
     AGENT_TASKS,
     AgentAccess,
@@ -33,6 +33,7 @@ from app.agent.types import (
     AgentStep,
     AgentTask,
     ChatTurn,
+    CurrentAssignees,
     DayCosts,
     ExtractedInvoice,
     ExtractedLine,
@@ -43,7 +44,7 @@ from app.agent.types import (
     SourceRef,
     SpentToday,
 )
-from app.core.settings import Settings
+from app.core.settings import CurrentSettings, Settings
 from app.knowledge.interface import KnowledgeService
 
 
@@ -54,12 +55,15 @@ def create_model_client(
     *,
     spent_today: SpentToday | None = None,
     assignees: Sequence[str] = (),
+    current: CurrentSettings | None = None,
+    current_assignees: CurrentAssignees | None = None,
 ) -> ModelClient:
     """Raises AgentConfigurationError if the model settings are not allowed.
 
     With `knowledge`, the agent can search the knowledge base with the rights of the person who
     asked; `embedder` adds the meaning of the query to the full-text search. `spent_today`
     reads the costs for the daily limit, `assignees` are the names an assignment may use.
+    `current` and `current_assignees` give the values an admin changed (decision 0046).
     """
     return PydanticModelClient(
         settings,
@@ -67,6 +71,8 @@ def create_model_client(
         embedder=embedder,
         spent_today=spent_today,
         assignees=assignees,
+        current=current,
+        current_assignees=current_assignees,
     )
 
 
@@ -83,6 +89,7 @@ __all__ = [
     "AnswerJudge",
     "BedrockEmbedder",
     "ChatTurn",
+    "CurrentAssignees",
     "DayCosts",
     "EmbedKind",
     "EmbeddingError",
@@ -104,6 +111,7 @@ __all__ = [
     "create_model_client",
     "day_estimate",
     "estimate_usd",
+    "model_id_for",
     "prompt_version",
     "step_cost_usd",
 ]

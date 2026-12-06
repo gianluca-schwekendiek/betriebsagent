@@ -50,7 +50,7 @@ from app.approvals.types import (
 )
 from app.audit.interface import Actor, NewEvent, append_event, event_id
 from app.core.db import Database
-from app.core.settings import Settings
+from app.core.settings import CurrentSettings, Settings
 
 log = logging.getLogger("app.approvals")
 
@@ -168,21 +168,28 @@ async def _record(
 
 
 class ApprovalService:
-    def __init__(self, db: Database, settings: Settings) -> None:
+    def __init__(
+        self, db: Database, settings: Settings, current: CurrentSettings | None = None
+    ) -> None:
+        """`current` gives the values an admin changed (decision 0046); without it, the start
+        values apply."""
         if settings.execution_claim_seconds <= settings.execution_timeout_seconds:
             msg = "execution_claim_seconds must be longer than execution_timeout_seconds"
             raise ValueError(msg)
         self._db = db
-        self._policy = ActionPolicy.from_settings(settings)
+        # Checks the start values, so a wrong list still stops the start of the API.
+        self._start_policy = ActionPolicy.from_settings(settings)
+        self._current = current
         self._valid_for = timedelta(days=settings.approval_valid_days)
         self._executable_for = timedelta(minutes=settings.approval_execute_minutes)
         self._claim_for = timedelta(seconds=settings.execution_claim_seconds)
         self._timeout_seconds = settings.execution_timeout_seconds
 
-    @property
-    def policy(self) -> ActionPolicy:
-        """The ticket system and the people to assign to, as configured."""
-        return self._policy
+    async def current_policy(self) -> ActionPolicy:
+        """The ticket system and the people to assign to, as configured now."""
+        if self._current is None:
+            return self._start_policy
+        return ActionPolicy.from_settings(await self._current())
 
     # ----- proposals ------------------------------------------------------------------
 
@@ -191,8 +198,9 @@ class ApprovalService:
         rule = ACTION_RULES.get(new.action)
         if rule is None:
             raise InvalidActionError("action")
+        policy = await self.current_policy()
         action = validate_action(
-            new.action, rule.version, new.system, new.area, new.args, policy=self._policy
+            new.action, rule.version, new.system, new.area, new.args, policy=policy
         )
         args = action.model_dump(mode="json")
         now = await _db_now(session)
@@ -218,6 +226,25 @@ class ApprovalService:
         return row.id
 
     # ----- reading --------------------------------------------------------------------
+
+    async def open_by_system(self) -> dict[str, int]:
+        """Pending approvals and approved ones not yet executed, per target system, in all areas.
+
+        After a change of the ticket system, those of the other system are blocked (0030).
+        """
+        async with self._db.transaction() as s:
+            rows = await s.execute(
+                select(Approval.system, func.count())
+                .outerjoin(Execution, Execution.approval_id == Approval.id)
+                .where(
+                    or_(
+                        Approval.status == "pending",
+                        and_(Approval.status == "approved", Execution.approval_id.is_(None)),
+                    )
+                )
+                .group_by(Approval.system)
+            )
+            return {str(system): int(count) for system, count in rows.all()}
 
     def _visible(self, decider: Decider) -> Select[Approval, Execution]:
         """The area filter is part of every query."""
@@ -286,11 +313,12 @@ class ApprovalService:
 
         Raises InvalidActionError for invalid changed arguments; the approval stays pending.
         """
+        policy = await self.current_policy()
         async with self._db.transaction() as s:
             row = await self._lock(s, approval_id, decider)
             execution = await s.get(Execution, approval_id)
             if row.status != "pending":
-                if self._is_repeated(row, decider, decision):
+                if self._is_repeated(row, decider, decision, policy):
                     return _approval_info(row, execution)
                 raise ApprovalConflictError(row.status)
             if not hmac.compare_digest(row.fingerprint, decision.fingerprint):
@@ -298,15 +326,17 @@ class ApprovalService:
             now = await _db_now(s)
             if row.expires_at <= now:
                 raise ApprovalConflictError("expired")
-            code = self._apply(row, decision, now)
+            code = self._apply(row, decision, now, policy)
             row.decided_by = decider.user_id
             row.decided_at = now
             await _record(s, row, "decided", "approval.decided", code, user_id=decider.user_id)
             return _approval_info(row, execution)
 
-    def _requested_args(self, row: Approval, decision: Decision) -> dict[str, Any]:
+    def _requested_args(
+        self, row: Approval, decision: Decision, policy: ActionPolicy
+    ) -> dict[str, Any]:
         if decision.kind == "change":
-            args = _validated(row, dict(decision.args or {}), self._policy)
+            args = _validated(row, dict(decision.args or {}), policy)
             rule = ACTION_RULES.get(row.action)
             if rule is not None and rule.changeable is not None:
                 fixed = sorted(
@@ -319,14 +349,14 @@ class ApprovalService:
             return args
         if decision.args is not None:
             raise InvalidActionError("args")
-        return _validated(row, row.proposed_args, self._policy)
+        return _validated(row, row.proposed_args, policy)
 
-    def _apply(self, row: Approval, decision: Decision, now: datetime) -> str:
+    def _apply(self, row: Approval, decision: Decision, now: datetime, policy: ActionPolicy) -> str:
         if decision.kind == "reject":
             row.status = "rejected"
             return "rejected"
         try:
-            args = self._requested_args(row, decision)
+            args = self._requested_args(row, decision, policy)
         except UnknownActionVersionError:
             raise ApprovalConflictError("unknown_action_version") from None
         row.status = "approved"
@@ -335,13 +365,15 @@ class ApprovalService:
         row.execute_until = now + self._executable_for
         return "approved" if args == row.proposed_args else "approved_with_changes"
 
-    def _is_repeated(self, row: Approval, decider: Decider, decision: Decision) -> bool:
+    def _is_repeated(
+        self, row: Approval, decider: Decider, decision: Decision, policy: ActionPolicy
+    ) -> bool:
         if row.decided_by != decider.user_id or row.fingerprint != decision.fingerprint:
             return False
         if decision.kind == "reject":
             return row.status == "rejected"
         try:
-            args = self._requested_args(row, decision)
+            args = self._requested_args(row, decision, policy)
         except InvalidActionError, UnknownActionVersionError:
             return False
         return row.status == "approved" and row.approved_args == args
@@ -369,7 +401,9 @@ class ApprovalService:
             result = PerformResult(outcome="unknown", code="unexpected_error")
         return await self._save_result(claim, result)
 
-    def _checked_action(self, row: Approval, now: datetime) -> ApprovedAction | str:
+    def _checked_action(
+        self, row: Approval, now: datetime, policy: ActionPolicy
+    ) -> ApprovedAction | str:
         """The action to perform, or the code why it must not be performed."""
         if row.approved_args is None or row.execute_until is None or row.execute_until <= now:
             return "execution_expired"
@@ -380,7 +414,7 @@ class ApprovalService:
                 row.system,
                 row.area,
                 row.approved_args,
-                policy=self._policy,
+                policy=policy,
             )
         except UnknownActionVersionError:
             return "unknown_action_version"
@@ -399,6 +433,7 @@ class ApprovalService:
 
     async def _claim(self, approval_id: uuid.UUID) -> _Claim | None:
         """Store the only execution. None: it already exists or must not happen."""
+        policy = await self.current_policy()
         async with self._db.transaction() as s:
             row = await s.get(Approval, approval_id, with_for_update=True)
             if row is None:
@@ -408,7 +443,7 @@ class ApprovalService:
             if await s.get(Execution, approval_id) is not None:
                 return None
             now = await _db_now(s)
-            checked = self._checked_action(row, now)
+            checked = self._checked_action(row, now, policy)
             if isinstance(checked, str):
                 await self._block(s, row, checked, now)
                 return None

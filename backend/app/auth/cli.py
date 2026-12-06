@@ -71,6 +71,17 @@ async def _setup_code(service: AuthService, _settings: Settings, args: argparse.
     return _show_setup_code(await service.issue_setup_code(args.email))
 
 
+async def _grant_role(service: AuthService, _settings: Settings, args: argparse.Namespace) -> int:
+    """For example `admin`, which only the command line gives (decision 0046)."""
+    ok = await service.grant_role(args.email, args.role)
+    return _report(ok=ok, message=f"role {args.role} granted")
+
+
+async def _revoke_role(service: AuthService, _settings: Settings, args: argparse.Namespace) -> int:
+    ok = await service.revoke_role(args.email, args.role)
+    return _report(ok=ok, message=f"role {args.role} revoked")
+
+
 async def _purge_sessions(
     service: AuthService, _settings: Settings, _args: argparse.Namespace
 ) -> int:
@@ -104,6 +115,8 @@ HANDLERS: dict[str, Handler] = {
     "set-password": _set_password,
     "reset-second-factor": _reset_second_factor,
     "setup-code": _setup_code,
+    "grant-role": _grant_role,
+    "revoke-role": _revoke_role,
     "purge-sessions": _purge_sessions,
     "seed-test-users": _seed_test_users,
     "test-logins": _test_logins,
@@ -142,6 +155,11 @@ def main() -> int:
 
     setup_code = sub.add_parser("setup-code")
     setup_code.add_argument("--email", required=True)
+
+    for name in ("grant-role", "revoke-role"):
+        role = sub.add_parser(name)
+        role.add_argument("--email", required=True)
+        role.add_argument("--role", required=True)
 
     sub.add_parser("purge-sessions")
     sub.add_parser("seed-test-users")

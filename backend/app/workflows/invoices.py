@@ -531,7 +531,7 @@ class InvoiceService:
     async def _propose_booking(self, session: AsyncSession, case: Case, invoice: Invoice) -> str:
         fields = invoice.fields or {}
         supplier = invoice.supplier or {}
-        accounts = self._approvals.policy.invoice_accounts
+        accounts = (await self._approvals.current_policy()).invoice_accounts
         account = str(supplier.get("default_account"))
         if account not in accounts:
             account = next(iter(accounts))
@@ -586,7 +586,7 @@ class InvoiceService:
             run_no=_RUN_NO,
             area=case.area,
             action=action,
-            system=self._approvals.policy.system_for(action),
+            system=(await self._approvals.current_policy()).system_for(action),
             args=args,
             reason=reason,
             requested_by=case.requested_by,

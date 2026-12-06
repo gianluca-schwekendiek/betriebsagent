@@ -32,7 +32,7 @@ async def _costs(state: AppState) -> DayCostResponse:
     cfg = state.settings
     return DayCostResponse(
         estimated_usd=day_estimate(await day_costs(state.audit), cfg),
-        limit_usd=cfg.agent_daily_cost_limit_usd,
+        limit_usd=(await state.current_settings()).agent_daily_cost_limit_usd,
         mode=cfg.agent_model_mode,
     )
 

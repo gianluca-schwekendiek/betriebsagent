@@ -15,6 +15,7 @@ import { KnowledgePage } from './pages/KnowledgePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PipelinesPage } from './pages/PipelinesPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { TotpSetupPage } from './pages/TotpSetupPage'
 import { TotpVerifyPage } from './pages/TotpVerifyPage'
 
@@ -54,6 +55,7 @@ export const routes: RouteObject[] = [
       { path: '/wissen', element: signedIn(<KnowledgePage />) },
       { path: '/pipelines', element: signedIn(<PipelinesPage />) },
       { path: '/benchmark', element: signedIn(<BenchmarkPage />) },
+      { path: '/einstellungen', element: signedIn(<SettingsPage />) },
       { path: '/benchmark/:id', element: signedIn(<BenchmarkRunPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],

@@ -244,7 +244,7 @@ async def _run_sets(plan: _Plan, settings: Settings) -> int:
             settings,
             knowledge=searching,
             embedder=embedder,
-            assignees=list(ApprovalService(db, settings).policy.assignees),
+            assignees=list((await ApprovalService(db, settings).current_policy()).assignees),
         )
         complete = True
         for test_set in plan.sets:

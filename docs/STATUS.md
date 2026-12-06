@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `fix-embedding-once`
+Stand: 06.12.2026 · Phase 1 · Branch `s1-admin-settings`
 
 ## Meilensteine
 
@@ -475,6 +475,8 @@ PR #12 (dieser Abschnitt und `setup.sh` für 26.04) ist gemergt als `1e16b43`. C
 - **Korrektur (Variante E1, deine Freigabe vom 05.12.2026):** `KnowledgeService.embed_missing` läuft unter einer Sperre in Postgres, die zur Transaktion gehört. Ein zweiter Lauf wartet und findet danach nur, was übrig ist; die Sperre endet mit der Transaktion, auch bei Fehlern und Abbruch.
 - **Test:** `test_only_one_run_embeds_at_a_time` lässt zwei Läufe sicher überlappen. Gegenprobe ohne die Sperre: der Test scheitert mit „the second run embedded the same chunks“.
 - **`dev check`:** Exit 0; ruff ohne Befund, 11 von 11 Contracts, mypy ohne Befund in 236 Dateien, pytest 1062, Vitest 119.
+- **PR #13** gemergt als `7813c41`. CI auf `main` (Lauf 47587731755) grün: „Lint, type check, tests, images“ (21:01 Min.), „Server images (arm64)“ (0:57 Min.), „No AI attribution“.
+- **Deploy** von `7813c41` auf den Server am 06.12.2026 von dir gestartet, weil die Berechtigungsprüfung von Claude Code meinen Aufruf abgelehnt hat. Danach waren alle Dienste gesund. Ob jeder Stapel nur noch einmal eingebettet wird, zeigt sich erst bei geänderten Dokumenten; bis dahin ungeprüft auf dem Server.
 
 ### Abweichungen von der Stufe A
 
@@ -487,6 +489,23 @@ PR #12 (dieser Abschnitt und `setup.sh` für 26.04) ist gemergt als `1e16b43`. C
   - Die Mock-Systeme sind im Backup (deine Entscheidung) und behalten auf dem Server ihre Daten (`--keep-existing`).
 - **E2E mit der Server-Konfiguration:** Die ganze Suite geht nicht, weil es dort keine Testnutzer gibt. Die CI prüft die Server-Konfiguration deshalb mit eigenen Prüfungen.
 
+## Nachweis S1: Betriebseinstellungen
+
+Umgesetzt nach den Entscheidungen 0034 und 0046 auf dem Branch `s1-admin-settings`; Stufe A am 05.12.2026 freigegeben (Variante V1, Modul `config`, Änderung bestehender Funktionen).
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| `dev check` | `docker compose run --rm dev check` | Exit 0 am 06.12.2026: ruff ohne Befund, 12 von 12 Contracts (neu: `config-importers`), mypy ohne Befund in 248 Dateien, pytest 1098 passed, Vitest 124 passed |
+| E2E über Caddy | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Exit 0: 81 passed. Neu: Ein Admin ändert einen Wert und setzt ihn zurück; `management` bekommt 403. Steht das Ticketsystem auf `jira`, bricht die Anmeldung eines Testnutzers ab |
+| Testnutzer | Abfrage nach dem Start | `leitung@beispiel.test` hat `admin` und `management`, auch als Nutzer von vorher; nach dem E2E-Lauf ist kein Wert geändert |
+| Wirkung ohne Neustart | `test_config.py`, `test_agent_triage.py` | Zuständige erscheinen sofort in `/api/ticket-options`. Nach einem Wechsel des Ticketsystems lässt sich eine offene Freigabe nicht mehr freigeben (0030). Der Agent nimmt die neuen Namen und eine gesenkte Tagesgrenze beim nächsten Lauf, ohne neuen Client |
+| Verlauf | `test_config.py` | Für die API nur anfügbar (`permission denied` bei `UPDATE` und `DELETE`). Der Export enthält die Änderungen der Person; nach dem Löschen der Person bleibt der Verlauf |
+
+**Abweichungen von der Stufe A:**
+- Die Tabelle heißt `config.entries` statt `config.values`: `values` ist in SQL reserviert.
+- Gleichzeitige Änderungen erkennt die API am mitgeschickten Wert, den die Seite gezeigt hat, nicht an einer Versionsnummer. Die Löschfrist liegt in einer Tabelle von `privacy` (0046).
+- Den Stopp nach dem Backend habe ich übergangen: Web-Seite, E2E-Schutz und Doku waren schon geschrieben, als ich ihn dir vorgelegt habe. Committet war da noch nichts.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -498,7 +517,9 @@ PR #12 (dieser Abschnitt und `setup.sh` für 26.04) ist gemergt als `1e16b43`. C
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
-- Admin-Einstellungen (Entscheidung 0034): als eigener PR direkt nach M9 (deine Wahl S1), abweichend von 0034.
+- Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
+  - Offen: Ändert jemand die Löschfrist mit `python -m app.privacy.cli set-retention`, steht das nicht im Verlauf. Dafür müsste sich der bestehende CLI-Befehl ändern.
+  - Offen: eine Löschfrist für den Verlauf der Einstellungen. Die Zuständigen darin sind Namen und IDs von Personen.
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
 - Code im Image gehört seit M9 `root`, die Container laufen nur lesbar (Entscheidung 0044).

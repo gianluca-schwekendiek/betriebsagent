@@ -51,7 +51,7 @@ Weitere Regeln:
 
 ## Architektur
 
-Modularer Monolith. Backend-Module unter `backend/app/`: `api`, `channels`, `agent`, `workflows`, `approvals`, `knowledge`, `connectors`, `benchmark`, `audit`, `auth`, `privacy`, `sandbox`. Die Web-Oberfläche liegt in `web/`. Dateien unbekannter Herkunft liest nur der getrennte Runner in `sandbox/` (gVisor, ohne Netz, Entscheidung 0036).
+Modularer Monolith. Backend-Module unter `backend/app/`: `api`, `channels`, `agent`, `workflows`, `approvals`, `knowledge`, `connectors`, `benchmark`, `audit`, `auth`, `privacy`, `sandbox`, `config`. Die Web-Oberfläche liegt in `web/`. Dateien unbekannter Herkunft liest nur der getrennte Runner in `sandbox/` (gVisor, ohne Netz, Entscheidung 0036).
 Gemeinsame Infrastruktur ohne Tabellen und ohne Fachlogik liegt in `backend/app/core` (Settings, Datenbank, Logging); `core` importiert keine Module.
 
 Diese Regeln gelten ohne Ausnahme; eine Abweichung braucht meine Entscheidung:
@@ -130,6 +130,7 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Isolation des Sandbox-Runners prüfen (Umgebung muss laufen) | `docker compose exec -T sandbox python -m sandbox_runner.selfcheck` |
 | Embedding-Benchmark: lokales Modell · Bedrock (kostet, nur nach Freigabe) | `docker compose run --rm benchmark embeddings --embedder local` · `docker compose exec api python -m app.benchmark.cli embeddings --embedder bedrock` |
 | Benchmark der Testsätze: mit dem Testmodell · mit Bedrock (kostet, nur nach Freigabe; ohne `--yes` nur eine Schätzung, siehe Entscheidung 0041) | `docker compose exec api python -m app.benchmark.cli run --set all --models scripted` · `docker compose exec api python -m app.benchmark.cli run --set <Testsatz oder all> --models <Modelle> --judge <Modell> --max-usd <USD> --eur-per-usd <Kurs>` |
+| Rolle `admin` für die Seite Einstellungen vergeben oder entziehen (Entscheidung 0046) | `docker compose exec api python -m app.auth.cli grant-role --email <E-Mail> --role admin` · `… revoke-role --email <E-Mail> --role admin` |
 | Einrichtungscode für den zweiten Faktor neu ausgeben (nur für Menschen; `create-user` und `reset-second-factor` geben ihn auch aus) | `docker compose exec api python -m app.auth.cli setup-code --email <E-Mail>` |
 | Backup: Schlüssel anlegen (einmal, zeigt das Passwort einmal) · Lauf (lokal in ein Test-Repository, auf dem Server täglich per Timer, siehe `docs/OPERATIONS.md`) | `docker compose --profile tools run --rm backup-key init` · `docker compose --profile ops run --rm backup` |
 | Wiederherstellen, nur in eine frische Umgebung (siehe `docs/OPERATIONS.md`) | `docker compose --profile ops run --rm restore-files` · danach `docker compose --profile ops run --rm restore-approvals` |

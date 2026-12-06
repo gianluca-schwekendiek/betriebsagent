@@ -39,7 +39,7 @@ from app.channels.service import ConversationService
 from app.channels.speech import phone_reply_for
 from app.channels.types import Channel, ConversationBusyError, InvalidMessageError
 from app.core.db import Database
-from app.core.settings import SecretNotFoundError, Settings
+from app.core.settings import CurrentSettings, SecretNotFoundError, Settings
 from app.workflows.interface import CaseService
 
 log = logging.getLogger("app.channels.phone")
@@ -230,6 +230,7 @@ def phone_conversations(
     approvals: ApprovalService,
     *,
     wake: Callable[[], None],
+    current: CurrentSettings | None = None,
 ) -> ConversationService:
     """The conversations of calls: task phone, the announcement as notice, spoken replies."""
     return ConversationService(
@@ -243,6 +244,7 @@ def phone_conversations(
         notice=announcement(settings),
         render=phone_reply_for,
         channels=PHONE_CHANNELS,
+        current=current,
     )
 
 

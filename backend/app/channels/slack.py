@@ -589,7 +589,8 @@ class SlackChannel:
         except ApprovalNotFoundError:
             await self._ephemeral(channel, slack_user, "Keine Berechtigung für diese Freigabe.")
             return
-        inputs = change_inputs(approval, list(self._approvals.policy.assignees))
+        policy = await self._approvals.current_policy()
+        inputs = change_inputs(approval, list(policy.assignees))
         if inputs is None or approval.fingerprint != fingerprint:
             text = "Diese Werte lassen sich hier nicht ändern. Bitte in der Web-UI ändern."
             await self._ephemeral(channel, slack_user, text)
@@ -645,7 +646,8 @@ class SlackChannel:
             await ack(response_action="errors", errors={first_block: "Keine Berechtigung."})
             return
         values = (view.get("state") or {}).get("values") or {}
-        args = submitted_args(approval.action, values, dict(self._approvals.policy.assignees))
+        policy = await self._approvals.current_policy()
+        args = submitted_args(approval.action, values, dict(policy.assignees))
         try:
             await self._approvals.decide(
                 approval_id, decider, Decision(kind="change", fingerprint=fingerprint, args=args)

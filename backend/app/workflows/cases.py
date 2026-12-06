@@ -448,7 +448,7 @@ class CaseService:
             ]
             return "completed", "answered"
         if result.outcome == "proposal" and result.proposal is not None:
-            policy = self._approvals.policy
+            policy = await self._approvals.current_policy()
             args = dict(result.proposal.args)
             if result.proposal.action == _ASSIGN_TICKET:
                 # The model names the person; the id comes only from the configured list.

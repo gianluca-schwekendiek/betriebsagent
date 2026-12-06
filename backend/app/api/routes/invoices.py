@@ -114,7 +114,7 @@ async def get_invoice(case_id: uuid.UUID, state: StateDep, user: CurrentUser) ->
 
 @router.get("/invoice-options")
 async def invoice_options(state: StateDep, _: CurrentUser) -> InvoiceOptionsResponse:
-    accounts = state.approvals.policy.invoice_accounts
+    accounts = (await state.approvals.current_policy()).invoice_accounts
     return InvoiceOptionsResponse(
         accounts=[AccountResponse(number=n, name=name) for n, name in accounts.items()]
     )
