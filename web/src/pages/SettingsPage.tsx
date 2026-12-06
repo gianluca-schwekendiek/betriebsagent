@@ -13,6 +13,8 @@ const LABEL: Record<string, string> = {
   chat_history_messages: 'Chat-Verlauf: Anzahl Nachrichten',
   chat_history_chars: 'Chat-Verlauf: Zeichen',
   retention_days: 'Löschfrist abgeschlossener Vorgänge (Tage)',
+  retention_days_articles: 'Löschfrist alter Artikelstände und archivierter Artikel (Tage)',
+  retention_days_settings_history: 'Löschfrist dieses Verlaufs (Tage)',
 }
 
 const HELP: Record<string, string> = {
@@ -21,6 +23,9 @@ const HELP: Record<string, string> = {
   chat_history_messages: '0 schaltet den Verlauf ab. Gilt für neue Nachrichten.',
   chat_history_chars: 'Gilt für neue Nachrichten.',
   retention_days: 'Leer schaltet die automatische Löschung ab. Gilt ab dem nächsten Tageslauf.',
+  retention_days_articles:
+    'Die aktuelle Fassung jedes Artikels bleibt; ältere gehen nach der Frist, archivierte Artikel ganz. Leer: aus.',
+  retention_days_settings_history: 'Einträge im Verlauf unten, älter als die Frist, gehen. Leer: aus.',
 }
 
 const TICKET_SYSTEMS = ['mock-tickets', 'jira']
