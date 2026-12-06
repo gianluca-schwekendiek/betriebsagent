@@ -65,3 +65,13 @@ a:hover {
 .fade-top {
   mask-image: linear-gradient(to bottom, transparent 0, #000 6rem);
 }
+
+/* The grid of the start page in Graphit: placeholder and resize handle (decision 0051). */
+.react-grid-item.react-grid-placeholder {
+  background: var(--color-field);
+  border-radius: 0.75rem;
+  opacity: 0.25;
+}
+.react-grid-item > .react-resizable-handle::after {
+  border-color: var(--color-muted);
+}

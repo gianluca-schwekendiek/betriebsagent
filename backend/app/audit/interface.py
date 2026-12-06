@@ -7,6 +7,7 @@ transaction: if the event cannot be stored, the change it describes is rolled ba
 from app.audit.service import (
     Actor,
     AuditService,
+    DayCount,
     EventConflictError,
     ModelCosts,
     NewEvent,
@@ -19,6 +20,7 @@ from app.audit.service import (
 __all__ = [
     "Actor",
     "AuditService",
+    "DayCount",
     "EventConflictError",
     "ModelCosts",
     "NewEvent",

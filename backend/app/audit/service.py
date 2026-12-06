@@ -3,11 +3,11 @@
 import uuid
 from collections.abc import Collection
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Final, Literal
 
-from sqlalchemy import and_, case, func, literal_column, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -120,6 +120,23 @@ class ModelCosts:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DayCount:
+    """What happened on one day (UTC) in the given areas, for the charts of the dashboard.
+
+    `costs_usd` sums the priced model calls of all areas; calls without a price are left out.
+    """
+
+    day: date
+    cases_created: int = 0
+    cases_completed: int = 0
+    approved: int = 0
+    rejected: int = 0
+    lapsed: int = 0
+    errors: int = 0
+    costs_usd: Decimal = Decimal("0")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ProblemCount:
     """How often a step failed with one code: failed calls and actions without a clear result."""
 
@@ -163,6 +180,70 @@ class AuditService:
             unpriced_output_tokens=int(unpriced_out),
             unmeasured_calls=int(calls),
         )
+
+    async def daily_counts(
+        self, areas: Collection[str], days: int, free_models: Collection[str] = ()
+    ) -> list[DayCount]:
+        """The last `days` days up to today (UTC, database clock), oldest first, every day listed.
+
+        Only counts and sums, never content (decision 0051). The errors are the same as in
+        `problems_since`.
+        """
+        utc: ColumnElement[str] = literal_column("'UTC'")
+        today = func.date_trunc("day", func.timezone(utc, func.now()))
+        start = func.timezone(utc, today - timedelta(days=days - 1))
+        day = func.date(func.timezone(utc, CaseEvent.created_at))
+        decided = CaseEvent.kind == "approval.decided"
+        failed_call = and_(
+            CaseEvent.kind.like("%.called"),
+            CaseEvent.code.is_not(None),
+            CaseEvent.code.not_in(("ok", "not_found")),
+        )
+        counts = (
+            select(
+                day,
+                func.count().filter(CaseEvent.kind == "case.created"),
+                func.count().filter(CaseEvent.kind == "case.completed"),
+                func.count().filter(and_(decided, CaseEvent.code != "rejected")),
+                func.count().filter(and_(decided, CaseEvent.code == "rejected")),
+                func.count().filter(CaseEvent.kind.in_(("approval.expired", "approval.cancelled"))),
+                func.count().filter(or_(failed_call, CaseEvent.kind.in_(_EXECUTION_PROBLEMS))),
+            )
+            .where(CaseEvent.area.in_(areas), CaseEvent.created_at >= start)
+            .group_by(day)
+        )
+        costs = (
+            select(day, func.coalesce(func.sum(CaseEvent.cost_usd), 0))
+            .where(
+                CaseEvent.kind == "model.called",
+                CaseEvent.code == "ok",
+                CaseEvent.created_at >= start,
+            )
+            .group_by(day)
+        )
+        if free_models:
+            costs = costs.where(or_(CaseEvent.model.is_(None), CaseEvent.model.not_in(free_models)))
+        async with self._db.transaction() as s:
+            first: date = (await s.execute(select(func.date(start)))).scalar_one()
+            rows = {row[0]: row[1:] for row in await s.execute(counts)}
+            sums = {row[0]: Decimal(row[1]) for row in await s.execute(costs)}
+        result: list[DayCount] = []
+        for offset in range(days):
+            current = first + timedelta(days=offset)
+            created, completed, approved, rejected, lapsed, errors = rows.get(current, (0,) * 6)
+            result.append(
+                DayCount(
+                    day=current,
+                    cases_created=int(created),
+                    cases_completed=int(completed),
+                    approved=int(approved),
+                    rejected=int(rejected),
+                    lapsed=int(lapsed),
+                    errors=int(errors),
+                    costs_usd=sums.get(current, Decimal("0")),
+                )
+            )
+        return result
 
     async def problems_since(self, areas: Collection[str], hours: int) -> list[ProblemCount]:
         """Failed model and tool calls and unclear actions of the last hours, in the given areas."""

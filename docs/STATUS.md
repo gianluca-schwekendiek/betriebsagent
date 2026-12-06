@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `frontend-chat`
+Stand: 06.12.2026 · Phase 1 · Branch `frontend-dashboard`
 
 ## Meilensteine
 
@@ -588,6 +588,21 @@ Zweispaltig: links „+ Chat“, die Chats mit Markierung des offenen und Slack 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
 | Web | `vitest run src/pages/ChatPage.test.tsx`, Lint, Typprüfung | 19 passed; neu: Liste neben dem offenen Chat, dieser markiert, „Neuer Chat“ führt zu `/chat` |
+
+## Nachweis Frontend PR 4: Dashboard (Entscheidung 0051)
+
+Startseite mit Kacheln, die sich verschieben, in der Größe ändern, ausblenden und zurückholen lassen. Die Anordnung speichert der Server je Person; die Leitung legt Standard und erlaubte Kacheln je Rolle fest. Diagramme je Tag für 7 oder 30 Tage. Begrüßung, Rollen, Bereiche, Vorgänge nach Ablauf, alle Fehler und bei den Kosten Modus und „nicht schätzbar“ bleiben wie auf der alten Startseite.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | ruff, `mypy`, `lint-imports` | sauber; 13 Verträge, neu `dashboard-importers` (nur `api` und `privacy`) |
+| Backend | `pytest` für `test_dashboard_tiles.py`, `test_table_ownership.py`, `test_dashboard_api.py`, `test_privacy.py`, `test_migrations.py` | 69 passed; neu: Raster und Rechte der Kacheln, Zahlen je Tag, Anordnung je Person, Standard der Leitung, Kosten nur für die Leitung, Export und Löschung der Anordnung |
+| Web | `npx vitest run` (alle Web-Tests, weil das Test-Gerüst eine Standard-Startseite bekam), Lint, Typprüfung | 140 passed; neu: Anpassen und Speichern, Standard wiederherstellen, Bereich der Leitung, Diagramme mit 7 und 30 Tagen, Fehler beim Laden |
+| Abhängigkeit | `npm install --save-exact react-grid-layout@2.4.0` | im Lockfile mit `integrity` (sha512); alle neuen Pakete MIT |
+
+Abweichung: Ein Aufruf von `npx prettier` hat prettier aus dem npm-Registry geladen und vier Dateien umformatiert. Das Projekt nutzt prettier nicht; die Dateien habe ich zurückgesetzt bzw. neu im Projektstil geschrieben, `package.json` blieb unberührt.
+
+Die Schnellaktion „+ Artikel“ fehlt bewusst (Begründung in Entscheidung 0051). Das Ziehen mit der Maus prüft kein automatischer Test, weil jsdom keine Breite misst; die Tests nutzen die Knöpfe, die dasselbe Ergebnis speichern.
 
 ## Offene Punkte
 

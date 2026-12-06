@@ -41,6 +41,14 @@ export function useApproval(id: string) {
   return useWork(['approval', id], () => api.approval(id))
 }
 
+export function useDashboardLayout() {
+  return useWork(['dashboard-layout'], api.dashboardLayout)
+}
+
+export function useDashboardHistory(days: number) {
+  return useWork(['dashboard-history', String(days)], () => api.dashboardHistory(days))
+}
+
 export function useCases() {
   return useWork(['cases'], api.cases)
 }

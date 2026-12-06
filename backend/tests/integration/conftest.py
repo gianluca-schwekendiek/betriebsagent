@@ -51,7 +51,7 @@ async def database(migrated: Settings) -> AsyncIterator[Database]:
                 " channels.messages, channels.conversations,"
                 " channels.slack_links, channels.slack_link_codes, channels.phone_calls,"
                 " connectors.pipeline_status, benchmark.results, benchmark.runs,"
-                " config.entries, config.changes"
+                " config.entries, config.changes, dashboard.user_layouts, dashboard.role_defaults"
             )
         )
     await owner.dispose()

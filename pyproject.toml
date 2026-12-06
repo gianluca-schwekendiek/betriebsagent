@@ -149,7 +149,7 @@ type = "protected"
 protected_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
-    "app.privacy", "app.sandbox", "app.config",
+    "app.privacy", "app.sandbox", "app.config", "app.dashboard",
 ]
 allowed_importers = []
 ignore_imports = ["app.** -> app.*.interface"]
@@ -162,7 +162,7 @@ source_modules = ["app.core"]
 forbidden_modules = [
     "app.api", "app.channels", "app.agent", "app.workflows", "app.approvals",
     "app.knowledge", "app.connectors", "app.benchmark", "app.audit", "app.auth",
-    "app.privacy", "app.sandbox", "app.config",
+    "app.privacy", "app.sandbox", "app.config", "app.dashboard",
 ]
 
 [[tool.importlinter.contracts]]
@@ -225,6 +225,13 @@ id = "config-importers"
 name = "Only api and privacy use config; other modules get the current values as a function"
 type = "protected"
 protected_modules = ["app.config"]
+allowed_importers = ["app.api", "app.privacy"]
+
+[[tool.importlinter.contracts]]
+id = "dashboard-importers"
+name = "Only api (pages) and privacy (export, erasure) use the start pages"
+type = "protected"
+protected_modules = ["app.dashboard"]
 allowed_importers = ["app.api", "app.privacy"]
 
 [[tool.importlinter.contracts]]

@@ -1,7 +1,7 @@
 """Request and response models of the HTTP API."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, Literal, Self
 
@@ -309,6 +309,50 @@ class OverviewResponse(BaseModel):
     problem_hours: int
     # Only for management.
     costs: DayCostResponse | None
+
+
+class TileModel(_Strict):
+    id: str = Field(max_length=32)
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+class LayoutRequest(_Strict):
+    tiles: list[TileModel] = Field(max_length=20)
+
+
+class LayoutResponse(BaseModel):
+    tiles: list[TileModel]
+    # The tiles this person may add; the server shows no data outside the own rights anyway.
+    allowed: list[str]
+    source: Literal["own", "role", "built_in"]
+    may_manage: bool
+
+
+class RoleDefaultRequest(_Strict):
+    tiles: list[TileModel] = Field(max_length=20)
+    allowed: list[str] = Field(max_length=20)
+
+
+class RoleDefaultResponse(BaseModel):
+    role: str
+    tiles: list[TileModel]
+    allowed: list[str]
+    changed: bool
+
+
+class DayResponse(BaseModel):
+    day: date
+    cases_created: int
+    cases_completed: int
+    approved: int
+    rejected: int
+    lapsed: int
+    errors: int
+    # Only for management, like the costs of the overview.
+    costs_usd: Decimal | None
 
 
 class SourceStatusResponse(BaseModel):
