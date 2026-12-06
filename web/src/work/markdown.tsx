@@ -12,7 +12,7 @@ interface TreeNode {
   children?: TreeNode[]
 }
 
-const MARK = 'rounded bg-amber-200 px-1 font-mono text-xs'
+const MARK = 'rounded bg-warn text-ground px-1 font-mono text-xs'
 
 function visit(node: TreeNode, visitor: (node: TreeNode) => void): void {
   visitor(node)
@@ -70,7 +70,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-50"
+      className="rounded border border-field bg-card px-2 py-0.5 text-xs text-ink hover:bg-raised"
       onClick={() => {
         // Only over HTTPS; elsewhere the browser offers no clipboard.
         if (!('clipboard' in navigator)) {
@@ -99,8 +99,8 @@ function CodeBlock({ node }: { node: TreeNode | undefined }) {
   const hidden = revealHidden(raw).some((part) => part.hidden)
 
   return (
-    <div className="my-2 overflow-hidden rounded-md border border-slate-300">
-      <div className="flex items-center justify-between gap-2 bg-slate-100 px-3 py-1 text-xs text-slate-600">
+    <div className="my-2 overflow-hidden rounded-md border border-line">
+      <div className="flex items-center justify-between gap-2 bg-raised px-3 py-1 text-xs text-muted">
         <span>
           {language ?? 'Text'}
           {hidden && ' · enthält unsichtbare Zeichen, sie werden mitkopiert'}
@@ -127,35 +127,35 @@ const COMPONENTS: Components = {
   ul: ({ children }) => <ul className="my-2 list-disc pl-5">{children}</ul>,
   ol: ({ children }) => <ol className="my-2 list-decimal pl-5">{children}</ol>,
   blockquote: ({ children }) => (
-    <blockquote className="my-2 border-l-4 border-slate-300 pl-3 text-slate-600">{children}</blockquote>
+    <blockquote className="my-2 border-l-4 border-line pl-3 text-muted">{children}</blockquote>
   ),
   table: ({ children }) => (
     <div className="my-2 overflow-x-auto">
       <table className="border-collapse text-left">{children}</table>
     </div>
   ),
-  th: ({ children }) => <th className="border border-slate-300 bg-slate-50 px-2 py-1 font-semibold">{children}</th>,
-  td: ({ children }) => <td className="border border-slate-300 px-2 py-1">{children}</td>,
-  hr: () => <hr className="my-3 border-slate-300" />,
+  th: ({ children }) => <th className="border border-line bg-ground px-2 py-1 font-semibold">{children}</th>,
+  td: ({ children }) => <td className="border border-line px-2 py-1">{children}</td>,
+  hr: () => <hr className="my-3 border-line" />,
   // Text from the model can come from manipulated tickets or documents: links are not clickable, the address
   // stays visible, and images are never loaded.
   a: ({ children, href }) => {
     if (href === undefined || href.startsWith('#') || children === href) return <span>{children}</span>
     return (
       <span>
-        {children} <span className="text-slate-500">({href === '' ? 'unsichere Adresse entfernt' : href})</span>
+        {children} <span className="text-muted">({href === '' ? 'unsichere Adresse entfernt' : href})</span>
       </span>
     )
   },
   img: ({ alt, src }) => (
-    <span className="text-slate-500">
+    <span className="text-muted">
       [Bild nicht geladen{alt !== undefined && alt !== '' && `: ${alt}`}
       {src !== undefined && src !== '' && ` (${src})`}]
     </span>
   ),
   pre: ({ node }) => <CodeBlock node={node} />,
   code: ({ node }) => (
-    <code className="rounded bg-slate-100 px-1 font-mono text-[0.9em]">{revealed(textOf(node))}</code>
+    <code className="rounded bg-raised px-1 font-mono text-[0.9em]">{revealed(textOf(node))}</code>
   ),
 }
 

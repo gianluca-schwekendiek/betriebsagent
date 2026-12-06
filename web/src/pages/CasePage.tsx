@@ -27,7 +27,7 @@ function details(event: CaseEvent): string[] {
 export function CasePage() {
   const { id = '' } = useParams()
   const query = useCase(id)
-  if (query.isPending) return <p className="p-6 text-slate-600">Lade …</p>
+  if (query.isPending) return <p className="p-6 text-muted">Lade …</p>
   if (query.data === undefined) {
     return (
       <Panel title="Vorgang">
@@ -89,17 +89,17 @@ export function CasePage() {
       <InvoicePanel caseId={item.id} enabled={item.task === 'invoice'} />
       <Panel title="Verlauf">
         {costSummary(item.events) !== null && (
-          <p className="mb-3 text-sm text-slate-700">Summe: {costSummary(item.events)}</p>
+          <p className="mb-3 text-sm text-ink">Summe: {costSummary(item.events)}</p>
         )}
-        <ol className="space-y-3 border-l-2 border-slate-200 pl-4">
+        <ol className="space-y-3 border-l-2 border-line pl-4">
           {item.events.map((event) => (
             <li key={event.id}>
-              <p className="text-sm font-medium text-slate-900">{eventLabel(event.kind)}</p>
-              <p className="text-xs text-slate-600">
+              <p className="text-sm font-medium text-ink">{eventLabel(event.kind)}</p>
+              <p className="text-xs text-muted">
                 {formatTime(event.created_at)} · {event.actor_name ?? ACTOR[event.actor]}
               </p>
               {details(event).length > 0 && (
-                <p className="text-xs break-words text-slate-600">{details(event).join(' · ')}</p>
+                <p className="text-xs break-words text-muted">{details(event).join(' · ')}</p>
               )}
             </li>
           ))}

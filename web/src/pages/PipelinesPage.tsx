@@ -10,19 +10,19 @@ export function PipelinesPage() {
   const pipelines = usePipelines()
   return (
     <Panel title="Pipelines">
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm text-muted">
         Eine Pipeline erscheint nach ihrem ersten Aufruf durch die App. Fehler zählen, solange der letzte jünger als ein Tag ist.
       </p>
       {pipelines.error !== null && <Alert>{pipelines.error.message}</Alert>}
-      {pipelines.isPending && <p className="text-sm text-slate-600">Lade …</p>}
-      {pipelines.data?.length === 0 && <p className="text-sm text-slate-600">Noch keine Pipeline aufgerufen.</p>}
-      <ul className="divide-y divide-slate-200">
+      {pipelines.isPending && <p className="text-sm text-muted">Lade …</p>}
+      {pipelines.data?.length === 0 && <p className="text-sm text-muted">Noch keine Pipeline aufgerufen.</p>}
+      <ul className="divide-y divide-line">
         {pipelines.data?.map((pipeline) => (
           <li key={`${pipeline.system}/${pipeline.direction}`} className="py-3">
-            <h3 className="font-medium text-slate-900">
+            <h3 className="font-medium text-ink">
               {pipeline.system}, {DIRECTION[pipeline.direction]}
             </h3>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-slate-700">
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
               <dt>Letzter Aufruf</dt>
               <dd>
                 {formatTime(pipeline.last_run_at)}, {pipelineCode(pipeline.code)}, {pipeline.duration_ms} ms

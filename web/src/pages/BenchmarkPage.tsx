@@ -9,11 +9,14 @@ import { formatTime } from '../work/labels'
 import { useBenchmarkRuns } from '../work/queries'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend)
+// Graphit (decision 0051): axis text in the muted grey, grid lines like the other lines.
+ChartJS.defaults.color = '#a1a1aa'
+ChartJS.defaults.borderColor = '#232327'
 
 function Chart({ runs, label, value }: { runs: BenchmarkRun[]; label: string; value: (run: BenchmarkRun) => number | null }) {
   const data = {
     labels: runs.map((run) => run.model),
-    datasets: [{ label, data: runs.map((run) => value(run)), backgroundColor: '#334155' }],
+    datasets: [{ label, data: runs.map((run) => value(run)), backgroundColor: '#ececee' }],
   }
   return (
     <div className="h-48">
@@ -32,23 +35,23 @@ function number(value: string | number | null): number | null {
 }
 
 function Comparison({ runs }: { runs: BenchmarkRun[] }) {
-  if (runs.length === 0) return <p className="text-sm text-slate-600">Noch kein abgeschlossener Lauf.</p>
+  if (runs.length === 0) return <p className="text-sm text-muted">Noch kein abgeschlossener Lauf.</p>
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <p className="text-sm font-medium text-slate-700">Qualität in %</p>
+          <p className="text-sm font-medium text-ink">Qualität in %</p>
           <Chart runs={runs} label="Qualität in %" value={(run) => number(run.quality_pct)} />
         </div>
         <div>
-          <p className="text-sm font-medium text-slate-700">Kosten je Vorgang in EUR</p>
+          <p className="text-sm font-medium text-ink">Kosten je Vorgang in EUR</p>
           <Chart runs={runs} label="Kosten je Vorgang in EUR" value={(run) => number(run.cost_per_case_eur)} />
         </div>
       </div>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm text-slate-700">
+        <table className="w-full text-left text-sm text-ink">
           <thead>
-            <tr className="border-b border-slate-200">
+            <tr className="border-b border-line">
               <th className="py-1 pr-3">Modell</th>
               <th className="py-1 pr-3">Qualität</th>
               <th className="py-1 pr-3">Tool-Erfolg</th>
@@ -60,7 +63,7 @@ function Comparison({ runs }: { runs: BenchmarkRun[] }) {
           </thead>
           <tbody>
             {runs.map((run) => (
-              <tr key={run.id} className="border-b border-slate-100">
+              <tr key={run.id} className="border-b border-line">
                 <td className="py-1 pr-3 break-all">{run.model}</td>
                 <td className="py-1 pr-3">{figure(run.quality_pct, ' %')}</td>
                 <td className="py-1 pr-3">{figure(run.tool_success_pct, ' %')}</td>
@@ -91,12 +94,12 @@ export function BenchmarkPage() {
   return (
     <>
       <Panel title="Benchmark">
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           Je Testsatz der neueste Lauf jedes Modells. Läufe startet die Leitung auf der Kommandozeile; Läufe mit Bedrock kosten
           Geld und brauchen eine Freigabe.
         </p>
         {runs.error !== null && <Alert>{runs.error.message}</Alert>}
-        {runs.isPending && <p className="text-sm text-slate-600">Lade …</p>}
+        {runs.isPending && <p className="text-sm text-muted">Lade …</p>}
       </Panel>
       {runs.data !== undefined &&
         TEST_SETS.map((set) => (
@@ -106,8 +109,8 @@ export function BenchmarkPage() {
         ))}
       {runs.data !== undefined && (
         <Panel title="Alle Läufe">
-          {runs.data.length === 0 && <p className="text-sm text-slate-600">Noch kein Lauf.</p>}
-          <ul className="divide-y divide-slate-200 text-sm text-slate-700">
+          {runs.data.length === 0 && <p className="text-sm text-muted">Noch kein Lauf.</p>}
+          <ul className="divide-y divide-line text-sm text-ink">
             {runs.data.map((run) => (
               <li key={run.id} className="py-2">
                 <Link className="underline" to={`/benchmark/${run.id}`}>

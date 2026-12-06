@@ -64,13 +64,13 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
           save.mutate()
         }}
       >
-        <label htmlFor={id} className="block font-medium text-slate-900">
+        <label htmlFor={id} className="block font-medium text-ink">
           {labelOf(entry.key)}
         </label>
         {entry.key === 'ticket_system' ? (
           <select
             id={id}
-            className="block w-full rounded-md border border-slate-300 px-3 py-2"
+            className="block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
             value={value}
             onChange={(event) => setValue(event.target.value)}
           >
@@ -83,15 +83,15 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
         ) : (
           <input
             id={id}
-            className="block w-full rounded-md border border-slate-300 px-3 py-2"
+            className="block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
             value={value}
             onChange={(event) => setValue(event.target.value)}
             inputMode={entry.key === 'ticket_assignees' ? 'text' : 'decimal'}
           />
         )}
-        {HELP[entry.key] !== undefined && <p className="text-xs text-slate-600">{HELP[entry.key]}</p>}
+        {HELP[entry.key] !== undefined && <p className="text-xs text-muted">{HELP[entry.key]}</p>}
         {switching && (
-          <div className="space-y-1 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <div className="space-y-1 rounded-md bg-warn/10 px-3 py-2 text-sm text-warn">
             <p>
               Offene Freigaben für {entry.value}: {blocked}. Nach dem Wechsel lassen sie sich nicht mehr freigeben, und
               freigegebene werden nicht ausgeführt.
@@ -103,7 +103,7 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
             </label>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
           <Button small type="submit" disabled={value === entry.value || (switching && !confirmed) || save.isPending}>
             Speichern
           </Button>
@@ -129,16 +129,16 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
 function History() {
   const history = useConfigHistory()
   if (history.error !== null) return <Alert>{history.error.message}</Alert>
-  if (history.data === undefined) return <p className="text-sm text-slate-600">Lade …</p>
-  if (history.data.length === 0) return <p className="text-sm text-slate-600">Noch keine Änderung.</p>
+  if (history.data === undefined) return <p className="text-sm text-muted">Lade …</p>
+  if (history.data.length === 0) return <p className="text-sm text-muted">Noch keine Änderung.</p>
   return (
-    <ul className="divide-y divide-slate-200 text-sm text-slate-700">
+    <ul className="divide-y divide-line text-sm text-ink">
       {history.data.map((change) => (
         <li key={change.id} className="py-2">
-          <span className="font-medium text-slate-900">{labelOf(change.key)}</span>:{' '}
+          <span className="font-medium text-ink">{labelOf(change.key)}</span>:{' '}
           {change.action === 'reset' ? 'zurückgesetzt' : 'geändert'} von {shown(change.old_value)} auf{' '}
           {shown(change.new_value)}
-          <span className="block text-xs text-slate-600">
+          <span className="block text-xs text-muted">
             {formatTime(change.changed_at)}
             {` · ${change.changed_by_name ?? 'Kommandozeile'}`}
           </span>
@@ -154,13 +154,13 @@ export function SettingsPage() {
   return (
     <>
       <Panel title="Einstellungen">
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-ink">
           Änderungen gelten sofort, ohne Neustart. Der Startwert kommt aus der Konfiguration des Servers;
           „Zurücksetzen“ führt zu ihm zurück.
         </p>
         {config.error !== null && <Alert>{config.error.message}</Alert>}
-        {config.isPending && <p className="text-sm text-slate-600">Lade …</p>}
-        <ul className="divide-y divide-slate-200">
+        {config.isPending && <p className="text-sm text-muted">Lade …</p>}
+        <ul className="divide-y divide-line">
           {config.data?.entries.map((entry) => (
             // A new key after every change: the field starts again from the stored value.
             <Setting key={`${entry.key}:${entry.value}`} entry={entry} openApprovals={config.data.open_approvals} />
@@ -169,7 +169,7 @@ export function SettingsPage() {
       </Panel>
       {config.data !== undefined && (
         <Panel title="Nur zur Ansicht">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-slate-700">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
             <dt>Modellmodus</dt>
             <dd>{config.data.info.model_mode}</dd>
             <dt>Region</dt>
@@ -181,7 +181,7 @@ export function SettingsPage() {
               </div>
             ))}
           </dl>
-          <p className="mt-2 text-xs text-slate-600">Diese Werte ändern sich nur mit einem Neustart.</p>
+          <p className="mt-2 text-xs text-muted">Diese Werte ändern sich nur mit einem Neustart.</p>
         </Panel>
       )}
       <Panel title="Verlauf">

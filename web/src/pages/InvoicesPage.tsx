@@ -32,7 +32,7 @@ function UploadForm() {
         if (file !== null && !tooLarge) upload.mutate(file)
       }}
     >
-      <p className="text-sm text-slate-700">
+      <p className="text-sm text-ink">
         Ein KI-Assistent prüft die Rechnung und schlägt eine Buchung oder eine Rückfrage vor. Gebucht wird erst nach
         einer Freigabe. Bitte nur Testdaten hochladen: XRechnung, ZUGFeRD oder PDF, höchstens 5 MB.
       </p>
@@ -65,17 +65,17 @@ export function InvoicesPage() {
         <UploadForm />
       </Panel>
       <Panel title="Eingangsrechnungen">
-        <p className="mb-3 text-sm text-slate-600">Rechnungen aus dem Postfach des Agenten erscheinen hier ebenfalls.</p>
+        <p className="mb-3 text-sm text-muted">Rechnungen aus dem Postfach des Agenten erscheinen hier ebenfalls.</p>
         {invoices.error !== null && <Alert>{invoices.error.message}</Alert>}
-        {invoices.isPending && <p className="text-sm text-slate-600">Lade …</p>}
-        {invoices.data?.length === 0 && <p className="text-sm text-slate-600">Noch keine Rechnungen.</p>}
-        <ul className="divide-y divide-slate-200">
+        {invoices.isPending && <p className="text-sm text-muted">Lade …</p>}
+        {invoices.data?.length === 0 && <p className="text-sm text-muted">Noch keine Rechnungen.</p>}
+        <ul className="divide-y divide-line">
           {invoices.data?.map((invoice) => (
             <li key={invoice.case.id} className="py-3">
-              <Link className="font-medium text-slate-900 underline" to={`/vorgaenge/${invoice.case.id}`}>
+              <Link className="font-medium text-ink underline" to={`/vorgaenge/${invoice.case.id}`}>
                 <PlainText text={invoice.file_name} />
               </Link>
-              <p className="text-sm text-slate-700">
+              <p className="text-sm text-ink">
                 {CASE_STATUS[invoice.case.status]}
                 {invoice.fields?.number != null && (
                   <>
@@ -85,7 +85,7 @@ export function InvoicesPage() {
                 )}
                 {invoice.fields?.gross_total != null && ` · ${invoice.fields.gross_total} ${invoice.fields.currency ?? ''}`}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 {formatTime(invoice.case.created_at)}, {invoice.case.requested_by}
               </p>
             </li>

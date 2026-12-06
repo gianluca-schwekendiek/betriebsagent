@@ -9,7 +9,7 @@ import { useBenchmarkRun } from '../work/queries'
 export function BenchmarkRunPage() {
   const { id = '' } = useParams()
   const run = useBenchmarkRun(id)
-  if (run.isPending) return <p className="p-6 text-slate-600">Lade …</p>
+  if (run.isPending) return <p className="p-6 text-muted">Lade …</p>
   if (run.data === undefined) {
     return <Panel title="Lauf">{run.error !== null && <Alert>{run.error.message}</Alert>}</Panel>
   }
@@ -17,7 +17,7 @@ export function BenchmarkRunPage() {
   return (
     <>
       <Panel title={`Lauf ${item.test_set}: ${item.model}`}>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-slate-700">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
           <dt>Stand</dt>
           <dd>
             {RUN_STATUS[item.status]}
@@ -51,17 +51,17 @@ export function BenchmarkRunPage() {
         </dl>
       </Panel>
       <Panel title="Fälle">
-        <ul className="divide-y divide-slate-200 text-sm text-slate-700">
+        <ul className="divide-y divide-line text-sm text-ink">
           {item.results.map((result) => (
             <li key={result.case_id} className="py-2">
-              <p className="font-medium text-slate-900">
+              <p className="font-medium text-ink">
                 {result.case_id}: {result.ok ? 'richtig' : 'falsch'} ({result.outcome}, {result.code}),{' '}
                 {result.latency_ms} ms
               </p>
-              {result.detail !== null && <p className="text-xs text-slate-600">{result.detail}</p>}
+              {result.detail !== null && <p className="text-xs text-muted">{result.detail}</p>}
               {result.answer !== null && (
                 <details className="mt-1">
-                  <summary className="cursor-pointer text-xs text-slate-600">Antwort</summary>
+                  <summary className="cursor-pointer text-xs text-muted">Antwort</summary>
                   <PlainText text={result.answer} />
                 </details>
               )}

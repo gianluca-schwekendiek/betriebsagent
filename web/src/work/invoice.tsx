@@ -32,7 +32,7 @@ export function InvoiceValues({ invoice }: { invoice: Invoice }) {
       {invoice.fields_source !== null && (
         <Field label="Herkunft der Werte">
           {invoice.fields_source === 'model' ? (
-            <span className="rounded bg-amber-100 px-1 text-amber-900">{FIELDS_SOURCE.model}</span>
+            <span className="rounded bg-warn/15 px-1 text-warn">{FIELDS_SOURCE.model}</span>
           ) : (
             FIELDS_SOURCE[invoice.fields_source]
           )}

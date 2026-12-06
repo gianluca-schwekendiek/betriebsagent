@@ -1,9 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { MessageSquarePlus } from 'lucide-react'
 import { Link } from 'react-router'
-import { api } from '../api/client'
-import { SESSION_KEY, useSession } from '../auth/session'
+import { useSession } from '../auth/session'
 import type { CaseCount, DayCosts, Overview } from '../api/client'
-import { Alert, Button, Card } from '../components/ui'
+import { Alert, Card } from '../components/ui'
 import { Panel } from '../work/components'
 import { CASE_STATUS, eventLabel, formatUsd, taskLabel } from '../work/labels'
 import { useOverview } from '../work/queries'
@@ -29,7 +28,7 @@ function byTask(counts: CaseCount[]): [string, CaseCount[]][] {
 function Costs({ costs }: { costs: DayCosts }) {
   return (
     <Panel title="Modellkosten heute (UTC)">
-      <dl className="space-y-1 text-sm text-slate-700">
+      <dl className="space-y-1 text-sm text-ink">
         <div>
           <dt className="inline font-medium">Geschätzt: </dt>
           <dd className="inline">{costs.estimated_usd === null ? 'nicht schätzbar' : formatUsd(costs.estimated_usd)}</dd>
@@ -52,8 +51,8 @@ function OverviewPanels({ overview }: { overview: Overview }) {
   return (
     <>
       <Panel title="Vorgänge nach Ablauf">
-        {overview.cases.length === 0 && <p className="text-sm text-slate-600">Noch keine Vorgänge.</p>}
-        <ul className="space-y-2 text-sm text-slate-700">
+        {overview.cases.length === 0 && <p className="text-sm text-muted">Noch keine Vorgänge.</p>}
+        <ul className="space-y-2 text-sm text-ink">
           {byTask(overview.cases).map(([task, counts]) => (
             <li key={task}>
               <span className="font-medium">{taskLabel(task)}: </span>
@@ -63,15 +62,15 @@ function OverviewPanels({ overview }: { overview: Overview }) {
         </ul>
       </Panel>
       <Panel title="Freigaben">
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-ink">
           {overview.open_approvals === 0
             ? 'Keine Freigabe wartet.'
             : `${String(overview.open_approvals)} warten auf eine Entscheidung.`}
         </p>
       </Panel>
       <Panel title={`Fehler der letzten ${String(overview.problem_hours)} Stunden`}>
-        {overview.problems.length === 0 && <p className="text-sm text-slate-600">Keine Fehler.</p>}
-        <ul className="space-y-1 text-sm text-slate-700">
+        {overview.problems.length === 0 && <p className="text-sm text-muted">Keine Fehler.</p>}
+        <ul className="space-y-1 text-sm text-ink">
           {overview.problems.map((problem) => (
             <li key={`${problem.kind} ${problem.code ?? ''}`}>
               {eventLabel(problem.kind)}
@@ -87,13 +86,6 @@ function OverviewPanels({ overview }: { overview: Overview }) {
 
 export function HomePage() {
   const session = useSession()
-  const queryClient = useQueryClient()
-  // No manual redirect: RequireStage sends the user to /login once the stage is "anonymous".
-  // If logout fails, the session stays valid and the error is shown instead.
-  const logout = useMutation({
-    mutationFn: api.logout,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: SESSION_KEY }),
-  })
   const user = session.data?.user
   const overview = useOverview()
 
@@ -101,7 +93,7 @@ export function HomePage() {
     <>
     <Card title={user ? `Willkommen, ${user.display_name}` : 'Willkommen'}>
       {user && (
-        <dl className="mb-4 space-y-1 text-sm text-slate-700">
+        <dl className="mb-4 space-y-1 text-sm text-ink">
           <div>
             <dt className="inline font-medium">Rollen: </dt>
             <dd className="inline">{user.roles.map((r) => ROLE_NAMES[r] ?? r).join(', ')}</dd>
@@ -112,16 +104,15 @@ export function HomePage() {
           </div>
         </dl>
       )}
-      {/* Everything else is in the navigation. */}
-      <p className="mb-4 text-sm">
-        <Link className="underline" to="/chat">
-          + Chat
-        </Link>
-      </p>
-      {logout.isError && <Alert>{logout.error.message}</Alert>}
-      <Button onClick={() => logout.mutate()} disabled={logout.isPending}>
-        Abmelden
-      </Button>
+      {/* Everything else is in the navigation; signing out is at the bottom of it. */}
+      <Link
+        className="inline-flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-2 text-sm hover:border-field"
+        to="/chat"
+        aria-label="Neuer Chat"
+      >
+        <MessageSquarePlus size={16} />
+        Chat
+      </Link>
     </Card>
     {overview.error !== null && <Alert>{overview.error.message}</Alert>}
     {overview.data !== undefined && <OverviewPanels overview={overview.data} />}

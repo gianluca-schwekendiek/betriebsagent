@@ -1,3 +1,4 @@
+import { Check, PenLine, X } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
@@ -107,7 +108,7 @@ function EditForm(props: {
           onChange={(event) => set({ contact_id: event.target.value === '' ? null : event.target.value })}
         />
       </label>
-      <div className="rounded-md border border-slate-300 p-3">
+      <div className="rounded-md border border-line p-3">
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <TicketValues args={args} before={props.initial} />
       </div>
@@ -159,7 +160,7 @@ function BookingForm(props: {
         </select>
       </label>
       {options.error !== null && <Alert>{options.error.message}</Alert>}
-      <div className="rounded-md border border-slate-300 p-3">
+      <div className="rounded-md border border-line p-3">
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <ActionValues args={args} before={props.initial} />
       </div>
@@ -206,7 +207,7 @@ function QueryForm(props: {
           onChange={(event) => setArgs({ ...args, text: event.target.value })}
         />
       </label>
-      <div className="rounded-md border border-slate-300 p-3">
+      <div className="rounded-md border border-line p-3">
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <ActionValues args={args} before={props.initial} />
       </div>
@@ -299,7 +300,7 @@ function ChangeForm(props: {
         </label>
       )}
       {options.error !== null && <Alert>{options.error.message}</Alert>}
-      <div className="rounded-md border border-slate-300 p-3">
+      <div className="rounded-md border border-line p-3">
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <ActionValues args={args} before={props.initial} />
       </div>
@@ -332,16 +333,24 @@ export function DecisionControls({ approval, small = false }: { approval: Approv
             disabled={disabled}
             onClick={() => decide.mutate({ kind: 'approve', fingerprint: approval.fingerprint })}
           >
+            <Check size={16} />
             Freigeben
           </Button>
-          <Button small={small} disabled={disabled} onClick={() => setEditing(approval)}>
-            Ändern
+          <Button
+            small={small}
+            disabled={disabled}
+            onClick={() => setEditing(approval)}
+            aria-label="Ändern"
+            title="Ändern"
+          >
+            <PenLine size={16} />
           </Button>
           <Button
             small={small}
             disabled={disabled}
             onClick={() => decide.mutate({ kind: 'reject', fingerprint: approval.fingerprint })}
           >
+            <X size={16} />
             Ablehnen
           </Button>
         </div>

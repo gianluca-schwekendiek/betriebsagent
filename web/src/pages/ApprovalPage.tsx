@@ -37,7 +37,7 @@ function ResolutionPanel({ approval, execution }: { approval: Approval; executio
 
   return (
     <Panel title="Unklares Ergebnis klären">
-      <p className="mb-3 text-sm text-slate-700">
+      <p className="mb-3 text-sm text-ink">
         Es ist nicht sicher, {done.check}. Bitte in {approval.system} nachsehen, frühestens ab{' '}
         {formatTime(execution.deadline_at)}. Deine Angabe schreibt nichts in das System. Für einen neuen Versuch ist
         eine neue Anfrage nötig.
@@ -129,7 +129,7 @@ function ExecutionPanel({ execution, label }: { execution: Execution; label: str
 export function ApprovalPage() {
   const { id = '' } = useParams()
   const query = useApproval(id)
-  if (query.isPending) return <p className="p-6 text-slate-600">Lade …</p>
+  if (query.isPending) return <p className="p-6 text-muted">Lade …</p>
   if (query.data === undefined) {
     return (
       <Panel title="Freigabe">
@@ -178,7 +178,7 @@ export function ApprovalPage() {
       )}
       {approval.status === 'pending' && !approval.can_decide && (
         <Panel title="Entscheidung">
-          <p className="text-sm text-slate-700">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
+          <p className="text-sm text-ink">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
         </Panel>
       )}
       {execution !== null && <ExecutionPanel execution={execution} label={EXTERNAL_ID[approval.action]} />}

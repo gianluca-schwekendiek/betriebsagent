@@ -282,7 +282,7 @@ it('shows invoices in the navigation only for the finance area', async () => {
 it('offers only a new chat on the start page; everything else is in the navigation', async () => {
   renderApp('/', {})
   const main = await screen.findByRole('main')
-  const link = await within(main).findByRole('link', { name: '+ Chat' })
+  const link = await within(main).findByRole('link', { name: 'Neuer Chat' })
   expect(link).toHaveAttribute('href', '/chat')
   expect(within(main).getAllByRole('link')).toEqual([link])
   for (const text of ['Freigaben prüfen', 'Testanfrage senden und Vorgänge ansehen', 'Mit der KI chatten']) {

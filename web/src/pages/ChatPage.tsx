@@ -55,10 +55,10 @@ function MessageForm(props: {
         send.mutate()
       }}
     >
-      <label className="block text-sm text-slate-700">
+      <label className="block text-sm text-ink">
         {props.label}
         <textarea
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+          className="mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
           rows={3}
           value={text}
           maxLength={10000}
@@ -85,7 +85,7 @@ function ProposalDecision({ approvalId }: { approvalId: string }) {
   if (approval === undefined) return null
 
   return (
-    <div className="mt-3 border-t border-slate-200 pt-3">
+    <div className="mt-3 border-t border-line pt-3">
       <h3 className="text-sm font-semibold">
         {approval.approved_args === null ? 'Vorgeschlagene Werte' : 'Freigegebene Werte'}
       </h3>
@@ -103,7 +103,7 @@ function ProposalDecision({ approvalId }: { approvalId: string }) {
       ) : approval.can_decide ? (
         <DecisionControls key={approval.id} approval={approval} small />
       ) : (
-        <p className="mt-3 text-sm text-slate-700">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
+        <p className="mt-3 text-sm text-ink">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
       )}
     </div>
   )
@@ -113,8 +113,8 @@ function Message({ message }: { message: ChatMessage }) {
   const own = message.role === 'user'
   const label = KIND_LABEL[message.kind]
   return (
-    <li className={own ? 'ml-8 rounded-lg bg-slate-100 p-3' : 'mr-8 rounded-lg border border-slate-200 bg-white p-3'}>
-      <p className="text-xs text-slate-500">
+    <li className={own ? 'ml-8 rounded-lg bg-raised p-3' : 'mr-8 rounded-lg border border-line bg-card p-3'}>
+      <p className="text-xs text-muted">
         {own ? 'Du' : 'KI-Assistent'}
         {label !== undefined && ` · ${label}`} · {formatTime(message.created_at)}
       </p>
@@ -127,7 +127,7 @@ function Message({ message }: { message: ChatMessage }) {
         </p>
       )}
       {message.sources.length > 0 && (
-        <ul className="mt-2 text-xs text-slate-600">
+        <ul className="mt-2 text-xs text-muted">
           {message.sources.map((source) => (
             <li key={source.label}>
               [<PlainText text={source.label} />]{' '}
@@ -165,7 +165,7 @@ function Thread({ conversation }: { conversation: Conversation }) {
         ))}
       </ol>
       {conversation.busy && (
-        <p role="status" className="mt-3 text-sm text-slate-600">
+        <p role="status" className="mt-3 text-sm text-muted">
           Die KI arbeitet an deiner Nachricht …
         </p>
       )}
@@ -181,7 +181,7 @@ function Thread({ conversation }: { conversation: Conversation }) {
 export function ConversationPage() {
   const { id = '' } = useParams()
   const query = useConversation(id)
-  if (query.isPending) return <p className="p-6 text-slate-600">Lade …</p>
+  if (query.isPending) return <p className="p-6 text-muted">Lade …</p>
   if (query.data === undefined) {
     return (
       <Panel title="Chat">
@@ -216,17 +216,17 @@ function SlackPanel() {
   return (
     <Panel title="Slack">
       {link.data.linked ? (
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-ink">
           Dein Slack-Konto ist verknüpft{link.data.linked_at !== null && ` seit ${formatTime(link.data.linked_at)}`}.
           Schreib der App in Slack eine Direktnachricht.
         </p>
       ) : (
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-ink">
           Um in Slack mit der KI zu schreiben und dort freizugeben, verknüpfe dein Slack-Konto einmal mit einem Code.
         </p>
       )}
       {code !== null && (
-        <p role="status" className="mt-3 rounded-md bg-slate-100 p-3 text-sm">
+        <p role="status" className="mt-3 rounded-md bg-raised p-3 text-sm">
           Schreib der App in Slack: <span className="font-mono font-semibold">verbinden {code.code}</span> (gültig bis{' '}
           {formatTime(code.expires_at)}, nur einmal)
         </p>
@@ -253,7 +253,7 @@ export function ChatPage() {
   return (
     <>
       <Panel title="Neuer Chat mit der KI">
-        <p className="text-sm text-slate-700">{AI_HINT}</p>
+        <p className="text-sm text-ink">{AI_HINT}</p>
         <MessageForm
           label="Dein Anliegen"
           disabled={false}
@@ -265,15 +265,15 @@ export function ChatPage() {
       </Panel>
       <Panel title="Deine Chats">
         {conversations.error !== null && <Alert>{conversations.error.message}</Alert>}
-        {conversations.isPending && <p className="text-sm text-slate-600">Lade …</p>}
-        {conversations.data?.length === 0 && <p className="text-sm text-slate-600">Noch keine Chats.</p>}
-        <ul className="divide-y divide-slate-200">
+        {conversations.isPending && <p className="text-sm text-muted">Lade …</p>}
+        {conversations.data?.length === 0 && <p className="text-sm text-muted">Noch keine Chats.</p>}
+        <ul className="divide-y divide-line">
           {conversations.data?.map((item) => (
             <li key={item.id} className="py-3">
-              <Link className="font-medium text-slate-900 underline" to={`/chat/${item.id}`}>
+              <Link className="font-medium text-ink underline" to={`/chat/${item.id}`}>
                 <PlainText text={item.title} />
               </Link>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 {CHANNEL[item.channel]}, zuletzt {formatTime(item.updated_at)}
               </p>
             </li>

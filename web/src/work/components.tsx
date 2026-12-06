@@ -6,12 +6,12 @@ import { FIELD, URGENCY } from './labels'
 
 /** Shows a complete text, never as HTML. Hidden characters are shown as their code. */
 export function PlainText({ text }: { text: string }) {
-  if (text === '') return <span className="text-slate-500">(leer)</span>
+  if (text === '') return <span className="text-muted">(leer)</span>
   return (
     <span className="break-words whitespace-pre-wrap" dir="ltr">
       {revealHidden(text).map((part, index) =>
         part.hidden ? (
-          <mark key={index} title="Unsichtbares Zeichen" className="rounded bg-amber-200 px-1 font-mono text-xs">
+          <mark key={index} title="Unsichtbares Zeichen" className="rounded bg-warn text-ground px-1 font-mono text-xs">
             {part.text}
           </mark>
         ) : (
@@ -25,8 +25,8 @@ export function PlainText({ text }: { text: string }) {
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="py-1">
-      <dt className="text-xs font-medium text-slate-500">{label}</dt>
-      <dd className="text-sm text-slate-900">{children}</dd>
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className="text-sm text-ink">{children}</dd>
     </div>
   )
 }
@@ -48,7 +48,7 @@ export function TicketValues({ args, before }: { args: TicketArgs; before?: Tick
           <Field key={field} label={changed ? `${FIELD[field]} (geändert)` : FIELD[field]}>
             <PlainText text={value(args, field)} />
             {changed && (
-              <span className="mt-1 block text-xs text-slate-600">
+              <span className="mt-1 block text-xs text-muted">
                 Vorschlag: <PlainText text={value(before, field)} />
               </span>
             )}
@@ -76,7 +76,7 @@ export function ActionValues({ args, before }: { args: ActionArgs; before?: Acti
           <Field key={label} label={changed ? `${label} (geändert)` : label}>
             <PlainText text={shown} />
             {changed && (
-              <span className="mt-1 block text-xs text-slate-600">
+              <span className="mt-1 block text-xs text-muted">
                 Vorschlag: <PlainText text={proposed} />
               </span>
             )}
@@ -89,8 +89,8 @@ export function ActionValues({ args, before }: { args: ActionArgs; before?: Acti
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mx-auto mt-6 w-full max-w-3xl rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      <h2 className="mb-3 text-lg font-semibold text-slate-900">{title}</h2>
+    <section className="mx-auto mt-6 w-full max-w-3xl rounded-lg border border-line bg-card p-4 shadow-sm sm:p-6">
+      <h2 className="mb-3 text-lg font-semibold text-ink">{title}</h2>
       {children}
     </section>
   )
@@ -100,7 +100,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
 export function TestDataNote({ model }: { model: string | null }) {
   if (model !== 'scripted') return null
   return (
-    <p role="note" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+    <p role="note" className="mb-3 rounded-md bg-warn/10 px-3 py-2 text-sm text-warn">
       Testdaten: Ein fest programmiertes Testmodell hat geantwortet, keine echte KI.
     </p>
   )

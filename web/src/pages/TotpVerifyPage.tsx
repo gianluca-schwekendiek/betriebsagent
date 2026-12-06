@@ -40,7 +40,7 @@ export function TotpVerifyPage() {
         </Button>
         <button
           type="button"
-          className="w-full text-sm text-slate-600 underline"
+          className="w-full text-sm text-muted underline"
           onClick={() => {
             setUseRecovery(!useRecovery)
             setValue('')

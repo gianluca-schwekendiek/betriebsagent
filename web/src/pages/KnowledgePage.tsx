@@ -1,3 +1,4 @@
+import { BookPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { KnowledgeList } from '../api/client'
@@ -23,13 +24,13 @@ function Overview({ overview }: { overview: KnowledgeList['overview'] }) {
     <div>
       <ul aria-label="Übersicht" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (
-          <li key={tile.label} className="rounded-md border border-slate-200 px-3 py-2">
-            <span className="block text-xs text-slate-600">{tile.label}</span>
-            <span className="text-lg font-semibold text-slate-900">{tile.value}</span>
+          <li key={tile.label} className="rounded-md border border-line px-3 py-2">
+            <span className="block text-xs text-muted">{tile.label}</span>
+            <span className="text-lg font-semibold text-ink">{tile.value}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-xs text-slate-600">
+      <p className="mt-1 text-xs text-muted">
         {overview.total} Dokumente für dich sichtbar; eines kann in mehreren Bereichen zählen.
       </p>
     </div>
@@ -42,13 +43,13 @@ function SyncStatus() {
   return (
     <Panel title="Abgleich der Quellen">
       {sources.error !== null && <Alert>{sources.error.message}</Alert>}
-      {sources.isPending && <p className="text-sm text-slate-600">Lade …</p>}
-      {sources.data?.length === 0 && <p className="text-sm text-slate-600">Noch kein Abgleich gelaufen.</p>}
-      <ul className="divide-y divide-slate-200">
+      {sources.isPending && <p className="text-sm text-muted">Lade …</p>}
+      {sources.data?.length === 0 && <p className="text-sm text-muted">Noch kein Abgleich gelaufen.</p>}
+      <ul className="divide-y divide-line">
         {sources.data?.map((source) => (
           <li key={source.source} className="py-3">
-            <h3 className="font-medium text-slate-900">{SOURCE_LABEL[source.source] ?? source.source}</h3>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-slate-700">
+            <h3 className="font-medium text-ink">{SOURCE_LABEL[source.source] ?? source.source}</h3>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
               <dt>Dokumente</dt>
               <dd>{source.documents}</dd>
               <dt>Letzter Abgleich</dt>
@@ -79,7 +80,7 @@ export function KnowledgePage() {
   return (
     <>
       <Panel title="Wissen">
-        <p className="mb-3 text-sm text-slate-700">
+        <p className="mb-3 text-sm text-ink">
           Hier steht, was der Agent für seine Antworten nutzt, soweit du es lesen darfst. Artikel lassen sich hier
           bearbeiten; Dateien und Tickets kommen aus ihren Quellen und sind nur lesbar.
         </p>
@@ -93,19 +94,19 @@ export function KnowledgePage() {
             setQuery(input.trim())
           }}
         >
-          <label className="block flex-1 text-sm text-slate-700">
+          <label className="block flex-1 text-sm text-ink">
             Suche in Titel und Text
             <input
-              className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
               value={input}
               onChange={(event) => setInput(event.target.value)}
               maxLength={200}
             />
           </label>
-          <label className="block text-sm text-slate-700">
+          <label className="block text-sm text-ink">
             Quelle
             <select
-              className="mt-1 block rounded-md border border-slate-300 px-3 py-2"
+              className="mt-1 block rounded-md border border-field bg-raised px-3 py-2 text-ink"
               value={source}
               onChange={(event) => setSource(event.target.value)}
             >
@@ -121,20 +122,25 @@ export function KnowledgePage() {
             Suchen
           </Button>
           {list.data?.may_create === true && (
-            <Link to="/wissen/neu" className="text-sm font-medium underline">
-              Neuer Artikel
+            <Link
+              to="/wissen/neu"
+              aria-label="Neuer Artikel"
+              className="inline-flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-1.5 text-sm hover:border-field"
+            >
+              <BookPlus size={16} />
+              Artikel
             </Link>
           )}
         </form>
-        {list.isPending && <p className="mt-3 text-sm text-slate-600">Lade …</p>}
-        {list.data?.documents.length === 0 && <p className="mt-3 text-sm text-slate-600">Nichts gefunden.</p>}
-        <ul aria-label="Dokumente" className="mt-3 divide-y divide-slate-200">
+        {list.isPending && <p className="mt-3 text-sm text-muted">Lade …</p>}
+        {list.data?.documents.length === 0 && <p className="mt-3 text-sm text-muted">Nichts gefunden.</p>}
+        <ul aria-label="Dokumente" className="mt-3 divide-y divide-line">
           {list.data?.documents.map((doc) => (
             <li key={`${doc.source}/${doc.external_id}`} className="py-2">
-              <Link to={documentPath(doc.source, doc.external_id)} className="font-medium text-slate-900 underline">
+              <Link to={documentPath(doc.source, doc.external_id)} className="font-medium text-ink underline">
                 <PlainText text={doc.title} />
               </Link>
-              <span className="block text-xs text-slate-600">
+              <span className="block text-xs text-muted">
                 {SOURCE_LABEL[doc.source] ?? doc.source} · {accessLabel(doc.access)} ·{' '}
                 {doc.editable ? 'bearbeitbar' : doc.source === 'articles' ? 'nur lesbar für dich' : 'nur lesbar'}
               </span>
