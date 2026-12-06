@@ -17,6 +17,8 @@ const MANAGEMENT = [
   { to: '/pipelines', label: 'Pipelines' },
   { to: '/benchmark', label: 'Benchmark' },
 ]
+// Operating settings only for the role admin (decision 0046); the server checks it again.
+const ADMIN = { to: '/einstellungen', label: 'Einstellungen' }
 
 export function AppLayout() {
   const session = useSession().data
@@ -26,6 +28,7 @@ export function AppLayout() {
     ...PAGES,
     ...(user?.areas.includes('finance') ? [INVOICES] : []),
     ...(user?.roles.includes('management') ? MANAGEMENT : []),
+    ...(user?.roles.includes('admin') ? [ADMIN] : []),
   ]
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">

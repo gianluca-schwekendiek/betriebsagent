@@ -407,6 +407,35 @@ export interface BenchmarkRunDetail extends BenchmarkRun {
   results: BenchmarkResult[]
 }
 
+/** One operating value as text, as in `.env` (decisions 0034, 0046). */
+export interface ConfigEntry {
+  key: string
+  value: string
+  /** The value from `.env`; null where there is none to go back to (retention period). */
+  start_value: string | null
+  changed: boolean
+  changed_at: string | null
+  changed_by_name: string | null
+}
+
+export interface ConfigPage {
+  entries: ConfigEntry[]
+  /** Only shown: changing them needs a restart. */
+  info: { model_mode: string; region: string; models: Record<string, string> }
+  /** Pending and approved, not yet executed approvals per ticket system. */
+  open_approvals: Record<string, number>
+}
+
+export interface ConfigChange {
+  id: string
+  key: string
+  action: string
+  old_value: string
+  new_value: string
+  changed_at: string
+  changed_by_name: string | null
+}
+
 async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -489,4 +518,11 @@ export const api = {
   benchmarkRun: (id: string) => request<BenchmarkRunDetail>(`/api/benchmark/runs/${encodeURIComponent(id)}`),
   slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
   slackUnlink: () => request<SlackLink>('/api/slack/unlink', 'POST'),
+  config: () => request<ConfigPage>('/api/config'),
+  configHistory: () => request<ConfigChange[]>('/api/config/history'),
+  /** `expected` is the value the page showed; another one means someone changed it meanwhile. */
+  setConfig: (key: string, value: string, expected: string) =>
+    request<ConfigPage>(`/api/config/${encodeURIComponent(key)}`, 'POST', { value, expected }),
+  resetConfig: (key: string, expected: string) =>
+    request<ConfigPage>(`/api/config/${encodeURIComponent(key)}/reset`, 'POST', { expected }),
 }

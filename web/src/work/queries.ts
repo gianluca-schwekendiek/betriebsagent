@@ -101,6 +101,15 @@ export function useTicketOptions() {
   return useQuery({ queryKey: [...WORK_KEY, 'ticket-options'], queryFn: api.ticketOptions, staleTime: 0, gcTime: 0 })
 }
 
+/** Operating settings and their history, only for admins; loaded when the page opens, not polled. */
+export function useConfig() {
+  return useQuery({ queryKey: [...WORK_KEY, 'config'], queryFn: api.config, staleTime: 0, gcTime: 0 })
+}
+
+export function useConfigHistory() {
+  return useQuery({ queryKey: [...WORK_KEY, 'config-history'], queryFn: api.configHistory, staleTime: 0, gcTime: 0 })
+}
+
 /** Reloads everything after an own action, also after a conflict. */
 export function useReloadWork(): () => Promise<void> {
   const queryClient = useQueryClient()
