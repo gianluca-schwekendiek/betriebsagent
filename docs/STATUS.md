@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `frontend-admin`
+Stand: 06.12.2026 · Phase 1 · Branch `status-night`
 
 ## Meilensteine
 
@@ -560,6 +560,14 @@ Umgesetzt auf dem Branch `retention-knowledge-config`, in der Nacht vom 06.12.20
 | CI-Logik | Tree-Vergleich und Abfrage an echten Merges | Für PR #16, #17 und #18 hat der Merge-Commit genau die Dateien des Branch-Commits; für PR #18 findet die Abfrage den grünen Push-Lauf, für PR #17 (roter Push-Lauf) keinen |
 
 Die vollständige Prüfung läuft im Push-Lauf der CI; lokal liefen nur die betroffenen Tests (deine Vorgabe: nichts doppelt testen).
+
+## Veröffentlichung und Deploys in der Nacht vom 06.12.2026
+
+Nach deiner Freigabe vom 06.12.2026: mergen erst nach grünem Push-Lauf, danach deployen und prüfen.
+
+- **PR #18** gemergt als `e6b40c1`. Der Lauf auf `main` wurde rot: Der E2E-Test der Wissensseite fand seinen Suchbegriff nicht, weil ein Marker aus Hex-Ziffern wie `079e5…` in der Volltextsuche als Zahl gelesen wird. Ein Fehler im Test, nicht in der App. Kein Deploy.
+- **PR #19** gemergt als `e13b477`: Der Marker besteht nur noch aus Buchstaben. CI auf `main` (Lauf 47644955879) grün: „Lint, type check, tests, images“ 21:48 Min., „Server images (arm64)“ 1:00 Min. Deploy von `e13b477`: alle Dienste gesund.
+- **PR #20** (Löschfristen, CI ohne zweiten Lauf) gemergt als `7137de3`, nach grünem Push-Lauf 47645209634. Lauf auf `main` (47647299440): „Already tested on the branch“ erfolgreich, „Lint, type check, tests, images“ übersprungen, „Server images (arm64)“ 0:57 Min. Damit ist Entscheidung 0050 an einem echten Merge belegt. Deploy von `7137de3` mit Migration 0021: alle Dienste gesund, `/api/health/ready` 200, `show-retention` auf dem Server zeigt die drei Fristen, alle aus.
 
 ## Nachweis Frontend PR 1: Grundgerüst (Entscheidung 0051)
 
