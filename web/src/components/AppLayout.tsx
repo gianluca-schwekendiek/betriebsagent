@@ -130,16 +130,15 @@ function Rail() {
           >
             {initials(user?.display_name ?? '')}
           </span>
-          <div className="rail-label min-w-0 flex-1">
+          {/* A fixed width: the lines wrap as in the open rail, also while it is closed. */}
+          <div className="rail-label rail-wrap w-[8.25rem] shrink-0">
             <div className="truncate text-sm">{user?.display_name}</div>
-            <div className="truncate text-xs text-muted">
-              {user?.roles.map((r) => ROLE_NAMES[r] ?? r).join(', ')} ·{' '}
-              {user?.areas.map((a) => AREA_NAMES[a] ?? a).join(', ')}
-            </div>
+            <div className="text-xs leading-snug text-ink/80">{user?.roles.map((r) => ROLE_NAMES[r] ?? r).join(', ')}</div>
+            <div className="text-xs leading-snug text-ink/80">{user?.areas.map((a) => AREA_NAMES[a] ?? a).join(', ')}</div>
           </div>
           <button
             type="button"
-            className="rail-label flex size-9 shrink-0 items-center justify-center rounded-md border border-line text-muted hover:text-ink disabled:opacity-50"
+            className="rail-label flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-ink disabled:opacity-50"
             aria-label="Abmelden"
             title="Abmelden"
             onClick={() => logout.mutate()}

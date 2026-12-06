@@ -53,6 +53,10 @@ a:hover {
 .rail:focus-within .rail-label {
   opacity: 1;
 }
+/* Roles and areas at the bottom of the rail may wrap (decision 0051). */
+.rail-wrap {
+  white-space: normal;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .rail-nav,
