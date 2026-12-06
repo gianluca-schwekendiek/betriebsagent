@@ -60,3 +60,8 @@ a:hover {
     transition: none;
   }
 }
+
+/* The chat history fades out under the header of the chat (decision 0051). */
+.fade-top {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 6rem);
+}

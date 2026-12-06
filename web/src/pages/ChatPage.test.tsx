@@ -54,6 +54,20 @@ it('says that an AI answers before the first message and opens the new conversat
   expect(sent[0]?.body).toMatchObject({ text: 'Der Drucker druckt nicht.' })
 })
 
+it('shows the list of chats beside the open one and marks it', async () => {
+  const other = { ...conversation({ id: 'c2', title: 'Rückgabe' }), messages: undefined, busy: undefined }
+  renderApp('/chat/c1', {
+    'GET /api/conversations/c1': () => ({ body: conversation() }),
+    'GET /api/conversations': () => ({ body: [conversation(), other] }),
+  })
+  const current = await screen.findByRole('link', { name: /^Drucker/ })
+  expect(current).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: /^Rückgabe/ })).not.toHaveAttribute('aria-current')
+  expect(screen.getByRole('link', { name: 'Neuer Chat' })).toHaveAttribute('href', '/chat')
+  // The input stays at the bottom of the chat, named for screen readers.
+  expect(screen.getByLabelText('Nachricht')).toBeInTheDocument()
+})
+
 it('names the channel of every chat', async () => {
   const chats = (['web', 'slack', 'phone'] as const).map((channel, index) => ({
     id: `c${index}`,
