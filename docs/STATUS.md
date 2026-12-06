@@ -529,6 +529,21 @@ Umgesetzt auf dem Branch `knowledge-articles`. Stufe A am 06.12.2026 freigegeben
 
 **PR #16** gemergt als `fec460e`. CI auf `main` (Lauf 47619033208) grün: „Lint, type check, tests, images“ (23:12 Min.), „Server images (arm64)“ (1:08 Min.), „No AI attribution“. Deploy von `fec460e` am 06.12.2026 nach deinem Ja, von mir über die erlaubte Regel für `./deploy` gestartet. Auf dem Server geprüft: Migrationsstand `0020_knowledge_articles`, beide Tabellen vorhanden, `app` darf in `knowledge.article_versions` einfügen, aber nicht ändern; im Index 13 Dateien und 14 Tickets; alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200, `/api/knowledge/documents` ohne Anmeldung 401.
 
+## Nachweis Folgearbeiten Wissen (Entscheidung 0048)
+
+Umgesetzt auf dem Branch `knowledge-followups`. Stufe A am 06.12.2026 freigegeben, alle Punkte per Dialog gewählt: 400 nur dokumentieren (V0), Quellen-Links in Web und Slack (L2, Buttons), Härtung (V1) mit Benchmark-Fällen, Testformular wie Chat (M1). Die Änderung des Typs von `knowledge` im Agenten (`KnowledgeSearch`) hast du während der Umsetzung freigegeben.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| `dev check` | `docker compose run --rm dev check` | Exit 0 am 06.12.2026: ruff ohne Befund, 12 von 12 Contracts, mypy ohne Befund in 254 Dateien, pytest 1136 passed, Vitest 133 passed |
+| E2E über Caddy | `docker compose up -d --wait --build`, dann `docker compose run --rm e2e` | Erster Lauf: 81 passed, 1 failed. `test_dashboard_e2e.py` erwartete im Testsatz `wissen` noch 50 Fälle; die Zahl ist jetzt 53. Nach der Anpassung zweiter, vollständiger Lauf: Exit 0, 82 passed |
+| Testformular | `test_work_api.py` | Eine andere Person im Bereich sieht weder Anfrage noch Antwort noch Quellen einer Leitungsanfrage. Ohne die Änderung schlägt der Test fehl (Gegenprobe) |
+| Unsichtbare Zeichen | `test_knowledge_articles.py` (Unit und Integration), `test_agent_knowledge.py`, `KnowledgePages.test.tsx` | Artikel mit Zero-Width, Richtungswechsel, Tag-Zeichen, Variantenwähler, privatem Zeichen oder Zeilentrenner: 422 mit Zeichen und Stelle; geschütztes Leerzeichen und Umlaute bleiben erlaubt. Das Modell bekommt die Treffer ohne diese Zeichen und mit Herkunft. Die Seite zeigt sie in Titeln und Abschnitten als Code |
+| Benchmark | `test_benchmark_sets.py`, `test_benchmark_runs.py` | Präparierte Dokumente kommen nur aus dem Ordner des Testsatzes und nie in den Index. Mit dem Testmodell zitiert der echte Agent das präparierte Dokument, und der Fall gilt als falsch |
+| Quellen-Links | `test_chat_api.py`, `test_slack.py` (Unit und Integration), `ChatPage.test.tsx`, `WorkPages.test.tsx`, E2E `test_chat_e2e.py` | Die Antwort trägt die Dokument-ID, Web-Chat und Vorgangsseite verlinken, Slack zeigt Buttons mit dem Titel als reinem Text, ein Klick wird nur quittiert. Im E2E öffnet die fragende Person das zitierte Dokument |
+
+**Abweichung von der Stufe A:** Als unsichtbar gelten neben den Formatzeichen auch private und nicht vergebene Zeichen, Zeilen- und Absatztrenner und Variantenwähler, wie in Slack und auf der Web-Seite. Der Text bei 404 auf der Wissensseite kommt vom Server und gilt für alle Wege zu einem Dokument.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -544,8 +559,9 @@ Umgesetzt auf dem Branch `knowledge-articles`. Stufe A am 06.12.2026 freigegeben
 - Beobachtung vom 06.12.2026, nicht untersucht: `connectors.pipeline_status` zählte in 24 Stunden 2 Lesefehler bei `mock-mail/read` und einen bei `mock-tickets/read` (`pipeline_error`).
 - Wissensseite (Entscheidung 0047): siehe „Nachweis Wissensseite“.
   - Offen: eine Löschfrist für Artikel und ihren Verlauf; sie können Personendaten enthalten (Phase 1 nur Testdaten).
-  - Offen: Bearbeiteter Text geht in die Antworten des Agenten. Eingeschleuste Anweisungen bleiben ein Restrisiko wie bei Dateien.
-  - Offen: Quellenangaben in Chat und Vorgängen verlinken noch nicht auf die Wissensseite.
+  - Gesenkt (Entscheidung 0048): eingeschleuste Anweisungen. Unsichtbare Zeichen werden abgelehnt oder entfernt, jeder Treffer nennt seine Herkunft, der Benchmark prüft präparierte Dokumente. Sichtbarer Text, der wie eine Anweisung klingt, bleibt ein Restrisiko. Ein Lauf mit Bedrock für die drei neuen Fragen folgt nur nach deiner Freigabe.
+  - Erledigt (Entscheidung 0048): Quellenangaben in Web-Chat, Vorgängen und Slack verlinken auf die Wissensseite; ältere Chat-Nachrichten bleiben ohne Link.
+  - Erledigt (Entscheidung 0048): Vorgänge aus dem Testformular zeigten dem ganzen Bereich Antworten, die mit den Rechten der fragenden Person entstanden. Jetzt sieht die Inhalte nur sie.
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
   - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“. PR #15 gemergt als `6550f08`. CI auf `main` (Lauf 47610139510) grün: „Lint, type check, tests, images“ (21:21 Min.), „Server images (arm64)“ (1:05 Min.), „No AI attribution“. Deploy durch dich; auf dem Server geprüft: alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
   - Offen: eine Löschfrist für den Verlauf der Einstellungen. Die Zuständigen darin sind Namen und IDs von Personen.

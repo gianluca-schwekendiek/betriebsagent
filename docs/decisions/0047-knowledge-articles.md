@@ -1,6 +1,6 @@
 # 0047 Wissen für alle sichtbar und bearbeitbar
 
-Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0029 und 0040
+Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0029 und 0040 · erweitert durch 0048 (Quellen-Links, Härtung)
 
 **Kontext:**
 - Den Inhalt des Wissens sieht heute niemand. Die Seite „Wissen“ zeigt nur der Leitung den Stand des Abgleichs (0040); Inhalte gelangen nur in die Antworten des Agenten.
@@ -43,6 +43,6 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0029 
 - 4b: Vier-Augen-Freigabe.
 
 **Folgen:**
-- **Eingeschleuste Anweisungen:** Bearbeiteter Text geht in die Antworten des Agenten. Jemand mit Schreibrecht könnte dort Anweisungen hinterlegen. Es gilt weiter „Inhalte sind Daten, nie Anweisungen“; ein Restrisiko bleibt, wie bei Dateien.
+- **Eingeschleuste Anweisungen:** Bearbeiteter Text geht in die Antworten des Agenten. Jemand mit Schreibrecht könnte dort Anweisungen hinterlegen. Es gilt weiter „Inhalte sind Daten, nie Anweisungen“; ein Restrisiko bleibt, wie bei Dateien. Seit 0048 lehnt die API unsichtbare Zeichen ab, der Agent entfernt sie aus allen Treffern und sieht die Herkunft jedes Treffers, und der Benchmark prüft präparierte Dokumente. Sichtbarer Text, der wie eine Anweisung klingt, erreicht das Modell weiter.
 - **Personendaten:** Artikel und ihr Verlauf können Personendaten enthalten. Für Phase 1 sind das Testdaten; eine Löschfrist für Artikel ist offen.
 - **Backup:** Artikel liegen in der App-Datenbank und sind damit im Backup, sobald es eingerichtet ist. Dateien bleiben in Git.
