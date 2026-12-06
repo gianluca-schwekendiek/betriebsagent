@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `retention-knowledge-config`
+Stand: 06.12.2026 · Phase 1 · Branch `frontend-frame`
 
 ## Meilensteine
 
@@ -560,6 +560,18 @@ Umgesetzt auf dem Branch `retention-knowledge-config`, in der Nacht vom 06.12.20
 | CI-Logik | Tree-Vergleich und Abfrage an echten Merges | Für PR #16, #17 und #18 hat der Merge-Commit genau die Dateien des Branch-Commits; für PR #18 findet die Abfrage den grünen Push-Lauf, für PR #17 (roter Push-Lauf) keinen |
 
 Die vollständige Prüfung läuft im Push-Lauf der CI; lokal liefen nur die betroffenen Tests (deine Vorgabe: nichts doppelt testen).
+
+## Nachweis Frontend PR 1: Grundgerüst (Entscheidung 0051)
+
+Umgesetzt auf dem Branch `frontend-frame`, in der Nacht vom 06.12.2026 nach deiner Freigabe der Vorschau.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web | `docker compose run --rm dev web-test`, Lint, Typprüfung | Vitest 133 passed. Angepasst: der Link auf Start heißt für Screenreader jetzt „Neuer Chat“, und ein Test sucht den Namen der Person nur im Inhalt, weil die Leiste ihn auch zeigt |
+| Backend | `pytest` für `test_totp.py`, `test_pipelines.py`, ruff | 46 passed; Herausgeber beim zweiten Faktor „Betriebs-Agent“ |
+| Abhängigkeit | `npm install --save-exact lucide-react@1.88.0` | im Lockfile mit `integrity` (sha512) |
+
+Die vollständige Prüfung, E2E eingeschlossen, läuft im Push-Lauf der CI.
 
 ## Offene Punkte
 
