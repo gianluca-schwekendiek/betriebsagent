@@ -669,6 +669,17 @@ Umgesetzt auf dem Branch `benchmark-pace`. Stufe A am 06.12.2026 per Dialog, Var
 | Betroffene Tests | `pytest` für `test_benchmark_pace.py`, `test_benchmark_sets.py`, `test_benchmark_runs.py` (gegen Postgres) | 40 passed. Ein Fall wartet nur, wenn die Minute keinen Platz mehr hat, bis der älteste Fall herausfällt. Ein Fall über dem Budget läuft, sobald das Fenster leer ist. Im Lauf gegen Postgres wartet der Runner vor drei von vier Fällen je 60 Sekunden (falsche Uhr), die Latenz jedes Falls bleibt unter 50 ms trotz echter Pause. Die CLI lehnt `0`, `-5`, `1.5` und Text ab und nennt die Grenze in der Schätzung |
 | Lint, Contracts, Typprüfung | ruff, `lint-imports`, mypy | ohne Befund, 13 von 13 Contracts |
 
+## Nachweis Feinschliff der Oberfläche (Entscheidung 0051)
+
+Umgesetzt auf dem Branch `frontend-polish`. Stufe A am 07.12.2026 per Dialog, Stufe B freigegeben. Was sich ändert, steht in 0051 unter „Feinschliff“.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web | `npx vitest run` (alle Web-Tests, weil `ListCard`, Status und Buttons überall gelten), `npm run lint`, `npm run typecheck` | 141 passed, Lint und Typprüfung ohne Befund. Neu: Punkte in „Deine Chats“ (Blau vor Gelb, Puls, kein Punkt ohne Anlass), Status-Icons mit Name, Tooltip und Farbe in Freigaben, Wissen und Pipelines, Entscheidung als breite Gruppe auf der Freigabeseite, Suchzeile mit Namen für Screenreader. Angepasst: Tests, die den Status als sichtbaren Text suchten, suchen jetzt das benannte Icon |
+| Backend | `pytest` für `test_conversations.py`, `test_chat_api.py`, `test_slack.py`, `test_phone_calls.py`; ruff, `lint-imports`, mypy | 64 passed, sonst ohne Befund. Die Liste meldet „KI arbeitet“ bis zur Antwort, danach „wartet auf Freigabe“; eine abgelaufene oder entschiedene Freigabe wartet nicht mehr |
+
+Ungeprüft: das Aussehen im Browser, etwa Hellgrau beim Hover, die Bündigkeit von „Anpassen“ und der Umbruch in der Leiste. Die Tests laufen in jsdom ohne Layout.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
