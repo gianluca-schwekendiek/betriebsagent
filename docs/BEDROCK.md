@@ -379,7 +379,7 @@ Der Benchmark (Entscheidung 0041) ruft Modelle auf, die nicht in `BEDROCK_ALLOWE
    docker compose exec -e AGENT_MODEL_MODE=bedrock -e BENCHMARK_MODELS=<Modelle> api python -m app.benchmark.cli run --set all --models <Modelle> --judge <Modell> --max-usd 1.50 --eur-per-usd <Kurs>
    ```
 
-   Vor Läufen mit Wissenssuche erzeugt der Befehl die fehlenden Titan-Embeddings. Das Prüfmodell muss ebenfalls in `BENCHMARK_MODELS` stehen. Auf dem Server läuft `api` schon im Modus `bedrock`; dort genügt `-e BENCHMARK_MODELS=…` (Lauf vom 06.12.2026 in `docs/STATUS.md`). Liegt das Kontingent eines Modells unter etwa 130.000 Tokens je Minute (in Service Quotas, Frankfurt), wird es sonst gedrosselt. Dann `--max-tokens-per-minute <N>` anhängen, etwas unter dem Kontingent, zum Beispiel `60000` bei 66.000 (Entscheidung 0041).
+   Vor Läufen mit Wissenssuche erzeugt der Befehl die fehlenden Titan-Embeddings. Das Prüfmodell muss ebenfalls in `BENCHMARK_MODELS` stehen. Auf dem Server läuft `api` schon im Modus `bedrock`; dort genügt `-e BENCHMARK_MODELS=…` (Lauf vom 06.12.2026 in `docs/STATUS.md`). Liegt das Kontingent eines Modells unter etwa 130.000 Tokens je Minute (in Service Quotas, Frankfurt), wird es sonst gedrosselt. Dann `--max-tokens-per-minute <N>` anhängen, etwas unter dem Kontingent, zum Beispiel `60000` bei 66.000. Der Lauf zählt wie AWS je Aufruf die Eingabe plus die Grenze der Ausgabe (Entscheidung 0041). Bei Modellen, deren Ausgabe-Tokens AWS mehrfach anrechnet, etwa Opus 5.5, entsprechend weniger angeben.
 
 ## Bekannte Hürden
 
