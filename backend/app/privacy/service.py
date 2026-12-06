@@ -24,6 +24,7 @@ from app.auth.interface import AuthService
 from app.channels.interface import ConversationRecords
 from app.config.interface import RETENTION_KEY, ConfigService
 from app.core.db import Database
+from app.knowledge.interface import article_changes_by
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
 from app.workflows.interface import CaseDeletionBlockedError, CaseRecords
 
@@ -168,6 +169,8 @@ class PrivacyService:
             "decisions_for_others": await self._approvals.export_decisions(user_id),
             # Kept after the erasure, like decisions (decision 0046).
             "settings_changes": await self._config.export_by_actor(user_id),
+            # Kept after the erasure as well (decision 0047).
+            "knowledge_article_changes": await article_changes_by(self._db, user_id),
             "events": [_without_others(asdict(event), user_id) for event in events],
             "erasure_job": asdict(_job_info(job)) if job is not None else None,
         }

@@ -10,7 +10,7 @@ from app.channels.interface import ConversationService, PhoneCalls, SlackLinks
 from app.config.interface import ConfigService
 from app.core.db import Database
 from app.core.settings import CurrentSettings, Settings
-from app.knowledge.interface import KnowledgeService
+from app.knowledge.interface import ArticleRecords, ArticleSource, KnowledgeService
 from app.privacy.interface import PrivacyService
 from app.workflows.interface import WorkflowRuntime
 
@@ -27,6 +27,9 @@ class AppState:
     approvals: ApprovalService
     workflows: WorkflowRuntime
     knowledge: KnowledgeService
+    # Articles written in the interface and their source in the index (decision 0047).
+    articles: ArticleRecords
+    article_source: ArticleSource
     benchmark: BenchmarkStore
     privacy: PrivacyService
     conversations: ConversationService

@@ -431,3 +431,106 @@ class ConfigChangeResponse(BaseModel):
     new_value: str
     changed_at: datetime
     changed_by_name: str | None
+
+
+# ----- knowledge page (decision 0047) -------------------------------------------------------
+
+# Hard caps of the request; the knowledge module checks the configured limits after that.
+_MAX_ARTICLE_TITLE: Final = 300
+_MAX_ARTICLE_TEXT: Final = 100_000
+_MAX_TAGS: Final = 10
+
+
+class AccessResponse(BaseModel):
+    public: bool
+    roles: list[str]
+    areas: list[str]
+
+
+class KnowledgeDocumentResponse(BaseModel):
+    source: str
+    external_id: str
+    title: str
+    access: AccessResponse
+    synced_at: datetime
+    # Only articles can be changed, and only by those decision 0047 allows.
+    editable: bool
+
+
+class KnowledgeOverviewResponse(BaseModel):
+    public: int
+    support: int
+    finance: int
+    management_only: int
+    total: int
+
+
+class KnowledgeListResponse(BaseModel):
+    overview: KnowledgeOverviewResponse
+    documents: list[KnowledgeDocumentResponse]
+    may_create: bool
+
+
+class KnowledgeSectionResponse(BaseModel):
+    heading: str
+    content: str
+
+
+class ArticleChangeResponse(BaseModel):
+    version: int
+    action: str
+    title: str
+    text: str
+    access: AccessResponse
+    changed_at: datetime
+    changed_by_name: str | None
+
+
+class ArticleResponse(BaseModel):
+    id: uuid.UUID
+    title: str
+    text: str
+    access: AccessResponse
+    version: int
+    updated_at: datetime
+    updated_by_name: str | None
+    may_edit_text: bool
+    may_manage: bool
+    history: list[ArticleChangeResponse]
+
+
+class KnowledgeDocumentDetailResponse(BaseModel):
+    document: KnowledgeDocumentResponse
+    sections: list[KnowledgeSectionResponse]
+    article: ArticleResponse | None
+
+
+class ArticleCreateRequest(_Strict):
+    title: str = Field(max_length=_MAX_ARTICLE_TITLE)
+    text: str = Field(max_length=_MAX_ARTICLE_TEXT)
+    public: bool
+    roles: list[str] = Field(max_length=_MAX_TAGS)
+    areas: list[str] = Field(max_length=_MAX_TAGS)
+
+
+class ArticleEditRequest(_Strict):
+    title: str = Field(max_length=_MAX_ARTICLE_TITLE)
+    text: str = Field(max_length=_MAX_ARTICLE_TEXT)
+    # The version the page showed; another one means someone saved meanwhile.
+    expected_version: int = Field(ge=1)
+
+
+class ArticleAccessRequest(_Strict):
+    public: bool
+    roles: list[str] = Field(max_length=_MAX_TAGS)
+    areas: list[str] = Field(max_length=_MAX_TAGS)
+    expected_version: int = Field(ge=1)
+
+
+class ArticleRevertRequest(_Strict):
+    version: int = Field(ge=1)
+    expected_version: int = Field(ge=1)
+
+
+class ArticleArchiveRequest(_Strict):
+    expected_version: int = Field(ge=1)
