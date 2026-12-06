@@ -242,7 +242,9 @@ it('names the status change when its outcome is unclear and knows the ticket num
 })
 it('keeps the decision buttons in full size on the approval page', async () => {
   renderApproval(approval())
+  // One group over the whole width (decision 0051), with the large buttons of this page.
   for (const name of ['Freigeben', 'Ändern', 'Ablehnen']) {
-    expect(await button(name)).toHaveClass('w-full')
+    expect(await button(name)).toHaveClass('py-2', 'text-sm')
   }
+  expect(screen.getByRole('group', { name: 'Entscheidung' })).toHaveClass('w-full')
 })

@@ -1,13 +1,14 @@
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { LoaderCircle, Maximize2, Minimize2, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Approval } from '../api/client'
 import { Alert } from '../components/ui'
 import { actionSummary } from '../work/actions'
-import { ActionValues, ListCard, Panel, PlainText, StatusBadge, type Tone } from '../work/components'
+import { ActionValues, ListCard, Panel, PlainText, StatusIcon, type Tone } from '../work/components'
 import { DecisionControls } from '../work/decision'
-import { ACTION_TITLE, APPROVAL_STATUS, formatTime, OUTCOME } from '../work/labels'
+import { ACTION_TITLE, APPROVAL_ICON, APPROVAL_STATUS, formatTime, OUTCOME, OUTCOME_ICON } from '../work/labels'
 import { useApprovals } from '../work/queries'
+import { LIST_TITLE } from '../work/styles'
 
 function state(approval: Approval): string {
   const execution = approval.execution
@@ -16,6 +17,13 @@ function state(approval: Approval): string {
   }
   if (execution.resolution !== null) return `${OUTCOME[execution.resolution]} (geklärt)`
   return execution.outcome === null ? 'Wird ausgeführt' : OUTCOME[execution.outcome]
+}
+
+function icon(approval: Approval): LucideIcon {
+  const execution = approval.execution
+  if (execution === null) return APPROVAL_ICON[approval.status]
+  if (execution.resolution !== null) return OUTCOME_ICON[execution.resolution]
+  return execution.outcome === null ? LoaderCircle : OUTCOME_ICON[execution.outcome]
 }
 
 function tone(approval: Approval): Tone {
@@ -37,14 +45,14 @@ function ApprovalCard({ approval }: { approval: Approval }) {
   return (
     <ListCard>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <StatusBadge tone={tone(approval)}>{state(approval)}</StatusBadge>
-        <Link className="min-w-0 flex-1 font-medium text-ink hover:underline" to={`/freigaben/${approval.id}`}>
+        <StatusIcon tone={tone(approval)} icon={icon(approval)} label={state(approval)} />
+        <Link className={LIST_TITLE} to={`/freigaben/${approval.id}`}>
           <PlainText text={actionSummary(approval)} />
         </Link>
         <span className="text-xs text-muted">{formatTime(approval.created_at)}</span>
         <button
           type="button"
-          className="flex size-8 items-center justify-center rounded-md border border-line text-muted hover:border-field hover:text-ink"
+          className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-field hover:text-ink"
           aria-expanded={open}
           aria-label={label}
           title={label}
@@ -99,7 +107,7 @@ export function ApprovalsPage() {
       {approvals.error !== null && <Alert>{approvals.error.message}</Alert>}
       {approvals.isPending && <p className="text-sm text-muted">Lade …</p>}
       {approvals.data?.length === 0 && <p className="text-sm text-muted">Keine Freigaben vorhanden.</p>}
-      <ul className="space-y-3">
+      <ul className="space-y-1">
         {approvals.data?.map((approval) => (
           <ApprovalCard key={approval.id} approval={approval} />
         ))}

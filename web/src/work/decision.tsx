@@ -15,10 +15,10 @@ import {
   type TicketStatus,
 } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { ActionValues, TicketValues } from './components'
+import { ActionValues, ButtonGroup, GroupButton, TicketValues } from './components'
 import { FIELD, TICKET_STATUS, URGENCY } from './labels'
 import { useInvoiceOptions, useReloadWork, useTicketOptions } from './queries'
-import { INPUT, LABEL } from './styles'
+import { GROUP_ACTION, INPUT, LABEL } from './styles'
 
 /** Large buttons side by side on the approval page; small ones in a row in the chat. */
 function buttonRow(small: boolean, columns: string): string {
@@ -332,47 +332,51 @@ export function DecisionControls({
   // Also blocks a second click until the page shows the new state.
   const disabled = decide.isPending || decide.isSuccess
 
+  // One group of three answers (decision 0051): small in the chat and the list, wide on the approval page.
+  const size = small ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm'
   return (
     <>
       {decide.isError && <Alert>{decide.error.message}</Alert>}
       {editing === null ? (
-        <div className={`mt-3 ${buttonRow(small, 'sm:grid-cols-3')}`}>
-          <Button
-            small={small}
-            disabled={disabled}
-            onClick={() => decide.mutate({ kind: 'approve', fingerprint: approval.fingerprint })}
-          >
-            <Check size={16} />
-            Freigeben
-          </Button>
-          {editHref === undefined ? (
-            <Button
-              small={small}
+        <div className="mt-3">
+          <ButtonGroup label="Entscheidung" wide={!small}>
+            <GroupButton
+              className={size}
               disabled={disabled}
-              onClick={() => setEditing(approval)}
-              aria-label="Ändern"
-              title="Ändern"
+              onClick={() => decide.mutate({ kind: 'approve', fingerprint: approval.fingerprint })}
             >
-              <PenLine size={16} />
-            </Button>
-          ) : (
-            <Link
-              to={editHref}
-              aria-label="Werte ändern"
-              title="Werte ändern"
-              className="inline-flex items-center justify-center rounded-md border border-line bg-raised px-3 py-1 text-xs hover:border-field"
+              <Check size={16} />
+              Freigeben
+            </GroupButton>
+            {editHref === undefined ? (
+              <GroupButton
+                className={size}
+                disabled={disabled}
+                onClick={() => setEditing(approval)}
+                aria-label="Ändern"
+                title="Ändern"
+              >
+                <PenLine size={16} />
+              </GroupButton>
+            ) : (
+              <Link
+                to={editHref}
+                aria-label="Werte ändern"
+                title="Werte ändern"
+                className={`inline-flex items-center justify-center ${GROUP_ACTION} ${size}`}
+              >
+                <PenLine size={16} />
+              </Link>
+            )}
+            <GroupButton
+              className={size}
+              disabled={disabled}
+              onClick={() => decide.mutate({ kind: 'reject', fingerprint: approval.fingerprint })}
             >
-              <PenLine size={16} />
-            </Link>
-          )}
-          <Button
-            small={small}
-            disabled={disabled}
-            onClick={() => decide.mutate({ kind: 'reject', fingerprint: approval.fingerprint })}
-          >
-            <X size={16} />
-            Ablehnen
-          </Button>
+              <X size={16} />
+              Ablehnen
+            </GroupButton>
+          </ButtonGroup>
         </div>
       ) : editing.action === 'create_ticket' ? (
         <EditForm

@@ -1,5 +1,6 @@
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import { Alert } from '../components/ui'
-import { InfoTip, ListCard, Panel, StatusBadge } from '../work/components'
+import { InfoTip, ListCard, Panel, StatusIcon } from '../work/components'
 import { formatTime, pipelineCode } from '../work/labels'
 import { usePipelines } from '../work/queries'
 
@@ -22,7 +23,7 @@ export function PipelinesPage() {
       {pipelines.error !== null && <Alert>{pipelines.error.message}</Alert>}
       {pipelines.isPending && <p className="text-sm text-muted">Lade …</p>}
       {pipelines.data?.length === 0 && <p className="text-sm text-muted">Noch keine Pipeline aufgerufen.</p>}
-      <ul className="space-y-2">
+      <ul className="space-y-1">
         {pipelines.data?.map((pipeline) => (
           <ListCard key={`${pipeline.system}/${pipeline.direction}`}>
             <div className="flex items-center gap-2">
@@ -30,9 +31,9 @@ export function PipelinesPage() {
                 {pipeline.system}, {DIRECTION[pipeline.direction]}
               </h3>
               {FINE.has(pipeline.code) ? (
-                <StatusBadge tone="ok">in Ordnung</StatusBadge>
+                <StatusIcon tone="ok" icon={CircleCheck} label="in Ordnung" />
               ) : (
-                <StatusBadge tone="err">gestört</StatusBadge>
+                <StatusIcon tone="err" icon={CircleAlert} label="gestört" />
               )}
             </div>
             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">

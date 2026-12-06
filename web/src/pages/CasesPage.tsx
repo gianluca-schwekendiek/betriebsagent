@@ -1,11 +1,13 @@
 import { useMutation } from '@tanstack/react-query'
+import { Send } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { InfoTip, ListCard, Panel, PlainText, StatusBadge } from '../work/components'
-import { CASE_STATUS, CASE_TONE, formatTime } from '../work/labels'
+import { InfoTip, ListCard, Panel, PlainText, StatusIcon } from '../work/components'
+import { CASE_ICON, CASE_STATUS, CASE_TONE, formatTime } from '../work/labels'
 import { useCases, useReloadWork } from '../work/queries'
+import { LIST_TITLE } from '../work/styles'
 
 /** Starts a test run (task support). Ticket triage runs in the chat on /chat and in Slack. */
 function RequestForm() {
@@ -50,7 +52,9 @@ function RequestForm() {
         />
       </label>
       {create.isError && <Alert>{create.error.message}</Alert>}
-      <Button type="submit" disabled={create.isPending || create.isSuccess}>
+      {/* Icon, size and shape as "Senden" in the chat (decision 0051). */}
+      <Button small type="submit" disabled={create.isPending || create.isSuccess}>
+        <Send size={16} />
         Anfrage senden
       </Button>
     </form>
@@ -68,12 +72,12 @@ export function CasesPage() {
         {cases.error !== null && <Alert>{cases.error.message}</Alert>}
         {cases.isPending && <p className="text-sm text-muted">Lade …</p>}
         {cases.data?.length === 0 && <p className="text-sm text-muted">Noch keine Vorgänge.</p>}
-        <ul className="space-y-3">
+        <ul className="space-y-1">
           {cases.data?.map((item) => (
             <ListCard key={item.id}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <StatusBadge tone={CASE_TONE[item.status]}>{CASE_STATUS[item.status]}</StatusBadge>
-                <Link className="min-w-0 flex-1 font-medium text-ink hover:underline" to={`/vorgaenge/${item.id}`}>
+                <StatusIcon tone={CASE_TONE[item.status]} icon={CASE_ICON[item.status]} label={CASE_STATUS[item.status]} />
+                <Link className={LIST_TITLE} to={`/vorgaenge/${item.id}`}>
                   <PlainText text={item.title} />
                 </Link>
                 <span className="text-xs text-muted">{formatTime(item.created_at)}</span>
