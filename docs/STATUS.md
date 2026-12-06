@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `frontend-dashboard`
+Stand: 06.12.2026 · Phase 1 · Branch `frontend-admin`
 
 ## Meilensteine
 
@@ -603,6 +603,14 @@ Startseite mit Kacheln, die sich verschieben, in der Größe ändern, ausblenden
 Abweichung: Ein Aufruf von `npx prettier` hat prettier aus dem npm-Registry geladen und vier Dateien umformatiert. Das Projekt nutzt prettier nicht; die Dateien habe ich zurückgesetzt bzw. neu im Projektstil geschrieben, `package.json` blieb unberührt.
 
 Die Schnellaktion „+ Artikel“ fehlt bewusst (Begründung in Entscheidung 0051). Das Ziehen mit der Maus prüft kein automatischer Test, weil jsdom keine Breite misst; die Tests nutzen die Knöpfe, die dasselbe Ergebnis speichern.
+
+## Nachweis Frontend PR 5: Wissen, Verwaltung, Anmeldung (Entscheidung 0051)
+
+Wissen, Abgleich der Quellen, Pipelines und Einstellungen als Karten. Abgleich und Pipelines zeigen ein Badge „in Ordnung“ oder „gestört“; ein nicht gefundenes Objekt zählt bei Pipelines als in Ordnung. Lange Hinweise auf Wissen, Pipelines, Einstellungen und Benchmark stehen hinter dem Info-Icon, ebenso die Hilfetexte der einzelnen Einstellungen. „Zurücksetzen auf …“ hat das Icon rotate-ccw. Die Anmeldeseiten zeigen oben das Zeichen „BA“ wie die Leiste und eine ruhigere Karte.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web | `npx vitest run` (alle Web-Tests, weil `Card` und der Kopf ohne Anmeldung überall gelten), Lint, Typprüfung | 140 passed, ohne geänderte Tests |
 
 ## Offene Punkte
 

@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import type { BenchmarkRun } from '../api/client'
 import { Alert } from '../components/ui'
 import { figure, latestPerModel, RUN_STATUS, TEST_SETS } from '../work/benchmark'
-import { Panel } from '../work/components'
+import { InfoTip, Panel } from '../work/components'
 import { formatTime } from '../work/labels'
 import { useBenchmarkRuns } from '../work/queries'
 
@@ -95,8 +95,10 @@ export function BenchmarkPage() {
     <>
       <Panel title="Benchmark">
         <p className="text-sm text-muted">
-          Je Testsatz der neueste Lauf jedes Modells. Läufe startet die Leitung auf der Kommandozeile; Läufe mit Bedrock kosten
-          Geld und brauchen eine Freigabe.
+          Je Testsatz der neueste Lauf jedes Modells.{' '}
+          <InfoTip>
+            Läufe startet die Leitung auf der Kommandozeile; Läufe mit Bedrock kosten Geld und brauchen eine Freigabe.
+          </InfoTip>
         </p>
         {runs.error !== null && <Alert>{runs.error.message}</Alert>}
         {runs.isPending && <p className="text-sm text-muted">Lade …</p>}
