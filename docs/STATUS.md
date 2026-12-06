@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `knowledge-articles`
+Stand: 06.12.2026 · Phase 1 · Branch `knowledge-followups`
 
 ## Meilensteine
 
@@ -526,6 +526,8 @@ Umgesetzt auf dem Branch `knowledge-articles`. Stufe A am 06.12.2026 freigegeben
 **Abweichung von der Stufe A:** Die Funktion `ArticleRecords.revert` setzt nur Titel und Text zurück, nicht die Rechte. Das entspricht 0047 („legt den Text dieser Version als neue Version an“), stand in der Stufe A aber nicht ausdrücklich.
 
 **Beobachtung beim Testen, behoben ohne Codeänderung:** Ein Lauf von `pytest` ohne vorheriges `uv sync` fand `websockets` im venv des Dev-Containers nicht (der Crash-Test startet uvicorn). `dev check` synchronisiert selbst und lief grün.
+
+**PR #16** gemergt als `fec460e`. CI auf `main` (Lauf 47619033208) grün: „Lint, type check, tests, images“ (23:12 Min.), „Server images (arm64)“ (1:08 Min.), „No AI attribution“. Deploy von `fec460e` am 06.12.2026 nach deinem Ja, von mir über die erlaubte Regel für `./deploy` gestartet. Auf dem Server geprüft: Migrationsstand `0020_knowledge_articles`, beide Tabellen vorhanden, `app` darf in `knowledge.article_versions` einfügen, aber nicht ändern; im Index 13 Dateien und 14 Tickets; alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200, `/api/knowledge/documents` ohne Anmeldung 401.
 
 ## Offene Punkte
 
