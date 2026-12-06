@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `s1-admin-settings`
+Stand: 06.12.2026 · Phase 1 · Branch `retention-history`
 
 ## Meilensteine
 
@@ -505,6 +505,8 @@ Umgesetzt nach den Entscheidungen 0034 und 0046 auf dem Branch `s1-admin-setting
 - Die Tabelle heißt `config.entries` statt `config.values`: `values` ist in SQL reserviert.
 - Gleichzeitige Änderungen erkennt die API am mitgeschickten Wert, den die Seite gezeigt hat, nicht an einer Versionsnummer. Die Löschfrist liegt in einer Tabelle von `privacy` (0046).
 - Den Stopp nach dem Backend habe ich übergangen: Web-Seite, E2E-Schutz und Doku waren schon geschrieben, als ich ihn dir vorgelegt habe. Committet war da noch nichts.
+
+**PR #14** gemergt als `7c7bd05`. CI auf `main` (Lauf 47601674634) grün: „Lint, type check, tests, images“ (18:03 Min.), „Server images (arm64)“ (1:00 Min.), „No AI attribution“. Deploy von `7c7bd05` am 06.12.2026 durch dich, danach `grant-role --role admin` für deinen Nutzer. Auf dem Server geprüft: Migrationsstand `0019_config`, Schema `config` mit 2 Tabellen, ein Nutzer mit `admin`, alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
 
 ## Offene Punkte
 
