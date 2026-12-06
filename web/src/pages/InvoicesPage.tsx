@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { Panel, PlainText } from '../work/components'
-import { CASE_STATUS, formatTime } from '../work/labels'
+import { InfoTip, ListCard, Panel, PlainText, StatusBadge } from '../work/components'
+import { CASE_STATUS, CASE_TONE, formatTime } from '../work/labels'
 import { useInvoices, useReloadWork } from '../work/queries'
 import { INPUT, LABEL } from '../work/styles'
 
@@ -65,18 +65,25 @@ export function InvoicesPage() {
         <UploadForm />
       </Panel>
       <Panel title="Eingangsrechnungen">
-        <p className="mb-3 text-sm text-muted">Rechnungen aus dem Postfach des Agenten erscheinen hier ebenfalls.</p>
+        <p className="mb-3 text-sm text-muted">
+          Auch aus dem Postfach des Agenten.{' '}
+          <InfoTip>Rechnungen, die an das Postfach des Agenten gehen, erscheinen hier wie hochgeladene.</InfoTip>
+        </p>
         {invoices.error !== null && <Alert>{invoices.error.message}</Alert>}
         {invoices.isPending && <p className="text-sm text-muted">Lade …</p>}
         {invoices.data?.length === 0 && <p className="text-sm text-muted">Noch keine Rechnungen.</p>}
-        <ul className="divide-y divide-line">
+        <ul className="space-y-3">
           {invoices.data?.map((invoice) => (
-            <li key={invoice.case.id} className="py-3">
-              <Link className="font-medium text-ink underline" to={`/vorgaenge/${invoice.case.id}`}>
-                <PlainText text={invoice.file_name} />
-              </Link>
-              <p className="text-sm text-ink">
-                {CASE_STATUS[invoice.case.status]}
+            <ListCard key={invoice.case.id}>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <StatusBadge tone={CASE_TONE[invoice.case.status]}>{CASE_STATUS[invoice.case.status]}</StatusBadge>
+                <Link className="min-w-0 flex-1 font-medium text-ink hover:underline" to={`/vorgaenge/${invoice.case.id}`}>
+                  <PlainText text={invoice.file_name} />
+                </Link>
+                <span className="text-xs text-muted">{formatTime(invoice.case.created_at)}</span>
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                {invoice.case.requested_by}
                 {invoice.fields?.number != null && (
                   <>
                     {' '}
@@ -85,10 +92,7 @@ export function InvoicesPage() {
                 )}
                 {invoice.fields?.gross_total != null && ` · ${invoice.fields.gross_total} ${invoice.fields.currency ?? ''}`}
               </p>
-              <p className="text-xs text-muted">
-                {formatTime(invoice.case.created_at)}, {invoice.case.requested_by}
-              </p>
-            </li>
+            </ListCard>
           ))}
         </ul>
       </Panel>

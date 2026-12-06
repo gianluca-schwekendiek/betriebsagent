@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { ActionArgs, TicketArgs } from '../api/client'
 import { changeRows } from './actions'
@@ -104,4 +105,45 @@ export function TestDataNote({ model }: { model: string | null }) {
       Testdaten: Ein fest programmiertes Testmodell hat geantwortet, keine echte KI.
     </p>
   )
+}
+
+/** Colour only where it carries meaning (decision 0051): done, waiting, error, in progress, neutral. */
+export type Tone = 'ok' | 'warn' | 'err' | 'info' | 'muted'
+
+const TONE: Record<Tone, string> = {
+  ok: 'text-ok',
+  warn: 'text-warn',
+  err: 'text-err',
+  info: 'text-info',
+  muted: 'text-muted',
+}
+
+/** The state of an item as a small badge; the text says it, the colour only supports it. */
+export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold ${TONE[tone]}`}>
+      {children}
+    </span>
+  )
+}
+
+/** A short visible text, the details behind an info icon; keyboard and screen readers open it too. */
+export function InfoTip({ children }: { children: ReactNode }) {
+  return (
+    <details className="group inline">
+      <summary
+        aria-label="Mehr dazu"
+        title="Mehr dazu"
+        className="inline-flex cursor-pointer list-none align-middle text-muted hover:text-ink [&::-webkit-details-marker]:hidden"
+      >
+        <Info size={15} />
+      </summary>
+      <span className="mt-1 block rounded-md border border-line bg-raised px-3 py-2 text-xs text-muted">{children}</span>
+    </details>
+  )
+}
+
+/** One entry of a card list: header row, preview and whatever the page adds. */
+export function ListCard({ children }: { children: ReactNode }) {
+  return <li className="rounded-lg border border-line bg-raised/60 p-4">{children}</li>
 }

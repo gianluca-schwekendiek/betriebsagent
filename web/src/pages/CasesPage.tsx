@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { Panel, PlainText } from '../work/components'
-import { CASE_STATUS, formatTime } from '../work/labels'
+import { InfoTip, ListCard, Panel, PlainText, StatusBadge } from '../work/components'
+import { CASE_STATUS, CASE_TONE, formatTime } from '../work/labels'
 import { useCases, useReloadWork } from '../work/queries'
 
 /** Starts a test run (task support). Ticket triage runs in the chat on /chat and in Slack. */
@@ -29,8 +29,10 @@ function RequestForm() {
       }}
     >
       <p className="text-sm text-ink">
-        Ein KI-Assistent bearbeitet die Anfrage. Bitte nur Testdaten eingeben. Er kann Testsysteme lesen und ein Ticket
-        vorschlagen. Angelegt wird es erst nach einer Freigabe.
+        Ein KI-Assistent bearbeitet die Anfrage. Bitte nur Testdaten eingeben.{' '}
+        <InfoTip>
+          Er kann Testsysteme lesen und ein Ticket vorschlagen. Angelegt wird es erst nach einer Freigabe.
+        </InfoTip>
       </p>
       <label className="block text-sm text-ink">
         Anfrage
@@ -66,17 +68,18 @@ export function CasesPage() {
         {cases.error !== null && <Alert>{cases.error.message}</Alert>}
         {cases.isPending && <p className="text-sm text-muted">Lade …</p>}
         {cases.data?.length === 0 && <p className="text-sm text-muted">Noch keine Vorgänge.</p>}
-        <ul className="divide-y divide-line">
+        <ul className="space-y-3">
           {cases.data?.map((item) => (
-            <li key={item.id} className="py-3">
-              <Link className="font-medium text-ink underline" to={`/vorgaenge/${item.id}`}>
-                <PlainText text={item.title} />
-              </Link>
-              <p className="text-sm text-ink">{CASE_STATUS[item.status]}</p>
-              <p className="text-xs text-muted">
-                {formatTime(item.created_at)}, {item.requested_by}
-              </p>
-            </li>
+            <ListCard key={item.id}>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <StatusBadge tone={CASE_TONE[item.status]}>{CASE_STATUS[item.status]}</StatusBadge>
+                <Link className="min-w-0 flex-1 font-medium text-ink hover:underline" to={`/vorgaenge/${item.id}`}>
+                  <PlainText text={item.title} />
+                </Link>
+                <span className="text-xs text-muted">{formatTime(item.created_at)}</span>
+              </div>
+              <p className="mt-1 text-sm text-muted">{item.requested_by}</p>
+            </ListCard>
           ))}
         </ul>
       </Panel>

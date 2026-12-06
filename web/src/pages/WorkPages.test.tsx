@@ -46,8 +46,29 @@ it('lists open approvals, updates them regularly and can show all', async () => 
   await vi.advanceTimersByTimeAsync(6000)
   expect(await screen.findByText('Keine Freigaben vorhanden.')).toBeInTheDocument()
 
-  await user.click(screen.getByLabelText('Auch erledigte anzeigen'))
+  await user.click(screen.getByRole('button', { name: 'Alle' }))
   expect(await screen.findByText(/Unklar/)).toBeInTheDocument()
+})
+
+it('decides in the list only after the card shows all values', async () => {
+  const sent = renderApp('/freigaben', {
+    'GET /api/approvals?scope=open': () => ({ body: [approval()] }),
+    'POST /api/approvals/a1/decision': () => ({ body: approval({ status: 'approved' }) }),
+  })
+  await screen.findByRole('link', { name: 'Drucker defekt' })
+  expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
+
+  const open = screen.getByRole('button', { name: 'Alle Werte zeigen' })
+  await userEvent.click(open)
+  expect(open).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText('Der Drucker druckt nicht.')).toBeInTheDocument()
+  // Changing the values happens on the approval page.
+  expect(screen.getByRole('link', { name: 'Werte ändern' })).toHaveAttribute('href', '/freigaben/a1')
+  await userEvent.click(screen.getByRole('button', { name: 'Freigeben' }))
+  expect(sent).toContainEqual({
+    path: '/api/approvals/a1/decision',
+    body: { kind: 'approve', fingerprint: 'f'.repeat(64) },
+  })
 })
 
 it('sends a request once, also after a failed attempt', async () => {
