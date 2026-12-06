@@ -11,6 +11,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from app.agent.interface import AgentResult, SourceRef
 from app.api.interface import create_app
 from app.auth.service import AuthService
 from app.connectors.interface import WriteOutcomeUnknownError
@@ -19,13 +20,29 @@ from app.core.settings import Settings
 from app.workflows import interface as workflows_interface
 from app.workflows.execution import ActionExecutor
 from tests import invoice_samples as samples
-from tests.integration.fakes import PROPOSAL_ARGS, FakeEngine, FakeModel, FakeWriter
+from tests.integration.fakes import PROPOSAL, PROPOSAL_ARGS, FakeEngine, FakeModel, FakeWriter
 from tests.integration.helpers import ORIGIN, setup_code, wait_until
 
 pytestmark = pytest.mark.anyio
 
 PASSWORD = "ein-langes-test-passwort"
 REQUEST = "<b>Der Drucker</b> druckt nicht."
+# An answer found with all rights of the person who asked, here management.
+MANAGEMENT_ANSWER = AgentResult(
+    outcome="answer",
+    code="ok",
+    model="fake",
+    text="Das Budget steht [Q1].",
+    sources=(
+        SourceRef(
+            label="Q1",
+            source="files",
+            external_id="leitung/budget.md",
+            title="Budget",
+            heading="Planung",
+        ),
+    ),
+)
 
 
 class User:
@@ -103,7 +120,10 @@ async def api(
     database: Database,
     service: AuthService,
     monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> AsyncIterator[Api]:
+    # A test can choose the model result with indirect parametrization; by default a proposal.
+    result: AgentResult = getattr(request, "param", PROPOSAL)
     writer = FakeWriter()
     monkeypatch.setattr(
         workflows_interface.WorkflowRuntime.__init__,
@@ -114,12 +134,12 @@ async def api(
         settings=migrated.model_copy(update={"dispatcher_interval_seconds": 0.1}),
         database=database,
         engine=lambda _settings: FakeEngine(),
-        model_client=lambda _settings: FakeModel(),
+        model_client=lambda _settings: FakeModel(result),
     )
     async with app.router.lifespan_context(app):
-        result = Api(app, service, writer)
-        yield result
-        for client in result.clients:
+        created = Api(app, service, writer)
+        yield created
+        for client in created.clients:
             await client.aclose()
 
 
@@ -379,6 +399,28 @@ async def test_other_areas_see_nothing(api: Api) -> None:
     assert (decision.status_code, resolved.status_code) == (404, 404)
     create = {"request_id": str(uuid.uuid4()), "text": REQUEST}
     assert (await outsider.post("/cases", create)).status_code == 403
+
+
+@pytest.mark.parametrize("api", [MANAGEMENT_ANSWER], indirect=True)
+async def test_test_form_cases_hide_their_content_from_others(api: Api) -> None:
+    requester, colleague = await api.user("management"), await api.user()
+    marker = uuid.uuid4().hex
+    body = {"request_id": str(uuid.uuid4()), "text": f"Vertraulich {marker}"}
+    created = await requester.post("/cases", body)
+    assert created.status_code == 201
+    own = await api.until(requester, created.json()["id"], "completed")
+    assert marker in own["request_text"]
+    assert own["answer_text"] == "Das Budget steht [Q1]."
+    assert [source["external_id"] for source in own["answer_sources"]] == ["leitung/budget.md"]
+
+    other = await colleague.get(f"/cases/{own['id']}")
+    assert other.status_code == 200
+    for hidden in (marker, "Budget", "leitung/budget.md"):
+        assert hidden not in other.text
+    assert other.json()["request_text"].startswith("Anfrage aus dem Testformular")
+    assert (other.json()["answer_text"], other.json()["answer_sources"]) == (None, [])
+    titles = [case["title"] for case in (await colleague.get("/cases")).json()]
+    assert all(marker not in title for title in titles)
 
 
 async def test_wrong_role_may_look_but_not_act(api: Api) -> None:
