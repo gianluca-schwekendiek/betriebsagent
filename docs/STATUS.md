@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `frontend-frame`
+Stand: 06.12.2026 · Phase 1 · Branch `frontend-lists`
 
 ## Meilensteine
 
@@ -572,6 +572,14 @@ Umgesetzt auf dem Branch `frontend-frame`, in der Nacht vom 06.12.2026 nach dein
 | Abhängigkeit | `npm install --save-exact lucide-react@1.88.0` | im Lockfile mit `integrity` (sha512) |
 
 Die vollständige Prüfung, E2E eingeschlossen, läuft im Push-Lauf der CI.
+
+## Nachweis Frontend PR 2: Listen (Entscheidung 0051)
+
+Freigaben, Vorgänge und Rechnungen als Karten mit Status-Badge; Hinweistexte gekürzt, Details hinter einem Info-Icon. Freigaben zeigen erst aufgeklappt alle Werte und dann Freigeben und Ablehnen; „Werte ändern“ führt zur Freigabeseite. Statt der Checkbox „Auch erledigte anzeigen“ gibt es die Schalter „Offen“ und „Alle“.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web | `docker compose run --rm dev web-test`, Lint, Typprüfung | Vitest 134 passed; neu: aus der Liste entscheiden erst nach dem Aufklappen, mit Fingerabdruck |
 
 ## Offene Punkte
 
