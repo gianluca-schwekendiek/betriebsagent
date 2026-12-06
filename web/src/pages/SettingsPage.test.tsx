@@ -37,6 +37,8 @@ function page(changes: Partial<ConfigPage> = {}): ConfigPage {
       entry('chat_history_messages', '10'),
       entry('chat_history_chars', '8000'),
       entry('retention_days', '', { start_value: null }),
+      entry('retention_days_articles', '90', { start_value: null }),
+      entry('retention_days_settings_history', '', { start_value: null }),
     ],
     info: { model_mode: 'bedrock', region: 'eu-central-1', models: { triage: 'eu.anthropic.claude-haiku' } },
     open_approvals: { jira: 0, 'mock-tickets': 2 },
@@ -150,7 +152,11 @@ it('resets a changed value and shows a conflict', async () => {
   expect(sent).toContainEqual({ path: '/api/config/ticket_assignees/reset', body: { expected: 'Anna=a-1' } })
   expect(await row.findByRole('alert')).toHaveTextContent('inzwischen geändert')
   // The retention period has no start value to go back to.
-  expect(
-    within(setting('Löschfrist abgeschlossener Vorgänge (Tage)')).queryByRole('button', { name: /Zurücksetzen/ }),
-  ).not.toBeInTheDocument()
+  for (const label of [
+    'Löschfrist abgeschlossener Vorgänge (Tage)',
+    'Löschfrist alter Artikelstände und archivierter Artikel (Tage)',
+    'Löschfrist dieses Verlaufs (Tage)',
+  ]) {
+    expect(within(setting(label)).queryByRole('button', { name: /Zurücksetzen/ })).not.toBeInTheDocument()
+  }
 })

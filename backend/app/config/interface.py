@@ -7,8 +7,10 @@ from the API (`CurrentSettings`), so none of them imports this module (decision 
 from app.config.keys import normalize, start_text
 from app.config.service import ConfigService
 from app.config.types import (
+    ARTICLE_RETENTION_KEY,
     CONFIG_KEYS,
     RETENTION_KEY,
+    SETTINGS_RETENTION_KEY,
     Change,
     ConfigConflictError,
     ConfigError,
@@ -18,8 +20,10 @@ from app.config.types import (
 )
 
 __all__ = [
+    "ARTICLE_RETENTION_KEY",
     "CONFIG_KEYS",
     "RETENTION_KEY",
+    "SETTINGS_RETENTION_KEY",
     "Change",
     "ConfigConflictError",
     "ConfigError",

@@ -22,9 +22,22 @@ from app.auth.interface import AuthService
 from app.channels.interface import HMAC_KEY, caller_hmac
 from app.core.db import Database, database_url
 from app.core.settings import Settings, get_settings
-from app.privacy.interface import JobInfo, PrivacyService
+from app.privacy.interface import (
+    ARTICLES,
+    CASES,
+    RETENTION_TYPES,
+    SETTINGS_HISTORY,
+    JobInfo,
+    PrivacyService,
+)
 
 _POLL_SECONDS = 1.0
+_NAME = {CASES: "closed cases", ARTICLES: "articles", SETTINGS_HISTORY: "history of the settings"}
+_RULE = {
+    CASES: "deleted {days} days after closing",
+    ARTICLES: "versions deleted after {days} days, archived articles {days} days after archiving",
+    SETTINGS_HISTORY: "entries deleted after {days} days",
+}
 
 
 def _write(text: str) -> None:
@@ -107,10 +120,11 @@ async def _run(args: argparse.Namespace) -> int:
                     return 2
                 return await _delete(service, settings, args)
             case "set-retention":
-                await service.set_retention_days(args.days)
-        days = await service.get_retention_days()
-        rule = "no automatic deletion" if days is None else f"deleted {days} days after closing"
-        _write(f"closed cases: {rule}")
+                await service.set_retention_days(args.days, data_type=args.type)
+        for data_type in RETENTION_TYPES:
+            days = await service.get_retention_days(data_type)
+            rule = "no automatic deletion" if days is None else _RULE[data_type].format(days=days)
+            _write(f"{_NAME[data_type]}: {rule}")
         return 0
     finally:
         await db.dispose()
@@ -135,7 +149,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     delete.add_argument("--yes", action="store_true")
     delete.add_argument("--wait-seconds", type=float, default=60.0)
     sub.add_parser("show-retention")
-    period = sub.add_parser("set-retention").add_mutually_exclusive_group(required=True)
+    retention = sub.add_parser("set-retention")
+    # Without --type the closed cases, as before (decision 0049).
+    retention.add_argument("--type", choices=RETENTION_TYPES, default=CASES)
+    period = retention.add_mutually_exclusive_group(required=True)
     period.add_argument("--days", type=_days)
     period.add_argument("--none", dest="days", action="store_const", const=None)
     return asyncio.run(_run(parser.parse_args(argv)))

@@ -27,7 +27,10 @@ from app.core.db import Database
 from app.core.settings import Settings
 from app.privacy.interface import (
     ACCOUNT_NOT_ACTIVE,
+    ARTICLES,
     BLOCKED_BY_EXECUTION,
+    RETENTION_TYPES,
+    SETTINGS_HISTORY,
     AccountNotAvailableError,
     JobInfo,
     PrivacyRuntime,
@@ -129,8 +132,80 @@ async def world(
     world = Privacy(database, migrated, service)
     await world.launch()
     yield world
-    await world.service.set_retention_days(None)
+    for data_type in RETENTION_TYPES:
+        await world.service.set_retention_days(None, data_type=data_type)
     await world.engine.shutdown()
+
+
+_ARTICLE = (
+    "INSERT INTO knowledge.articles (id, title, text, public, roles, areas, version, archived,"
+    " updated_by, updated_at) VALUES (:id, 'T', 'x', true, '{}', '{}', :version, :archived,"
+    " :user, now() - make_interval(days => :age))"
+)
+_VERSION = (
+    "INSERT INTO knowledge.article_versions (article_id, version, action, title, text, public,"
+    " roles, areas, archived, changed_by, changed_at) VALUES (:id, :version, 'edit', 'T', 'x',"
+    " true, '{}', '{}', false, :user, now() - make_interval(days => :age))"
+)
+
+
+async def _article(
+    owner: Database, *, archived_days: int | None, versions: dict[int, int]
+) -> uuid.UUID:
+    """An article with versions {number: age in days}; the highest number is the current one."""
+    article_id, user = uuid.uuid4(), uuid.uuid4()
+    age = archived_days if archived_days is not None else 0
+    async with owner.transaction() as session:
+        values = {"id": article_id, "version": max(versions), "user": user, "age": age}
+        await session.execute(text(_ARTICLE), values | {"archived": archived_days is not None})
+        for number, days in versions.items():
+            values = {"id": article_id, "version": number, "user": user, "age": days}
+            await session.execute(text(_VERSION), values)
+    return article_id
+
+
+async def _versions(world: Privacy, article_id: uuid.UUID) -> list[int]:
+    async with world.database.transaction() as session:
+        query = text(
+            "SELECT version FROM knowledge.article_versions WHERE article_id = :id ORDER BY 1"
+        )
+        return list((await session.execute(query, {"id": article_id})).scalars())
+
+
+async def test_articles_and_settings_history_follow_their_own_periods(
+    world: Privacy, owner_database: Database
+) -> None:
+    # Decision 0049: old versions go, the current one stays; archived articles go completely.
+    live = await _article(owner_database, archived_days=None, versions={1: 60, 2: 50, 3: 45})
+    young = await _article(owner_database, archived_days=None, versions={1: 40, 2: 1})
+    gone = await _article(owner_database, archived_days=40, versions={1: 60, 2: 40})
+    kept = await _article(owner_database, archived_days=5, versions={1: 40, 2: 5})
+    async with owner_database.transaction() as session:
+        for days in (40, 1):
+            await session.execute(
+                text(
+                    "INSERT INTO config.changes (id, key, action, old_value, new_value,"
+                    " changed_at) VALUES (gen_random_uuid(), 'ticket_system', 'set', '', '',"
+                    " now() - make_interval(days => :days))"
+                ),
+                {"days": days},
+            )
+    await world.service.set_retention_days(30, data_type=ARTICLES)
+    await world.service.set_retention_days(30, data_type=SETTINGS_HISTORY)
+
+    assert await world.service.run_retention_if_due(world.runtime.delete_case) is True
+    assert await _versions(world, live) == [3]
+    assert await _versions(world, young) == [2]
+    assert await _versions(world, gone) == []
+    assert await _versions(world, kept) == [2]
+    assert await world.count("knowledge.articles") == 3
+    # The old entry went; the young one and the two of the periods just set stayed.
+    assert await world.count("config.changes") == 3
+    async with world.database.transaction() as session:
+        query = text(
+            "SELECT deleted_article_versions, deleted_setting_changes FROM privacy.retention_runs"
+        )
+        assert tuple((await session.execute(query)).one()) == (6, 1)
 
 
 # ----- export -------------------------------------------------------------------------
@@ -730,7 +805,20 @@ async def test_command_line(world: Privacy, migrated: Settings) -> None:
     assert person.email not in output
     assert await world.auth.get_user_info(person.id) is not None
 
-    assert (await run("show-retention")) == (0, "closed cases: no automatic deletion\n")
+    off = (
+        "closed cases: no automatic deletion\n"
+        "articles: no automatic deletion\n"
+        "history of the settings: no automatic deletion\n"
+    )
+    assert (await run("show-retention")) == (0, off)
+    articles = await run("set-retention", "--type", "articles", "--days", "90")
+    assert "articles: versions deleted after 90 days" in articles[1]
+    assert await world.service.get_retention_days(ARTICLES) == 90
+    assert (
+        "articles: no automatic deletion"
+        in (await run("set-retention", "--type", "articles", "--none"))[1]
+    )
+    assert (await run("set-retention", "--type", "files", "--days", "30"))[0] == 2
     assert "deleted 30 days" in (await run("set-retention", "--days", "30"))[1]
     assert "no automatic deletion" in (await run("set-retention", "--none"))[1]
     assert (await run("set-retention", "--days", "0"))[0] == 2

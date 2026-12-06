@@ -14,6 +14,31 @@ from app.core.settings import Settings
 pytestmark = pytest.mark.anyio
 
 DENIED = "permission denied|must be owner"
+# Decision 0049: the only way for the API to delete from append-only histories.
+DELETING_FUNCTIONS = {
+    "knowledge.delete_expired_articles(integer)": "search_path=knowledge, pg_temp",
+    "config.delete_expired_changes(integer)": "search_path=config, pg_temp",
+}
+
+
+@pytest.mark.parametrize(("function", "search_path"), DELETING_FUNCTIONS.items())
+async def test_deleting_functions_run_as_the_owner_and_only_for_the_api_role(
+    database: Database, owner_database: Database, function: str, search_path: str
+) -> None:
+    query = text(
+        "SELECT p.prosecdef, pg_get_userbyid(p.proowner), p.proconfig,"
+        " has_function_privilege('app', p.oid, 'EXECUTE'),"
+        " has_function_privilege('public', p.oid, 'EXECUTE')"
+        " FROM pg_proc p WHERE p.oid = to_regprocedure(:function)"
+    )
+    async with owner_database.transaction() as session:
+        row = (await session.execute(query, {"function": function})).one()
+    assert tuple(row) == (True, "app_owner", [search_path], True, False)
+    # A period below one day is refused by the function itself.
+    call = text(f"SELECT {function.removesuffix('(integer)')}(0)")
+    with pytest.raises(DBAPIError, match="days must be at least 1"):
+        async with database.transaction() as session:
+            await session.execute(call)
 
 
 @pytest.mark.parametrize(

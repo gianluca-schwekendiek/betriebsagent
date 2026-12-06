@@ -22,13 +22,16 @@ from app.api.state import AppState
 from app.approvals.interface import TICKET_SYSTEMS
 from app.auth.interface import ROLE_ADMIN, UserInfo
 from app.config.interface import (
+    ARTICLE_RETENTION_KEY,
     CONFIG_KEYS,
     RETENTION_KEY,
+    SETTINGS_RETENTION_KEY,
     ConfigConflictError,
     ConfigKey,
     InvalidConfigValueError,
     start_text,
 )
+from app.privacy.interface import ARTICLES, CASES, SETTINGS_HISTORY, RetentionType
 
 router = APIRouter(tags=["config"])
 
@@ -41,6 +44,12 @@ _NO_START_VALUE: Final = "Die Löschfrist hat keinen Startwert; ein leerer Wert 
 _HISTORY_LENGTH: Final = 50
 # Five digits: the column is an integer, and more than 270 years make no sense.
 _MAX_RETENTION_DIGITS: Final = 5
+# Periods the privacy module keeps; they have no start value, only on or off (decision 0049).
+_RETENTION: Final[dict[str, RetentionType]] = {
+    RETENTION_KEY: CASES,
+    ARTICLE_RETENTION_KEY: ARTICLES,
+    SETTINGS_RETENTION_KEY: SETTINGS_HISTORY,
+}
 
 
 def _admin(user: UserInfo) -> UserInfo:
@@ -79,17 +88,18 @@ async def _response(state: AppState) -> ConfigResponse:
                 ),
             )
         )
-    # Kept by the privacy module; it has no start value, only on or off.
-    entries.append(
-        ConfigEntryResponse(
-            key=RETENTION_KEY,
-            value=_retention_text(await state.privacy.get_retention_days()),
-            start_value=None,
-            changed=False,
-            changed_at=None,
-            changed_by_name=None,
+    # Kept by the privacy module; they have no start value, only on or off.
+    for retention_key, data_type in _RETENTION.items():
+        entries.append(
+            ConfigEntryResponse(
+                key=retention_key,
+                value=_retention_text(await state.privacy.get_retention_days(data_type)),
+                start_value=None,
+                changed=False,
+                changed_at=None,
+                changed_by_name=None,
+            )
         )
-    )
     cfg = state.settings
     open_approvals = await state.approvals.open_by_system()
     return ConfigResponse(
@@ -108,8 +118,10 @@ async def get_config(state: StateDep, _: Admin) -> ConfigResponse:
     return await _response(state)
 
 
-async def _set_retention(state: AppState, body: ConfigChangeRequest, user: UserInfo) -> None:
-    old = _retention_text(await state.privacy.get_retention_days())
+async def _set_retention(
+    state: AppState, body: ConfigChangeRequest, user: UserInfo, data_type: RetentionType
+) -> None:
+    old = _retention_text(await state.privacy.get_retention_days(data_type))
     if body.expected != old:
         raise HTTPException(status.HTTP_409_CONFLICT, _CONFLICT)
     text = body.value.strip()
@@ -122,7 +134,7 @@ async def _set_retention(state: AppState, body: ConfigChangeRequest, user: UserI
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _RETENTION_RULE)
     if _retention_text(days) != old:
         # The privacy module also writes the history (decision 0046).
-        await state.privacy.set_retention_days(days, changed_by=user.id)
+        await state.privacy.set_retention_days(days, data_type=data_type, changed_by=user.id)
 
 
 @router.post("/config/{key}")
@@ -130,8 +142,8 @@ async def set_value(
     key: str, body: ConfigChangeRequest, state: StateDep, user: WritingUser
 ) -> ConfigResponse:
     admin = _admin(user)
-    if key == RETENTION_KEY:
-        await _set_retention(state, body, admin)
+    if key in _RETENTION:
+        await _set_retention(state, body, admin, _RETENTION[key])
         return await _response(state)
     config_key = _config_key(key)
     if config_key is None:
@@ -156,7 +168,7 @@ async def reset_value(
     key: str, body: ConfigResetRequest, state: StateDep, user: WritingUser
 ) -> ConfigResponse:
     admin = _admin(user)
-    if key == RETENTION_KEY:
+    if key in _RETENTION:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _NO_START_VALUE)
     config_key = _config_key(key)
     if config_key is None:

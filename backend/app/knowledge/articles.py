@@ -10,7 +10,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, cast
 
-from sqlalchemy import Boolean, ColumnElement, String, and_, literal, or_, select
+from sqlalchemy import Boolean, ColumnElement, String, and_, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -375,6 +375,16 @@ class ArticleRecords:
         return await self._change_one(
             editor, article_id, expected_version, "archive", {"archived": True}
         )
+
+
+async def delete_expired_articles(db: Database, days: int) -> int:
+    """Versions older than `days` go, the current one of each article stays; an archived
+    article goes completely once it was archived `days` ago (decision 0049). The runtime role
+    may not delete these rows itself: a function of the schema owner does it. Returns the
+    number of deleted versions."""
+    async with db.transaction() as s:
+        statement = text("SELECT knowledge.delete_expired_articles(:days)")
+        return int((await s.execute(statement, {"days": days})).scalar_one())
 
 
 async def article_changes_by(db: Database, user_id: uuid.UUID) -> list[dict[str, Any]]:

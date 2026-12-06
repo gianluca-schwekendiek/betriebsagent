@@ -38,6 +38,13 @@ class RetentionRun(PrivacyBase):
     deleted_cases: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     blocked_cases: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     deleted_sessions: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # Decision 0049: deleted versions of articles and entries in the history of the settings.
+    deleted_article_versions: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0")
+    )
+    deleted_setting_changes: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0")
+    )
 
 
 class ErasureJob(PrivacyBase):

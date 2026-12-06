@@ -17,6 +17,7 @@ from app.knowledge.articles import (
     ArticleSource,
     article_changes_by,
     checked_access,
+    delete_expired_articles,
     may_edit_text,
     may_manage,
 )
@@ -107,6 +108,7 @@ __all__ = [
     "article_changes_by",
     "article_source",
     "checked_access",
+    "delete_expired_articles",
     "file_source",
     "may_edit_text",
     "may_manage",

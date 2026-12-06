@@ -1,6 +1,6 @@
 # 0042 Betrieb und Deploy
 
-Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0013, 0018, 0039
+Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0013, 0018, 0039 · CI ohne zweiten Testlauf durch 0050
 
 **Kontext:** Der Plan verlangt für M9 einen EU-VPS mit Docker Compose und einen Deploy mit einem Befehl in `ops/`: Images ziehen, migrieren, neu starten. Dazu kommen Health-Endpunkte, strukturierte Logs und eine Prüfung der Erreichbarkeit von außen. Das Repo ist privat.
 

@@ -218,6 +218,8 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
         "chat_history_messages",
         "chat_history_chars",
         "retention_days",
+        "retention_days_articles",
+        "retention_days_settings_history",
     ]
     assert page["info"]["model_mode"] == migrated.agent_model_mode
     assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone"}
@@ -272,6 +274,19 @@ async def test_admins_change_values_that_apply_at_once(api: Api) -> None:
         ("ticket_assignees", "set", "Anna=a-1,Ben=b-2"),
     ]
     assert {h["changed_by_name"] for h in history} == {"Test admin"}
+    # Decision 0049: articles and this history have their own periods, kept the same way.
+    status, page = await post("/retention_days_articles", {"value": "90", "expected": ""})
+    periods = {e["key"]: e["value"] for e in page["entries"] if e["key"].startswith("retention")}  # type: ignore[index]
+    assert (status, periods) == (
+        200,
+        {
+            "retention_days": "",
+            "retention_days_articles": "90",
+            "retention_days_settings_history": "",
+        },
+    )
+    assert (await post("/retention_days_settings_history/reset", {"expected": ""}))[0] == 422
+    assert (await post("/retention_days_articles", {"value": "", "expected": "90"}))[0] == 200
 
 
 async def test_the_export_contains_the_changes_and_deletion_keeps_them(
