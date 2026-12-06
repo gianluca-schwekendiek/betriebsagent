@@ -8,6 +8,7 @@ import { api, type DashboardLayout, type DashboardTile, type Overview, type Sess
 import { useSession } from '../auth/session'
 import { Alert } from '../components/ui'
 import { useDashboardLayout, useOverview, useReloadWork } from '../work/queries'
+import { QUIET_BUTTON } from '../work/styles'
 import { TILE_TITLE } from '../work/tileNames'
 import { TileContent } from '../work/tiles'
 
@@ -18,8 +19,7 @@ const GRID_MIN_WIDTH = 760
 const WIDTHS = [3, 6, 12]
 const ROLES: Record<string, string> = { employee: 'Mitarbeiter', accounting: 'Buchhaltung', management: 'Leitung' }
 const AREAS: Record<string, string> = { support: 'Support', finance: 'Finanzen' }
-const BUTTON =
-  'inline-flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-1.5 text-sm hover:border-field disabled:opacity-50'
+const BUTTON = `${QUIET_BUTTON} px-3 py-1.5 text-sm`
 
 /** The width of an element; 0 where the browser cannot measure (tests). */
 function useWidth(): [(element: HTMLDivElement | null) => void, number] {
@@ -78,7 +78,7 @@ function IconButton(props: { label: string; onClick: () => void; children: React
       aria-label={props.label}
       title={props.label}
       onClick={props.onClick}
-      className="flex size-7 items-center justify-center rounded-md border border-line text-muted hover:border-field hover:text-ink"
+      className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-field hover:text-ink"
     >
       {props.children}
     </button>
@@ -167,9 +167,8 @@ function Tile(props: {
   return (
     <section
       aria-label={title}
-      className={`flex h-full flex-col gap-2 overflow-hidden rounded-xl border bg-card p-4 ${
-        editing ? 'border-field' : 'border-line'
-      }`}
+      // Without an outline (decision 0051); only while editing a line shows where a tile ends.
+      className={`flex h-full flex-col gap-2 overflow-hidden rounded-xl bg-card p-4 ${editing ? 'ring-1 ring-field' : ''}`}
     >
       <div className="flex items-center gap-1.5">
         {editing && (
@@ -252,9 +251,7 @@ function Dashboard({ layout, user }: { layout: DashboardLayout; user: SessionUse
               if (editing) save.mutate()
               setEditing(!editing)
             }}
-            className={`flex size-9 items-center justify-center rounded-md border ${
-              editing ? 'border-ink bg-ink text-ground' : 'border-line bg-raised hover:border-field'
-            }`}
+            className={editing ? 'flex size-9 items-center justify-center rounded-md bg-ink text-ground' : `${QUIET_BUTTON} size-9`}
           >
             {editing ? <Check size={16} /> : <PenLine size={16} />}
           </button>
@@ -285,7 +282,8 @@ function Dashboard({ layout, user }: { layout: DashboardLayout; user: SessionUse
           <ReactGridLayout
             width={width}
             layout={tiles.map((tile) => ({ i: tile.id, x: tile.x, y: tile.y, w: tile.w, h: tile.h, minH: 2, maxH: 12 }))}
-            gridConfig={{ cols: COLUMNS, rowHeight: ROW_HEIGHT, margin: [16, 16] }}
+            // No padding around the grid: the outer tiles end flush with the buttons above them.
+            gridConfig={{ cols: COLUMNS, rowHeight: ROW_HEIGHT, margin: [16, 16], containerPadding: [0, 0] }}
             dragConfig={{ enabled: editing, handle: '.tile-handle' }}
             resizeConfig={{ enabled: editing }}
             compactor={verticalCompactor}
