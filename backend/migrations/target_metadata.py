@@ -7,6 +7,7 @@ from app.audit.models import AuditBase
 from app.auth.models import AuthBase
 from app.benchmark.models import BenchmarkBase
 from app.channels.models import ChannelsBase
+from app.config.models import ConfigBase
 from app.connectors.models import ConnectorsBase
 from app.knowledge.models import KnowledgeBase
 from app.privacy.models import PrivacyBase
@@ -22,5 +23,6 @@ TARGET_METADATA: list[MetaData] = [
     ChannelsBase.metadata,
     ConnectorsBase.metadata,
     BenchmarkBase.metadata,
+    ConfigBase.metadata,
 ]
 MODULE_SCHEMAS: frozenset[str] = frozenset(m.schema for m in TARGET_METADATA if m.schema)
