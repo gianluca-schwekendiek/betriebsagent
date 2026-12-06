@@ -214,6 +214,26 @@ it('shows files read-only with their sections', async () => {
   expect(screen.queryByRole('button', { name: 'Bearbeiten' })).not.toBeInTheDocument()
 })
 
+it('shows hidden characters of files and titles as their code', async () => {
+  const hidden = list().documents[1]!
+  renderApp(
+    '/wissen/files/oeffentlich/lieferbedingungen.md',
+    {
+      'GET /api/knowledge/documents/files/oeffentlich/lieferbedingungen.md': () => ({
+        body: {
+          document: { ...hidden, title: 'liefer\u200bbedingungen' },
+          sections: [{ heading: 'lieferbedingungen > Ver\u202esand', content: 'Zwei\u200b Werktage.' }],
+          article: null,
+        },
+      }),
+    },
+    EMPLOYEE,
+  )
+  expect(await screen.findByRole('heading', { name: 'liefer[U+200B]bedingungen' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Ver[U+202E]sand' })).toBeInTheDocument()
+  expect(screen.getByText('[U+200B]')).toBeInTheDocument()
+})
+
 it('creates an article with its rights and opens it', async () => {
   const sent = renderApp(
     '/wissen/neu',
