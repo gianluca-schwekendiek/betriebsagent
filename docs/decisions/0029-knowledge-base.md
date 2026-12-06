@@ -1,6 +1,6 @@
 # 0029 Wissensdatenbank
 
-Datum: 02.12.2026 · Status: angenommen · Meilenstein 4 · ergänzt 0023 und 0028
+Datum: 02.12.2026 · Status: angenommen · Meilenstein 4 · ergänzt 0023 und 0028 · erweitert durch 0047 (Artikel als dritte Quelle)
 
 **Kontext:** M4 liest die Beispieldaten und die Ticket-Historie ein, gleicht sie regelmäßig ab und sucht mit Rechtefilter. Antworten nennen ihre Quellen. Das Embedding-Modell sollte ein Benchmark gegen ein lokales Modell prüfen.
 

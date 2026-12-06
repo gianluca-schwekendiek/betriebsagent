@@ -19,7 +19,8 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0029 
 - **Bearbeiten (E2):**
   - Den Text eines Artikels ändert, wer ihn sehen darf und zu seinem Bereich gehört.
   - Öffentliche Artikel ändert nur die Leitung, ebenso die Rechte eines Artikels.
-  - **Annahme, offen für deine Bestätigung:** Auch Anlegen und Archivieren sind der Leitung vorbehalten, weil dabei Rechte gesetzt oder entfernt werden.
+  - Anlegen und Archivieren sind der Leitung vorbehalten, weil dabei Rechte gesetzt oder entfernt werden (von dir am 06.12.2026 bestätigt).
+  - Rechte, durch die die Person den Artikel danach selbst nicht mehr sehen könnte, lehnt die API ab (422, von dir am 06.12.2026 gewählt).
 - **Dateien und Tickets (3a):** Die Seite zeigt sie mit dem indexierten Text, als „nur lesbar“ markiert.
 - **Sofort gültig (4a):**
   - Jede Änderung gilt sofort, ohne zweite Freigabe.
