@@ -49,9 +49,43 @@ jobs:
             exit 1
           fi
 
+  # A merge into main whose files are exactly those of a branch commit that passed all checks
+  # on its push needs no second run of them (decision 0049); the images still build.
+  tested:
+    name: Already tested on the branch
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.check.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Same files as a branch commit with green checks
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=false
+          if branch=$(git rev-parse --verify -q 'HEAD^2'); then
+            if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$branch^{tree}")" ]; then
+              runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$branch&event=push&status=success" \
+                --jq '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml")] | length')
+              [ "$runs" -gt 0 ] && tested=true
+            fi
+          fi
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+          echo "already tested on the branch: $tested"
+
   checks:
     name: Lint, type check, tests, images
-    if: github.event_name == 'push'
+    needs: tested
+    # On a branch the job `tested` is skipped; `!cancelled()` keeps this job running then.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
@@ -163,12 +197,16 @@ jobs:
         if: always()
         run: docker compose --profile ops --profile tools down -v
 
-  # Images for the server (decision 0042): only on main and only after all checks, for arm64 on a
-  # native runner, tagged with the commit. Deploying stays a person's step (ops/server/deploy.sh).
+  # Images for the server (decision 0042): only on main and only after all checks (here or on the
+  # branch with the same files), for arm64 on a native runner, tagged with the commit. Deploying
+  # stays a person's step (ops/server/deploy.sh).
   images:
     name: Server images (arm64)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: checks
+    needs: [tested, checks]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (needs.checks.result == 'success' ||
+      (needs.tested.result == 'success' && needs.tested.outputs.tested == 'true')) }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     permissions:
