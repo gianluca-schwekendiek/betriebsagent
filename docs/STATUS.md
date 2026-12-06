@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `knowledge-followups`
+Stand: 06.12.2026 · Phase 1 · Branch `fix-acceptance-lookup`
 
 ## Meilensteine
 
@@ -543,6 +543,10 @@ Umgesetzt auf dem Branch `knowledge-followups`. Stufe A am 06.12.2026 freigegebe
 | Quellen-Links | `test_chat_api.py`, `test_slack.py` (Unit und Integration), `ChatPage.test.tsx`, `WorkPages.test.tsx`, E2E `test_chat_e2e.py` | Die Antwort trägt die Dokument-ID, Web-Chat und Vorgangsseite verlinken, Slack zeigt Buttons mit dem Titel als reinem Text, ein Klick wird nur quittiert. Im E2E öffnet die fragende Person das zitierte Dokument |
 
 **Abweichung von der Stufe A:** Als unsichtbar gelten neben den Formatzeichen auch private und nicht vergebene Zeichen, Zeilen- und Absatztrenner und Variantenwähler, wie in Slack und auf der Web-Seite. Der Text bei 404 auf der Wissensseite kommt vom Server und gilt für alle Wege zu einem Dokument.
+
+**PR #17** gemergt als `a1cfc52`, zu früh: Mein Skript wartete auf den CI-Lauf zum Pull Request, der nur die Attribution prüft; der Push-Lauf mit den Tests lief noch. Der Lauf auf `main` (47636312328) wurde rot: Der Neustart-Test fand den Vorgang nicht mehr („expected one case, found 0“). Jede Phase meldet sich als andere Person an und suchte den Vorgang über seinen Titel, den seit der Änderung am Testformular nur die fragende Person sieht. Der Wiederherstellungs-Test hat dasselbe Muster. Kein Deploy.
+
+Behoben auf dem Branch `fix-acceptance-lookup` (deine Wahl): Beide Tests finden den Vorgang über den Betreff des Ticketvorschlags in seiner Freigabe; alle Prüfungen bleiben gleich. Lokal: Neustart-Test mit allen vier Phasen passed, Wiederherstellungs-Test Exit 0. Gemergt wird künftig erst nach dem Push-Lauf.
 
 ## Offene Punkte
 

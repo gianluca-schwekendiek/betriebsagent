@@ -62,9 +62,13 @@ class Run:
         return user
 
     def find_case(self, user: TestUser) -> dict[str, Any]:
-        found = [case for case in user.get("/api/cases") if self.marker in case["title"]]
+        # Each phase signs in as someone else, who sees the case without its request text
+        # (decision 0048); the proposed ticket of its approval carries the marker.
+        approvals = user.get("/api/approvals?scope=all")
+        marker = self.marker
+        found = [a["case_id"] for a in approvals if marker in a["proposed_args"].get("subject", "")]
         _check(len(found) == 1, f"expected one case, found {len(found)}")
-        case: dict[str, Any] = user.get(f"/api/cases/{found[0]['id']}")
+        case: dict[str, Any] = user.get(f"/api/cases/{found[0]}")
         return case
 
     def check_not_written(self, case: dict[str, Any], status: str) -> None:
