@@ -85,6 +85,7 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
     - Den Code gibst du der Person auf einem anderen Weg als das Passwort.
     - Einen neuen Code erzeugt `… app.auth.cli setup-code --email <E-Mail>`.
     - Testnutzer gibt es auf dem Server nicht.
+    - Die Seite **Einstellungen** sieht nur, wer die Rolle `admin` hat (Entscheidung 0046). Vergeben und entziehen geht nur hier: `… app.auth.cli grant-role --email <E-Mail> --role admin`, `… revoke-role --email <E-Mail> --role admin`. Werte, die dort geändert sind, gelten vor denen in `.env`, bis jemand sie zurücksetzt.
 
 ## 2. Deploy
 
