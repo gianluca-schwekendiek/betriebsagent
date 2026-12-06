@@ -1,6 +1,6 @@
 # 0034 Betriebseinstellungen über die Oberfläche
 
-Datum: 02.12.2026 · Status: angenommen, Umsetzung in Meilenstein 9 · ergänzt 0030 und 0032
+Datum: 02.12.2026 · Status: angenommen, umgesetzt nach Meilenstein 9 (S1, Entscheidung 0046) · ergänzt 0030 und 0032
 
 **Kontext:** Betriebswerte wie das Ticketsystem, die Zuständigen und die Tagesgrenze stehen heute in `.env`. `api` liest sie einmal beim Start (`Settings`, eingefroren). Wer sie ändern will, braucht Zugriff auf den Server und einen Neustart. Du willst sie als Admin in der Oberfläche einstellen können.
 
