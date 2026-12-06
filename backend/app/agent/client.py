@@ -2,11 +2,12 @@
 
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, Protocol
 
 from pydantic_ai import Agent, DeferredToolRequests, RunContext, Tool
 from pydantic_ai.exceptions import (
@@ -72,7 +73,14 @@ from app.connectors.interface import (
     open_reader,
 )
 from app.core.settings import CurrentSettings, Settings
-from app.knowledge.interface import KnowledgeError, KnowledgeService, Reader, SearchHit
+from app.knowledge.interface import (
+    ARTICLE_SOURCE,
+    TICKET_SOURCE,
+    Embedder,
+    KnowledgeError,
+    Reader,
+    SearchHit,
+)
 
 # The systems are fixed in the code and the configuration; the model cannot choose them.
 CONTACT_SYSTEM: Final = "mock-crm"
@@ -106,8 +114,28 @@ class _DailyLimitReachedError(Exception):
 
 _SOURCE_MARK: Final = re.compile(r"\[(Q\d+)\]")
 _KNOWLEDGE_TEXT_MAX: Final = 2_000
+# Who can write a knowledge chunk: the model sees it next to the text (decision 0048).
+_ORIGIN: Final = {
+    ARTICLE_SOURCE: "Wissensartikel, von Personen im Bereich bearbeitbar",
+    TICKET_SOURCE: "Ticket, Beschreibung und Kommentare können von außen stammen",
+}
+_FILE_ORIGIN: Final = "Datei aus dem Wissensordner"
+# Characters without a visible shape: control (except line breaks and tabs), format (zero-width,
+# direction, tags), private, unassigned, surrogate, line and paragraph separators, and variation
+# selectors. A person reading the source cannot see them, so the model does not get them either.
+_INVISIBLE_CATEGORIES: Final = frozenset({"Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp"})
+_INVISIBLE_RANGES: Final = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 
 AnyEmbedder = ScriptedEmbedder | BedrockEmbedder
+
+
+class KnowledgeSearch(Protocol):
+    """What the agent needs from the knowledge base. `KnowledgeService` has it; the benchmark
+    adds prepared documents in front of it (decision 0048)."""
+
+    async def search(
+        self, query: str, reader: Reader, embedder: Embedder | None = None
+    ) -> list[SearchHit]: ...
 
 
 class _RecordingEmbedder:
@@ -329,12 +357,24 @@ async def search_knowledge(ctx: RunContext[_Deps], query: str) -> dict[str, Any]
         items.append(
             {
                 "source": label,
-                "title": hit.title,
-                "section": hit.heading,
-                "text": hit.content[:_KNOWLEDGE_TEXT_MAX],
+                "origin": _ORIGIN.get(hit.source, _FILE_ORIGIN),
+                "title": _visible(hit.title),
+                "section": _visible(hit.heading),
+                "text": _visible(hit.content)[:_KNOWLEDGE_TEXT_MAX],
             }
         )
     return {"items": items}
+
+
+def _visible(text: str) -> str:
+    """The text without characters a person cannot see; keeps line breaks and tabs."""
+    return "".join(char for char in text if char in "\n\t" or not _invisible(char))
+
+
+def _invisible(char: str) -> bool:
+    code = ord(char)
+    in_range = any(low <= code <= high for low, high in _INVISIBLE_RANGES)
+    return in_range or unicodedata.category(char) in _INVISIBLE_CATEGORIES
 
 
 async def hand_over(ctx: RunContext[_Deps], reason: str) -> str:
@@ -521,7 +561,7 @@ class PydanticModelClient:
         settings: Settings,
         build: BuildModel = build_model,
         reader: OpenReader = open_reader,
-        knowledge: KnowledgeService | None = None,
+        knowledge: KnowledgeSearch | None = None,
         embedder: AnyEmbedder | None = None,
         *,
         spent_today: SpentToday | None = None,

@@ -22,7 +22,7 @@ from app.knowledge.articles import (
 )
 from app.knowledge.files import ACCESS_FILE, FileSource
 from app.knowledge.service import KnowledgeRuntime, KnowledgeService
-from app.knowledge.tickets import TICKET_ACCESS, TicketSource
+from app.knowledge.tickets import TICKET_ACCESS, TICKET_SOURCE, TicketSource
 from app.knowledge.types import (
     AccessTags,
     ArticleChange,
@@ -74,6 +74,7 @@ __all__ = [
     "ACCESS_ROLES",
     "ARTICLE_SOURCE",
     "TICKET_ACCESS",
+    "TICKET_SOURCE",
     "AccessTags",
     "ArticleChange",
     "ArticleConflictError",
