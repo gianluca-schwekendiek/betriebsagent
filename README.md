@@ -1,6 +1,8 @@
-# Business-Agent
+# Betriebs-Agent
 
 KI-Agent, der betriebswirtschaftliche Abläufe mit menschlicher Freigabe erledigt. Phase 1 ist ein Prototyp mit Testdaten; Plan und Stand stehen in `docs/PLAN.md` und `docs/STATUS.md`, die Arbeitsregeln in `CLAUDE.md`.
+
+Der Name „Betriebs-Agent“ gilt für alles, was Menschen sehen. Technische Namen heißen weiter `business-agent` oder `business_agent`: Compose-Projekt, Volumes, Datenbanken, Images, Pfade und Dienste auf dem Server. So bleiben bestehende Daten und Backups erreichbar (Entscheidung 0051).
 
 ## Voraussetzungen
 

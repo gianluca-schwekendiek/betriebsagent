@@ -28,14 +28,14 @@ function RequestForm() {
         create.mutate()
       }}
     >
-      <p className="text-sm text-slate-700">
+      <p className="text-sm text-ink">
         Ein KI-Assistent bearbeitet die Anfrage. Bitte nur Testdaten eingeben. Er kann Testsysteme lesen und ein Ticket
         vorschlagen. Angelegt wird es erst nach einer Freigabe.
       </p>
-      <label className="block text-sm text-slate-700">
+      <label className="block text-sm text-ink">
         Anfrage
         <textarea
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+          className="mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
           rows={4}
           value={text}
           maxLength={10000}
@@ -64,16 +64,16 @@ export function CasesPage() {
       </Panel>
       <Panel title="Vorgänge">
         {cases.error !== null && <Alert>{cases.error.message}</Alert>}
-        {cases.isPending && <p className="text-sm text-slate-600">Lade …</p>}
-        {cases.data?.length === 0 && <p className="text-sm text-slate-600">Noch keine Vorgänge.</p>}
-        <ul className="divide-y divide-slate-200">
+        {cases.isPending && <p className="text-sm text-muted">Lade …</p>}
+        {cases.data?.length === 0 && <p className="text-sm text-muted">Noch keine Vorgänge.</p>}
+        <ul className="divide-y divide-line">
           {cases.data?.map((item) => (
             <li key={item.id} className="py-3">
-              <Link className="font-medium text-slate-900 underline" to={`/vorgaenge/${item.id}`}>
+              <Link className="font-medium text-ink underline" to={`/vorgaenge/${item.id}`}>
                 <PlainText text={item.title} />
               </Link>
-              <p className="text-sm text-slate-700">{CASE_STATUS[item.status]}</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-sm text-ink">{CASE_STATUS[item.status]}</p>
+              <p className="text-xs text-muted">
                 {formatTime(item.created_at)}, {item.requested_by}
               </p>
             </li>

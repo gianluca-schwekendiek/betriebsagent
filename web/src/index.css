@@ -1,1 +1,62 @@
 @import "tailwindcss";
+
+/*
+ * Graphit (decision 0051): dark greys with subtle lines; colour only where it carries meaning.
+ * Contrast (WCAG): ink on card 15.6:1, muted on card 7.2:1, field borders 3.3:1, status colours at
+ * least 6.3:1 on every surface.
+ */
+@theme {
+  --color-ground: #0e0e10;
+  --color-rail: #0b0b0d;
+  --color-card: #141416;
+  --color-raised: #1a1a1d;
+  --color-line: #232327;
+  --color-field: #6b6b74;
+  --color-ink: #ececee;
+  --color-muted: #a1a1aa;
+  --color-ok: #4ade80;
+  --color-warn: #facc15;
+  --color-err: #f87171;
+  --color-info: #93c5fd;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+a:hover {
+  color: #fff;
+}
+
+/* The navigation: a rail of icons that opens over the content on hover and keyboard focus. */
+.rail-nav {
+  width: 4rem;
+  transition: width 150ms ease;
+}
+.rail:hover .rail-nav,
+.rail:focus-within .rail-nav {
+  width: 15.5rem;
+  box-shadow: 12px 0 32px rgb(0 0 0 / 0.5);
+}
+.rail-label {
+  opacity: 0;
+  transition: opacity 100ms ease;
+  white-space: nowrap;
+}
+.rail:hover .rail-label,
+.rail:focus-within .rail-label {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-nav,
+  .rail-label {
+    transition: none;
+  }
+}

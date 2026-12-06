@@ -16,7 +16,7 @@ export function TotpSetupPage() {
   if (confirm.isSuccess) {
     return (
       <Card title="Wiederherstellungscodes">
-        <p className="mb-3 text-sm text-slate-700">
+        <p className="mb-3 text-sm text-ink">
           Bewahre diese Codes sicher auf. Jeder Code gilt einmal, falls du keinen Zugriff auf die App hast.
         </p>
         <ul className="mb-4 grid grid-cols-2 gap-2 font-mono text-sm">
@@ -47,7 +47,7 @@ export function TotpSetupPage() {
             setup.mutate()
           }}
         >
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-ink">
             Für die Anmeldung brauchst du eine Authenticator-App (TOTP). Gib den Einrichtungscode ein, den du
             getrennt vom Passwort bekommen hast, um den QR-Code zu sehen.
           </p>
@@ -66,7 +66,7 @@ export function TotpSetupPage() {
           }}
         >
           <img src={setup.data.qr_svg_data_uri} alt="QR-Code für die Authenticator-App" className="mx-auto" />
-          <p className="break-all text-center font-mono text-xs text-slate-600">{setup.data.secret}</p>
+          <p className="break-all text-center font-mono text-xs text-muted">{setup.data.secret}</p>
           <TextField
             label="Code aus der App"
             inputMode="numeric"

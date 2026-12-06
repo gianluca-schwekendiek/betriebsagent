@@ -92,7 +92,7 @@ def test_a_comment_is_written_once_after_the_approval(user: TestUser) -> None:
     proposal, result = _approved_change(user, f"Kommentiere T-5008: E2E {marker}")
     assert marker in proposal["text"]
     assert result["kind"] == "result"
-    assert comment_authors("T-5008", marker) == ["business-agent"]
+    assert comment_authors("T-5008", marker) == ["betriebs-agent"]
 
 
 def test_an_assignment_uses_the_configured_person(user: TestUser) -> None:

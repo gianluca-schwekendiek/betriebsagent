@@ -29,8 +29,10 @@ it('shows the whole action as plain text, with the reason marked as unchecked', 
   expect(screen.getByText(long)).toBeInTheDocument()
   expect(document.querySelector('img, b')).toBeNull()
   expect(screen.getByText('Begründung der KI (ungeprüft)')).toBeInTheDocument()
+  // The page itself; the navigation also names the signed-in person.
+  const main = screen.getByRole('main')
   for (const text of ['mock-tickets', 'technical', 'hoch', '(kein Kontakt)', 'Testnutzer Mitarbeiter']) {
-    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(within(main).getByText(text)).toBeInTheDocument()
   }
   expect(screen.getByText(/erzeugt eine KI/)).toBeInTheDocument()
 })

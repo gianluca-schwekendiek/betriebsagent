@@ -1,3 +1,4 @@
+import { PenLine } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -10,7 +11,7 @@ import { formatTime } from '../work/labels'
 import { MarkdownText } from '../work/markdown'
 import { useKnowledgeDocument, useReloadWork } from '../work/queries'
 
-const FIELD = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2'
+const FIELD = 'mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink'
 
 /** Title and Markdown text with a preview; the preview shows what the page will show. */
 function TextFields(props: {
@@ -22,11 +23,11 @@ function TextFields(props: {
   const [preview, setPreview] = useState(false)
   return (
     <div className="space-y-2">
-      <label className="block text-sm text-slate-700">
+      <label className="block text-sm text-ink">
         Titel
         <input className={FIELD} value={props.title} onChange={(e) => props.onTitle(e.target.value)} maxLength={300} />
       </label>
-      <label className="block text-sm text-slate-700">
+      <label className="block text-sm text-ink">
         Text (Markdown)
         <textarea
           className={`${FIELD} font-mono`}
@@ -35,12 +36,12 @@ function TextFields(props: {
           onChange={(e) => props.onText(e.target.value)}
         />
       </label>
-      <label className="flex items-center gap-2 text-sm text-slate-700">
+      <label className="flex items-center gap-2 text-sm text-ink">
         <input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} />
         Vorschau zeigen
       </label>
       {preview && (
-        <section aria-label="Vorschau" className="rounded-md border border-dashed border-slate-300 p-3">
+        <section aria-label="Vorschau" className="rounded-md border border-dashed border-line p-3">
           <MarkdownText text={props.text} />
         </section>
       )}
@@ -53,8 +54,8 @@ function AccessFields({ access, onChange }: { access: AccessTags; onChange: (val
   const toggle = (list: string[], value: string) =>
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
   return (
-    <fieldset className="space-y-1 text-sm text-slate-700">
-      <legend className="font-medium text-slate-900">Wer darf lesen?</legend>
+    <fieldset className="space-y-1 text-sm text-ink">
+      <legend className="font-medium text-ink">Wer darf lesen?</legend>
       <label className="flex items-center gap-2">
         <input
           type="checkbox"
@@ -121,7 +122,7 @@ function ArticleView({ article }: { article: Article }) {
   const error = save.error ?? rights.error ?? revert.error ?? archive.error
   return (
     <>
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-muted">
         Artikel · {accessLabel(article.access)} · Version {article.version}, {formatTime(article.updated_at)}
         {article.updated_by_name !== null && ` von ${article.updated_by_name}`}
       </p>
@@ -149,16 +150,16 @@ function ArticleView({ article }: { article: Article }) {
           <MarkdownText text={article.text} />
           {article.may_edit_text && (
             <div className="mt-3">
-              <Button small type="button" onClick={() => setEditing(true)}>
-                Bearbeiten
+              <Button small type="button" onClick={() => setEditing(true)} aria-label="Bearbeiten" title="Bearbeiten">
+                <PenLine size={16} />
               </Button>
             </div>
           )}
         </>
       )}
       {article.may_manage && (
-        <section className="mt-6 space-y-3 border-t border-slate-200 pt-4">
-          <h3 className="font-medium text-slate-900">Nur für die Leitung</h3>
+        <section className="mt-6 space-y-3 border-t border-line pt-4">
+          <h3 className="font-medium text-ink">Nur für die Leitung</h3>
           <form
             className="space-y-2"
             onSubmit={(event) => {
@@ -172,7 +173,7 @@ function ArticleView({ article }: { article: Article }) {
             </Button>
           </form>
           {archiving ? (
-            <p className="flex flex-wrap items-center gap-3 text-sm text-slate-700">
+            <p className="flex flex-wrap items-center gap-3 text-sm text-ink">
               Der Artikel verschwindet aus Seite und Suche; der Verlauf bleibt.
               <Button small type="button" disabled={archive.isPending} onClick={() => archive.mutate()}>
                 Wirklich archivieren
@@ -188,9 +189,9 @@ function ArticleView({ article }: { article: Article }) {
           )}
         </section>
       )}
-      <section className="mt-6 border-t border-slate-200 pt-4">
-        <h3 className="font-medium text-slate-900">Verlauf</h3>
-        <ul className="divide-y divide-slate-200 text-sm text-slate-700">
+      <section className="mt-6 border-t border-line pt-4">
+        <h3 className="font-medium text-ink">Verlauf</h3>
+        <ul className="divide-y divide-line text-sm text-ink">
           {article.history.map((change) => (
             <li key={change.version} className="flex flex-wrap items-center gap-x-3 py-2">
               <span>
@@ -225,23 +226,23 @@ export function KnowledgeDocumentPage() {
         Zurück zur Übersicht
       </Link>
       {detail.error !== null && <Alert>{detail.error.message}</Alert>}
-      {detail.isPending && <p className="text-sm text-slate-600">Lade …</p>}
+      {detail.isPending && <p className="text-sm text-muted">Lade …</p>}
       {data?.article !== undefined && data.article !== null && (
         // A new key after every save: the form starts again from the stored state.
         <ArticleView key={data.article.version} article={data.article} />
       )}
       {data !== undefined && data.article === null && (
         <>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-muted">
             {SOURCE_LABEL[data.document.source] ?? data.document.source} · {accessLabel(data.document.access)} · nur
             lesbar, Stand {formatTime(data.document.synced_at)}
           </p>
           {data.sections.map((section, index) => (
             <section key={index} className="mt-3">
-              <h3 className="text-sm font-medium text-slate-900">
+              <h3 className="text-sm font-medium text-ink">
                 <PlainText text={section.heading.split(' > ').at(-1) ?? ''} />
               </h3>
-              <p className="text-sm text-slate-700">
+              <p className="text-sm text-ink">
                 <PlainText text={section.content} />
               </p>
             </section>
@@ -277,7 +278,7 @@ export function KnowledgeNewPage() {
           create.mutate()
         }}
       >
-        <p className="text-sm text-slate-700">Bitte nur Testdaten. Der Agent nutzt den Text für seine Antworten.</p>
+        <p className="text-sm text-ink">Bitte nur Testdaten. Der Agent nutzt den Text für seine Antworten.</p>
         <TextFields title={title} text={text} onTitle={setTitle} onText={setText} />
         <AccessFields access={access} onChange={setAccess} />
         {create.error !== null && <Alert>{create.error.message}</Alert>}
