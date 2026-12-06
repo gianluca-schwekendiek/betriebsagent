@@ -15,7 +15,9 @@ def _search(query: str, *rights: str) -> str:
 
 
 def test_articles_are_shown_by_rights_and_changed_by_their_area() -> None:
-    marker = uuid.uuid4().hex[:12]
+    # Letters only: the full-text parser splits hex like "079e5d…" into a number ("079e5") and
+    # a word, and the search, which joins words with OR, then also found the old text by its title.
+    marker = "".join(chr(ord("a") + int(digit, 16)) for digit in uuid.uuid4().hex[:12])
     management = TestUser()
     management.create_and_sign_in(role="management")
     employee = TestUser()
