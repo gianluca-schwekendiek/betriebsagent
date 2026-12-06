@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 05.12.2026 · Phase 1 · Branch `m9-server`
+Stand: 06.12.2026 · Phase 1 · Branch `fix-embedding-once`
 
 ## Meilensteine
 
@@ -14,7 +14,7 @@ Stand: 05.12.2026 · Phase 1 · Branch `m9-server`
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | abgenommen am 04.12.2026 mit echten Läufen (Haiku 4.5, Nova 2 Lite, Nova Pro), CI grün; PR #10 gemergt | siehe „Nachweis Meilenstein 8“ |
-| 9 | Betrieb | gebaut, CI grün; PR #11 gemergt; Einrichtung des Servers und Abnahme auf `m9-server` | siehe „Nachweis Meilenstein 9“ |
+| 9 | Betrieb | gebaut, CI grün; PR #11 gemergt; Server eingerichtet, PR #12 gemergt; Abnahme aus dem echten Backup (Stopp 10) auf deinen Wunsch verschoben | siehe „Nachweis Meilenstein 9“ |
 
 ## Nachweis Meilenstein 1
 
@@ -464,7 +464,17 @@ Hetzner CAX21 (arm64) mit Ubuntu 26.04.1 LTS, nach `docs/OPERATIONS.md`. Die Bef
 
 | Erster echter Lauf (mit deinem Ja) | Haiku 4.5 über Roles Anywhere, von dir in der Oberfläche gestartet. Die Frage zur Rückgabe: zwei Aufrufe (757 und 945 ms; 2.376/73 und 3.033/77 Tokens), dazu die Einbettung der Frage mit Titan und `search_knowledge`; Ergebnis `answered`. Die Bitte um ein Ticket: ein Aufruf (1.520 ms; 2.381/265 Tokens), Vorschlag `create_ticket`, von dir freigegeben, über n8n im Mock-Ticketsystem angelegt (`executed`). Zusammen etwa 0,011 USD geschätzt; keine Fehler in `api` |
 
-Offen bis Stopp 10: Backup auf die Storage Box mit Timer, UptimeRobot und healthchecks.io, dann die Wiederherstellung aus dem echten Backup.
+Offen bis Stopp 10: Backup auf die Storage Box mit Timer, UptimeRobot und healthchecks.io, dann die Wiederherstellung aus dem echten Backup. Beides hast du am 05.12.2026 verschoben; bis dahin läuft der Server ohne Backup.
+
+PR #12 (dieser Abschnitt und `setup.sh` für 26.04) ist gemergt als `1e16b43`. CI auf `main` (Lauf 47577007487) grün: „Lint, type check, tests, images“ (20:20 Min.), „Server images (arm64)“ (1:04 Min.), „No AI attribution“.
+
+### Korrektur: doppelte Einbettung (06.12.2026, Branch `fix-embedding-once`)
+
+- **Befund auf dem Server:** Jeder Stapel der Einbettung stand zweimal im Log (am 05.12.2026 um 21:52:47 je zweimal 16/773, 16/955 und 9/557 Tokens).
+- **Ursache:** Die Abgleiche von `files` und `tickets` starten gleichzeitig, und jeder bettete danach alle fehlenden Abschnitte ein, nicht nur die eigenen. Das zweite Ergebnis verwarf `on_conflict_do_nothing`, bezahlt war es trotzdem.
+- **Korrektur (Variante E1, deine Freigabe vom 05.12.2026):** `KnowledgeService.embed_missing` läuft unter einer Sperre in Postgres, die zur Transaktion gehört. Ein zweiter Lauf wartet und findet danach nur, was übrig ist; die Sperre endet mit der Transaktion, auch bei Fehlern und Abbruch.
+- **Test:** `test_only_one_run_embeds_at_a_time` lässt zwei Läufe sicher überlappen. Gegenprobe ohne die Sperre: der Test scheitert mit „the second run embedded the same chunks“.
+- **`dev check`:** Exit 0; ruff ohne Befund, 11 von 11 Contracts, mypy ohne Befund in 236 Dateien, pytest 1062, Vitest 119.
 
 ### Abweichungen von der Stufe A
 
