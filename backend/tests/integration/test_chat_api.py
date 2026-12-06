@@ -9,16 +9,32 @@ import httpx2
 import pyotp
 import pytest
 
+from app.agent.interface import AgentResult, SourceRef
 from app.api.interface import create_app
 from app.auth.service import AuthService
 from app.core.db import Database
 from app.core.settings import Settings
-from tests.integration.fakes import FakeEngine, FakeModel
+from tests.integration.fakes import PROPOSAL, FakeEngine, FakeModel
 from tests.integration.helpers import ORIGIN, setup_code, wait_until
 
 pytestmark = pytest.mark.anyio
 
 PASSWORD = "ein-langes-test-passwort"
+ANSWER = AgentResult(
+    outcome="answer",
+    code="ok",
+    model="fake",
+    text="Vierzehn Tage [Q1].",
+    sources=(
+        SourceRef(
+            label="Q1",
+            source="files",
+            external_id="oeffentlich/rueckgabe-und-reklamation.md",
+            title="Rückgabe",
+            heading="Fristen",
+        ),
+    ),
+)
 
 
 class Person:
@@ -70,13 +86,20 @@ class Chat:
 
 
 @pytest.fixture
-async def chat(migrated: Settings, database: Database, service: AuthService) -> AsyncIterator[Chat]:
+async def chat(
+    migrated: Settings,
+    database: Database,
+    service: AuthService,
+    request: pytest.FixtureRequest,
+) -> AsyncIterator[Chat]:
+    # A test can choose the model result with indirect parametrization; by default a proposal.
+    result: AgentResult = getattr(request, "param", PROPOSAL)
     fast = {"dispatcher_interval_seconds": 0.1, "chat_follow_seconds": 0.1}
     app = create_app(
         settings=migrated.model_copy(update=fast),
         database=database,
         engine=lambda _settings: FakeEngine(),
-        model_client=lambda _settings: FakeModel(),
+        model_client=lambda _settings: FakeModel(result),
     )
     clients: list[httpx2.AsyncClient] = []
     async with app.router.lifespan_context(app):
@@ -136,6 +159,24 @@ async def test_chat_cases_hide_their_content_from_others(chat: Chat) -> None:
     assert all(marker not in title for title in titles)
     # The approval stays visible: the colleague may decide about it.
     assert other.json()["approvals"][0]["can_decide"] is True
+
+
+@pytest.mark.parametrize("chat", [ANSWER], indirect=True)
+async def test_an_answer_names_the_document_of_each_source(chat: Chat) -> None:
+    person = await chat.person()
+    body = {"request_id": str(uuid.uuid4()), "text": "Wie lange kann ich zurückgeben?"}
+    started = (await person.post("/conversations", body)).json()
+    answer = (await _replied(person, started["id"]))["messages"][-1]
+    assert answer["kind"] == "answer"
+    assert answer["sources"] == [
+        {
+            "label": "Q1",
+            "title": "Rückgabe",
+            "heading": "Fristen",
+            "source": "files",
+            "external_id": "oeffentlich/rueckgabe-und-reklamation.md",
+        }
+    ]
 
 
 async def test_a_link_code_is_shown_once_and_slack_is_off_without_tokens(chat: Chat) -> None:

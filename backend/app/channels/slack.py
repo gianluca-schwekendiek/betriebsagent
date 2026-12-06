@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final
+from urllib.parse import quote
 
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 from slack_bolt.async_app import AsyncAck, AsyncApp
@@ -45,6 +46,7 @@ from app.channels.types import (
     ConversationNotFoundError,
     InvalidMessageError,
     MessageConflictError,
+    MessageSource,
     Outgoing,
 )
 from app.core.settings import SecretNotFoundError, Settings
@@ -58,6 +60,8 @@ APPROVE: Final = "approval_approve"
 REJECT: Final = "approval_reject"
 CHANGE: Final = "approval_change"
 CHANGE_VIEW: Final = "approval_change"
+# Link buttons to the knowledge page, one per source: open_source_0, open_source_1, ...
+OPEN_SOURCE: Final = "open_source"
 
 _SECTION_LIMIT: Final = 3_000
 # Delivery: at most this many replies per round; Slack allows about one message per second and
@@ -71,6 +75,11 @@ _TEMPORARY_ERRORS: Final = frozenset(
 )
 _RECONNECT_SECONDS: Final = 30.0
 _REF_PARTS: Final = 4
+_OPEN_SOURCE_ACTION: Final = re.compile(rf"^{OPEN_SOURCE}_\d+$")
+# Slack: a button text has at most 75 characters, a link at most 3,000.
+_SOURCE_BUTTONS: Final = 5
+_BUTTON_TEXT: Final = 75
+_URL_LIMIT: Final = 3_000
 _INPUT_LIMIT: Final = 3_000
 _LINK_COMMAND: Final = re.compile(r"^\s*verbinden\s+([A-Za-z0-9 -]{8,12})\s*$", re.IGNORECASE)
 _KIND_LABEL: Final = {
@@ -174,9 +183,41 @@ def message_blocks(
     if outgoing.sources:
         names = "; ".join(f"[{s.label}] {s.title}, {s.heading}" for s in outgoing.sources)
         blocks.append({"type": "context", "elements": [_plain(reveal_hidden(names)[:2_000])]})
+        links = _source_buttons(outgoing.sources, origin)
+        if links:
+            blocks.append({"type": "actions", "block_id": "sources", "elements": links})
     if outgoing.kind == "proposal" and outgoing.approval_id is not None:
         blocks += _decision_blocks(outgoing.approval_id, approval, origin)
     return blocks
+
+
+def knowledge_url(origin: str, source: str, external_id: str) -> str:
+    """The document on the knowledge page; each part of a file path is encoded on its own."""
+    parts = "/".join(quote(part, safe="") for part in external_id.split("/"))
+    return f"{origin}/wissen/{quote(source, safe='')}/{parts}"
+
+
+def _source_buttons(sources: tuple[MessageSource, ...], origin: str) -> list[dict[str, Any]]:
+    """Link buttons with the title as plain text, so no markup in a title can act. The page
+    checks the rights of whoever opens it (decision 0048)."""
+    buttons: list[dict[str, Any]] = []
+    for source in sources:
+        if source.external_id is None or len(buttons) == _SOURCE_BUTTONS:
+            continue
+        url = knowledge_url(origin, source.source, source.external_id)
+        text = reveal_hidden(f"[{source.label}] {source.title}")
+        if len(text) > _BUTTON_TEXT:
+            text = text[: _BUTTON_TEXT - 1] + "…"
+        if len(url) <= _URL_LIMIT:
+            buttons.append(
+                {
+                    "type": "button",
+                    "action_id": f"{OPEN_SOURCE}_{len(buttons)}",
+                    "text": _plain(text),
+                    "url": url,
+                }
+            )
+    return buttons
 
 
 def _decision_blocks(
@@ -343,6 +384,7 @@ class SlackChannel:
         app.action(REJECT)(self._on_reject)
         app.action(CHANGE)(self._on_change)
         app.view(CHANGE_VIEW)(self._on_change_submitted)
+        app.action(_OPEN_SOURCE_ACTION)(self._on_open_source)
 
     @property
     def client(self) -> AsyncWebClient:
@@ -571,6 +613,11 @@ class SlackChannel:
             await self.client.chat_update(
                 channel=channel, ts=message_ts, text=escape(note), blocks=blocks
             )
+
+    @staticmethod
+    async def _on_open_source(ack: AsyncAck) -> None:
+        """A link button: Slack opens the page itself and only wants the click acknowledged."""
+        await ack()
 
     async def _on_change(self, ack: AsyncAck, body: dict[str, Any]) -> None:
         await ack()

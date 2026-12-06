@@ -39,7 +39,11 @@ def _message(info: ChannelMessage) -> MessageResponse:
         text=info.text,
         sources=[
             MessageSourceResponse(
-                label=source.label, title=source.title, heading=source.heading, source=source.source
+                label=source.label,
+                title=source.title,
+                heading=source.heading,
+                source=source.source,
+                external_id=source.external_id,
             )
             for source in info.sources
         ],

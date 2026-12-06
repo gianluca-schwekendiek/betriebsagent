@@ -92,7 +92,13 @@ def _executed(approval: ApprovalInfo | None) -> Reply:
 
 def _answer(info: CaseInfo) -> Reply:
     sources = [
-        {"label": s.label, "title": s.title, "heading": s.heading, "source": s.source}
+        {
+            "label": s.label,
+            "title": s.title,
+            "heading": s.heading,
+            "source": s.source,
+            "external_id": s.external_id,
+        }
         for s in info.answer_sources
     ]
     return Reply(kind="answer", text=info.answer_text or "", sources=sources or None)

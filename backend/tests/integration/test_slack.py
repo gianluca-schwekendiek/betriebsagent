@@ -350,6 +350,14 @@ async def test_approve_by_button(slack: Slack, fake: tuple[FakeSlack, AsyncWebCl
     assert "Freigegeben von Slack-Testperson" in update["text"]
 
 
+async def test_a_link_button_is_only_acknowledged(
+    slack: Slack, fake: tuple[FakeSlack, AsyncWebClient]
+) -> None:
+    # Slack opens the knowledge page itself; the click must be acknowledged, nothing else.
+    await slack.click("open_source_0", "")
+    assert [name for name, _ in fake[0].calls if name.startswith(("chat.", "views."))] == []
+
+
 async def test_reject_by_button(slack: Slack, fake: tuple[FakeSlack, AsyncWebClient]) -> None:
     await slack.click(REJECT, await _proposal(slack, fake[0]))
     assert await _status(slack) == "rejected"
