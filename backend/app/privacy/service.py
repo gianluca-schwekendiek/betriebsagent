@@ -16,12 +16,13 @@ from typing import Any, Final, Literal, Protocol, cast
 
 from sqlalchemy import Date, func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
 from app.channels.interface import ConversationRecords
-from app.config.interface import ConfigService
+from app.config.interface import RETENTION_KEY, ConfigService
 from app.core.db import Database
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
 from app.workflows.interface import CaseDeletionBlockedError, CaseRecords
@@ -69,6 +70,11 @@ def _job_info(row: ErasureJob) -> JobInfo:
     return JobInfo(id=row.id, status=cast("JobStatus", row.status), code=row.code)
 
 
+def _days_text(days: int | None) -> str:
+    """The period as the settings page shows it: empty for no automatic deletion."""
+    return "" if days is None else str(days)
+
+
 class PrivacyService:
     def __init__(
         self,
@@ -106,10 +112,27 @@ class PrivacyService:
         async with self._db.transaction() as s:
             return (await s.get_one(RetentionRule, CASES)).days
 
-    async def set_retention_days(self, days: int | None) -> None:
-        """None turns off the automatic deletion of closed cases."""
+    async def set_retention_days(
+        self, days: int | None, *, changed_by: uuid.UUID | None = None
+    ) -> None:
+        """None turns off the automatic deletion of closed cases.
+
+        A change goes into the history of the settings (decision 0046): `changed_by` is the admin
+        on the settings page, None the command line.
+        """
         async with self._db.transaction() as s:
-            (await s.get_one(RetentionRule, CASES)).days = days
+            rule = await s.get_one(RetentionRule, CASES, with_for_update=True)
+            old = rule.days
+            rule.days = days
+        if old == days:
+            return
+        try:
+            await self._config.record(
+                RETENTION_KEY, _days_text(old), _days_text(days), changed_by=changed_by
+            )
+        except SQLAlchemyError:
+            # The period is set already; only its entry in the history is missing.
+            log.error("retention period changed without an entry in the history")
 
     # ----- export ---------------------------------------------------------------------
 

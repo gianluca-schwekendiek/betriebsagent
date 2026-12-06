@@ -46,6 +46,15 @@ function page(changes: Partial<ConfigPage> = {}): ConfigPage {
 
 const HISTORY: ConfigChange[] = [
   {
+    id: 'h2',
+    key: 'retention_days',
+    action: 'set',
+    old_value: '',
+    new_value: '30',
+    changed_at: '2026-12-06T11:00:00Z',
+    changed_by_name: null,
+  },
+  {
     id: 'h1',
     key: 'ticket_assignees',
     action: 'set',
@@ -86,6 +95,8 @@ it('shows admins the values, the fixed ones and the history', async () => {
   expect(screen.getByText('eu.anthropic.claude-haiku')).toBeInTheDocument()
   const history = screen.getByRole('heading', { name: 'Verlauf' }).closest('section') as HTMLElement
   expect(within(history).getByText(/geändert von leer auf Anna=a-1/)).toBeInTheDocument()
+  // Without a person: changed on the command line (decision 0046).
+  expect(within(history).getByText(/Kommandozeile/)).toBeInTheDocument()
 })
 
 it('sends the new value with the value the page showed', async () => {
