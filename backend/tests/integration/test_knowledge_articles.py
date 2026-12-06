@@ -276,6 +276,10 @@ async def test_the_page_shows_and_changes_articles_by_rights(api: Api) -> None:
         management, f"/articles/{article_id}", {"title": "", "text": "x", "expected_version": 2}
     )
     assert (status, refused["detail"]) == (422, "Titel: eine Zeile mit 1 bis 300 Zeichen.")
+    hidden = {"title": "Eskalation", "text": "Erst\u200b Support.", "expected_version": 2}
+    status, refused = await post(employee, f"/articles/{article_id}", hidden)
+    expected = "Text: unsichtbares Zeichen U+200B an Stelle 5. Bitte entfernen."
+    assert (status, refused["detail"]) == (422, expected)
 
     detail = (await employee.get(f"/knowledge/documents/articles/{article_id}")).json()
     assert detail["article"]["text"] == "Erst Support."

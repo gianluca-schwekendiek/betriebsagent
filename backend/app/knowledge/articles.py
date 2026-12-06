@@ -45,6 +45,11 @@ ARTICLE_SOURCE: Final = "articles"
 ACCESS_ROLES: Final = (ROLE_EMPLOYEE, ROLE_ACCOUNTING, ROLE_MANAGEMENT)
 ACCESS_AREAS: Final = (AREA_SUPPORT, AREA_FINANCE)
 _MAX_TITLE: Final = 300
+# Characters a reader cannot see: control, format (zero-width, direction, tags), private,
+# unassigned, surrogate, line and paragraph separators, and variation selectors. Refused when
+# saving, so that nothing hidden reaches the page or the model (decision 0048).
+_INVISIBLE_CATEGORIES: Final = frozenset({"Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp"})
+_INVISIBLE_RANGES: Final = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 
 
 # ----- rights --------------------------------------------------------------------------
@@ -100,11 +105,24 @@ def _has_control(value: str, allowed: str = "") -> bool:
     return any(unicodedata.category(c) == "Cc" and c not in allowed for c in value)
 
 
+def _check_visible(field: str, value: str, allowed: str = "") -> None:
+    """Refuses the first character without a visible shape and says where it is."""
+    for index, char in enumerate(value):
+        code = ord(char)
+        in_range = any(low <= code <= high for low, high in _INVISIBLE_RANGES)
+        hidden = in_range or unicodedata.category(char) in _INVISIBLE_CATEGORIES
+        if hidden and char not in allowed:
+            place = f"U+{code:04X} an Stelle {index + 1}"
+            msg = f"{field}: unsichtbares Zeichen {place}. Bitte entfernen."
+            raise InvalidArticleError(msg)
+
+
 def checked_title(title: str) -> str:
     value = title.strip()
     if not value or len(value) > _MAX_TITLE or _has_control(value):
         msg = f"Titel: eine Zeile mit 1 bis {_MAX_TITLE} Zeichen."
         raise InvalidArticleError(msg)
+    _check_visible("Titel", value)
     return value
 
 
@@ -114,6 +132,7 @@ def checked_text(text: str, settings: Settings) -> str:
     if not value or len(value) > limit or _has_control(value, "\n\t\r"):
         msg = f"Text: 1 bis {limit} Zeichen Markdown."
         raise InvalidArticleError(msg)
+    _check_visible("Text", value, "\n\t\r")
     return value.replace("\r\n", "\n")
 
 
