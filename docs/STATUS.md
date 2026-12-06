@@ -637,6 +637,15 @@ Mit deiner Freigabe, die Modelle per Dialog gewählt. Befehl aus `docs/BEDROCK.m
 - Das Prüfmodell muss ebenfalls in `BENCHMARK_MODELS` stehen; sonst endet der Befehl vor dem ersten Aufruf.
 - Mit den Läufen vom 04.12.2026 nicht direkt vergleichbar: Damals waren es 50 Fälle und Nova Pro als Prüfmodell.
 
+## Nachweis Modelle direkt in Frankfurt (Entscheidung 0052)
+
+Umgesetzt auf dem Branch `models-frankfurt`. Stufe A am 06.12.2026 per Dialog: Regel für App und Benchmark, Variante V2 (Anbieterliste, nur `openai`). Ohne Modellaufruf geprüft: OpenAI hat auf Bedrock kein EU-Profil. GPT-5.5 und GPT-5.4 gibt es in der EU nur global, gpt-oss-120b und gpt-oss-20b direkt in Frankfurt.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Betroffene Unit-Tests | `pytest` für `test_agent.py`, `test_agent_cli.py`, `test_benchmark_sets.py` | 97 passed. `eu.`-Profile und `openai.`-Modelle bleiben in der EU; `global.`, `us.`, `anthropic.` und `meta.` ohne Präfix werden abgelehnt. Ein `openai.`-Modell braucht weiter einen Eintrag in `BEDROCK_ALLOWED_MODELS`. Der Benchmark nimmt gpt-oss an, aber nicht `global.openai.gpt-5.5`. `bedrock-check` liest für gpt-oss kein Profil, meldet `eu-central-1 (in-region)` und das Abo und hält außerhalb der EU an |
+| Lint, Contracts, Typprüfung | ruff, `lint-imports`, mypy | ohne Befund, 13 von 13 Contracts |
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -691,6 +700,7 @@ Mit deiner Freigabe, die Modelle per Dialog gewählt. Befehl aus `docs/BEDROCK.m
   - **Sonnet 5.5 und Opus 5.5:** Kontingent bei AWS beantragen (Service Quotas, Frankfurt); danach Sonnet 5.5 messen. Abo und Rechte stehen.
   - Haiku 5.5: Kontingent weiter 0. Am 06.12.2026 lehnte AWS Haiku 5.5, Sonnet 5.5 und Opus 5.5 auf dem Server weiter ab.
   - Ein Lauf, in dem jeder Aufruf scheitert, gilt als abgeschlossen mit 0 % statt als fehlgeschlagen (Beobachtung vom 06.12.2026).
+  - Nova Micro, Nova Lite und Pixtral Large: Lauf von dir gewählt, er wartet auf die zweite Richtlinie (`docs/BEDROCK.md`, Abschnitt 8). gpt-oss-120b und gpt-oss-20b: Lauf nach Deploy und Richtlinie (Entscheidung 0052).
   - Welches Modell welche Aufgabe übernimmt, entscheidest du anhand der Läufe; Nova Pro bräuchte vorher ein Entfernen der `<thinking>`-Blöcke.
   - Embedding-Modell: Cohere Embed v4 und das lokale Modell liegen gleichauf vor Titan; die Entscheidung (0029) steht aus.
   - Telefon nur als Text; Hörtest, Stimmen und Spracherkennung folgen mit dem echten Anruf.

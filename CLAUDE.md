@@ -58,7 +58,7 @@ Diese Regeln gelten ohne Ausnahme; eine Abweichung braucht meine Entscheidung:
 
 - Jedes Backend-Modul hat ein `interface.py`. Importe über Modulgrenzen gehen nur über dieses Interface; ein Lint-Schritt prüft das.
 - Jede Tabelle gehört genau einem Modul. Kein Modul liest oder schreibt fremde Tabellen.
-- Modellaufrufe gibt es nur im Modul `agent`, hinter `ModelClient`. Modelle laufen über AWS Bedrock mit EU-Inferenzprofil; kein LLM-Gateway in Phase 1.
+- Modellaufrufe gibt es nur im Modul `agent`, hinter `ModelClient`. Modelle laufen über AWS Bedrock mit EU-Inferenzprofil oder, für Anbieter ohne EU-Profil, direkt in Frankfurt (Entscheidung 0052); kein LLM-Gateway in Phase 1.
 - Jede Schreibaktion nach außen läuft über `approvals` und wird in `audit` protokolliert. Schreibende Tools sind in Pydantic AI als freigabepflichtig registriert (Deferred Tools).
 - `case_events` ist nur anfügbar: kein Update, kein Delete.
 - Geschäftsprozesse hängen am Interface `WorkflowEngine`. DBOS wird nur in dessen Implementierung importiert, damit Temporal es später ersetzen kann.
