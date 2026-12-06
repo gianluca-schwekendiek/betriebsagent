@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `s1-admin-settings`
+Stand: 06.12.2026 · Phase 1 · Branch `retention-history`
 
 ## Meilensteine
 
@@ -14,7 +14,7 @@ Stand: 06.12.2026 · Phase 1 · Branch `s1-admin-settings`
 | 6 | Eingangsrechnungen | abgenommen, E2E grün (lokal ohne gVisor, in der CI mit gVisor), echter Bedrock-Test mit `invoice` bestanden, CI grün; PR #8 gemergt | siehe „Nachweis Meilenstein 6“ |
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | siehe „Nachweis Meilenstein 7“ |
 | 8 | Dashboard und Benchmark | abgenommen am 04.12.2026 mit echten Läufen (Haiku 4.5, Nova 2 Lite, Nova Pro), CI grün; PR #10 gemergt | siehe „Nachweis Meilenstein 8“ |
-| 9 | Betrieb | gebaut, CI grün; PR #11 gemergt; Server eingerichtet, PR #12 gemergt; Abnahme aus dem echten Backup (Stopp 10) auf deinen Wunsch verschoben | siehe „Nachweis Meilenstein 9“ |
+| 9 | Betrieb | abgenommen am 06.12.2026 (deine Wahl A1): Wiederherstellung mit dem Test in CI und lokal belegt; die Wiederherstellung aus dem echten Backup folgt, sobald das Backup eingerichtet ist. PR #11 und #12 gemergt, Server eingerichtet | siehe „Nachweis Meilenstein 9“ |
 
 ## Nachweis Meilenstein 1
 
@@ -464,7 +464,9 @@ Hetzner CAX21 (arm64) mit Ubuntu 26.04.1 LTS, nach `docs/OPERATIONS.md`. Die Bef
 
 | Erster echter Lauf (mit deinem Ja) | Haiku 4.5 über Roles Anywhere, von dir in der Oberfläche gestartet. Die Frage zur Rückgabe: zwei Aufrufe (757 und 945 ms; 2.376/73 und 3.033/77 Tokens), dazu die Einbettung der Frage mit Titan und `search_knowledge`; Ergebnis `answered`. Die Bitte um ein Ticket: ein Aufruf (1.520 ms; 2.381/265 Tokens), Vorschlag `create_ticket`, von dir freigegeben, über n8n im Mock-Ticketsystem angelegt (`executed`). Zusammen etwa 0,011 USD geschätzt; keine Fehler in `api` |
 
-Offen bis Stopp 10: Backup auf die Storage Box mit Timer, UptimeRobot und healthchecks.io, dann die Wiederherstellung aus dem echten Backup. Beides hast du am 05.12.2026 verschoben; bis dahin läuft der Server ohne Backup.
+Offen: Backup auf die Storage Box mit Timer, UptimeRobot und healthchecks.io, dann die Wiederherstellung aus dem echten Backup. Beides hast du am 05.12.2026 verschoben; bis dahin läuft der Server ohne Backup.
+
+**Abnahme (06.12.2026, deine Wahl A1):** Laut Plan ist M9 abgenommen, wenn die Wiederherstellung aus dem Backup getestet ist. Belegt ist das mit dem Wiederherstellungs-Test in der CI (zuletzt im Lauf 47601674634 auf `main`) und lokal, beide mit einem lokalen restic-Repository. Die Wiederherstellung aus dem echten Backup auf der Storage Box, wie in der Stufe A als Stopp 10 vereinbart, bleibt offen, bis das Backup eingerichtet ist.
 
 PR #12 (dieser Abschnitt und `setup.sh` für 26.04) ist gemergt als `1e16b43`. CI auf `main` (Lauf 47577007487) grün: „Lint, type check, tests, images“ (20:20 Min.), „Server images (arm64)“ (1:04 Min.), „No AI attribution“.
 
@@ -476,7 +478,8 @@ PR #12 (dieser Abschnitt und `setup.sh` für 26.04) ist gemergt als `1e16b43`. C
 - **Test:** `test_only_one_run_embeds_at_a_time` lässt zwei Läufe sicher überlappen. Gegenprobe ohne die Sperre: der Test scheitert mit „the second run embedded the same chunks“.
 - **`dev check`:** Exit 0; ruff ohne Befund, 11 von 11 Contracts, mypy ohne Befund in 236 Dateien, pytest 1062, Vitest 119.
 - **PR #13** gemergt als `7813c41`. CI auf `main` (Lauf 47587731755) grün: „Lint, type check, tests, images“ (21:01 Min.), „Server images (arm64)“ (0:57 Min.), „No AI attribution“.
-- **Deploy** von `7813c41` auf den Server am 06.12.2026 von dir gestartet, weil die Berechtigungsprüfung von Claude Code meinen Aufruf abgelehnt hat. Danach waren alle Dienste gesund. Ob jeder Stapel nur noch einmal eingebettet wird, zeigt sich erst bei geänderten Dokumenten; bis dahin ungeprüft auf dem Server.
+- **Deploy** von `7813c41` auf den Server am 06.12.2026 von dir gestartet, weil die Berechtigungsprüfung von Claude Code meinen Aufruf abgelehnt hat. Danach waren alle Dienste gesund. Ob jeder Stapel nur noch einmal eingebettet wird, zeigt sich erst bei geänderten Dokumenten.
+- **Auf dem Server geprüft (V-a, deine Wahl):** Du hast über den Chat ein Ticket angelegt und freigegeben (`T-5102`, 04:25 UTC). Im nächsten Abgleich um 04:26:25 stand die Einbettung genau einmal im Log (`texts=1 tokens=48`).
 
 ### Abweichungen von der Stufe A
 
@@ -506,6 +509,8 @@ Umgesetzt nach den Entscheidungen 0034 und 0046 auf dem Branch `s1-admin-setting
 - Gleichzeitige Änderungen erkennt die API am mitgeschickten Wert, den die Seite gezeigt hat, nicht an einer Versionsnummer. Die Löschfrist liegt in einer Tabelle von `privacy` (0046).
 - Den Stopp nach dem Backend habe ich übergangen: Web-Seite, E2E-Schutz und Doku waren schon geschrieben, als ich ihn dir vorgelegt habe. Committet war da noch nichts.
 
+**PR #14** gemergt als `7c7bd05`. CI auf `main` (Lauf 47601674634) grün: „Lint, type check, tests, images“ (18:03 Min.), „Server images (arm64)“ (1:00 Min.), „No AI attribution“. Deploy von `7c7bd05` am 06.12.2026 durch dich, danach `grant-role --role admin` für deinen Nutzer. Auf dem Server geprüft: Migrationsstand `0019_config`, Schema `config` mit 2 Tabellen, ein Nutzer mit `admin`, alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -517,8 +522,9 @@ Umgesetzt nach den Entscheidungen 0034 und 0046 auf dem Branch `s1-admin-setting
 - E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
+- Beobachtung vom 06.12.2026, nicht untersucht: Bei jedem Schreibaufruf an die Mock-Systeme (`mock-tickets`, `mock-accounting`, `mock-mail`) loggt `api` etwa 50 ms vor dem 200 ein `400 Bad Request` von n8n, lokal wie auf dem Server. Der Connector loggt dabei nur eine Schreibaktion, und der Mock bekommt nur ein `POST`. Ursache ungeprüft.
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
-  - Offen: Ändert jemand die Löschfrist mit `python -m app.privacy.cli set-retention`, steht das nicht im Verlauf. Dafür müsste sich der bestehende CLI-Befehl ändern.
+  - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“.
   - Offen: eine Löschfrist für den Verlauf der Einstellungen. Die Zuständigen darin sind Namen und IDs von Personen.
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.

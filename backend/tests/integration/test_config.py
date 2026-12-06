@@ -295,3 +295,30 @@ async def test_the_export_contains_the_changes_and_deletion_keeps_them(
     assert await service.delete_person(email)
     # Like decisions on approvals (0024): the history stays, the name becomes unknown.
     assert [c.changed_by for c in await config.history()] == [user_id]
+
+
+async def test_every_change_of_the_retention_period_is_in_the_history(
+    database: Database, migrated: Settings, service: AuthService
+) -> None:
+    """The command line as well as the settings page (decision 0046)."""
+    privacy = PrivacyService(
+        database, service, AuditService(database), ApprovalService(database, migrated)
+    )
+    await privacy.set_retention_days(None)
+    config = ConfigService(database)
+    before = len(await config.history())
+
+    await privacy.set_retention_days(30)  # like `app.privacy.cli set-retention --days 30`
+    await privacy.set_retention_days(30)  # unchanged: no entry
+    admin = uuid.uuid4()
+    await privacy.set_retention_days(None, changed_by=admin)
+    with pytest.raises(DBAPIError):
+        await privacy.set_retention_days(0)  # refused by the database: no entry either
+
+    history = await config.history()
+    changes = history[: len(history) - before]
+    assert [(c.key, c.old_value, c.new_value, c.changed_by) for c in changes] == [
+        ("retention_days", "30", "", admin),
+        ("retention_days", "", "30", None),
+    ]
+    assert await privacy.get_retention_days() is None

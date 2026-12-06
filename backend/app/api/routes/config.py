@@ -120,10 +120,9 @@ async def _set_retention(state: AppState, body: ConfigChangeRequest, user: UserI
         days = int(text)
         if days < 1:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _RETENTION_RULE)
-    new = _retention_text(days)
-    if new != old:
-        await state.privacy.set_retention_days(days)
-        await state.config.record(RETENTION_KEY, old, new, changed_by=user.id)
+    if _retention_text(days) != old:
+        # The privacy module also writes the history (decision 0046).
+        await state.privacy.set_retention_days(days, changed_by=user.id)
 
 
 @router.post("/config/{key}")

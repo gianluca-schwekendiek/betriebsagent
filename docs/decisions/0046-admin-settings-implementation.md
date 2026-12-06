@@ -33,4 +33,4 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 (S1) · ergänzt 0
 - Die Modulliste in `CLAUDE.md` und die Verträge in `pyproject.toml` nennen `config`.
 - Steht ein Wert in der Datenbank, gilt er, auch wenn `.env` später etwas anderes sagt. Die Seite zeigt beide Werte.
 - Die Zuständigen enthalten Namen und IDs von Personen, und der Verlauf behält alte Werte. Für Phase 1 sind das Testdaten; eine Löschfrist für den Verlauf ist offen.
-- Ändert jemand die Löschfrist mit `python -m app.privacy.cli set-retention`, steht das nicht im Verlauf. Dafür müsste sich der bestehende CLI-Befehl ändern; das ist offen.
+- Ergänzt am 06.12.2026 (Variante R1, deine Wahl): `PrivacyService.set_retention_days` schreibt jede Änderung der Löschfrist selbst in den Verlauf, auch über `python -m app.privacy.cli set-retention`. Ohne Person zeigt die Seite „Kommandozeile“. Wert und Eintrag liegen in zwei Transaktionen; scheitert der Eintrag, steht das im Log.

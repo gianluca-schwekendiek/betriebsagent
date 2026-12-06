@@ -135,7 +135,7 @@ function History() {
           {shown(change.new_value)}
           <span className="block text-xs text-slate-600">
             {formatTime(change.changed_at)}
-            {change.changed_by_name !== null && ` · ${change.changed_by_name}`}
+            {` · ${change.changed_by_name ?? 'Kommandozeile'}`}
           </span>
         </li>
       ))}
