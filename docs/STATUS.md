@@ -520,7 +520,7 @@ Umgesetzt nach den Entscheidungen 0034 und 0046 auf dem Branch `s1-admin-setting
 - Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
-  - Offen: Ändert jemand die Löschfrist mit `python -m app.privacy.cli set-retention`, steht das nicht im Verlauf. Dafür müsste sich der bestehende CLI-Befehl ändern.
+  - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“.
   - Offen: eine Löschfrist für den Verlauf der Einstellungen. Die Zuständigen darin sind Namen und IDs von Personen.
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
