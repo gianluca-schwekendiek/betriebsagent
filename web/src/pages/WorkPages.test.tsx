@@ -264,14 +264,15 @@ it('keeps no data in memory after leaving a page', async () => {
 it('has a navigation for signed-in users and keeps the AI notice', async () => {
   renderApp('/', {})
   const navigation = await screen.findByRole('navigation', { name: 'Hauptnavigation' })
-  expect(navigation).toHaveTextContent(/^StartChatsFreigabenVorgänge$/)
+  // Knowledge is for everyone by their rights (decision 0047).
+  expect(navigation).toHaveTextContent(/^StartChatsFreigabenVorgängeWissen$/)
   expect(screen.getByText(/erzeugt eine KI/)).toBeInTheDocument()
 })
 
 it('shows invoices in the navigation only for the finance area', async () => {
   renderApp('/', {}, { roles: ['accounting'], areas: ['finance'] })
   const navigation = await screen.findByRole('navigation', { name: 'Hauptnavigation' })
-  expect(navigation).toHaveTextContent(/^StartChatsFreigabenVorgängeRechnungen$/)
+  expect(navigation).toHaveTextContent(/^StartChatsFreigabenVorgängeWissenRechnungen$/)
 })
 
 it('offers only a new chat on the start page; everything else is in the navigation', async () => {

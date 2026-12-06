@@ -11,6 +11,7 @@ import { CasesPage } from './pages/CasesPage'
 import { ChatPage, ConversationPage } from './pages/ChatPage'
 import { HomePage } from './pages/HomePage'
 import { InvoicesPage } from './pages/InvoicesPage'
+import { KnowledgeDocumentPage, KnowledgeNewPage } from './pages/KnowledgeDocumentPage'
 import { KnowledgePage } from './pages/KnowledgePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -53,6 +54,9 @@ export const routes: RouteObject[] = [
       { path: '/vorgaenge/:id', element: signedIn(<CasePage />) },
       { path: '/rechnungen', element: signedIn(<InvoicesPage />) },
       { path: '/wissen', element: signedIn(<KnowledgePage />) },
+      { path: '/wissen/neu', element: signedIn(<KnowledgeNewPage />) },
+      // File IDs contain folders: the rest of the path is the ID.
+      { path: '/wissen/:source/*', element: signedIn(<KnowledgeDocumentPage />) },
       { path: '/pipelines', element: signedIn(<PipelinesPage />) },
       { path: '/benchmark', element: signedIn(<BenchmarkPage />) },
       { path: '/einstellungen', element: signedIn(<SettingsPage />) },

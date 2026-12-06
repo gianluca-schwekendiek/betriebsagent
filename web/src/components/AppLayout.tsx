@@ -7,13 +7,13 @@ const PAGES = [
   { to: '/chat', label: 'Chats' },
   { to: '/freigaben', label: 'Freigaben' },
   { to: '/vorgaenge', label: 'Vorgänge' },
+  // Everyone reads the knowledge by their rights (decision 0047).
+  { to: '/wissen', label: 'Wissen' },
 ]
 // Incoming invoices only for the finance area; the server checks the rights again.
 const INVOICES = { to: '/rechnungen', label: 'Rechnungen' }
-// Knowledge sources, pipelines and the benchmark concern all areas: only for management
-// (decisions 0040, 0041).
+// Pipelines and the benchmark concern all areas: only for management (decisions 0040, 0041).
 const MANAGEMENT = [
-  { to: '/wissen', label: 'Wissen' },
   { to: '/pipelines', label: 'Pipelines' },
   { to: '/benchmark', label: 'Benchmark' },
 ]

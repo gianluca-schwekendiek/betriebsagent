@@ -35,7 +35,8 @@ it('shows the overview of the own areas without costs for employees', async () =
   expect(screen.getByText(/Modellaufruf \(model_error\): 3/)).toBeInTheDocument()
   expect(screen.queryByText('Modellkosten heute (UTC)')).not.toBeInTheDocument()
   const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' })
-  expect(within(nav).queryByRole('link', { name: 'Wissen' })).not.toBeInTheDocument()
+  // Knowledge is for everyone by their rights (decision 0047); the sync status stays with management.
+  expect(within(nav).getByRole('link', { name: 'Wissen' })).toHaveAttribute('href', '/wissen')
   expect(within(nav).queryByRole('link', { name: 'Pipelines' })).not.toBeInTheDocument()
 })
 
