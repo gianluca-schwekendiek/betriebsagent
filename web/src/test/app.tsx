@@ -3,7 +3,16 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
-import type { Approval, ApprovalAction, ApprovalCommon, CaseDetail, Execution, TicketArgs } from '../api/client'
+import type {
+  Approval,
+  ApprovalAction,
+  ApprovalCommon,
+  CaseDetail,
+  DashboardLayout,
+  DashboardTile,
+  Execution,
+  TicketArgs,
+} from '../api/client'
 import { routes } from '../router'
 
 export const ARGS: TicketArgs = {
@@ -131,6 +140,22 @@ export interface SentRequest {
 
 type Answer = (body: unknown) => { status?: number; body: unknown }
 
+/** The start page as the server builds it without an own layout; costs only for management. */
+export function startPage(roles: string[]): DashboardLayout {
+  const management = roles.includes('management')
+  const tiles: DashboardTile[] = [
+    { id: 'open_approvals', x: 0, y: 0, w: 3, h: 3 },
+    { id: 'errors', x: 3, y: 0, w: 3, h: 3 },
+    { id: 'case_status', x: 6, y: 0, w: 3, h: 3 },
+    ...(management ? [{ id: 'costs', x: 9, y: 0, w: 3, h: 3 }] : []),
+    { id: 'waiting', x: 0, y: 3, w: 6, h: 6 },
+    { id: 'recent', x: 6, y: 3, w: 6, h: 6 },
+    { id: 'actions', x: 0, y: 9, w: 3, h: 4 },
+  ]
+  const allowed = [...tiles.map((tile) => tile.id), 'cases_chart', 'approvals_chart', 'errors_chart']
+  return { tiles, allowed, source: 'built_in', may_manage: management }
+}
+
 /** Renders the whole app for a signed-in user; `answers` replaces the server ("GET /api/…"). */
 export function renderApp(
   path: string,
@@ -161,6 +186,7 @@ export function renderApp(
       let result: ReturnType<Answer> = { status: 404, body: { detail: 'Nicht gefunden.' } }
       if (answer !== undefined) result = answer(body)
       else if (url === '/api/auth/session') result = { body: session }
+      else if (url === '/api/dashboard/layout') result = { body: startPage(rights.roles) }
       return new Response(JSON.stringify(result.body), {
         status: result.status ?? 200,
         headers: { 'Content-Type': 'application/json' },

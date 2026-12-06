@@ -490,7 +490,47 @@ export interface ConfigChange {
   changed_by_name: string | null
 }
 
-async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<T> {
+/** A tile of the start page on a grid of 12 columns (decision 0051). */
+export interface DashboardTile {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** allowed: the tiles this person may add; source: own layout, management's default or the built-in one. */
+export interface DashboardLayout {
+  tiles: DashboardTile[]
+  allowed: string[]
+  source: 'own' | 'role' | 'built_in'
+  may_manage: boolean
+}
+
+export interface RoleDefault {
+  role: string
+  tiles: DashboardTile[]
+  allowed: string[]
+  changed: boolean
+}
+
+/** One day (UTC); costs only for management. */
+export interface DayHistory {
+  day: string
+  cases_created: number
+  cases_completed: number
+  approved: number
+  rejected: number
+  lapsed: number
+  errors: number
+  costs_usd: string | null
+}
+
+async function request<T>(
+  path: string,
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET',
+  body?: unknown,
+): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body !== undefined) headers.set('Content-Type', 'application/json')
   if (method !== 'GET' && csrfToken !== null) headers.set('X-CSRF-Token', csrfToken)
@@ -566,6 +606,14 @@ export const api = {
     }),
   slackLink: () => request<SlackLink>('/api/slack/link'),
   overview: () => request<Overview>('/api/overview'),
+  dashboardLayout: () => request<DashboardLayout>('/api/dashboard/layout'),
+  saveDashboardLayout: (tiles: DashboardTile[]) =>
+    request<DashboardLayout>('/api/dashboard/layout', 'PUT', { tiles }),
+  resetDashboardLayout: () => request<DashboardLayout>('/api/dashboard/layout', 'DELETE'),
+  roleDefault: (role: string) => request<RoleDefault>(`/api/dashboard/roles/${encodeURIComponent(role)}`),
+  saveRoleDefault: (role: string, tiles: DashboardTile[], allowed: string[]) =>
+    request<RoleDefault>(`/api/dashboard/roles/${encodeURIComponent(role)}`, 'PUT', { tiles, allowed }),
+  dashboardHistory: (days: number) => request<DayHistory[]>(`/api/dashboard/history?days=${days}`),
   knowledgeStatus: () => request<SourceStatus[]>('/api/knowledge/status'),
   pipelines: () => request<PipelineStatus[]>('/api/pipelines'),
   benchmarkRuns: () => request<BenchmarkRun[]>('/api/benchmark/runs'),
