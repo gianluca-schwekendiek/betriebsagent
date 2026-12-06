@@ -32,11 +32,11 @@ from app.agent.providers import (
     allowed_models,
     bedrock_model,
     check_model_settings,
+    stays_in_the_eu,
 )
 from app.agent.types import AGENT_TASKS, AgentConfigurationError, AgentStep, AgentTask, RecordStep
 from app.core.settings import Settings
 
-EU_PREFIX: Final = "eu."
 _MILLION: Final = Decimal(1_000_000)
 _INSTRUCTIONS: Final[dict[AgentTask, str]] = {
     "support": SUPPORT_INSTRUCTIONS,
@@ -69,8 +69,8 @@ def benchmark_settings(settings: Settings, model: str) -> Settings:
         return settings.model_copy(
             update={"agent_model_mode": "scripted", "agent_daily_cost_limit_usd": None}
         )
-    if not model.startswith(EU_PREFIX):
-        msg = "benchmark models must be EU inference profiles"
+    if not stays_in_the_eu(model):
+        msg = "benchmark models must stay in the EU"
         raise AgentConfigurationError(msg)
     update: dict[str, object] = {
         "agent_model_mode": "bedrock",

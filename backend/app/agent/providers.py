@@ -28,6 +28,9 @@ SCRIPTED_MODEL_NAME: Final = "scripted"
 # Zurich or London they would also use regions outside the EU (docs/BEDROCK.md).
 _ALLOWED_REGIONS: Final = frozenset({"eu-central-1"})
 _EU_PROFILE_PREFIX: Final = "eu."
+# A model ID without a geographic prefix runs in the region of the call, which is Frankfurt. On
+# Bedrock, OpenAI has no EU profile; its models in Frankfurt may be used directly (decision 0052).
+IN_REGION_PROVIDERS: Final = frozenset({"openai"})
 # Tested on Bedrock (docs/STATUS.md). Later, only a benchmark run adds a model (docs/PLAN.md).
 DEFAULT_ALLOWED_MODELS: Final = frozenset(
     {"eu.anthropic.claude-haiku-5-5", "eu.anthropic.claude-haiku-4-5-20251001-v1:0"}
@@ -260,7 +263,7 @@ def scripted_model(task: AgentTask = "support") -> Model:
 
 
 def model_id_for(settings: Settings, task: AgentTask) -> str:
-    """The Bedrock inference profile of a task: its own entry, otherwise bedrock_model."""
+    """The Bedrock model of a task: its own entry, otherwise bedrock_model."""
     match task:
         case "support":
             return settings.bedrock_model_support or settings.bedrock_model
@@ -285,6 +288,15 @@ def bedrock_model(settings: Settings, model_id: str) -> Model:
     return BedrockConverseModel(model_id, provider=bedrock_provider(settings))
 
 
+def stays_in_the_eu(model_id: str) -> bool:
+    """An EU inference profile, or a model of a provider in IN_REGION_PROVIDERS, called directly
+    in the region of the call (decision 0052)."""
+    provider, dot, name = model_id.partition(".")
+    return model_id.startswith(_EU_PROFILE_PREFIX) or (
+        provider in IN_REGION_PROVIDERS and dot == "." and name != ""
+    )
+
+
 def check_region(settings: Settings) -> None:
     if settings.bedrock_region not in _ALLOWED_REGIONS:
         msg = "bedrock_region is not allowed"
@@ -300,14 +312,14 @@ def check_model_settings(settings: Settings) -> None:
     if settings.agent_model_mode == "bedrock":
         check_region(settings)
         allowed = allowed_models(settings)
-        if not all(model.startswith(_EU_PROFILE_PREFIX) for model in allowed):
-            msg = "bedrock_allowed_models may only contain EU inference profiles"
+        if not all(stays_in_the_eu(model) for model in allowed):
+            msg = "bedrock_allowed_models may only contain models that stay in the EU"
             raise AgentConfigurationError(msg)
         for task in AGENT_TASKS:
             model = model_id_for(settings, task)
             # Checked on its own as well, so the EU rule never depends on the list alone.
-            if not model.startswith(_EU_PROFILE_PREFIX):
-                msg = f"the model of task {task} must be an EU inference profile"
+            if not stays_in_the_eu(model):
+                msg = f"the model of task {task} must stay in the EU"
                 raise AgentConfigurationError(msg)
             if model not in allowed:
                 msg = f"the model of task {task} must be in bedrock_allowed_models"

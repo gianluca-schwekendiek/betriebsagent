@@ -276,6 +276,16 @@ def test_benchmark_settings_run_every_task_with_one_eu_model() -> None:
         benchmark_settings(settings, "anthropic.claude-sonnet-5-5")
 
 
+def test_benchmark_settings_take_an_openai_model_in_frankfurt() -> None:
+    settings = Settings(agent_daily_cost_limit_usd=Decimal(2))
+    gpt_oss = "openai.gpt-oss-120b-1:0"
+    bedrock = benchmark_settings(settings, gpt_oss)
+    assert {bedrock.bedrock_model_support, bedrock.bedrock_model_invoice} == {gpt_oss}
+    assert gpt_oss in bedrock.bedrock_allowed_models.split(",")
+    with pytest.raises(AgentConfigurationError):
+        benchmark_settings(settings, "global.openai.gpt-5.5")
+
+
 def test_the_prompt_version_names_the_instructions_of_the_task() -> None:
     versions = {task: prompt_version(task) for task in ("support", "triage", "invoice", "phone")}
     assert all(len(v) == 12 and int(v, 16) >= 0 for v in versions.values())

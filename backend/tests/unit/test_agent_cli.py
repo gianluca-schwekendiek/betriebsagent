@@ -86,6 +86,19 @@ def test_a_destination_outside_the_eu_stops() -> None:
     )
 
 
+def test_an_openai_model_runs_in_the_region_of_the_call() -> None:
+    gpt_oss = "openai.gpt-oss-120b-1:0"
+    # No profile is readable: a profile lookup would stop the check.
+    client = FakeBedrock({})
+    code, output = _run(Settings(bedrock_model=gpt_oss), client)
+    assert code == 0
+    assert f"model: {gpt_oss} (tasks: support, triage, invoice, phone)\n" in output
+    assert "destinations: eu-central-1 (in-region)\nagreement: AVAILABLE\n" in output
+    assert client.availability_calls == [gpt_oss]
+    code, output = _run(Settings(bedrock_model=gpt_oss, bedrock_region="eu-west-2"), client)
+    assert (code, "result: STOP" in output) == (1, True)
+
+
 def test_an_unreadable_profile_stops() -> None:
     code, output = _run(Settings(), FakeBedrock({}))
     assert code == 1
