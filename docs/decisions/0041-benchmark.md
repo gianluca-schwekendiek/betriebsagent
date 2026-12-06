@@ -27,6 +27,7 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · setzt das Benchmark-
   - Ohne `--yes` zeigt der Befehl nur eine Schätzung und ruft kein Modell auf.
   - Die Grenze prüft der Lauf vor jedem Fall. Dabei zählen die bekannten Kosten aller erfolgreichen Aufrufe, auch wenn ein anderer Aufruf desselben Falls fehlschlug; fehlgeschlagene Aufrufe zählen nicht, wie bei der Tagesgrenze.
   - Endet ein Lauf vor dem letzten Fall, auch durch Strg+C, gilt er als fehlgeschlagen, nie als abgeschlossen.
+  - Ergänzt am 06.12.2026 (per Dialog, V1): `--max-tokens-per-minute N` hält jedes getestete Modell unter seinem Kontingent je Minute. Vor jedem Fall zählt der Lauf die gemessenen Tokens dieses Modells aus den letzten 60 Sekunden und wartet, bis ein weiterer Fall durchschnittlicher Größe passt. Vor dem ersten Fall nimmt er die Tokens der Schätzung an. Das Prüfmodell zählt nicht mit, und die Wartezeit gehört nicht zur Latenz. Eingabe- und Ausgabe-Tokens zählen gleich (Annahme: Ob AWS Ausgabe-Tokens eines Modells stärker anrechnet, ist ungeprüft). Ein gedrosselter Aufruf wird weiter nicht wiederholt.
   - Sucht die App mit Bedrock-Embeddings, braucht auch ein Lauf mit dem Testmodell `--yes`.
   - Ein Lauf schreibt keinen Vorgang, keine Freigabe und nichts nach außen. Seine Kosten zählen nicht zur Tagesgrenze der App (0032).
 - **Prüfmodell** (C1): Es bekommt Frage, Musterantwort und Antwort als Daten mit Markierungen und antwortet nach festem Schema. Für Prüfungen ohne Modell gibt es feste Regeln (`scripted`): Zahlen der Musterantwort, oder eine Ablehnung.

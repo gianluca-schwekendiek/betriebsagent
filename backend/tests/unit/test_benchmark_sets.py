@@ -312,6 +312,16 @@ def allowed(monkeypatch: pytest.MonkeyPatch) -> None:
             ["--models", SONNET, "--judge", OPUS, "--max-usd", "-1", "--eur-per-usd", "1"],
             "positive",
         ),
+        *[
+            (
+                [
+                    *["--models", SONNET, "--judge", OPUS, "--max-usd", "3", "--eur-per-usd", "1"],
+                    *["--max-tokens-per-minute", value],
+                ],
+                "not a positive whole number",
+            )
+            for value in ("0", "-5", "1.5", "viele")
+        ],
     ],
 )
 def test_the_command_refuses_unclear_runs(
@@ -328,6 +338,9 @@ def test_bedrock_runs_show_only_an_estimate_without_yes(capsys: pytest.CaptureFi
     out = capsys.readouterr().out
     assert f"estimate wissen x {SONNET}: 53 cases" in out
     assert "no model called" in out
+    assert "paced" not in out
+    assert cli.main(["run", "--set", "wissen", *arguments, "--max-tokens-per-minute", "60000"]) == 3
+    assert "paced: at most 60000 tokens per minute" in capsys.readouterr().out
 
 
 def test_a_search_with_bedrock_embeddings_needs_yes(

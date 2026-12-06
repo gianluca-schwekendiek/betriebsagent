@@ -17,7 +17,7 @@ from app.agent.interface import (
     ExtractionResult,
     RecordStep,
 )
-from app.benchmark.interface import BenchmarkRunner, BenchmarkStore
+from app.benchmark.interface import BenchmarkRunner, BenchmarkStore, Pace
 from app.core.db import Database
 from app.core.settings import Settings
 from app.knowledge.interface import KnowledgeService, Reader
@@ -192,6 +192,36 @@ async def test_a_run_stops_at_its_cost_limit(
         folder=_files(tmp_path),
     )
     assert (info.status, info.code, info.cases_done) == ("cost_limit", "max_usd_reached", 2)
+
+
+async def test_a_paced_run_waits_between_cases_outside_their_latency(
+    database: Database, migrated: Settings, tmp_path: Path
+) -> None:
+    now = [0.0]
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+        # A real pause, so a wait inside the latency would show.
+        await asyncio.sleep(0.06)
+
+    # Every case of the fake client uses 110 tokens; 150 per minute leave room for one case.
+    pace = Pace(150, 110, clock=lambda: now[0], sleep=sleep)
+    info = await _runner(database, migrated, FakeClient()).run(
+        "wissen",
+        "scripted",
+        judge_model=None,
+        max_usd=None,
+        eur_per_usd=None,
+        folder=_files(tmp_path),
+        pace=pace,
+    )
+    assert (info.status, info.cases_done) == ("completed", 4)
+    assert slept == [60.0, 60.0, 60.0]
+    detail = await BenchmarkStore(database).get(info.id)
+    assert detail is not None
+    assert all(result.latency_ms < 50 for result in detail.results)
 
 
 async def test_a_handover_is_right_where_the_caller_wants_a_person(

@@ -5,11 +5,13 @@ to an external system: write actions stay proposals. Its costs do not count towa
 limit of the app; each run has its own limit, checked before every case.
 """
 
+import asyncio
 import json
 import math
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections import deque
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -61,6 +63,7 @@ _ANSWER_CHARS: Final = 4000
 _ONE: Final = Decimal(1)
 _ZERO: Final = Decimal(0)
 _HUNDRED: Final = Decimal(100)
+_WINDOW_SECONDS: Final = 60.0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -214,6 +217,44 @@ class _Meter:
     def cost(self) -> Decimal | None:
         """None if a successful call has neither a price nor tokens: the total is unknown."""
         return None if any(c is None for c in self._costs()) else self.spent()
+
+
+@dataclass
+class Pace:
+    """Keeps the tested model below a token budget per minute, like its quota on Bedrock.
+
+    Counts the measured tokens of each case when it ends, over the last 60 seconds. Before a case
+    it waits until one more case of the average size so far fits; before the first case it
+    assumes `first_case` tokens. A case above the budget runs once the window is empty. The wait
+    happens before a case, so it is not part of its latency.
+    """
+
+    per_minute: int
+    first_case: int
+    clock: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+    _window: deque[tuple[float, int]] = field(default_factory=deque, init=False)
+    _cases: int = field(default=0, init=False)
+    _total: int = field(default=0, init=False)
+
+    def _next_case(self) -> int:
+        expected = self._total // self._cases if self._cases else self.first_case
+        return min(expected, self.per_minute)
+
+    async def wait(self) -> None:
+        need = self._next_case()
+        while True:
+            now = self.clock()
+            while self._window and self._window[0][0] <= now - _WINDOW_SECONDS:
+                self._window.popleft()
+            if sum(tokens for _, tokens in self._window) + need <= self.per_minute:
+                return
+            await self.sleep(self._window[0][0] + _WINDOW_SECONDS - now)
+
+    def add(self, tokens: int) -> None:
+        self._window.append((self.clock(), tokens))
+        self._cases += 1
+        self._total += tokens
 
 
 def _info(row: Run) -> RunInfo:
@@ -443,6 +484,7 @@ class BenchmarkRunner:
         max_usd: Decimal | None,
         eur_per_usd: Decimal | None,
         folder: Path = DATA,
+        pace: Pace | None = None,
     ) -> RunInfo:
         cases = load(test_set, folder)
         planted = PlantedKnowledge(self._knowledge)
@@ -476,9 +518,13 @@ class BenchmarkRunner:
                 if max_usd is not None and spent + judge_spent >= max_usd:
                     status, code = "cost_limit", "max_usd_reached"
                     break
+                if pace is not None:
+                    await pace.wait()
                 meter, judge_meter = _Meter(self._settings), _Meter(self._settings)
                 planted.documents = case.planted if isinstance(case, KnowledgeCase) else ()
                 result = await self._case(client, judge, meter, judge_meter, case)
+                if pace is not None:
+                    pace.add(sum(tokens or 0 for tokens in meter.tokens()))
                 await self._store.add(run_id, result)
                 results.append(result)
                 spent += meter.spent()
