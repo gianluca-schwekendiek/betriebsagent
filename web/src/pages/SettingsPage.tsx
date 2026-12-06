@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
+import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { api, type ConfigEntry } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { Panel } from '../work/components'
+import { InfoTip, Panel } from '../work/components'
 import { formatTime } from '../work/labels'
 import { useConfig, useConfigHistory, useReloadWork } from '../work/queries'
 
@@ -56,7 +57,7 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
   const blocked = openApprovals[entry.value] ?? 0
   const error = save.error ?? reset.error
   return (
-    <li className="space-y-2 py-4">
+    <li className="space-y-2 rounded-lg border border-line bg-raised/60 p-4">
       <form
         className="space-y-2"
         onSubmit={(event) => {
@@ -89,7 +90,7 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
             inputMode={entry.key === 'ticket_assignees' ? 'text' : 'decimal'}
           />
         )}
-        {HELP[entry.key] !== undefined && <p className="text-xs text-muted">{HELP[entry.key]}</p>}
+        {HELP[entry.key] !== undefined && <InfoTip>{HELP[entry.key]}</InfoTip>}
         {switching && (
           <div className="space-y-1 rounded-md bg-warn/10 px-3 py-2 text-sm text-warn">
             <p>
@@ -109,6 +110,7 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
           </Button>
           {entry.changed && entry.start_value !== null && (
             <Button small type="button" disabled={reset.isPending} onClick={() => reset.mutate()}>
+              <RotateCcw size={13} />
               Zurücksetzen auf {shown(entry.start_value)}
             </Button>
           )}
@@ -154,13 +156,13 @@ export function SettingsPage() {
   return (
     <>
       <Panel title="Einstellungen">
-        <p className="text-sm text-ink">
-          Änderungen gelten sofort, ohne Neustart. Der Startwert kommt aus der Konfiguration des Servers;
-          „Zurücksetzen“ führt zu ihm zurück.
+        <p className="text-sm text-muted">
+          Änderungen gelten sofort, ohne Neustart.{' '}
+          <InfoTip>Der Startwert kommt aus der Konfiguration des Servers; „Zurücksetzen“ führt zu ihm zurück.</InfoTip>
         </p>
         {config.error !== null && <Alert>{config.error.message}</Alert>}
         {config.isPending && <p className="text-sm text-muted">Lade …</p>}
-        <ul className="divide-y divide-line">
+        <ul className="mt-3 space-y-2">
           {config.data?.entries.map((entry) => (
             // A new key after every change: the field starts again from the stored value.
             <Setting key={`${entry.key}:${entry.value}`} entry={entry} openApprovals={config.data.open_approvals} />

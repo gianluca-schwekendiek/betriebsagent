@@ -1,9 +1,11 @@
 import { Alert } from '../components/ui'
-import { Panel } from '../work/components'
+import { InfoTip, ListCard, Panel, StatusBadge } from '../work/components'
 import { formatTime, pipelineCode } from '../work/labels'
 import { usePipelines } from '../work/queries'
 
 const DIRECTION = { read: 'lesen', write: 'schreiben' } as const
+// A missing object is an answer, not a fault of the pipeline.
+const FINE = new Set(['ok', 'not_found'])
 
 /** The last call of each n8n pipeline since the app records it, only for management (decision 0040). */
 export function PipelinesPage() {
@@ -11,17 +13,28 @@ export function PipelinesPage() {
   return (
     <Panel title="Pipelines">
       <p className="mb-3 text-sm text-muted">
-        Eine Pipeline erscheint nach ihrem ersten Aufruf durch die App. Fehler zählen, solange der letzte jünger als ein Tag ist.
+        Letzter Aufruf je n8n-Pipeline.{' '}
+        <InfoTip>
+          Eine Pipeline erscheint nach ihrem ersten Aufruf durch die App. Fehler zählen, solange der letzte jünger als ein
+          Tag ist.
+        </InfoTip>
       </p>
       {pipelines.error !== null && <Alert>{pipelines.error.message}</Alert>}
       {pipelines.isPending && <p className="text-sm text-muted">Lade …</p>}
       {pipelines.data?.length === 0 && <p className="text-sm text-muted">Noch keine Pipeline aufgerufen.</p>}
-      <ul className="divide-y divide-line">
+      <ul className="space-y-2">
         {pipelines.data?.map((pipeline) => (
-          <li key={`${pipeline.system}/${pipeline.direction}`} className="py-3">
-            <h3 className="font-medium text-ink">
-              {pipeline.system}, {DIRECTION[pipeline.direction]}
-            </h3>
+          <ListCard key={`${pipeline.system}/${pipeline.direction}`}>
+            <div className="flex items-center gap-2">
+              <h3 className="flex-1 font-medium text-ink">
+                {pipeline.system}, {DIRECTION[pipeline.direction]}
+              </h3>
+              {FINE.has(pipeline.code) ? (
+                <StatusBadge tone="ok">in Ordnung</StatusBadge>
+              ) : (
+                <StatusBadge tone="err">gestört</StatusBadge>
+              )}
+            </div>
             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
               <dt>Letzter Aufruf</dt>
               <dd>
@@ -39,7 +52,7 @@ export function PipelinesPage() {
                   `; zuletzt ${formatTime(pipeline.last_error_at)}: ${pipelineCode(pipeline.last_error_code)}`}
               </dd>
             </dl>
-          </li>
+          </ListCard>
         ))}
       </ul>
     </Panel>

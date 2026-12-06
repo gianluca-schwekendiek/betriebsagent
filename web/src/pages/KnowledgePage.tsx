@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import type { KnowledgeList } from '../api/client'
 import { useSession } from '../auth/session'
 import { Alert, Button } from '../components/ui'
-import { Panel, PlainText } from '../work/components'
+import { InfoTip, ListCard, Panel, PlainText, StatusBadge } from '../work/components'
 import { accessLabel, documentPath, SOURCE_LABEL } from '../work/knowledge'
 import { formatTime, syncCode } from '../work/labels'
 import { useKnowledgeDocuments, useKnowledgeStatus } from '../work/queries'
@@ -24,7 +24,7 @@ function Overview({ overview }: { overview: KnowledgeList['overview'] }) {
     <div>
       <ul aria-label="Übersicht" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (
-          <li key={tile.label} className="rounded-md border border-line px-3 py-2">
+          <li key={tile.label} className="rounded-lg border border-line bg-raised/60 px-3 py-2">
             <span className="block text-xs text-muted">{tile.label}</span>
             <span className="text-lg font-semibold text-ink">{tile.value}</span>
           </li>
@@ -45,10 +45,17 @@ function SyncStatus() {
       {sources.error !== null && <Alert>{sources.error.message}</Alert>}
       {sources.isPending && <p className="text-sm text-muted">Lade …</p>}
       {sources.data?.length === 0 && <p className="text-sm text-muted">Noch kein Abgleich gelaufen.</p>}
-      <ul className="divide-y divide-line">
+      <ul className="space-y-2">
         {sources.data?.map((source) => (
-          <li key={source.source} className="py-3">
-            <h3 className="font-medium text-ink">{SOURCE_LABEL[source.source] ?? source.source}</h3>
+          <ListCard key={source.source}>
+            <div className="flex items-center gap-2">
+              <h3 className="flex-1 font-medium text-ink">{SOURCE_LABEL[source.source] ?? source.source}</h3>
+              {source.code === null ? (
+                <StatusBadge tone="ok">in Ordnung</StatusBadge>
+              ) : (
+                <StatusBadge tone="err">gestört</StatusBadge>
+              )}
+            </div>
             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
               <dt>Dokumente</dt>
               <dd>{source.documents}</dd>
@@ -63,7 +70,7 @@ function SyncStatus() {
               <dt>Letzter Erfolg</dt>
               <dd>{source.last_success_at === null ? '–' : formatTime(source.last_success_at)}</dd>
             </dl>
-          </li>
+          </ListCard>
         ))}
       </ul>
     </Panel>
@@ -80,9 +87,11 @@ export function KnowledgePage() {
   return (
     <>
       <Panel title="Wissen">
-        <p className="mb-3 text-sm text-ink">
-          Hier steht, was der Agent für seine Antworten nutzt, soweit du es lesen darfst. Artikel lassen sich hier
-          bearbeiten; Dateien und Tickets kommen aus ihren Quellen und sind nur lesbar.
+        <p className="mb-3 text-sm text-muted">
+          Was der Agent für seine Antworten nutzt, soweit du es lesen darfst.{' '}
+          <InfoTip>
+            Artikel lassen sich hier bearbeiten; Dateien und Tickets kommen aus ihren Quellen und sind nur lesbar.
+          </InfoTip>
         </p>
         {list.error !== null && <Alert>{list.error.message}</Alert>}
         {list.data !== undefined && <Overview overview={list.data.overview} />}
@@ -134,9 +143,9 @@ export function KnowledgePage() {
         </form>
         {list.isPending && <p className="mt-3 text-sm text-muted">Lade …</p>}
         {list.data?.documents.length === 0 && <p className="mt-3 text-sm text-muted">Nichts gefunden.</p>}
-        <ul aria-label="Dokumente" className="mt-3 divide-y divide-line">
+        <ul aria-label="Dokumente" className="mt-3 space-y-2">
           {list.data?.documents.map((doc) => (
-            <li key={`${doc.source}/${doc.external_id}`} className="py-2">
+            <ListCard key={`${doc.source}/${doc.external_id}`}>
               <Link to={documentPath(doc.source, doc.external_id)} className="font-medium text-ink underline">
                 <PlainText text={doc.title} />
               </Link>
@@ -144,7 +153,7 @@ export function KnowledgePage() {
                 {SOURCE_LABEL[doc.source] ?? doc.source} · {accessLabel(doc.access)} ·{' '}
                 {doc.editable ? 'bearbeitbar' : doc.source === 'articles' ? 'nur lesbar für dich' : 'nur lesbar'}
               </span>
-            </li>
+            </ListCard>
           ))}
         </ul>
       </Panel>

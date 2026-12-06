@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mx-auto mt-10 w-full max-w-md rounded-lg border border-line bg-card p-6 shadow-sm">
+    <section className="mx-auto mt-16 w-full max-w-md rounded-xl border border-line bg-card p-6 sm:p-8">
       <h1 className="mb-4 text-xl font-semibold text-ink">{title}</h1>
       {children}
     </section>

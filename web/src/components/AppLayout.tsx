@@ -161,7 +161,13 @@ export function AppLayout() {
       {signedIn && <Rail />}
       <div className="flex min-w-0 flex-1 flex-col">
         {!signedIn && (
-          <header className="border-b border-line px-4 py-3 sm:px-6">
+          <header className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-6">
+            <span
+              aria-hidden="true"
+              className="flex size-8 items-center justify-center rounded-lg bg-ink text-[13px] font-bold text-ground"
+            >
+              BA
+            </span>
             <span className="font-semibold">Betriebs-Agent</span>
           </header>
         )}
