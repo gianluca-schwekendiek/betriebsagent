@@ -13,7 +13,7 @@ Der Prototyp zeigt an zwei Abläufen, Ticket-Triage und Eingangsrechnungen, dass
 | Architektur | Modularer Monolith, Workflows hinter einem Interface | Temporal als Rückgrat möglich |
 | Workflow-Engine | DBOS |  |
 | Pipelines | n8n, selbst gehostet |  |
-| Modelle | AWS Bedrock mit EU-Inferenzprofil, kein Gateway | Bifrost, weitere Anbieter |
+| Modelle | AWS Bedrock mit EU-Inferenzprofil oder, ohne EU-Profil, direkt in Frankfurt (Entscheidung 0052), kein Gateway | Bifrost, weitere Anbieter |
 | Kanäle | Web-UI, Slack, Telefon eingehend über sipgate Flow | Teams, ausgehende Anrufe, Voice in Browser, Teams und eigener App |
 | Erste Workflows | Ticket-Triage, Eingangsrechnungen | Angebot bis Rechnung, Mahnwesen, Terminvergabe, Stammdatenpflege, Kundenanfragen, Bestellung und Lager, Reporting |
 | PM-Tool | Jira | Teamwork, Asana, ClickUp, monday, OpenProject, Trello, Linear |
@@ -369,7 +369,7 @@ Phase 1 verarbeitet nur Testdaten. Die Schutzmaßnahmen werden trotzdem von Anfa
 | Löschkonzept | Fristen je Datenart in `retention_rules`, täglicher Löschlauf (Modul `privacy`). Für Vorgänge gibt es noch keine Frist |
 | Auskunft und Löschung | Export und Löschung je Person per Befehl (Modul `privacy`); Grenzen und offene Rechtsfragen stehen in Entscheidung 0024 |
 | Telefon | KI-Hinweis und Einwilligung zu Beginn; gespeichert wird das Transkript, kein Audio |
-| Modelle | Verarbeitung über das EU-Inferenzprofil von Bedrock ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)) |
+| Modelle | Verarbeitung über das EU-Inferenzprofil von Bedrock ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)) oder direkt in Frankfurt (Entscheidung 0052) |
 | Prompt-Injection | Inhalte aus Dokumenten, Mails und Tickets gelten als Daten, nie als Anweisung |
 | Geheimnisse | Secrets außerhalb des Repos, getrennte Dienstkonten mit minimalen Rechten |
 | Abhängigkeiten | Versionen mit Hashes fixiert, automatische Prüfung auf bekannte Lücken |

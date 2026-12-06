@@ -45,8 +45,10 @@ from app.agent.providers import (
     DEFAULT_ALLOWED_MODELS,
     allowed_models,
     build_model,
+    check_model_settings,
     model_id_for,
     scripted_model,
+    stays_in_the_eu,
 )
 from app.approvals.interface import ACTION_RULES, CREATE_TICKET, ActionPolicy, validate_action
 from app.connectors.interface import NotFoundError, PipelineError, Ticket
@@ -497,6 +499,43 @@ async def test_disabled_is_the_default_and_calls_no_model() -> None:
 def test_unsafe_model_settings_are_refused_at_startup(changes: dict[str, Any]) -> None:
     with pytest.raises(AgentConfigurationError):
         create_model_client(Settings().model_copy(update=changes))
+
+
+GPT_OSS = "openai.gpt-oss-120b-1:0"
+
+
+@pytest.mark.parametrize(
+    ("model_id", "stays"),
+    [
+        ("eu.anthropic.claude-haiku-5-5", True),
+        (GPT_OSS, True),
+        ("global.openai.gpt-5.5", False),
+        ("us.openai.gpt-5.5", False),
+        ("anthropic.claude-haiku-5-5", False),
+        ("meta.llama3-2-3b-instruct-v1:0", False),
+        ("openai.", False),
+        ("openai", False),
+    ],
+)
+def test_only_eu_profiles_and_openai_models_in_frankfurt_stay_in_the_eu(
+    model_id: str, stays: bool
+) -> None:
+    assert stays_in_the_eu(model_id) is stays
+
+
+def test_an_openai_model_in_frankfurt_is_accepted_once_it_is_allowed() -> None:
+    settings = Settings(agent_model_mode="bedrock", bedrock_model=GPT_OSS)
+    with pytest.raises(AgentConfigurationError, match="must be in bedrock_allowed_models"):
+        check_model_settings(settings)
+    check_model_settings(settings.model_copy(update={"bedrock_allowed_models": GPT_OSS}))
+    with pytest.raises(AgentConfigurationError, match="may only contain models that stay"):
+        check_model_settings(settings.model_copy(update={"bedrock_allowed_models": "us.openai.x"}))
+    with pytest.raises(AgentConfigurationError, match="must stay in the EU"):
+        check_model_settings(
+            settings.model_copy(
+                update={"bedrock_model": "global.openai.gpt-5.5", "bedrock_allowed_models": GPT_OSS}
+            )
+        )
 
 
 async def test_bedrock_without_key_needs_a_person(tmp_path: Path) -> None:

@@ -16,7 +16,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.agent.aws import BEDROCK_KEY_NAME, roles_anywhere_client
-from app.agent.providers import check_model_settings, model_id_for
+from app.agent.providers import IN_REGION_PROVIDERS, check_model_settings, model_id_for
 from app.agent.types import AGENT_TASKS, AgentConfigurationError
 from app.core.settings import SecretNotFoundError, Settings, get_settings
 
@@ -70,6 +70,15 @@ def _check_profile(client: Any, profile_id: str, write: Callable[[str], object])
     return bool(regions) and regions <= EU_REGIONS
 
 
+def _check_in_region(
+    client: Any, settings: Settings, model_id: str, write: Callable[[str], object]
+) -> bool:
+    """A model without a geographic prefix runs in the region of the call (decision 0052)."""
+    write(f"destinations: {settings.bedrock_region} (in-region)\n")
+    write(f"agreement: {_agreement(client, {model_id})}\n")
+    return settings.bedrock_region in EU_REGIONS
+
+
 def check(settings: Settings, client: Any, write: Callable[[str], object]) -> int:
     """Checks the model of every task. Exit code 0 only if all of them stay in the EU."""
     write(f"region: {settings.bedrock_region}\n")
@@ -77,9 +86,13 @@ def check(settings: Settings, client: Any, write: Callable[[str], object]) -> in
     for task in AGENT_TASKS:
         tasks_of.setdefault(model_id_for(settings, task), []).append(task)
     in_eu = True
-    for profile_id, tasks in sorted(tasks_of.items()):
-        write(f"profile: {profile_id} (tasks: {', '.join(tasks)})\n")
-        in_eu = _check_profile(client, profile_id, write) and in_eu
+    for model_id, tasks in sorted(tasks_of.items()):
+        if model_id.partition(".")[0] in IN_REGION_PROVIDERS:
+            write(f"model: {model_id} (tasks: {', '.join(tasks)})\n")
+            in_eu = _check_in_region(client, settings, model_id, write) and in_eu
+        else:
+            write(f"profile: {model_id} (tasks: {', '.join(tasks)})\n")
+            in_eu = _check_profile(client, model_id, write) and in_eu
     try:
         retention = str(client.get_account_data_retention()["mode"])
     except (ClientError, BotoCoreError) as exc:

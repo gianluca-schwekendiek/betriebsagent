@@ -107,11 +107,11 @@ class Settings(BaseSettings):
     bedrock_model_triage: str = ""
     bedrock_model_invoice: str = ""
     bedrock_model_phone: str = ""
-    # Comma-separated inference profiles that tasks may use; empty means the tested default list
-    # in app.agent.providers.
+    # Comma-separated models that tasks may use: EU inference profiles or models in Frankfurt
+    # (decision 0052); empty means the tested default list in app.agent.providers.
     bedrock_allowed_models: str = ""
-    # Comma-separated EU inference profiles the benchmark may call (decision 0041); they need not
-    # be in bedrock_allowed_models, because the benchmark is how a model gets there.
+    # Comma-separated models the benchmark may call, with the same EU rule (decisions 0041, 0052);
+    # they need not be in bedrock_allowed_models, because the benchmark is how a model gets there.
     benchmark_models: str = ""
     # Embeddings for the knowledge base: a model in Frankfurt or an EU profile.
     bedrock_embedding_model: str = "amazon.titan-embed-text-v2:0"

@@ -312,6 +312,66 @@ Der Benchmark (Entscheidung 0041) ruft Modelle auf, die nicht in `BEDROCK_ALLOWE
    - Enthalten sind Sonnet 5.5, Opus 5.5, Nova 2 Lite, Nova Pro und Cohere Embed v4.
    - Die Richtlinie liegt damit bei 6.021 von 6.144 Zeichen. Weitere Modelle brauchen eine zweite Richtlinie.
    - Eine Änderung wirkte erst nach einigen Minuten; bis dahin kam weiter `no identity-based policy allows`.
+   - **Zweite Richtlinie** `bedrock-benchmark-eu-2` (06.12.2026), für die Rolle des Servers:
+     - Nova Micro, Nova Lite und Pixtral Large über ihre EU-Profile. Deren Ziele sind eu-central-1, eu-north-1, eu-west-1 und eu-west-3, am 06.12.2026 ohne Modellaufruf gelesen.
+     - gpt-oss-120b und gpt-oss-20b nur als Foundation Model in Frankfurt, ohne Profil (Entscheidung 0052).
+     - Das Abo stand bei allen fünf schon auf `AVAILABLE`.
+     - `KONTO_ID` an sechs Stellen ersetzen und die Richtlinie an die Rolle hängen:
+
+     ```json
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Sid": "InvokeBenchmarkEuProfiles2",
+           "Effect": "Allow",
+           "Action": "bedrock:InvokeModel",
+           "Resource": [
+             "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.amazon.nova-micro-v1:0",
+             "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.amazon.nova-lite-v1:0",
+             "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.mistral.pixtral-large-2502-v1:0"
+           ]
+         },
+         {
+           "Sid": "InvokeBenchmarkModelsOnlyThroughEuProfiles2",
+           "Effect": "Allow",
+           "Action": "bedrock:InvokeModel",
+           "Resource": [
+             "arn:aws:bedrock:eu-central-1::foundation-model/amazon.nova-micro-v1:0",
+             "arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-micro-v1:0",
+             "arn:aws:bedrock:eu-west-1::foundation-model/amazon.nova-micro-v1:0",
+             "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-micro-v1:0",
+             "arn:aws:bedrock:eu-central-1::foundation-model/amazon.nova-lite-v1:0",
+             "arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-lite-v1:0",
+             "arn:aws:bedrock:eu-west-1::foundation-model/amazon.nova-lite-v1:0",
+             "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-lite-v1:0",
+             "arn:aws:bedrock:eu-central-1::foundation-model/mistral.pixtral-large-2502-v1:0",
+             "arn:aws:bedrock:eu-north-1::foundation-model/mistral.pixtral-large-2502-v1:0",
+             "arn:aws:bedrock:eu-west-1::foundation-model/mistral.pixtral-large-2502-v1:0",
+             "arn:aws:bedrock:eu-west-3::foundation-model/mistral.pixtral-large-2502-v1:0"
+           ],
+           "Condition": {
+             "StringEquals": {
+               "bedrock:InferenceProfileArn": [
+                 "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.amazon.nova-micro-v1:0",
+                 "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.amazon.nova-lite-v1:0",
+                 "arn:aws:bedrock:eu-central-1:KONTO_ID:inference-profile/eu.mistral.pixtral-large-2502-v1:0"
+               ]
+             }
+           }
+         },
+         {
+           "Sid": "InvokeOpenAiOnlyInFrankfurt",
+           "Effect": "Allow",
+           "Action": "bedrock:InvokeModel",
+           "Resource": [
+             "arn:aws:bedrock:eu-central-1::foundation-model/openai.gpt-oss-120b-1:0",
+             "arn:aws:bedrock:eu-central-1::foundation-model/openai.gpt-oss-20b-1:0"
+           ]
+         }
+       ]
+     }
+     ```
 3. **Kontingent:** Meldet AWS `… is not available for this account`, steht das Kontingent auf 0 (siehe „Bekannte Hürden“). Am 04.12.2026 betraf das Sonnet 5.5, Opus 5.5 und weiter Haiku 5.5.
 4. **Lauf**, in PowerShell im Projektordner. Ohne `--yes` zeigt der Befehl nur die Schätzung. Die Modell-Liste und der Modus gelten nur für diesen einen Befehl, `api` läuft weiter mit dem Testmodell:
 
@@ -319,7 +379,7 @@ Der Benchmark (Entscheidung 0041) ruft Modelle auf, die nicht in `BEDROCK_ALLOWE
    docker compose exec -e AGENT_MODEL_MODE=bedrock -e BENCHMARK_MODELS=<Modelle> api python -m app.benchmark.cli run --set all --models <Modelle> --judge <Modell> --max-usd 1.50 --eur-per-usd <Kurs>
    ```
 
-   Vor Läufen mit Wissenssuche erzeugt der Befehl die fehlenden Titan-Embeddings.
+   Vor Läufen mit Wissenssuche erzeugt der Befehl die fehlenden Titan-Embeddings. Das Prüfmodell muss ebenfalls in `BENCHMARK_MODELS` stehen. Auf dem Server läuft `api` schon im Modus `bedrock`; dort genügt `-e BENCHMARK_MODELS=…` (Lauf vom 06.12.2026 in `docs/STATUS.md`).
 
 ## Bekannte Hürden
 
