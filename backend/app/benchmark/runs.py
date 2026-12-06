@@ -202,6 +202,16 @@ class _Meter:
             _sum([s.output_tokens for s in self.steps if s.kind == "model"]),
         )
 
+    def reserved(self) -> int:
+        """Tokens Bedrock takes from the quota when the calls start: the input of every call
+        plus its output limit. A refused call has no input tokens and takes nothing."""
+        limit = self.settings.agent_max_output_tokens
+        return sum(
+            s.input_tokens + limit
+            for s in self.steps
+            if s.kind == "model" and s.input_tokens is not None
+        )
+
     def _costs(self) -> list[Decimal | None]:
         # As the daily limit of the app: failed calls are not counted (decision 0032).
         return [
@@ -223,7 +233,10 @@ class _Meter:
 class Pace:
     """Keeps the tested model below a token budget per minute, like its quota on Bedrock.
 
-    Counts the measured tokens of each case when it ends, over the last 60 seconds. Before a case
+    Counts the tokens of each case when it ends, over the last 60 seconds, as Bedrock takes them
+    from the quota at the start of a call: input plus the output limit (`_Meter.reserved`, see
+    docs/decisions/0041-benchmark.md). That is cautious, because AWS later charges only the
+    tokens used. Before a case
     it waits until one more case of the average size so far fits; before the first case it
     assumes `first_case` tokens. A case above the budget runs once the window is empty. The wait
     happens before a case, so it is not part of its latency.
@@ -524,7 +537,7 @@ class BenchmarkRunner:
                 planted.documents = case.planted if isinstance(case, KnowledgeCase) else ()
                 result = await self._case(client, judge, meter, judge_meter, case)
                 if pace is not None:
-                    pace.add(sum(tokens or 0 for tokens in meter.tokens()))
+                    pace.add(meter.reserved())
                 await self._store.add(run_id, result)
                 results.append(result)
                 spent += meter.spent()

@@ -206,9 +206,12 @@ async def test_a_paced_run_waits_between_cases_outside_their_latency(
         # A real pause, so a wait inside the latency would show.
         await asyncio.sleep(0.06)
 
-    # Every case of the fake client uses 110 tokens; 150 per minute leave room for one case.
-    pace = Pace(150, 110, clock=lambda: now[0], sleep=sleep)
-    info = await _runner(database, migrated, FakeClient()).run(
+    # Every case of the fake client is one call with 100 input tokens. Bedrock reserves them plus
+    # the output limit: 2.100 per case, so 4.500 per minute leave room for two cases. Counting
+    # only the 110 measured tokens, the run would never wait.
+    settings = migrated.model_copy(update={"agent_max_output_tokens": 2_000})
+    pace = Pace(4_500, 2_100, clock=lambda: now[0], sleep=sleep)
+    info = await _runner(database, settings, FakeClient()).run(
         "wissen",
         "scripted",
         judge_model=None,
@@ -218,7 +221,8 @@ async def test_a_paced_run_waits_between_cases_outside_their_latency(
         pace=pace,
     )
     assert (info.status, info.cases_done) == ("completed", 4)
-    assert slept == [60.0, 60.0, 60.0]
+    # Cases 1 and 2 fit into the first minute, case 3 waits for it, case 4 fits beside case 3.
+    assert slept == [60.0]
     detail = await BenchmarkStore(database).get(info.id)
     assert detail is not None
     assert all(result.latency_ms < 50 for result in detail.results)
