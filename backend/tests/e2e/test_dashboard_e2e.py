@@ -114,4 +114,4 @@ def test_a_scripted_benchmark_run_reaches_the_dashboard(management: TestUser) ->
     assert all(run["status"] == "completed" for run in newest.values())
     assert newest["werkzeuge"]["tool_success_pct"] is not None
     detail = management.get(f"/api/benchmark/runs/{newest['wissen']['id']}")
-    assert len(detail["results"]) == detail["cases_total"] == 50
+    assert len(detail["results"]) == detail["cases_total"] == 53

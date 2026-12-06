@@ -64,6 +64,10 @@ def test_the_chat_starts_with_the_ai_notice_and_answers_with_a_source(user: Test
     assert reply["kind"] == "answer", reply["text"]
     assert reply["text"].startswith("Testmodell")
     assert [source["label"] for source in reply["sources"]] == ["Q1"]
+    # The source leads to its document on the knowledge page, readable for the person who asked.
+    (source,) = reply["sources"]
+    document = user.get(f"/api/knowledge/documents/{source['source']}/{source['external_id']}")
+    assert document["document"]["external_id"] == source["external_id"]
 
 
 def test_a_question_back_leads_to_a_status_change(user: TestUser) -> None:
