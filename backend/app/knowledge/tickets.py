@@ -14,6 +14,7 @@ from app.connectors.interface import ConnectorError, NotFoundError, SystemReader
 from app.knowledge.types import AccessTags, Changes, KnowledgeError, SourceDocument
 
 TICKET_SYSTEM: Final = "mock-tickets"
+TICKET_SOURCE: Final = "tickets"
 TICKET_ACCESS: Final = AccessTags(
     public=False, roles=("employee", "management"), areas=("support",)
 )
@@ -47,7 +48,7 @@ class TicketSource:
 
     @property
     def name(self) -> str:
-        return "tickets"
+        return TICKET_SOURCE
 
     async def _all(self) -> dict[str, Ticket]:
         tickets: dict[str, Ticket] = {}

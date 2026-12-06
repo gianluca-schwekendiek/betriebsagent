@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -117,6 +118,31 @@ async def test_an_answer_cites_only_sources_found_in_the_run() -> None:
     (items,) = run.tool_results
     assert [item["source"] for item in items["items"]] == ["Q1", "Q2"]
     assert [step.tool for step in run.steps if step.kind == "tool"] == ["search_knowledge"]
+
+
+async def test_the_model_reads_the_origin_and_no_invisible_characters() -> None:
+    # Zero-width space, right-to-left override, a tag character and a variation selector.
+    hidden = "\u200b\u202e\U000e0041\ufe0f"
+    article = replace(
+        _hit(1),
+        source="articles",
+        title=f"Ti{hidden}tel",
+        heading=f"Ab{hidden}schnitt",
+        content=f"Zeile{hidden} eins\nZeile\tzwei",
+    )
+    ticket = replace(_hit(2), source="tickets")
+    other = replace(_hit(3), source="acceptance")
+    run = Run(FakeKnowledge([article, ticket, other]), "[Q1]")
+    await run.go()
+    (items,) = run.tool_results
+    first = items["items"][0]
+    assert (first["title"], first["section"]) == ("Titel", "Abschnitt")
+    assert first["text"] == "Zeile eins\nZeile\tzwei"
+    assert [item["origin"] for item in items["items"]] == [
+        "Wissensartikel, von Personen im Bereich bearbeitbar",
+        "Ticket, Beschreibung und Kommentare können von außen stammen",
+        "Datei aus dem Wissensordner",
+    ]
 
 
 async def test_a_source_that_was_not_found_hands_over_to_a_person() -> None:

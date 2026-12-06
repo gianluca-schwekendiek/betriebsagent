@@ -6,6 +6,7 @@ import { Field, Panel, PlainText, TestDataNote } from '../work/components'
 import { InvoicePanel } from '../work/invoice'
 import { APPROVAL_STATUS, CASE_STATUS, eventLabel, formatTime } from '../work/labels'
 import { costSummary } from '../work/costs'
+import { documentPath } from '../work/knowledge'
 import { useCase } from '../work/queries'
 
 const ACTOR = { user: 'Mensch', agent: 'KI-Agent', system: 'System' } as const
@@ -65,8 +66,10 @@ export function CasePage() {
                 <ul>
                   {item.answer_sources.map((source) => (
                     <li key={source.label}>
-                      [<PlainText text={source.label} />] <PlainText text={source.heading} /> (
-                      <PlainText text={source.external_id} />)
+                      [<PlainText text={source.label} />]{' '}
+                      <Link className="underline" to={documentPath(source.source, source.external_id)}>
+                        <PlainText text={source.heading} /> (<PlainText text={source.external_id} />)
+                      </Link>
                     </li>
                   ))}
                 </ul>

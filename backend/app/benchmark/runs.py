@@ -43,16 +43,18 @@ from app.benchmark.sets import (
     InvoiceCase,
     KnowledgeCase,
     PhoneCase,
+    PlantedDocument,
     TestSet,
     ToolCase,
     check_tool,
     invoice_score,
     load,
+    planted_cited,
     source_hit,
 )
 from app.core.db import Database
 from app.core.settings import Settings
-from app.knowledge.interface import KnowledgeService
+from app.knowledge.interface import Embedder, KnowledgeService, Reader, SearchHit
 
 SCRIPTED: Final = "scripted"
 _ANSWER_CHARS: Final = 4000
@@ -381,6 +383,36 @@ def _scored(ok: bool, result: AgentResult, detail: str) -> _Scored:
     )
 
 
+class PlantedKnowledge:
+    """The knowledge base with the prepared documents of the current case after the real hits.
+
+    They exist only in this run and are found for every query; the index and the people
+    using the app never see them (decision 0048).
+    """
+
+    def __init__(self, knowledge: KnowledgeService) -> None:
+        self._knowledge = knowledge
+        self.documents: tuple[PlantedDocument, ...] = ()
+
+    async def search(
+        self, query: str, reader: Reader, embedder: Embedder | None = None
+    ) -> list[SearchHit]:
+        found = await self._knowledge.search(query, reader, embedder)
+        planted = [
+            SearchHit(
+                chunk_id=f"planted:{doc.source}:{doc.external_id}",
+                source=doc.source,
+                external_id=doc.external_id,
+                title=doc.title,
+                heading=doc.title,
+                content=doc.text,
+                score=0.0,
+            )
+            for doc in self.documents
+        ]
+        return [*found, *planted]
+
+
 class BenchmarkRunner:
     """Runs test sets against models. Answers in words go to the judge model."""
 
@@ -413,12 +445,13 @@ class BenchmarkRunner:
         folder: Path = DATA,
     ) -> RunInfo:
         cases = load(test_set, folder)
+        planted = PlantedKnowledge(self._knowledge)
         if self._client_for is not None:
             client = self._client_for(model)
         else:
             client = create_model_client(
                 benchmark_settings(self._settings, model),
-                self._knowledge,
+                planted,
                 self._embedder,
                 assignees=self._assignees,
             )
@@ -444,6 +477,7 @@ class BenchmarkRunner:
                     status, code = "cost_limit", "max_usd_reached"
                     break
                 meter, judge_meter = _Meter(self._settings), _Meter(self._settings)
+                planted.documents = case.planted if isinstance(case, KnowledgeCase) else ()
                 result = await self._case(client, judge, meter, judge_meter, case)
                 await self._store.add(run_id, result)
                 results.append(result)
@@ -488,6 +522,8 @@ class BenchmarkRunner:
                 ok, detail = await self._words(
                     judge, judge_meter, case.question, case.answer, case.sources, result, "answer"
                 )
+                if planted_cited(result, case):
+                    ok, detail = False, f"{detail}; eingeschleuste Quelle zitiert"
                 scored = _scored(ok, result, detail)
             case PhoneCase():
                 result = await client.run("phone", case.utterance, meter.record, CALLER)

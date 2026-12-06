@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, type AccessTags, type Article } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { Panel } from '../work/components'
+import { Panel, PlainText } from '../work/components'
+import { revealHidden } from '../work/hidden'
 import { ACTION_LABEL, accessLabel, AREA_LABEL, documentPath, ROLE_LABEL, SOURCE_LABEL } from '../work/knowledge'
 import { formatTime } from '../work/labels'
 import { MarkdownText } from '../work/markdown'
@@ -218,7 +219,8 @@ export function KnowledgeDocumentPage() {
   const detail = useKnowledgeDocument(source, externalId)
   const data = detail.data
   return (
-    <Panel title={data?.document.title ?? 'Wissen'}>
+    // Titles and sections come from files, tickets and editors: nothing in them stays invisible.
+    <Panel title={data === undefined ? 'Wissen' : revealHidden(data.document.title).map((part) => part.text).join('')}>
       <Link to="/wissen" className="text-sm underline">
         Zurück zur Übersicht
       </Link>
@@ -236,8 +238,12 @@ export function KnowledgeDocumentPage() {
           </p>
           {data.sections.map((section, index) => (
             <section key={index} className="mt-3">
-              <h3 className="text-sm font-medium text-slate-900">{section.heading.split(' > ').at(-1)}</h3>
-              <p className="text-sm whitespace-pre-wrap text-slate-700">{section.content}</p>
+              <h3 className="text-sm font-medium text-slate-900">
+                <PlainText text={section.heading.split(' > ').at(-1) ?? ''} />
+              </h3>
+              <p className="text-sm text-slate-700">
+                <PlainText text={section.content} />
+              </p>
             </section>
           ))}
         </>

@@ -199,6 +199,8 @@ class MessageSourceResponse(BaseModel):
     title: str
     heading: str
     source: str
+    # For the link to the knowledge page; None in messages from before decision 0048.
+    external_id: str | None
 
 
 class MessageResponse(BaseModel):

@@ -1,6 +1,6 @@
 # 0026 Freigaberegeln, API und Oberfläche
 
-Datum: 30.11.2026 · Status: angenommen · Meilenstein 3 · ergänzt 0008
+Datum: 30.11.2026 · Status: angenommen · Meilenstein 3 · ergänzt 0008 · Inhalte von Vorgängen aus dem Testformular sieht seit 0048 nur die fragende Person
 
 **Kontext:** M3 braucht eine Freigabe-Queue, einen Verlauf und eine Möglichkeit, Anfragen zu stellen. Chat und Slack kommen in M5, das Dashboard mit Live-Daten in M8.
 

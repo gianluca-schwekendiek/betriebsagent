@@ -1,6 +1,6 @@
 # 0041 Benchmark der Modelle
 
-Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · setzt das Benchmark-Konzept im Plan um
+Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · setzt das Benchmark-Konzept im Plan um · erweitert durch 0048 (präparierte Dokumente im Testsatz `wissen`)
 
 **Kontext:** Laut Plan durchläuft jedes Modell dieselben Testsätze. Verglichen werden Qualität, Zuverlässigkeit, Latenz und Kosten, und das Ergebnis steht im Dashboard. Bisher gab es nur den Embedding-Benchmark aus M4, und der gab nur auf der Konsole aus.
 

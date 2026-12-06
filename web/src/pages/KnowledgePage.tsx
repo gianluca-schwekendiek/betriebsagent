@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import type { KnowledgeList } from '../api/client'
 import { useSession } from '../auth/session'
 import { Alert, Button } from '../components/ui'
-import { Panel } from '../work/components'
+import { Panel, PlainText } from '../work/components'
 import { accessLabel, documentPath, SOURCE_LABEL } from '../work/knowledge'
 import { formatTime, syncCode } from '../work/labels'
 import { useKnowledgeDocuments, useKnowledgeStatus } from '../work/queries'
@@ -132,7 +132,7 @@ export function KnowledgePage() {
           {list.data?.documents.map((doc) => (
             <li key={`${doc.source}/${doc.external_id}`} className="py-2">
               <Link to={documentPath(doc.source, doc.external_id)} className="font-medium text-slate-900 underline">
-                {doc.title}
+                <PlainText text={doc.title} />
               </Link>
               <span className="block text-xs text-slate-600">
                 {SOURCE_LABEL[doc.source] ?? doc.source} · {accessLabel(doc.access)} ·{' '}

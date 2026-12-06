@@ -48,6 +48,8 @@ class MessageSource:
     title: str
     heading: str
     source: str
+    # For the link to the knowledge page (decision 0048); None in older messages.
+    external_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

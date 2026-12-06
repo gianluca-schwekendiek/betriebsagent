@@ -5,6 +5,7 @@ import { api, type ChatMessage, type Conversation, type ConversationSummary, typ
 import { Alert, Button } from '../components/ui'
 import { ActionValues, Panel, PlainText } from '../work/components'
 import { DecisionControls } from '../work/decision'
+import { documentPath } from '../work/knowledge'
 import { APPROVAL_STATUS, formatTime } from '../work/labels'
 import { MarkdownText } from '../work/markdown'
 import { useApproval, useConversation, useConversations, useReloadWork, useSlackLink } from '../work/queries'
@@ -129,7 +130,16 @@ function Message({ message }: { message: ChatMessage }) {
         <ul className="mt-2 text-xs text-slate-600">
           {message.sources.map((source) => (
             <li key={source.label}>
-              [<PlainText text={source.label} />] <PlainText text={source.title} />, <PlainText text={source.heading} />
+              [<PlainText text={source.label} />]{' '}
+              {/* The knowledge page checks the rights again; older messages have no link. */}
+              {source.external_id === null ? (
+                <PlainText text={source.title} />
+              ) : (
+                <Link className="underline" to={documentPath(source.source, source.external_id)}>
+                  <PlainText text={source.title} />
+                </Link>
+              )}
+              , <PlainText text={source.heading} />
             </li>
           ))}
         </ul>

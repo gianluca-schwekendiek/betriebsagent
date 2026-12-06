@@ -1,6 +1,6 @@
 # 0031 Chat und Unterhaltungen
 
-Datum: 02.12.2026 · Status: angenommen (Stufe A von M5) · Meilenstein 5 · ersetzt in 0023 „es gibt keinen gespeicherten Nachrichtenverlauf“, ergänzt 0026 und 0028
+Datum: 02.12.2026 · Status: angenommen (Stufe A von M5) · Meilenstein 5 · ersetzt in 0023 „es gibt keinen gespeicherten Nachrichtenverlauf“, ergänzt 0026 und 0028 · erweitert durch 0048 (Quellen-Links, Testformular wie Chat)
 
 **Kontext:** M5 bringt die Ticket-Triage in den Web-Chat und nach Slack. Bisher stand jeder Lauf für sich; Rückfragen des Agenten ließen sich nicht beantworten.
 

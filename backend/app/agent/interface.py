@@ -14,7 +14,7 @@ from app.agent.benchmark import (
     prompt_version,
     step_cost_usd,
 )
-from app.agent.client import PydanticModelClient, day_estimate
+from app.agent.client import KnowledgeSearch, PydanticModelClient, day_estimate
 from app.agent.embeddings import (
     BedrockEmbedder,
     EmbeddingError,
@@ -45,12 +45,11 @@ from app.agent.types import (
     SpentToday,
 )
 from app.core.settings import CurrentSettings, Settings
-from app.knowledge.interface import KnowledgeService
 
 
 def create_model_client(
     settings: Settings,
-    knowledge: KnowledgeService | None = None,
+    knowledge: KnowledgeSearch | None = None,
     embedder: ScriptedEmbedder | BedrockEmbedder | None = None,
     *,
     spent_today: SpentToday | None = None,
@@ -97,6 +96,7 @@ __all__ = [
     "ExtractedLine",
     "ExtractionResult",
     "JudgeVerdict",
+    "KnowledgeSearch",
     "LocalEmbedder",
     "ModelClient",
     "ProposedAction",

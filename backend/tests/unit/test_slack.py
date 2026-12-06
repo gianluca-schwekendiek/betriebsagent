@@ -4,6 +4,7 @@ import importlib.util
 import os
 import stat
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
@@ -125,6 +126,36 @@ def test_an_answer_shows_its_sources_as_plain_text() -> None:
         "type": "context",
         "elements": [{"type": "plain_text", "text": "[Q1] Kulanz, Gutschrift", "emoji": False}],
     }
+
+
+def test_an_answer_links_its_sources_to_the_knowledge_page() -> None:
+    sources = (
+        MessageSource(
+            label="Q1",
+            title="Kulanz *fett* <!channel>",
+            heading="Gutschrift",
+            source="files",
+            external_id="support/kulanz regeln.pdf",
+        ),
+        MessageSource(label="Q2", title="x" * 100, heading="", source="articles", external_id="a1"),
+        # An older message without the ID gets no button.
+        MessageSource(label="Q3", title="Alt", heading="", source="files"),
+    )
+    outgoing = replace(_outgoing("answer", "Antwort [Q1] [Q2] [Q3]"), sources=sources)
+    blocks = message_blocks(outgoing, None, "https://a")
+    (links,) = [block for block in blocks if block["type"] == "actions"]
+    assert [button["url"] for button in links["elements"]] == [
+        "https://a/wissen/files/support/kulanz%20regeln.pdf",
+        "https://a/wissen/articles/a1",
+    ]
+    # The title is plain text: no markup in it can act.
+    assert links["elements"][0]["text"] == {
+        "type": "plain_text",
+        "text": "[Q1] Kulanz *fett* <!channel>",
+        "emoji": False,
+    }
+    assert len(links["elements"][1]["text"]["text"]) == 75
+    assert [b["action_id"] for b in links["elements"]] == ["open_source_0", "open_source_1"]
 
 
 # ----- dialogs ------------------------------------------------------------------------

@@ -72,7 +72,7 @@ it('shows the messages as plain text with their sources', async () => {
   const html = '<img src=x onerror="alert(1)">'
   const answer = message({
     text: `Antwort ${html} [Q1]`,
-    sources: [{ label: 'Q1', title: 'Kulanzregeln', heading: 'Gutschriften', source: 'files' }],
+    sources: [{ label: 'Q1', title: 'Kulanzregeln', heading: 'Gutschriften', source: 'files', external_id: null }],
   })
   renderApp('/chat/c1', {
     'GET /api/conversations/c1': () => ({ body: conversation({ messages: [answer] }) }),
@@ -81,6 +81,30 @@ it('shows the messages as plain text with their sources', async () => {
   expect(document.querySelector('img')).toBeNull()
   expect(screen.getByText('Kulanzregeln')).toBeInTheDocument()
   expect(screen.getByText(/KI-Assistent/)).toBeInTheDocument()
+  // A message from before decision 0048 has no document ID and therefore no link.
+  expect(screen.queryByRole('link', { name: 'Kulanzregeln' })).not.toBeInTheDocument()
+})
+
+it('links each source to its document on the knowledge page', async () => {
+  const answer = message({
+    text: 'Bis 50 Euro [Q1]',
+    sources: [
+      {
+        label: 'Q1',
+        title: 'Kulanzregeln',
+        heading: 'Gutschriften',
+        source: 'files',
+        external_id: 'support/kulanz regeln.pdf',
+      },
+    ],
+  })
+  renderApp('/chat/c1', {
+    'GET /api/conversations/c1': () => ({ body: conversation({ messages: [answer] }) }),
+  })
+  expect(await screen.findByRole('link', { name: 'Kulanzregeln' })).toHaveAttribute(
+    'href',
+    '/wissen/files/support/kulanz%20regeln.pdf',
+  )
 })
 
 it('formats only the answers of the AI as Markdown', async () => {

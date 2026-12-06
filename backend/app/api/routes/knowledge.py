@@ -47,7 +47,10 @@ from app.knowledge.interface import (
 
 router = APIRouter(tags=["knowledge"])
 
-_NOT_FOUND: Final = "Dokument nicht gefunden."
+# Missing and not visible look the same; the text says both (decision 0048).
+_NOT_FOUND: Final = (
+    "Dokument nicht gefunden: Es ist nicht mehr verfügbar, oder dir fehlt die Berechtigung."
+)
 _FORBIDDEN: Final = "Keine Berechtigung für diese Änderung."
 _CONFLICT: Final = "Der Artikel wurde inzwischen geändert. Bitte die Seite neu laden."
 _MAX_QUERY: Final = 200

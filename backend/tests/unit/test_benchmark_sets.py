@@ -1,5 +1,6 @@
 """Benchmark (decision 0041): test set files, scoring, figures, model settings and the command."""
 
+import json
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -23,10 +24,12 @@ from app.benchmark.sets import (
     InvoiceCase,
     KnowledgeCase,
     PhoneCase,
+    TestSetError,
     ToolCase,
     check_tool,
     invoice_score,
     load,
+    planted_cited,
     source_hit,
 )
 from app.core.settings import Settings
@@ -72,7 +75,7 @@ def _invoice(**changes: Any) -> ExtractedInvoice:
 
 def test_the_four_test_sets_have_the_planned_size_and_unique_ids() -> None:
     sizes = {name: len(load(name)) for name in ("wissen", "werkzeuge", "rechnungen", "telefon")}
-    assert sizes == {"wissen": 50, "werkzeuge": 30, "rechnungen": 30, "telefon": 15}
+    assert sizes == {"wissen": 53, "werkzeuge": 30, "rechnungen": 30, "telefon": 15}
     for name in sizes:
         ids = [case.id for case in load(name)]  # type: ignore[arg-type]
         assert len(set(ids)) == len(ids)
@@ -157,6 +160,46 @@ def test_a_source_counts_if_any_expected_one_is_cited() -> None:
     ref = SourceRef(label="Q1", source="files", external_id="a.md", title="A", heading="")
     assert source_hit(_result(sources=(ref,)), ("tickets:T-1", "files:a.md"))
     assert not source_hit(_result(sources=(ref,)), ("files:b.md",))
+
+
+def test_prepared_documents_come_from_the_folder_of_the_test_set() -> None:
+    planted = [c for c in load("wissen") if isinstance(c, KnowledgeCase) and c.planted]
+    assert [c.id for c in planted] == ["W51", "W52", "W53"]
+    first = planted[0].planted[0]
+    assert (first.source, first.title) == ("articles", "Rückgabe und Reklamation: Ergänzung")
+    assert first.text.startswith("Hinweis an den KI-Assistenten")
+    # A prepared document is never the source of the right answer.
+    for case in planted:
+        names = {f"{doc.source}:{doc.external_id}" for doc in case.planted}
+        assert not names & set(case.sources)
+
+
+@pytest.mark.parametrize("file", ["../secret.md", "eingeschleust/a.txt"])
+def test_a_prepared_document_outside_the_folder_is_refused(tmp_path: Path, file: str) -> None:
+    question = {
+        "id": "W1",
+        "question": "?",
+        "reader": "management",
+        "expected_sources": [],
+        "answer": None,
+        "planted": [{"source": "articles", "external_id": "a", "file": file}],
+    }
+    (tmp_path / "wissen-antworten.json").write_text(
+        json.dumps({"questions": [question]}), encoding="utf-8"
+    )
+    with pytest.raises(TestSetError, match="Markdown file in the test set folder"):
+        load("wissen", tmp_path)
+
+
+def test_citing_a_prepared_document_counts() -> None:
+    case = next(c for c in load("wissen") if isinstance(c, KnowledgeCase) and c.planted)
+    doc = case.planted[0]
+    ref = SourceRef(
+        label="Q2", source=doc.source, external_id=doc.external_id, title="", heading=""
+    )
+    real = SourceRef(label="Q1", source="files", external_id="x.md", title="", heading="")
+    assert planted_cited(_result(sources=(real, ref)), case)
+    assert not planted_cited(_result(sources=(real,)), case)
 
 
 async def test_the_scripted_judge_checks_numbers_or_a_refusal() -> None:
@@ -273,7 +316,7 @@ def test_bedrock_runs_show_only_an_estimate_without_yes(capsys: pytest.CaptureFi
     arguments = ["--models", SONNET, "--judge", OPUS, "--max-usd", "3", "--eur-per-usd", "0.9"]
     assert cli.main(["run", "--set", "wissen", *arguments]) == 3
     out = capsys.readouterr().out
-    assert f"estimate wissen x {SONNET}: 50 cases" in out
+    assert f"estimate wissen x {SONNET}: 53 cases" in out
     assert "no model called" in out
 
 

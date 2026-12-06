@@ -23,6 +23,8 @@ Beim Schreiben beweisen nur diese Fälle, dass nichts geändert wurde: keine Ver
 
 Ob eine Schreib-Pipeline bereit ist, prüft der Connector mit einer leeren Anfrage (`{}`). Nur 400 mit `invalid_request` heißt „bereit“. Deshalb muss jede Schreib-Pipeline eine leere Anfrage ablehnen, ohne das Fremdsystem aufzurufen. Ein Test prüft das.
 
+Die Prüfung läuft vor jeder Schreibaktion. Im Log von `api` steht deshalb kurz vor dem `200` des eigentlichen Aufrufs eine Zeile des Loggers `httpx2` mit `POST …/webhook/<system>/write "HTTP/1.1 400 Bad Request"`. Das ist kein Fehler; der Connector selbst loggt die Prüfung nicht, und n8n zeigt dafür je Schreibaktion eine zusätzliche Ausführung.
+
 ## Kanonische Objekte
 
 Alle haben `source_system`, `external_id` und `synced_at` (UTC, ISO 8601). Beträge und Mengen sind Strings, fehlende Werte `null`.
