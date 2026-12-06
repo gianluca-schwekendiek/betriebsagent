@@ -1,9 +1,11 @@
+import { Maximize2, Minimize2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Approval } from '../api/client'
 import { Alert } from '../components/ui'
 import { actionSummary } from '../work/actions'
-import { Panel, PlainText } from '../work/components'
+import { ActionValues, ListCard, Panel, PlainText, StatusBadge, type Tone } from '../work/components'
+import { DecisionControls } from '../work/decision'
 import { ACTION_TITLE, APPROVAL_STATUS, formatTime, OUTCOME } from '../work/labels'
 import { useApprovals } from '../work/queries'
 
@@ -16,36 +18,90 @@ function state(approval: Approval): string {
   return execution.outcome === null ? 'Wird ausgeführt' : OUTCOME[execution.outcome]
 }
 
+function tone(approval: Approval): Tone {
+  const execution = approval.execution
+  if (execution === null) {
+    if (approval.status === 'pending') return 'warn'
+    return approval.status === 'approved' ? 'info' : 'muted'
+  }
+  if (execution.resolution !== null) return 'muted'
+  if (execution.outcome === null) return 'info'
+  return { executed: 'ok', not_executed: 'muted', unknown: 'err' }[execution.outcome] as Tone
+}
+
+/** One approval as a card. Deciding needs all values on screen: only an opened card offers it (0026, 0051). */
+function ApprovalCard({ approval }: { approval: Approval }) {
+  const [open, setOpen] = useState(false)
+  const label = open ? 'Zuklappen' : 'Alle Werte zeigen'
+  const Icon = open ? Minimize2 : Maximize2
+  return (
+    <ListCard>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <StatusBadge tone={tone(approval)}>{state(approval)}</StatusBadge>
+        <Link className="min-w-0 flex-1 font-medium text-ink hover:underline" to={`/freigaben/${approval.id}`}>
+          <PlainText text={actionSummary(approval)} />
+        </Link>
+        <span className="text-xs text-muted">{formatTime(approval.created_at)}</span>
+        <button
+          type="button"
+          className="flex size-8 items-center justify-center rounded-md border border-line text-muted hover:border-field hover:text-ink"
+          aria-expanded={open}
+          aria-label={label}
+          title={label}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon size={16} />
+        </button>
+      </div>
+      <p className="mt-1 text-sm text-muted">
+        {ACTION_TITLE[approval.action]} in {approval.system} · angefragt von {approval.requested_by}
+      </p>
+      {open && (
+        <div className="mt-3 border-t border-line pt-3">
+          <h3 className="text-sm font-semibold">
+            {approval.approved_args === null ? 'Vorgeschlagene Werte' : 'Freigegebene Werte'}
+          </h3>
+          <ActionValues args={approval.approved_args ?? approval.proposed_args} before={approval.proposed_args} />
+          <p className="mt-2 text-sm text-muted">
+            Begründung der KI (ungeprüft): <PlainText text={approval.reason} />
+          </p>
+          {approval.status === 'pending' && approval.can_decide && (
+            <DecisionControls approval={approval} small editHref={`/freigaben/${approval.id}`} />
+          )}
+        </div>
+      )}
+    </ListCard>
+  )
+}
+
 export function ApprovalsPage() {
   const [scope, setScope] = useState<'open' | 'all'>('open')
   const approvals = useApprovals(scope)
+  const choice = (value: 'open' | 'all', text: string) => (
+    <button
+      type="button"
+      aria-pressed={scope === value}
+      onClick={() => setScope(value)}
+      className={`rounded-md border px-3 py-1.5 text-sm ${
+        scope === value ? 'border-ink bg-ink text-ground' : 'border-line bg-raised text-ink hover:border-field'
+      }`}
+    >
+      {text}
+    </button>
+  )
 
   return (
     <Panel title="Freigaben">
-      <label className="mb-3 flex items-center gap-2 text-sm text-ink">
-        <input
-          type="checkbox"
-          checked={scope === 'all'}
-          onChange={(event) => setScope(event.target.checked ? 'all' : 'open')}
-        />
-        Auch erledigte anzeigen
-      </label>
+      <div role="group" aria-label="Anzeigen" className="mb-4 flex gap-2">
+        {choice('open', 'Offen')}
+        {choice('all', 'Alle')}
+      </div>
       {approvals.error !== null && <Alert>{approvals.error.message}</Alert>}
       {approvals.isPending && <p className="text-sm text-muted">Lade …</p>}
       {approvals.data?.length === 0 && <p className="text-sm text-muted">Keine Freigaben vorhanden.</p>}
-      <ul className="divide-y divide-line">
+      <ul className="space-y-3">
         {approvals.data?.map((approval) => (
-          <li key={approval.id} className="py-3">
-            <Link className="font-medium text-ink underline" to={`/freigaben/${approval.id}`}>
-              <PlainText text={actionSummary(approval)} />
-            </Link>
-            <p className="text-sm text-ink">
-              {ACTION_TITLE[approval.action]} in {approval.system} · {state(approval)}
-            </p>
-            <p className="text-xs text-muted">
-              Vorgeschlagen am {formatTime(approval.created_at)}, angefragt von {approval.requested_by}
-            </p>
-          </li>
+          <ApprovalCard key={approval.id} approval={approval} />
         ))}
       </ul>
     </Panel>

@@ -1,6 +1,7 @@
 import { Check, PenLine, X } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import {
   api,
   type Approval,
@@ -309,9 +310,17 @@ function ChangeForm(props: {
   )
 }
 
-/** Approve, change or reject an open approval: on the approval page and in the chat, with the same rules.
- * `small` keeps the buttons unobtrusive in the chat. */
-export function DecisionControls({ approval, small = false }: { approval: Approval; small?: boolean }) {
+/** Approve, change or reject an open approval: on the approval page, in the chat and in the list, with the
+ * same rules. `small` keeps the buttons unobtrusive; with `editHref`, changing happens on that page. */
+export function DecisionControls({
+  approval,
+  small = false,
+  editHref,
+}: {
+  approval: Approval
+  small?: boolean
+  editHref?: string
+}) {
   // The version on screen when editing started: a newer proposal is refused by the server.
   const [editing, setEditing] = useState<Approval | null>(null)
   const reload = useReloadWork()
@@ -336,15 +345,26 @@ export function DecisionControls({ approval, small = false }: { approval: Approv
             <Check size={16} />
             Freigeben
           </Button>
-          <Button
-            small={small}
-            disabled={disabled}
-            onClick={() => setEditing(approval)}
-            aria-label="Ändern"
-            title="Ändern"
-          >
-            <PenLine size={16} />
-          </Button>
+          {editHref === undefined ? (
+            <Button
+              small={small}
+              disabled={disabled}
+              onClick={() => setEditing(approval)}
+              aria-label="Ändern"
+              title="Ändern"
+            >
+              <PenLine size={16} />
+            </Button>
+          ) : (
+            <Link
+              to={editHref}
+              aria-label="Werte ändern"
+              title="Werte ändern"
+              className="inline-flex items-center justify-center rounded-md border border-line bg-raised px-3 py-1 text-xs hover:border-field"
+            >
+              <PenLine size={16} />
+            </Link>
+          )}
           <Button
             small={small}
             disabled={disabled}

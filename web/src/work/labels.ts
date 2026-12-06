@@ -8,6 +8,15 @@ export const CASE_STATUS: Record<CaseStatus, string> = {
   needs_human: 'An einen Menschen übergeben',
 }
 
+/** The colour of a case's badge (decision 0051): waiting and handed over need a person. */
+export const CASE_TONE: Record<CaseStatus, 'ok' | 'warn' | 'err' | 'info'> = {
+  new: 'info',
+  waiting: 'warn',
+  unclear: 'err',
+  completed: 'ok',
+  needs_human: 'warn',
+}
+
 export const APPROVAL_STATUS: Record<Approval['status'], string> = {
   pending: 'Wartet auf Entscheidung',
   approved: 'Freigegeben',
