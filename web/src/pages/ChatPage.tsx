@@ -280,6 +280,22 @@ function SlackPanel() {
   )
 }
 
+/** A calm dot at the right (decision 0051): blue while the AI works, yellow while an approval is open. */
+function ChatState({ busy, waiting }: { busy: boolean; waiting: boolean }) {
+  if (!busy && !waiting) return null
+  const label = busy ? 'Die KI arbeitet noch' : 'Wartet auf eine Freigabe'
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={`absolute top-1/2 right-3 size-2 -translate-y-1/2 animate-pulse rounded-full motion-reduce:animate-none ${
+        busy ? 'bg-info' : 'bg-warn'
+      }`}
+    />
+  )
+}
+
 /** The chats of this person; the current one is marked. Errors stay short: the chat shows its own. */
 function ChatList({ current }: { current?: string | undefined }) {
   const conversations = useConversations()
@@ -288,7 +304,8 @@ function ChatList({ current }: { current?: string | undefined }) {
       <Link
         to="/chat"
         aria-label="Neuer Chat"
-        className="flex items-center justify-center gap-2 rounded-md bg-ink px-3 py-2 text-sm font-medium text-ground hover:bg-muted"
+        // The same size and shape as "Senden" (decision 0051).
+        className="inline-flex items-center justify-center gap-2 rounded-md bg-ink px-3 py-1 text-xs text-ground hover:bg-muted"
       >
         <MessageSquarePlus size={16} />
         Chat
@@ -303,7 +320,7 @@ function ChatList({ current }: { current?: string | undefined }) {
             <Link
               to={`/chat/${item.id}`}
               aria-current={item.id === current ? 'page' : undefined}
-              className={`block rounded-md px-3 py-2 ${item.id === current ? 'bg-raised' : 'hover:bg-raised'}`}
+              className={`relative block rounded-md py-2 pr-7 pl-3 ${item.id === current ? 'bg-raised' : 'hover:bg-raised'}`}
             >
               <span className="block truncate text-sm text-ink">
                 <PlainText text={item.title} />
@@ -311,6 +328,7 @@ function ChatList({ current }: { current?: string | undefined }) {
               <span className="block text-xs text-muted">
                 {CHANNEL[item.channel]}, zuletzt {formatTime(item.updated_at)}
               </span>
+              <ChatState busy={item.busy} waiting={item.waiting_approval} />
             </Link>
           </li>
         ))}

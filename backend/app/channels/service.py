@@ -9,8 +9,8 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from collections.abc import Callable, Collection, Sequence
-from datetime import datetime, timedelta
+from collections.abc import Callable, Collection, Iterable, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Final, cast
 
 from sqlalchemy import delete, func, select, update
@@ -82,13 +82,18 @@ def _message_info(row: Message) -> MessageInfo:
     )
 
 
-def _summary(row: Conversation) -> ConversationSummary:
+def _summary(
+    row: Conversation, messages: Sequence[Message], waiting: Collection[uuid.UUID]
+) -> ConversationSummary:
+    """`waiting`: the cases with an approval a person still has to decide."""
     return ConversationSummary(
         id=row.id,
         channel=cast("Channel", row.channel),
         title=row.title,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        busy=_busy(messages),
+        waiting_approval=any(m.case_id in waiting for m in messages if m.case_id is not None),
     )
 
 
@@ -160,13 +165,35 @@ class ConversationService:
 
     async def list_for(self, owner_id: uuid.UUID) -> list[ConversationSummary]:
         async with self._db.transaction() as s:
-            rows = await s.scalars(
-                select(Conversation)
-                .where(Conversation.owner_id == owner_id)
-                .order_by(Conversation.updated_at.desc())
-                .limit(_LIST_LIMIT)
+            rows = list(
+                await s.scalars(
+                    select(Conversation)
+                    .where(Conversation.owner_id == owner_id)
+                    .order_by(Conversation.updated_at.desc())
+                    .limit(_LIST_LIMIT)
+                )
             )
-            return [_summary(row) for row in rows]
+            messages: dict[uuid.UUID, list[Message]] = {row.id: [] for row in rows}
+            if rows:
+                found = await s.scalars(
+                    select(Message)
+                    .where(Message.conversation_id.in_(messages))
+                    .order_by(Message.seq)
+                )
+                for message in found:
+                    messages[message.conversation_id].append(message)
+        waiting = await self._waiting(m for ms in messages.values() for m in ms)
+        return [_summary(row, messages[row.id], waiting) for row in rows]
+
+    async def _waiting(self, messages: Iterable[Message]) -> set[uuid.UUID]:
+        """The cases of these messages with an open approval that has not expired."""
+        case_ids = {m.case_id for m in messages if m.case_id is not None}
+        now = datetime.now(UTC)
+        return {
+            approval.case_id
+            for approval in await self._approvals.list_for_cases(case_ids)
+            if approval.status == "pending" and approval.expires_at > now
+        }
 
     async def _messages(self, session: AsyncSession, conversation_id: uuid.UUID) -> list[Message]:
         rows = await session.scalars(
@@ -180,15 +207,17 @@ class ConversationService:
             if row is None or row.owner_id != owner_id:
                 raise ConversationNotFoundError
             messages = await self._messages(s, conversation_id)
-            return ConversationInfo(
-                id=row.id,
-                channel=cast("Channel", row.channel),
-                title=row.title,
-                created_at=row.created_at,
-                updated_at=row.updated_at,
-                busy=_busy(messages),
-                messages=tuple(_message_info(m) for m in messages),
-            )
+        summary = _summary(row, messages, await self._waiting(messages))
+        return ConversationInfo(
+            id=summary.id,
+            channel=summary.channel,
+            title=summary.title,
+            created_at=summary.created_at,
+            updated_at=summary.updated_at,
+            busy=summary.busy,
+            waiting_approval=summary.waiting_approval,
+            messages=tuple(_message_info(m) for m in messages),
+        )
 
     async def find_by_ref(self, external_ref: str) -> tuple[uuid.UUID, uuid.UUID] | None:
         """ID and owner of the conversation at this place in a channel, for example a thread."""

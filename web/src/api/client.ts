@@ -222,17 +222,19 @@ export interface ChatMessage {
   created_at: string
 }
 
+/** busy: the AI still works on the last message; the next one has to wait. waiting_approval: an
+ * approval to a message of this chat is still open. */
 export interface ConversationSummary {
   id: string
   channel: 'web' | 'slack' | 'phone'
   title: string
   created_at: string
   updated_at: string
+  busy: boolean
+  waiting_approval: boolean
 }
 
-/** busy: the AI still works on the last message; the next one has to wait. */
 export interface Conversation extends ConversationSummary {
-  busy: boolean
   messages: ChatMessage[]
 }
 
