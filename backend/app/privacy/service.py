@@ -29,6 +29,7 @@ from app.config.interface import (
     ConfigService,
 )
 from app.core.db import Database
+from app.dashboard.interface import DashboardService
 from app.knowledge.interface import article_changes_by, delete_expired_articles
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
 from app.workflows.interface import CaseDeletionBlockedError, CaseRecords
@@ -107,6 +108,7 @@ class PrivacyService:
         self._records = CaseRecords(db)
         self._conversations = ConversationRecords(db)
         self._config = ConfigService(db)
+        self._dashboard = DashboardService(db)
         # Creating a case and deleting the account exclude each other. A lock in this process is
         # enough, because both only happen in the API.
         self._account_lock = asyncio.Lock()
@@ -195,6 +197,7 @@ class PrivacyService:
             "settings_changes": await self._config.export_by_actor(user_id),
             # Kept after the erasure as well (decision 0047).
             "knowledge_article_changes": await article_changes_by(self._db, user_id),
+            "start_page": await self._dashboard.export_person(user_id),
             "events": [_without_others(asdict(event), user_id) for event in events],
             "erasure_job": asdict(_job_info(job)) if job is not None else None,
         }
@@ -321,6 +324,8 @@ class PrivacyService:
         if not await self._delete_cases(user_id, delete_case):
             await self._update_job(job_id, "open", BLOCKED_BY_EXECUTION)
             return
+        # The own start page (decision 0051).
+        await self._dashboard.delete_person(user_id)
         user = await self._auth.get_user_info(user_id)
         if user is not None:
             await self._update_job(job_id, "deleting_account")

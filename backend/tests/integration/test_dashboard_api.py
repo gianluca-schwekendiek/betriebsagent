@@ -320,3 +320,78 @@ async def test_benchmark_runs_are_read_by_management_only(api: Api, database: Da
     detail = (await management.get(f"/benchmark/runs/{run_id}")).json()
     assert (detail["test_set"], detail["results"]) == ("werkzeuge", [])
     assert (await management.get(f"/benchmark/runs/{uuid.uuid4()}")).status_code == 404
+
+
+# ----- start pages and daily counts (decision 0051) ---------------------------------------------
+
+
+def _area() -> str:
+    """An area of its own: events stay between tests, so each test counts only its own."""
+    return "zz" + "".join(chr(ord("a") + int(digit, 16)) for digit in uuid.uuid4().hex[:10])
+
+
+async def test_daily_counts_list_every_day_with_the_events_of_the_areas(database: Database) -> None:
+    area, other = _area(), _area()
+    for kind, code in (
+        ("case.created", None),
+        ("case.created", None),
+        ("case.completed", None),
+        ("approval.decided", "approved"),
+        ("approval.decided", "rejected"),
+        ("approval.expired", "expired"),
+        ("model.called", "throttled"),
+    ):
+        await _event(database, area, kind, code)
+    await _event(database, other, "case.created", None)
+
+    days = await AuditService(database).daily_counts([area], 7)
+    assert len(days) == 7
+    assert [d.day for d in days] == sorted({d.day for d in days})
+    today = days[-1]
+    counts = (today.cases_created, today.cases_completed, today.approved, today.rejected)
+    assert counts == (2, 1, 1, 1)
+    assert (today.lapsed, today.errors) == (1, 1)
+    assert all(d.cases_created == d.errors == 0 for d in days[:-1])
+
+
+async def test_start_pages_per_person_and_the_defaults_management_sets(api: Api) -> None:
+    employee = await api.user()
+    page = (await employee.get("/dashboard/layout")).json()
+    assert (page["source"], page["may_manage"]) == ("built_in", False)
+    assert "costs" not in page["allowed"]
+    assert {"open_approvals", "waiting"} <= {t["id"] for t in page["tiles"]}
+
+    async def put(user: User, path: str, body: object) -> httpx2.Response:
+        return await user.http.put(f"/api{path}", json=body, headers=user.csrf)
+
+    own = [{"id": "waiting", "x": 0, "y": 0, "w": 12, "h": 4}]
+    saved = await put(employee, "/dashboard/layout", {"tiles": own})
+    assert (saved.status_code, saved.json()["source"], saved.json()["tiles"]) == (200, "own", own)
+    costs = [{"id": "costs", "x": 0, "y": 0, "w": 3, "h": 3}]
+    assert (await put(employee, "/dashboard/layout", {"tiles": costs})).status_code == 422
+    outside = [{"id": "waiting", "x": 10, "y": 0, "w": 4, "h": 4}]
+    assert (await put(employee, "/dashboard/layout", {"tiles": outside})).status_code == 422
+
+    management = await api.user("management")
+    assert (await management.get("/dashboard/roles/employee")).json()["changed"] is False
+    default = {"tiles": [{"id": "recent", "x": 0, "y": 0, "w": 6, "h": 4}], "allowed": ["recent"]}
+    assert (await put(employee, "/dashboard/roles/employee", default)).status_code == 403
+    assert (await put(management, "/dashboard/roles/admin", default)).status_code == 404
+    with_costs = {**default, "allowed": ["recent", "costs"]}
+    assert (await put(management, "/dashboard/roles/employee", with_costs)).status_code == 422
+    assert (await put(management, "/dashboard/roles/employee", default)).status_code == 200
+
+    # A tile the role may no longer add disappears from the own page as well.
+    page = (await employee.get("/dashboard/layout")).json()
+    assert (page["source"], page["tiles"], page["allowed"]) == ("own", [], ["recent"])
+    reset = await employee.http.delete("/api/dashboard/layout", headers=employee.csrf)
+    assert (reset.json()["source"], reset.json()["tiles"]) == ("role", default["tiles"])
+
+
+async def test_the_daily_history_keeps_costs_for_management(api: Api) -> None:
+    employee, management = await api.user(), await api.user("management")
+    days = (await employee.get("/dashboard/history?days=30")).json()
+    assert len(days) == 30
+    assert {d["costs_usd"] for d in days} == {None}
+    assert None not in {d["costs_usd"] for d in (await management.get("/dashboard/history")).json()}
+    assert (await employee.get("/dashboard/history?days=5")).status_code == 422

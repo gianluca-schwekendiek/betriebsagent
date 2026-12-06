@@ -25,6 +25,7 @@ from app.auth.service import AuthService
 from app.connectors.interface import WriteOutcomeUnknownError
 from app.core.db import Database
 from app.core.settings import Settings
+from app.dashboard.interface import DashboardService, Tile
 from app.privacy.interface import (
     ACCOUNT_NOT_ACTIVE,
     ARTICLES,
@@ -209,6 +210,20 @@ async def test_articles_and_settings_history_follow_their_own_periods(
 
 
 # ----- export -------------------------------------------------------------------------
+
+
+async def test_the_own_start_page_is_exported_and_erased(world: Privacy) -> None:
+    person = await world.person()
+    tile = Tile(id="waiting", x=0, y=0, w=6, h=4)
+    await DashboardService(world.database).save_layout(person.id, ("employee",), [tile])
+    exported = await world.service.export_person(person.email)
+    assert exported is not None
+    start_page = exported["start_page"]
+    assert isinstance(start_page, dict)
+    assert start_page["tiles"] == [{"id": "waiting", "x": 0, "y": 0, "w": 6, "h": 4}]
+    done = await world.process(await world.request(person))
+    assert done.status == "done"
+    assert await world.count("dashboard.user_layouts") == 0
 
 
 async def test_export_covers_all_modules_but_not_the_content_of_others(world: Privacy) -> None:
