@@ -1,0 +1,297 @@
+"""Operating settings (decisions 0034, 0046): stored values, history, effect without a restart,
+the admin role and the API."""
+
+import uuid
+from collections.abc import AsyncIterator
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+
+from app.api.interface import create_app
+from app.approvals.interface import (
+    COMMENT_TICKET,
+    ApprovalService,
+    Decider,
+    Decision,
+    InvalidActionError,
+    NewApproval,
+)
+from app.audit.interface import AuditService
+from app.auth.interface import ROLE_ADMIN, UnknownReferenceError
+from app.auth.service import TEST_USERS, AuthService
+from app.config.interface import ConfigConflictError, ConfigService
+from app.core.db import Database
+from app.core.settings import Settings
+from app.privacy.interface import PrivacyService
+from tests.integration.fakes import FakeEngine, FakeModel
+from tests.integration.test_dashboard_api import PASSWORD, Api
+
+pytestmark = pytest.mark.anyio
+
+DECIDER = Decider(user_id=uuid.uuid4(), roles=frozenset({"employee"}), areas=frozenset({"support"}))
+
+
+# ----- stored values and history --------------------------------------------------------
+
+
+async def test_values_change_and_go_back_without_a_restart(
+    database: Database, migrated: Settings
+) -> None:
+    config, admin = ConfigService(database), uuid.uuid4()
+    start = str(migrated.chat_history_messages)
+    assert (await config.current(migrated)).chat_history_messages == migrated.chat_history_messages
+
+    stored = await config.set(
+        "chat_history_messages", " 3 ", expected=start, base=migrated, changed_by=admin
+    )
+    assert stored == "3"
+    assert (await config.current(migrated)).chat_history_messages == 3
+    # The same value again changes nothing and adds no history.
+    await config.set("chat_history_messages", "3", expected="3", base=migrated, changed_by=admin)
+
+    back = await config.reset(
+        "chat_history_messages", expected="3", base=migrated, changed_by=admin
+    )
+    assert back == start
+    assert (await config.current(migrated)).chat_history_messages == migrated.chat_history_messages
+    history = await config.history()
+    assert [(c.action, c.old_value, c.new_value) for c in history] == [
+        ("reset", "3", start),
+        ("set", start, "3"),
+    ]
+    assert {c.changed_by for c in history} == {admin}
+
+
+async def test_a_value_changed_meanwhile_is_not_overwritten(
+    database: Database, migrated: Settings
+) -> None:
+    config = ConfigService(database)
+    start = migrated.ticket_system
+    await config.set("ticket_system", "jira", expected=start, base=migrated, changed_by=None)
+    # The second person still saw the start value.
+    with pytest.raises(ConfigConflictError):
+        await config.set(
+            "ticket_system", "mock-tickets", expected=start, base=migrated, changed_by=None
+        )
+    with pytest.raises(ConfigConflictError):
+        await config.reset("ticket_system", expected=start, base=migrated, changed_by=None)
+    assert (await config.current(migrated)).ticket_system == "jira"
+
+
+async def test_the_history_is_append_only_for_the_api(database: Database) -> None:
+    config = ConfigService(database)
+    await config.record("retention_days", "", "30", changed_by=None)
+    for statement in ("UPDATE config.changes SET new_value = '1'", "DELETE FROM config.changes"):
+        with pytest.raises(DBAPIError, match="permission denied"):
+            async with database.transaction() as s:
+                await s.execute(text(statement))
+    assert [c.new_value for c in await config.history()] == ["30"]
+
+
+async def test_a_stored_value_that_no_longer_fits_is_ignored(
+    database: Database, migrated: Settings
+) -> None:
+    """Only possible after a change of the rules: then the start value applies."""
+    async with database.transaction() as s:
+        await s.execute(
+            text("INSERT INTO config.entries (key, value) VALUES ('chat_history_chars', 'viel')")
+        )
+    current = await ConfigService(database).current(migrated)
+    assert current.chat_history_chars == migrated.chat_history_chars
+
+
+# ----- effect on the approvals ----------------------------------------------------------
+
+
+async def test_the_approvals_follow_the_changed_ticket_system(
+    database: Database, migrated: Settings
+) -> None:
+    config = ConfigService(database)
+
+    async def current() -> Settings:
+        return await config.current(migrated)
+
+    approvals = ApprovalService(database, migrated, current)
+    assert (await approvals.current_policy()).ticket_system == "mock-tickets"
+    new = NewApproval(
+        case_id=uuid.uuid4(),
+        run_no=1,
+        area="support",
+        action=COMMENT_TICKET,
+        system="mock-tickets",
+        args={"ticket_id": "T-5001", "text": "Wir prüfen das."},
+        reason="unchecked model text",
+        requested_by=uuid.uuid4(),
+    )
+    async with database.transaction() as session:
+        approval_id = await approvals.create(session, new)
+    assert await approvals.open_by_system() == {"mock-tickets": 1}
+
+    await config.set(
+        "ticket_system", "jira", expected="mock-tickets", base=migrated, changed_by=None
+    )
+    await config.set(
+        "ticket_assignees",
+        "Team Support=acc-1",
+        expected=migrated.ticket_assignees,
+        base=migrated,
+        changed_by=None,
+    )
+    policy = await approvals.current_policy()
+    assert (policy.ticket_system, dict(policy.assignees)) == ("jira", {"Team Support": "acc-1"})
+    # Decision 0030: the open approval for the other system can no longer be approved.
+    info = await approvals.get(approval_id, DECIDER)
+    with pytest.raises(InvalidActionError):
+        await approvals.decide(
+            approval_id, DECIDER, Decision(kind="approve", fingerprint=info.fingerprint)
+        )
+
+
+# ----- role admin -----------------------------------------------------------------------
+
+
+async def test_the_admin_role_is_granted_and_revoked_by_the_cli_service(
+    service: AuthService,
+) -> None:
+    email = f"{uuid.uuid4().hex}@beispiel.test"
+    user_id = await service.create_user(email, "Test", PASSWORD, ("management",), ("support",))
+    assert await service.grant_role(email, ROLE_ADMIN)
+    assert await service.grant_role(email, ROLE_ADMIN)  # twice is fine
+    info = await service.get_user_info(user_id)
+    assert info is not None
+    assert set(info.roles) == {"management", ROLE_ADMIN}
+    assert await service.revoke_role(email, ROLE_ADMIN)
+    info = await service.get_user_info(user_id)
+    assert info is not None
+    assert set(info.roles) == {"management"}
+    assert not await service.grant_role("niemand@beispiel.test", ROLE_ADMIN)
+    with pytest.raises(UnknownReferenceError):
+        await service.grant_role(email, "superuser")
+
+
+async def test_test_users_from_before_get_the_new_role(service: AuthService) -> None:
+    leitung, name, _, areas = TEST_USERS[0]
+    user_id = await service.create_user(leitung, name, PASSWORD, ("management",), areas)
+    await service.seed_test_users(PASSWORD)
+    info = await service.get_user_info(user_id)
+    assert info is not None
+    assert ROLE_ADMIN in info.roles
+
+
+# ----- API -----------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def api(migrated: Settings, database: Database, service: AuthService) -> AsyncIterator[Api]:
+    app = create_app(
+        settings=migrated,
+        database=database,
+        engine=lambda _settings: FakeEngine(),
+        model_client=lambda _settings: FakeModel(),
+    )
+    async with app.router.lifespan_context(app):
+        result = Api(app, service)
+        yield result
+        for client in result.clients:
+            await client.aclose()
+
+
+async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Settings) -> None:
+    management = await api.user("management", ("support", "finance"))
+    assert (await management.get("/config")).status_code == 403
+    assert (await management.get("/config/history")).status_code == 403
+    denied = await management.http.post(
+        "/api/config/chat_history_messages",
+        json={"value": "3", "expected": "10"},
+        headers=management.csrf,
+    )
+    assert denied.status_code == 403
+
+    admin = await api.user(ROLE_ADMIN)
+    page = (await admin.get("/config")).json()
+    keys = [entry["key"] for entry in page["entries"]]
+    assert keys == [
+        "ticket_system",
+        "ticket_assignees",
+        "agent_daily_cost_limit_usd",
+        "chat_history_messages",
+        "chat_history_chars",
+        "retention_days",
+    ]
+    assert page["info"]["model_mode"] == migrated.agent_model_mode
+    assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone"}
+    assert page["open_approvals"] == {"jira": 0, "mock-tickets": 0}
+    # Without the CSRF token, nothing changes.
+    no_token = await admin.http.post(
+        "/api/config/chat_history_messages", json={"value": "3", "expected": "10"}
+    )
+    assert no_token.status_code == 403
+
+
+async def test_admins_change_values_that_apply_at_once(api: Api) -> None:
+    admin = await api.user(ROLE_ADMIN)
+
+    async def post(path: str, body: dict[str, str]) -> tuple[int, object]:
+        response = await admin.http.post(f"/api/config{path}", json=body, headers=admin.csrf)
+        return response.status_code, response.json()
+
+    status, _ = await post("/ticket_assignees", {"value": "Anna=a-1, Ben=b-2", "expected": ""})
+    assert status == 200
+    options = (await admin.get("/ticket-options")).json()
+    assert options["assignees"] == [{"name": "Anna", "id": "a-1"}, {"name": "Ben", "id": "b-2"}]
+
+    stored = "Anna=a-1,Ben=b-2"
+    status, body = await post("/ticket_assignees", {"value": "Anna", "expected": stored})
+    assert status == 422
+    assert "Name=ID" in str(body)
+    status, body = await post("/ticket_assignees", {"value": "Anna=a-1", "expected": ""})
+    assert status == 409
+    assert "inzwischen geändert" in str(body)
+    assert (await post("/unbekannt", {"value": "1", "expected": ""}))[0] == 404
+
+    status, _ = await post("/ticket_assignees/reset", {"expected": "Anna=a-1,Ben=b-2"})
+    assert status == 200
+    options = (await admin.get("/ticket-options")).json()
+    assert [a["name"] for a in options["assignees"]] == ["support-1", "support-2"]
+
+    # The retention period lives in the privacy module; its history is recorded here.
+    status, page = await post("/retention_days", {"value": "30", "expected": ""})
+    assert status == 200
+    retention = next(e for e in page["entries"] if e["key"] == "retention_days")  # type: ignore[index]
+    assert (retention["value"], retention["start_value"]) == ("30", None)
+    assert (await post("/retention_days", {"value": "0", "expected": "30"}))[0] == 422
+    assert (await post("/retention_days/reset", {"expected": "30"}))[0] == 422
+    assert (await post("/retention_days", {"value": "", "expected": "30"}))[0] == 200
+
+    history = (await admin.get("/config/history")).json()
+    assert [(h["key"], h["action"], h["new_value"]) for h in history] == [
+        ("retention_days", "set", ""),
+        ("retention_days", "set", "30"),
+        ("ticket_assignees", "reset", ""),
+        ("ticket_assignees", "set", "Anna=a-1,Ben=b-2"),
+    ]
+    assert {h["changed_by_name"] for h in history} == {"Test admin"}
+
+
+async def test_the_export_contains_the_changes_and_deletion_keeps_them(
+    database: Database, migrated: Settings, service: AuthService
+) -> None:
+    email = f"{uuid.uuid4().hex}@beispiel.test"
+    user_id = await service.create_user(email, "Test admin", PASSWORD, (ROLE_ADMIN,), ())
+    config = ConfigService(database)
+    start = str(migrated.chat_history_chars)
+    await config.set("chat_history_chars", "500", expected=start, base=migrated, changed_by=user_id)
+    privacy = PrivacyService(
+        database, service, AuditService(database), ApprovalService(database, migrated)
+    )
+    exported = await privacy.export_person(email)
+    assert exported is not None
+    assert [
+        (c["key"], c["action"], c["old_value"], c["new_value"])
+        for c in exported["settings_changes"]  # type: ignore[attr-defined]
+    ] == [("chat_history_chars", "set", start, "500")]
+
+    assert await service.delete_person(email)
+    # Like decisions on approvals (0024): the history stays, the name becomes unknown.
+    assert [c.changed_by for c in await config.history()] == [user_id]

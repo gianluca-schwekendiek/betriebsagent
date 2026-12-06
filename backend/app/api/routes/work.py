@@ -234,7 +234,7 @@ async def list_approvals(
 @router.get("/ticket-options")
 async def ticket_options(state: StateDep, _: CurrentUser) -> TicketOptionsResponse:
     """The values the change forms may offer. The server checks every decision again."""
-    policy = state.approvals.policy
+    policy = await state.approvals.current_policy()
     return TicketOptionsResponse(
         ticket_system=policy.ticket_system,
         assignees=[AssigneeResponse(name=n, id=i) for n, i in policy.assignees.items()],

@@ -21,6 +21,7 @@ from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
 from app.channels.interface import ConversationRecords
+from app.config.interface import ConfigService
 from app.core.db import Database
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
 from app.workflows.interface import CaseDeletionBlockedError, CaseRecords
@@ -82,6 +83,7 @@ class PrivacyService:
         self._approvals = approvals
         self._records = CaseRecords(db)
         self._conversations = ConversationRecords(db)
+        self._config = ConfigService(db)
         # Creating a case and deleting the account exclude each other. A lock in this process is
         # enough, because both only happen in the API.
         self._account_lock = asyncio.Lock()
@@ -141,6 +143,8 @@ class PrivacyService:
             "slack_link": await self._conversations.export_slack_link(user_id),
             "approvals": [_without_others(asdict(a), user_id) for a in approvals],
             "decisions_for_others": await self._approvals.export_decisions(user_id),
+            # Kept after the erasure, like decisions (decision 0046).
+            "settings_changes": await self._config.export_by_actor(user_id),
             "events": [_without_others(asdict(event), user_id) for event in events],
             "erasure_job": asdict(_job_info(job)) if job is not None else None,
         }

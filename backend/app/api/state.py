@@ -7,8 +7,9 @@ from app.audit.interface import AuditService
 from app.auth.interface import AuthService
 from app.benchmark.interface import BenchmarkStore
 from app.channels.interface import ConversationService, PhoneCalls, SlackLinks
+from app.config.interface import ConfigService
 from app.core.db import Database
-from app.core.settings import Settings
+from app.core.settings import CurrentSettings, Settings
 from app.knowledge.interface import KnowledgeService
 from app.privacy.interface import PrivacyService
 from app.workflows.interface import WorkflowRuntime
@@ -16,7 +17,10 @@ from app.workflows.interface import WorkflowRuntime
 
 @dataclass(frozen=True, slots=True)
 class AppState:
+    # The start values; `current_settings` adds those an admin changed (decision 0046).
     settings: Settings
+    current_settings: CurrentSettings
+    config: ConfigService
     db: Database
     auth: AuthService
     audit: AuditService

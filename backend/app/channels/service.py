@@ -37,7 +37,7 @@ from app.channels.types import (
     Role,
 )
 from app.core.db import Database
-from app.core.settings import Settings
+from app.core.settings import CurrentSettings, Settings
 from app.workflows.interface import (
     MAX_REQUEST_LENGTH,
     CaseConflictError,
@@ -139,9 +139,12 @@ class ConversationService:
         notice: str = AI_NOTICE,
         render: Render = reply_for,
         channels: Collection[Channel] = ("web", "slack"),
+        current: CurrentSettings | None = None,
     ) -> None:
+        """`current` gives the history limits an admin changed (decision 0046)."""
         self._db = db
         self._settings = settings
+        self._current = current
         self._cases = cases
         self._records = CaseRecords(db)
         self._approvals = approvals
@@ -341,14 +344,13 @@ class ConversationService:
         self, message_id: uuid.UUID
     ) -> tuple[uuid.UUID, str, list[ChatTurn]] | None:
         """Owner, text and history for the case of a message; None if it needs no case."""
+        settings = self._settings if self._current is None else await self._current()
         async with self._db.transaction() as s:
             message = await s.get(Message, message_id)
             if message is None or message.case_id is not None or message.settled:
                 return None
             conversation = await s.get_one(Conversation, message.conversation_id)
-            history = history_of(
-                await self._messages(s, conversation.id), message.seq, self._settings
-            )
+            history = history_of(await self._messages(s, conversation.id), message.seq, settings)
             return conversation.owner_id, message.text, history
 
     async def _create_case(

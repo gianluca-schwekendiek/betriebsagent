@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.agent.interface import (
     AgentAccess,
+    CurrentAssignees,
     DayCosts,
     ModelClient,
     SpentToday,
@@ -23,6 +24,7 @@ from app.api.errors import add_error_handlers
 from app.api.routes import auth as auth_routes
 from app.api.routes import benchmark as benchmark_routes
 from app.api.routes import chat as chat_routes
+from app.api.routes import config as config_routes
 from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
@@ -44,9 +46,10 @@ from app.channels.interface import (
     SlackRuntime,
     phone_conversations,
 )
+from app.config.interface import ConfigService
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
-from app.core.settings import SecretNotFoundError, Settings, get_settings
+from app.core.settings import CurrentSettings, SecretNotFoundError, Settings, get_settings
 from app.knowledge.interface import (
     KnowledgeRuntime,
     KnowledgeService,
@@ -69,6 +72,15 @@ def _costs_of_the_day(audit: AuditService) -> SpentToday:
     return spent_today
 
 
+def _assignee_names(approvals: ApprovalService) -> CurrentAssignees:
+    """The names the triage agent may propose, as configured now (decision 0046)."""
+
+    async def names() -> list[str]:
+        return list((await approvals.current_policy()).assignees)
+
+    return names
+
+
 class _Chat:
     """Web chat, Slack and phone: conversations, their follow-up loops and the Slack connection."""
 
@@ -80,6 +92,8 @@ class _Chat:
         approvals: ApprovalService,
         auth: AuthService,
         privacy: PrivacyService,
+        *,
+        current: CurrentSettings,
     ) -> None:
         @asynccontextmanager
         async def keep_account(user_id: uuid.UUID) -> AsyncIterator[None]:
@@ -96,6 +110,7 @@ class _Chat:
             approvals,
             wake=workflows.wake,
             keep_account=keep_account,
+            current=current,
         )
         self.runtime = ConversationRuntime(self.conversations, cfg.chat_follow_seconds)
         self.links = SlackLinks(db)
@@ -109,7 +124,9 @@ class _Chat:
             interval_seconds=cfg.chat_follow_seconds,
         )
         # Calls (decision 0038): their own conversations, followed by their own loop.
-        phone_chats = phone_conversations(db, cfg, workflows.cases, approvals, wake=workflows.wake)
+        phone_chats = phone_conversations(
+            db, cfg, workflows.cases, approvals, wake=workflows.wake, current=current
+        )
         self.phone_runtime = ConversationRuntime(phone_chats, cfg.chat_follow_seconds)
         self.phone = _phone_calls(cfg, db, phone_chats)
 
@@ -129,6 +146,7 @@ _ROUTERS: Final = (
     (auth_routes.router, "/api/auth"),
     (work_routes.router, "/api"),
     (chat_routes.router, "/api"),
+    (config_routes.router, "/api"),
     (invoice_routes.router, "/api"),
     (phone_routes.router, "/api/phone"),
     (dashboard_routes.router, "/api"),
@@ -165,7 +183,13 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db = database or Database(database_url(cfg))
-        auth, audit, approvals = AuthService(db, cfg), AuditService(db), ApprovalService(db, cfg)
+        config = ConfigService(db)
+
+        async def current_settings() -> Settings:
+            return await config.current(cfg)
+
+        auth, audit = AuthService(db, cfg), AuditService(db)
+        approvals = ApprovalService(db, cfg, current_settings)
         embedder = create_embedder(cfg)
         knowledge_service = KnowledgeService(db, cfg, embedder)
         knowledge = KnowledgeRuntime(
@@ -186,7 +210,8 @@ def create_app(
                 knowledge_service,
                 embedder,
                 spent_today=_costs_of_the_day(audit),
-                assignees=list(approvals.policy.assignees),
+                current=current_settings,
+                current_assignees=_assignee_names(approvals),
             )
 
         async def access_of(user_id: uuid.UUID) -> AgentAccess | None:
@@ -209,9 +234,11 @@ def create_app(
         privacy = PrivacyRuntime(
             privacy_service, workflows.delete_case, cfg.privacy_interval_seconds
         )
-        chat = _Chat(cfg, db, workflows, approvals, auth, privacy_service)
+        chat = _Chat(cfg, db, workflows, approvals, auth, privacy_service, current=current_settings)
         app.state.services = AppState(
             settings=cfg,
+            current_settings=current_settings,
+            config=config,
             db=db,
             auth=auth,
             audit=audit,

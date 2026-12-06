@@ -54,6 +54,7 @@ from app.agent.types import (
     AgentStep,
     AgentTask,
     ChatTurn,
+    CurrentAssignees,
     DayCosts,
     ExtractionResult,
     ProposedAction,
@@ -70,7 +71,7 @@ from app.connectors.interface import (
     SystemReader,
     open_reader,
 )
-from app.core.settings import Settings
+from app.core.settings import CurrentSettings, Settings
 from app.knowledge.interface import KnowledgeError, KnowledgeService, Reader, SearchHit
 
 # The systems are fixed in the code and the configuration; the model cannot choose them.
@@ -511,6 +512,8 @@ class PydanticModelClient:
 
     `spent_today` reads the model costs of the day; it is needed for the daily limit, which applies
     in bedrock mode. `assignees` are the names the triage agent may propose for an assignment.
+    `current` and `current_assignees` give the values an admin changed while the API runs
+    (decision 0046): the daily limit, the ticket system and the names; they replace the fixed ones.
     """
 
     def __init__(
@@ -523,6 +526,8 @@ class PydanticModelClient:
         *,
         spent_today: SpentToday | None = None,
         assignees: Sequence[str] = (),
+        current: CurrentSettings | None = None,
+        current_assignees: CurrentAssignees | None = None,
     ) -> None:
         check_model_settings(settings)
         if settings.agent_daily_cost_limit_usd is not None and spent_today is None:
@@ -535,6 +540,17 @@ class PydanticModelClient:
         self._embedder = embedder
         self._spent_today = spent_today
         self._assignees = tuple(assignees)
+        self._current = current
+        self._current_assignees = current_assignees
+
+    async def _now(self) -> Settings:
+        """The start values with those an admin changed; read at every use."""
+        return self._settings if self._current is None else await self._current()
+
+    async def _assignee_names(self) -> tuple[str, ...]:
+        if self._current_assignees is None:
+            return self._assignees
+        return tuple(await self._current_assignees())
 
     def _search(
         self, access: AgentAccess, record: RecordStep
@@ -552,8 +568,10 @@ class PydanticModelClient:
 
     async def _check_daily_limit(self) -> None:
         """Only real models cost money: the limit applies in bedrock mode."""
-        limit = self._settings.agent_daily_cost_limit_usd
-        if limit is None or self._settings.agent_model_mode != "bedrock":
+        if self._settings.agent_model_mode != "bedrock":
+            return
+        limit = (await self._now()).agent_daily_cost_limit_usd
+        if limit is None:
             return
         if self._spent_today is None:
             raise _DailyLimitReachedError
@@ -592,14 +610,15 @@ class PydanticModelClient:
             tool_calls_limit=self._settings.agent_tool_call_limit,
         )
         recording = _RecordingModel(model, record, self._check_daily_limit)
-        agent = build_agent(recording, self._settings, task, self._assignees)
+        agent = build_agent(recording, self._settings, task, await self._assignee_names())
+        ticket_system = (await self._now()).ticket_system
         earlier, prompt = message_history(history, request)
         async with self._open_reader(self._settings) as reader:
             deps = _Deps(
                 reader,
                 record,
                 self._search(access, record),
-                ticket_system=self._settings.ticket_system,
+                ticket_system=ticket_system,
             )
             try:
                 # Earlier messages as text only: a run is never resumed.

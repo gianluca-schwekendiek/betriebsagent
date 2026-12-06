@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal, Self
+from typing import Any, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -379,3 +379,55 @@ class BenchmarkResultResponse(BaseModel):
 
 class BenchmarkRunDetailResponse(BenchmarkRunResponse):
     results: list[BenchmarkResultResponse]
+
+
+# ----- operating settings (decisions 0034, 0046) -------------------------------------------
+
+# Long enough for a list of people to assign to; the checks of the value come after.
+_MAX_CONFIG_VALUE: Final = 2_000
+
+
+class ConfigEntryResponse(BaseModel):
+    """One value as text, as in `.env`. `start_value` is None where there is none to go back to."""
+
+    key: str
+    value: str
+    start_value: str | None
+    changed: bool
+    changed_at: datetime | None
+    changed_by_name: str | None
+
+
+class ConfigInfoResponse(BaseModel):
+    """Only shown: changing them needs a restart and the checks at the start."""
+
+    model_mode: str
+    region: str
+    models: dict[str, str]
+
+
+class ConfigResponse(BaseModel):
+    entries: list[ConfigEntryResponse]
+    info: ConfigInfoResponse
+    # Pending and approved, not yet executed approvals per ticket system (decision 0030).
+    open_approvals: dict[str, int]
+
+
+class ConfigChangeRequest(_Strict):
+    value: str = Field(max_length=_MAX_CONFIG_VALUE)
+    # The value the page showed; another one means someone changed it meanwhile.
+    expected: str = Field(max_length=_MAX_CONFIG_VALUE)
+
+
+class ConfigResetRequest(_Strict):
+    expected: str = Field(max_length=_MAX_CONFIG_VALUE)
+
+
+class ConfigChangeResponse(BaseModel):
+    id: uuid.UUID
+    key: str
+    action: str
+    old_value: str
+    new_value: str
+    changed_at: datetime
+    changed_by_name: str | None

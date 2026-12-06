@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from pydantic_ai.messages import (
@@ -377,3 +377,56 @@ def test_triage_has_its_own_model_setting() -> None:
 def test_an_empty_limit_from_compose_means_no_limit() -> None:
     assert Settings(agent_daily_cost_limit_usd="").agent_daily_cost_limit_usd is None  # type: ignore[arg-type]
     assert Settings(agent_daily_cost_limit_usd="2.50").agent_daily_cost_limit_usd == Decimal("2.50")  # type: ignore[arg-type]
+
+
+# ----- values an admin changes while the API runs (decision 0046) ------------------------
+
+
+async def test_changed_values_apply_to_the_next_run_without_a_new_client() -> None:
+    """The limit and the names come from `current` at every run, not from the start values."""
+    seen: list[str] = []
+    calls: list[int] = []
+
+    def answer(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        seen.append(info.instructions or "")
+        calls.append(1)
+        return ModelResponse(parts=[TextPart("Gern.")])
+
+    start = Settings(app_env="test", **_bedrock())
+
+    class Now:
+        settings: ClassVar[Settings] = start
+        names: ClassVar[list[str]] = ["Anna"]
+
+    async def current() -> Settings:
+        return Now.settings
+
+    async def names() -> list[str]:
+        return Now.names
+
+    async def spent() -> DayCosts:
+        return _costs("0.60")
+
+    triage = Triage()
+    client = PydanticModelClient(
+        start,
+        lambda _settings, _task: FunctionModel(answer, model_name="test-model"),
+        triage._open,
+        spent_today=spent,
+        current=current,
+        current_assignees=names,
+    )
+    first = await client.run("triage", "Hallo", triage._record, AgentAccess())
+    assert first.outcome == "answer"
+    assert "Zuweisen nur an: Anna." in seen[-1]
+
+    Now.names = ["Anna", "Ben"]
+    second = await client.run("triage", "Hallo", triage._record, AgentAccess())
+    assert second.outcome == "answer"
+    assert "Zuweisen nur an: Anna, Ben." in seen[-1]
+
+    # Below what was spent today: the next run stops before the model call.
+    Now.settings = start.model_copy(update={"agent_daily_cost_limit_usd": Decimal("0.50")})
+    third = await client.run("triage", "Hallo", triage._record, AgentAccess())
+    assert (third.outcome, third.code) == ("needs_human", "daily_limit_reached")
+    assert calls == [1, 1]

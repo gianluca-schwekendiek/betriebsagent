@@ -93,6 +93,8 @@ class DayCosts:
 
 
 SpentToday = Callable[[], Awaitable[DayCosts]]
+# The names an assignment may use, as configured now (decision 0046).
+CurrentAssignees = Callable[[], Awaitable[Sequence[str]]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

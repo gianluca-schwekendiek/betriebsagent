@@ -43,7 +43,7 @@ async def _approved(
         run_no=1,
         area="support",
         action=action,
-        system=approvals.policy.ticket_system,
+        system=(await approvals.current_policy()).ticket_system,
         args=args,
         reason="unchecked model text",
         requested_by=uuid.uuid4(),
