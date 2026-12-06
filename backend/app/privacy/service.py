@@ -22,15 +22,31 @@ from app.approvals.interface import ApprovalService
 from app.audit.interface import AuditService
 from app.auth.interface import AuthService
 from app.channels.interface import ConversationRecords
-from app.config.interface import RETENTION_KEY, ConfigService
+from app.config.interface import (
+    ARTICLE_RETENTION_KEY,
+    RETENTION_KEY,
+    SETTINGS_RETENTION_KEY,
+    ConfigService,
+)
 from app.core.db import Database
-from app.knowledge.interface import article_changes_by
+from app.knowledge.interface import article_changes_by, delete_expired_articles
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
 from app.workflows.interface import CaseDeletionBlockedError, CaseRecords
 
 log = logging.getLogger("app.privacy")
 
 CASES: Final = "cases"
+# Decision 0049: articles with their versions, and the history of the settings.
+ARTICLES: Final = "articles"
+SETTINGS_HISTORY: Final = "settings_history"
+RetentionType = Literal["cases", "articles", "settings_history"]
+RETENTION_TYPES: Final[tuple[RetentionType, ...]] = (CASES, ARTICLES, SETTINGS_HISTORY)
+# Where a change of each period goes in the history of the settings (decisions 0046, 0049).
+_HISTORY_KEY: Final[dict[RetentionType, str]] = {
+    CASES: RETENTION_KEY,
+    ARTICLES: ARTICLE_RETENTION_KEY,
+    SETTINGS_HISTORY: SETTINGS_RETENTION_KEY,
+}
 JobStatus = Literal["open", "deleting_account", "done"]
 
 # Codes of an open job: why it has to wait.
@@ -109,27 +125,35 @@ class PrivacyService:
 
     # ----- retention rules ------------------------------------------------------------
 
-    async def get_retention_days(self) -> int | None:
+    async def get_retention_days(self, data_type: RetentionType = CASES) -> int | None:
         async with self._db.transaction() as s:
-            return (await s.get_one(RetentionRule, CASES)).days
+            return (await s.get_one(RetentionRule, data_type)).days
 
     async def set_retention_days(
-        self, days: int | None, *, changed_by: uuid.UUID | None = None
+        self,
+        days: int | None,
+        *,
+        data_type: RetentionType = CASES,
+        changed_by: uuid.UUID | None = None,
     ) -> None:
-        """None turns off the automatic deletion of closed cases.
+        """None turns off the automatic deletion of this type of data; without a type, of
+        closed cases (decision 0049 added articles and the history of the settings).
 
         A change goes into the history of the settings (decision 0046): `changed_by` is the admin
         on the settings page, None the command line.
         """
         async with self._db.transaction() as s:
-            rule = await s.get_one(RetentionRule, CASES, with_for_update=True)
+            rule = await s.get_one(RetentionRule, data_type, with_for_update=True)
             old = rule.days
             rule.days = days
         if old == days:
             return
         try:
             await self._config.record(
-                RETENTION_KEY, _days_text(old), _days_text(days), changed_by=changed_by
+                _HISTORY_KEY[data_type],
+                _days_text(old),
+                _days_text(days),
+                changed_by=changed_by,
             )
         except SQLAlchemyError:
             # The period is set already; only its entry in the history is missing.
@@ -311,12 +335,36 @@ class PrivacyService:
         else:
             await self._update_job(job_id, "open", BLOCKED_BY_EXECUTION)
 
-    async def _count(self, run_date: date, *, cases: int = 0, sessions: int = 0) -> None:
+    async def _count(
+        self,
+        run_date: date,
+        *,
+        cases: int = 0,
+        sessions: int = 0,
+        article_versions: int = 0,
+        setting_changes: int = 0,
+    ) -> None:
         """Count immediately, so an interrupted run loses at most the last deletion."""
         async with self._db.transaction() as s:
             run = await s.get_one(RetentionRun, run_date, with_for_update=True)
             run.deleted_cases += cases
             run.deleted_sessions += sessions
+            run.deleted_article_versions += article_versions
+            run.deleted_setting_changes += setting_changes
+
+    async def _delete_expired_history(self, run_date: date) -> None:
+        """Articles and the history of the settings, each by its own period (decision 0049).
+
+        One statement each, inside a function of the schema owner; a changed period applies
+        from the next run."""
+        articles = await self.get_retention_days(ARTICLES)
+        if articles is not None:
+            deleted = await delete_expired_articles(self._db, articles)
+            await self._count(run_date, article_versions=deleted)
+        settings = await self.get_retention_days(SETTINGS_HISTORY)
+        if settings is not None:
+            deleted = await self._config.delete_expired_changes(settings)
+            await self._count(run_date, setting_changes=deleted)
 
     async def run_retention_if_due(self, delete_case: DeleteCase) -> bool:
         """Once per day (UTC). A missed or interrupted run is made up for.
@@ -346,6 +394,7 @@ class PrivacyService:
                     await self._count(run_date, cases=1)
             # Conversations follow the same period, counted from their last message.
             await self._conversations.delete_inactive(timedelta(days=days))
+        await self._delete_expired_history(run_date)
         async with self._db.transaction() as s:
             now: datetime = (await s.execute(select(func.clock_timestamp()))).scalar_one()
             run = await s.get_one(RetentionRun, run_date, with_for_update=True)

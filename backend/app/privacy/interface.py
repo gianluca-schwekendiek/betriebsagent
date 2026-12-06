@@ -5,22 +5,32 @@ It uses the interfaces of other modules; no business module may import it. Only 
 
 from app.privacy.service import (
     ACCOUNT_NOT_ACTIVE,
+    ARTICLES,
     BLOCKED_BY_EXECUTION,
+    CASES,
+    RETENTION_TYPES,
+    SETTINGS_HISTORY,
     AccountNotAvailableError,
     DeleteCase,
     JobInfo,
     JobStatus,
     PrivacyRuntime,
     PrivacyService,
+    RetentionType,
 )
 
 __all__ = [
     "ACCOUNT_NOT_ACTIVE",
+    "ARTICLES",
     "BLOCKED_BY_EXECUTION",
+    "CASES",
+    "RETENTION_TYPES",
+    "SETTINGS_HISTORY",
     "AccountNotAvailableError",
     "DeleteCase",
     "JobInfo",
     "JobStatus",
     "PrivacyRuntime",
     "PrivacyService",
+    "RetentionType",
 ]

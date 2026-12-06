@@ -7,7 +7,7 @@ import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.config.keys import normalize, start_text, typed
@@ -124,6 +124,13 @@ class ConfigService:
         """A change of a value another module keeps, such as the retention period."""
         async with self._db.transaction() as s:
             s.add(_new_change(key, "set", old, new, changed_by))
+
+    async def delete_expired_changes(self, days: int) -> int:
+        """Entries older than `days` (decision 0049). The runtime role may not delete them
+        itself: a function of the schema owner does it. Returns the number of deleted entries."""
+        async with self._db.transaction() as s:
+            statement = text("SELECT config.delete_expired_changes(:days)")
+            return int((await s.execute(statement, {"days": days})).scalar_one())
 
     async def history(self, limit: int = 50) -> list[Change]:
         """The latest changes first."""
