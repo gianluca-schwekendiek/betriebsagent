@@ -9,6 +9,7 @@ from app.benchmark.runs import (
     BenchmarkRunner,
     BenchmarkStore,
     CaseResult,
+    Pace,
     RunDetail,
     RunInfo,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "BenchmarkStore",
     "CaseResult",
     "ModelReport",
+    "Pace",
     "Question",
     "RunDetail",
     "RunInfo",

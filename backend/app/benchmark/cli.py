@@ -15,6 +15,7 @@ Test sets (decision 0041): `python -m app.benchmark.cli run --set wissen --model
 Models other than "scripted" must be listed in BENCHMARK_MODELS, call Bedrock and cost money:
 without --yes the command only prints an estimate and calls no model. They need --max-usd (limit
 of the run), --eur-per-usd (rate stored with the run) and, for wissen and telefon, --judge.
+--max-tokens-per-minute keeps each tested model below its token quota per minute on Bedrock.
 
 Exit codes of run: 0 all runs completed, 1 a run stopped at its limit or failed, 2 invalid
 arguments or settings, 3 only the estimate was printed.
@@ -42,7 +43,7 @@ from app.agent.interface import (
 )
 from app.approvals.interface import ApprovalService
 from app.benchmark.embeddings import BenchmarkEmbedder, ModelReport, load_questions, run
-from app.benchmark.runs import SCRIPTED, BenchmarkRunner, BenchmarkStore, RunInfo
+from app.benchmark.runs import SCRIPTED, BenchmarkRunner, BenchmarkStore, Pace, RunInfo
 from app.benchmark.sets import TEST_SETS, TestSet, load
 from app.core.db import Database, database_url
 from app.core.settings import Settings, get_settings
@@ -120,6 +121,20 @@ class _Plan:
     judge: str | None
     max_usd: Decimal | None
     eur_per_usd: Decimal | None
+    max_tokens_per_minute: int | None = None
+
+
+def _whole_number(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        number = int(value)
+    except ValueError:
+        number = 0
+    if number <= 0:
+        msg = f"not a positive whole number: {value}"
+        raise ValueError(msg)
+    return number
 
 
 def _decimal(value: str | None) -> Decimal | None:
@@ -153,6 +168,7 @@ def _plan(args: argparse.Namespace, settings: Settings) -> _Plan:
         judge=judge,
         max_usd=_decimal(args.max_usd),
         eur_per_usd=_decimal(args.eur_per_usd),
+        max_tokens_per_minute=_whole_number(args.max_tokens_per_minute),
     )
     if not models:
         msg = "no model given"
@@ -192,6 +208,10 @@ def _estimate(plan: _Plan, settings: Settings) -> tuple[list[str], bool]:
                 f"estimate {test_set} x {model}: {cases} cases, about {cost} USD"
                 + (f" + judge {judge_cost} USD" if judge_cost is not None else "")
             )
+    if plan.max_tokens_per_minute is not None:
+        lines.append(
+            f"paced: at most {plan.max_tokens_per_minute} tokens per minute of each tested model"
+        )
     return lines, paid
 
 
@@ -246,6 +266,10 @@ async def _run_sets(plan: _Plan, settings: Settings) -> int:
             embedder=embedder,
             assignees=list((await ApprovalService(db, settings).current_policy()).assignees),
         )
+        # One pace per model: its quota counts over all test sets of this command.
+        limit = plan.max_tokens_per_minute
+        first_case = sum(_CASE_TOKENS[plan.sets[0]])
+        paces = {m: Pace(limit, first_case) for m in plan.models} if limit is not None else {}
         complete = True
         for test_set in plan.sets:
             for model in plan.models:
@@ -255,6 +279,7 @@ async def _run_sets(plan: _Plan, settings: Settings) -> int:
                     judge_model=plan.judge,
                     max_usd=plan.max_usd,
                     eur_per_usd=plan.eur_per_usd,
+                    pace=paces.get(model),
                 )
                 _print_run(info)
                 complete = complete and info.status == "completed"
@@ -293,6 +318,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     runs.add_argument("--judge", help="model that compares answers in words with the reference")
     runs.add_argument("--max-usd", help="cost limit of each run in USD")
     runs.add_argument("--eur-per-usd", help="exchange rate stored with the run")
+    runs.add_argument(
+        "--max-tokens-per-minute",
+        help="token quota per minute of a tested model on Bedrock; the run waits between cases",
+    )
     runs.add_argument("--yes", action="store_true", help="call the models (costs money)")
     args = parser.parse_args(argv)
     if args.command == "run":
