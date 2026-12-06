@@ -22,14 +22,14 @@ Stand: 02.12.2026. „Du“ meint den Projektinhaber. Quelle ist die Slack-Doku;
 ```json
 {
   "_metadata": { "major_version": 1, "minor_version": 1 },
-  "display_information": { "name": "Business-Agent (Test)" },
+  "display_information": { "name": "Betriebs-Agent (Test)" },
   "features": {
     "app_home": {
       "home_tab_enabled": false,
       "messages_tab_enabled": true,
       "messages_tab_read_only_enabled": false
     },
-    "bot_user": { "display_name": "Business-Agent", "always_online": false }
+    "bot_user": { "display_name": "Betriebs-Agent", "always_online": false }
   },
   "oauth_config": { "scopes": { "bot": ["chat:write", "im:history"] } },
   "settings": {

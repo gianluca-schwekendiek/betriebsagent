@@ -1,4 +1,4 @@
-# Business-Agent: Umsetzungsplan Prototyp
+# Betriebs-Agent: Umsetzungsplan Prototyp
 
 Stand: 25.11.2026, für Meilenstein 3 angepasst am 30.11.2026 (Entscheidungen 0021 bis 0027), für Meilenstein 4 am 02.12.2026 (Entscheidungen 0028 und 0029), für Meilenstein 6 am 03.12.2026 (Entscheidungen 0036 und 0037) · Repo-Fassung des freigegebenen Umsetzungsplans (Dokument-Revision 26). Die Diagramme sind für das Repo als Mermaid nachgezeichnet; bei Abweichungen gilt der Text. „Du“ meint den Projektinhaber.
 

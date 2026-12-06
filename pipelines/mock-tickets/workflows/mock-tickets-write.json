@@ -46,7 +46,7 @@
         "method": "POST", "url": "=http://mocks:8100/tickets/{{ $json.body.params.id }}/comments",
         "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
         "sendBody": true, "contentType": "json", "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ author: 'business-agent', body: $json.body.params.text }) }}",
+        "jsonBody": "={{ JSON.stringify({ author: 'betriebs-agent', body: $json.body.params.text }) }}",
         "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 10000 }
       },
       "credentials": { "httpHeaderAuth": { "id": "MockToken0000001", "name": "mock-token" } }
