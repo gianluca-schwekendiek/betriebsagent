@@ -24,6 +24,12 @@ Jira Cloud, nur der Bereich „Softtesting“ (Key `SCRUM`, in der API `project`
 
 ## Einrichten
 
+Zwei Wege; nie beide zugleich, sonst gibt es die Webhook-Pfade doppelt:
+
+- **Auf der Seite Pipelines** (Entscheidung 0053): Als Admin „System anschließen“, Vorlage „Jira Cloud“, Adresse `https://<site>.atlassian.net`, E-Mail und API-Token (Schritt 3 unten). Die App reicht die Zugangsdaten einmal an n8n weiter und speichert sie nicht. „Trennen“ nimmt die Pipelines offline und löscht die Zugangsdaten in n8n.
+- **Über `.env`**, wie bisher:
+
+
 1. In `.env` die Zeile `JIRA_SITE_URL=https://<site>.atlassian.net` eintragen, ohne Schrägstrich am Ende.
 2. `docker compose up -d --wait --build` ausführen. Das legt das leere Credential `jira` an und importiert die Pipelines.
 3. Bei Atlassian einen API-Token **ohne Scopes** erstellen (höchstens 365 Tage gültig), am besten für ein eigenes Konto ohne Organisations-Admin-Rolle. Laut Atlassian lassen sich Bereichsberechtigungen in Jira Free nicht anpassen. Deshalb darf die ganze Site nur Testdaten enthalten. Tokens mit Scopes brauchen eine andere Basis-URL und funktionieren hier nicht.

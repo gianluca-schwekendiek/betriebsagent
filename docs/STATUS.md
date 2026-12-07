@@ -760,6 +760,19 @@ Umgesetzt auf dem Branch `injection-hardening`. Stufe A am 07.12.2026 per Dialog
 
 **PR #33** (nur STATUS) gemergt als `936208a` nach grünem Push-Lauf 47750988715; der Lauf auf `main` (47753182401) war grün. Kein Deploy nötig.
 
+## Nachweis Systeme anschließen (Entscheidung 0053, PR 1: Grundgerüst und Jira)
+
+Umgesetzt auf dem Branch `pipelines-connect`, in der Nacht vom 07. auf den 08.12.2026 mit deiner Freigabe (Plan per Dialog: Formular in der App, Hilfsdienst `n8n-connect` statt n8n-API, Jira zuerst, nur Admins).
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `pytest` für `test_connector_catalog.py`, `test_connections.py`, `test_privacy.py`, `test_migrations.py`, `test_database_roles.py`; ruff, `lint-imports`, mypy | 81 passed, sonst ohne Befund. Die Vorlage bekommt eigene IDs, die Adresse und die eigenen Zugangsdaten; die Repo-IDs verschwinden. Anschließen wartet, bis die Pipeline antwortet, und testet; Fehler stehen mit Code (`n8n_cli_failed`, `not_registered`, `test_failed`). Zugangsdaten stehen in keiner Tabelle. Jira aus `.env` und falsche Adressen werden abgelehnt, bevor etwas gesendet wird. Nur Admins mit CSRF-Token schließen an, die Leitung sieht. Der Verlauf ist für `app` nur anfügbar |
+| Web | `npx vitest run`, Lint, Typprüfung | 144 passed, ohne Befund. Das Formular schickt die Werte einmal und vergisst den Token danach; die Leitung sieht weder Formular noch „Trennen“; Trennen fragt nach |
+| Hilfsdienst mit echtem n8n, lokal | Wegwerf-Skript im E2E-Container: Jira-Vorlage mit anderen Webhook-Pfaden importieren, veröffentlichen, abschalten | Import und Veröffentlichung 200; die Lese- und Schreib-Pipeline lehnen eine leere Anfrage mit `invalid_request` ab; nach dem Abschalten 404; die Zugangsdaten sind geleert. Das Log von `n8n-connect` nennt nur IDs |
+| E2E | `pytest backend/tests/e2e/test_connect_e2e.py` | Lokal 1 passed, 1 skipped: Hier ist Jira über `JIRA_SITE_URL` angebunden, der Test weicht dann aus. In der CI läuft er vollständig |
+
+Ungeprüft: ein Anschluss an ein echtes Jira.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
