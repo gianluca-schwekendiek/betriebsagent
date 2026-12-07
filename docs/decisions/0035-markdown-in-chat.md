@@ -21,3 +21,5 @@ Datum: 02.12.2026 · Status: angenommen · nach Meilenstein 5 · ergänzt 0031
 - Slack zeigt Antworten weiter als reinen Text (Entscheidung 0033); Sternchen bleiben dort sichtbar.
 - Die Antwort auf der Vorgangsseite (Testformular) bleibt reiner Text.
 - Der Prompt sagt der KI nicht, wann sie einen Codeblock nutzen soll. Das wäre eine eigene Änderung.
+
+**Nachtrag (07.12.2026, dein Wunsch zu den Chatseiten, PR B `chat-pages`):** Jede Nachricht im Web-Chat lässt sich jetzt kopieren, auch die eigene und die festen Texte. Das Icon unter der Nachricht kopiert ihren Text genau so, wie er gespeichert ist: bei Antworten der KI also die Markdown-Quelle, unsichtbare Zeichen eingeschlossen. Kopieren von Codeblöcken bleibt wie oben. Die frühere Variante „Kopier-Button an jeder Antwort“ ist damit auf deinen Wunsch umgesetzt.

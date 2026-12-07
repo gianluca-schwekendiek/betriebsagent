@@ -822,6 +822,14 @@ Stufe A vom 07.12.2026 mit fünf PRs (A Modellwahl, B Chat- und Vorgangsseiten, 
 
 Auf dem Server wählbar wären nach dem Deploy Claude Haiku 4.5 und gpt-oss-120b (`BEDROCK_ALLOWED_MODELS`, am 07.12.2026 lesend geprüft).
 
+## Nachweis Chat- und Vorgangsseiten (Entscheidung 0051, Nachtrag 0035, PR B `chat-pages`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web | `npm run lint`, `npm run typecheck`, `npx vitest run` im Dev-Container | ohne Befund; 150 passed. Neu geprüft: Liste ein- und ausklappen und im Browser merken, „+ Chat“ bleibt eingeklappt erreichbar; Enter sendet, Shift+Enter macht eine neue Zeile; die Box startet mit dem Modell des Chats, sendet die Wahl und „Standard“ als `null`; ohne Auswahl kein Modellfeld; jede Antwort nennt ihr Modell; Kopieren liefert den Text genau, mit unsichtbaren Zeichen; Vorgänge zeigt die Liste neben der Testanfrage, sendet das gewählte Modell und markiert den geöffneten Vorgang. Bestehende Tests: nur die Testdaten um das Feld `model` ergänzt, keine Prüfung geändert |
+
+Ungeprüft: das Aussehen im Browser (Höhe, Einklappen, Scrollen unter dem Mauszeiger, Breite 1/5 zu 4/5). Beobachtung, nicht behoben: Auf den Seiten Benchmark, Pipelines, Wissen und Einstellungen steht ein Info-Symbol (`<details>`) in einem Absatz; React warnt in den Tests davor.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:

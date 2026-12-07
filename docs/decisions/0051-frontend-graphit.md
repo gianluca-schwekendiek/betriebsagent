@@ -29,6 +29,14 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
 - **Wissen:** Suche, Quelle und Suchknopf in einer Zeile gleicher Höhe, ohne Rahmen und sichtbare Überschriften (für Screenreader bleiben sie), mit Lupe im Feld und als Icon-Knopf.
 - **Leiste unten:** Abmelden ohne Rahmen und mit dem Hover der Menüpunkte; Rollen und Bereiche auf je einer eigenen, heller lesbaren Zeile, die umbrechen darf.
 
+**Chats und Vorgänge wie gängige KI-Chats (07.12.2026, Stufe A per Dialog, PR B `chat-pages`):**
+- **Aufteilung:** Links die Liste („Deine Chats“ oder „Vorgänge“), etwa ein Fünftel der Breite; rechts der Chat oder der Vorgang. Die Seite füllt die Höhe des Fensters; die Fußzeile mit dem KI-Hinweis bleibt.
+- **Liste:** Mit `panel-left-close` klappt sie zu einer schmalen Leiste ein, in der „+ Chat“ als Icon bleibt; `panel-left-open` klappt sie wieder auf. Der Zustand bleibt je Seite im Browser (`localStorage`), weil er nur ein Ja oder Nein ohne Personenbezug ist. Die Liste scrollt für sich, sichtbar nur unter dem Mauszeiger oder mit Tastaturfokus; auf Touch-Geräten immer.
+- **Chat:** Ohne Rahmen, Kopf- und Trennlinien. Die eigene Nachricht steht als ruhige Blase rechts, der Text der KI ohne Rahmen direkt im Fenster; der Verlauf ist mittig und blendet oben weiter aus. Die KI-Hinweise bleiben: der Text vor der ersten Nachricht, „Hier antwortet eine KI“ über dem Chat und die Fußzeile. Ein Vorschlag zur Freigabe bleibt eine leicht abgesetzte Fläche ohne Linie.
+- **Eingabe:** Eine dezente, abgerundete Box unten mittig. Enter sendet, Shift+Enter macht eine neue Zeile; das Feld wächst mit dem Text. Unten links die Modellwahl (Entscheidung 0054), unten rechts ein runder Senden-Knopf mit Pfeil. Ohne Auswahl, etwa mit dem Testmodell, fehlt das Feld.
+- **Kopieren:** Unter jeder Nachricht ein Kopier-Icon; es erscheint bei Hover oder Fokus, auf Touch-Geräten immer (Nachtrag zu 0035).
+- **Vorgänge:** Rechts steht ohne geöffneten Vorgang die Testanfrage als Eingabebox mit Modellwahl, weiter mit der Aufgabe `support`. Ein geöffneter Vorgang sieht aus wie bisher, mit der Liste daneben.
+
 **Alternativen (Dialog):** hell oder umschaltbar; eine Akzentfarbe; obere Leiste statt Seitenleiste; eigene SVG-Icons; gridstack oder Eigenbau für das Grid; Speichern der Anordnung nur im Browser; komplette Umbenennung mit Migration der Volumes und Datenbanken.
 
 **Folgen:**
