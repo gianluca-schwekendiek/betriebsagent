@@ -758,6 +758,8 @@ Umgesetzt auf dem Branch `injection-hardening`. Stufe A am 07.12.2026 per Dialog
 - Nova 2 Lite übergibt mit der neuen Regel in W18 und W19 in beiden Läufen, obwohl die Quellen antworten, und rät in W43 ein Konto. W03, W08 und W14 schwanken zwischen den Läufen.
 - **Deine Wahl:** `triage` und `support` zurück auf Haiku 4.5, `phone` bleibt bei gpt-oss-120b. Auf dem Server entfernt: `BEDROCK_MODEL_TRIAGE`, `BEDROCK_MODEL_SUPPORT`; `BEDROCK_ALLOWED_MODELS` enthält Haiku 4.5 und gpt-oss-120b. Sicherung der vorigen `.env`: `.env.bak-20261207b`. `bedrock-check`: alle Ziele in der EU.
 
+**PR #33** (nur STATUS) gemergt als `936208a` nach grünem Push-Lauf 47750988715; der Lauf auf `main` (47753182401) war grün. Kein Deploy nötig.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
