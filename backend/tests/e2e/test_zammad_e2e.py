@@ -80,6 +80,9 @@ def test_an_admin_connects_zammad_the_pipelines_work_and_disconnecting_ends_them
             None,
             MOCK_SITE,
         )
+        # Connecting waits for the read pipeline only. n8n may start the write pipeline a moment
+        # later; the connector waits for it before every write as well (decision 0021).
+        _wait_for(webhooks, "zammad/write", 400)
         for case in sorted(TESTDATA.glob("*.json")):
             data = json.loads(case.read_text(encoding="utf-8"))
             response = webhooks.post(f"zammad/{data['pipeline']}", json=data["request"])
