@@ -80,6 +80,9 @@ services:
   n8n:
     logging: *logging
 
+  n8n-connect:
+    logging: *logging
+
   caddy:
     # Web UI and API public with a certificate from Let's Encrypt; port 80 for the redirect and
     # the ACME challenge. The n8n editor stays on 127.0.0.1, reached through an SSH tunnel.

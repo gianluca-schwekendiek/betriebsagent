@@ -29,7 +29,7 @@ const HELP: Record<string, string> = {
   retention_days_settings_history: 'Einträge im Verlauf unten, älter als die Frist, gehen. Leer: aus.',
 }
 
-const TICKET_SYSTEMS = ['mock-tickets', 'jira']
+const TICKET_SYSTEMS = ['mock-tickets', 'jira', 'zammad']
 const TASK: Record<string, string> = {
   support: 'Testanfragen',
   triage: 'Ticket-Triage',
@@ -98,6 +98,9 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
               freigegebene werden nicht ausgeführt.
             </p>
             {value === 'jira' && <p>Für Jira braucht n8n die Zugangsdaten; sonst scheitert jede Ausführung.</p>}
+            {value === 'zammad' && (
+              <p>Zammad muss auf der Seite Pipelines angeschlossen sein; sonst scheitert jede Ausführung.</p>
+            )}
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
               Wechsel bestätigen

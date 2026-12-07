@@ -363,6 +363,26 @@ export interface PipelineStatus {
   failures_since: string | null
 }
 
+/** A system an admin may connect on the page Pipelines (decision 0053). */
+export interface ConnectionTemplate {
+  system: string
+  label: string
+  site_label: string
+  site_hint: string
+  fields: { name: string; label: string; secret: boolean }[]
+  /** Why it is not offered now; null if it is. */
+  unavailable: string | null
+  may_connect: boolean
+}
+
+export interface Connection {
+  system: string
+  site: string
+  status: 'connected' | 'failed' | 'disconnected'
+  code: string | null
+  changed_at: string
+}
+
 /** Benchmark (decision 0041): runs of the test sets, started on the command line. */
 export type TestSet = 'wissen' | 'werkzeuge' | 'rechnungen' | 'telefon'
 
@@ -618,6 +638,13 @@ export const api = {
   dashboardHistory: (days: number) => request<DayHistory[]>(`/api/dashboard/history?days=${days}`),
   knowledgeStatus: () => request<SourceStatus[]>('/api/knowledge/status'),
   pipelines: () => request<PipelineStatus[]>('/api/pipelines'),
+  connectionTemplates: () => request<ConnectionTemplate[]>('/api/pipelines/templates'),
+  connections: () => request<Connection[]>('/api/pipelines/connections'),
+  /** The values carry credentials: sent once, never kept by the page. */
+  connect: (system: string, site: string, values: Record<string, string>) =>
+    request<Connection>('/api/pipelines/connections', 'POST', { system, site, values }),
+  disconnect: (system: string) =>
+    request<Connection>(`/api/pipelines/connections/${encodeURIComponent(system)}`, 'DELETE'),
   benchmarkRuns: () => request<BenchmarkRun[]>('/api/benchmark/runs'),
   benchmarkRun: (id: string) => request<BenchmarkRunDetail>(`/api/benchmark/runs/${encodeURIComponent(id)}`),
   slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),

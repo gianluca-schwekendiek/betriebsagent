@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "get", "params": { "id": "999999" } },
+  "status": 404,
+  "response": { "error": "not_found" }
+}

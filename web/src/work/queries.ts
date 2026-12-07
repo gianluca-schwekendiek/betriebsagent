@@ -81,6 +81,14 @@ export function usePipelines() {
   return useWork(['pipelines'], api.pipelines)
 }
 
+export function useConnectionTemplates() {
+  return useWork(['connection-templates'], api.connectionTemplates)
+}
+
+export function useConnections() {
+  return useWork(['connections'], api.connections)
+}
+
 export function useBenchmarkRuns() {
   return useWork(['benchmark-runs'], api.benchmarkRuns)
 }

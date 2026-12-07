@@ -152,7 +152,7 @@ def test_rules_use_the_codes_of_the_auth_module() -> None:
             assert rule.area == AREA_SUPPORT
             assert rule.roles == {ROLE_EMPLOYEE, ROLE_MANAGEMENT}
             # Only one of them at a time: the one in TICKET_SYSTEM (test_ticket_actions.py).
-            assert rule.systems == {"mock-tickets", "jira"}
+            assert rule.systems == {"mock-tickets", "jira", "zammad"}
         else:
             # Incoming invoices (milestone 6): one fixed system each, decided by accounting.
             assert rule.area == AREA_FINANCE

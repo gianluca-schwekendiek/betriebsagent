@@ -188,6 +188,17 @@ class _N8nClient:
 
 
 class N8nReader(_N8nClient):
+    async def is_registered(self, system: SourceSystem) -> bool:
+        """Whether the read pipeline of a system answers (decision 0053). An empty request is
+        refused as invalid before any system is called; not recorded in the pipeline status."""
+        target = f"{system}/read probe"
+        try:
+            reply = await self._send(f"/webhook/{system}/read", {}, "read", target)
+        except ConnectorError, httpx2.RequestError:
+            return False
+        code = _error_code(reply.content)
+        return reply.status_code == HTTPStatus.BAD_REQUEST and code == "invalid_request"
+
     async def get_contact(self, system: SourceSystem, external_id: str) -> Contact:
         return await self._get(Contact, system, external_id)
 

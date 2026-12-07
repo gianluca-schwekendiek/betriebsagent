@@ -47,6 +47,8 @@ SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
     "mocks_db_password": (_token, APP_UID, APP_UID),
     # The mock service checks it; n8n-import stores it as a credential (step 3).
     "mocks_api_token": (_token, APP_UID, N8N_UID),
+    # The API sends it to n8n-connect, which checks it (decision 0053).
+    "n8n_connect_token": (_token, APP_UID, N8N_UID),
     # Key of the HMAC under which callers' numbers are stored (decision 0038); never the number.
     "phone_number_hmac_key": (_aes_key, APP_UID, APP_UID),
 }

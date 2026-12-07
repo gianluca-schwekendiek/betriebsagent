@@ -34,7 +34,7 @@ from app.core.settings import Settings
 from app.dashboard.interface import DashboardService
 from app.knowledge.interface import article_changes_by, delete_expired_articles
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
-from app.workflows.interface import CaseDeletionBlockedError, CaseRecords
+from app.workflows.interface import CaseDeletionBlockedError, CaseRecords, ConnectionRecords
 
 log = logging.getLogger("app.privacy")
 
@@ -111,6 +111,7 @@ class PrivacyService:
         self._conversations = ConversationRecords(db)
         self._config = ConfigService(db)
         self._dashboard = DashboardService(db)
+        self._connections = ConnectionRecords(db)
         # Creating a case and deleting the account exclude each other. A lock in this process is
         # enough, because both only happen in the API.
         self._account_lock = asyncio.Lock()
@@ -210,6 +211,8 @@ class PrivacyService:
             # Kept after the erasure as well (decision 0047).
             "knowledge_article_changes": await article_changes_by(self._db, user_id),
             "start_page": await self._dashboard.export_person(user_id),
+            # Kept after the erasure, like settings changes (decision 0053).
+            "pipeline_connections": await self._connections.export_by_actor(user_id),
             "events": [_without_others(asdict(event), user_id) for event in events],
             "erasure_job": asdict(_job_info(job)) if job is not None else None,
         }

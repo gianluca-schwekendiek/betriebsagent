@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from mock_systems.config import MockSettings
 from mock_systems.main import create_app
-from mock_systems.seed import load_seed, reset_and_seed, seed_if_empty
+from mock_systems.seed import (
+    RESET_SCHEMAS,
+    load_seed,
+    reset_and_seed,
+    seed_if_empty,
+    seed_new_schemas,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -273,7 +279,7 @@ async def test_the_server_seeds_only_an_empty_database(http: httpx2.AsyncClient)
         assert not await seed_if_empty(engine, load_seed(SEED_DIR))
         assert (await http.get(f"/tickets/{created}")).status_code == 200
         async with engine.begin() as connection:
-            for schema in ("crm", "erp", "accounting", "tickets"):
+            for schema in RESET_SCHEMAS:
                 await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         assert await seed_if_empty(engine, load_seed(SEED_DIR))
     finally:
@@ -287,3 +293,87 @@ async def test_reset_refuses_other_databases() -> None:
     with pytest.raises(RuntimeError, match="refusing to reset"):
         await reset_and_seed(engine, [])
     await engine.dispose()
+
+
+async def test_a_system_added_later_is_seeded_on_the_server(http: httpx2.AsyncClient) -> None:
+    """Zammad came after the first start (decision 0053): the server seeds it, the rest stays."""
+    created = (await http.post("/tickets", json={"title": "Testticket"})).json()["ticket_no"]
+    engine = create_async_engine(SETTINGS.database_url())
+    try:
+        assert await seed_new_schemas(engine, load_seed(SEED_DIR)) == []
+        async with engine.begin() as connection:
+            await connection.execute(text('DROP SCHEMA "zammad" CASCADE'))
+        assert not await seed_if_empty(engine, load_seed(SEED_DIR))
+        assert await seed_new_schemas(engine, load_seed(SEED_DIR)) == ["zammad"]
+    finally:
+        await engine.dispose()
+    assert (await http.get(f"/tickets/{created}")).status_code == 200
+    zammad = {"Authorization": f"Token token={SETTINGS.read_secret('mocks_api_token')}"}
+    assert (await http.get("/zammad/api/v1/tickets/1", headers=zammad)).status_code == 200
+
+
+@pytest.fixture
+def zammad(http: httpx2.AsyncClient) -> httpx2.AsyncClient:
+    """Zammad's header instead of X-Mock-Token."""
+    token = http.headers.pop("X-Mock-Token")
+    http.headers["Authorization"] = f"Token token={token}"
+    return http
+
+
+async def test_zammad_requires_its_token_header(zammad: httpx2.AsyncClient) -> None:
+    path = "/zammad/api/v1/tickets/1"
+    assert (await zammad.get(path)).status_code == 200
+    token = zammad.headers["Authorization"].removeprefix("Token token=")
+    for header in ("Token token=wrong", f"Bearer {token}", token, ""):
+        assert (await zammad.get(path, headers={"Authorization": header})).status_code == 401
+    assert (
+        await zammad.get(path, headers={"X-Mock-Token": token, "Authorization": ""})
+    ).status_code == 401
+
+
+async def test_zammad_reads_a_ticket_with_its_articles(zammad: httpx2.AsyncClient) -> None:
+    ticket = (await zammad.get("/zammad/api/v1/tickets/1", params={"expand": "true"})).json()
+    assert (ticket["number"], ticket["state"], ticket["priority"], ticket["owner_id"]) == (
+        "31001",
+        "open",
+        "3 high",
+        3,
+    )
+    articles = (await zammad.get("/zammad/api/v1/ticket_articles/by_ticket/1")).json()
+    assert [(a["id"], a["internal"], a["sender"]) for a in articles] == [
+        (1, False, "Customer"),
+        (2, True, "Agent"),
+    ]
+    assert (await zammad.get("/zammad/api/v1/tickets/999")).status_code == 404
+    assert (await zammad.get("/zammad/api/v1/ticket_articles/by_ticket/999")).status_code == 404
+
+
+async def test_zammad_creates_notes_and_updates(zammad: httpx2.AsyncClient) -> None:
+    body = {"title": "Neu", "priority": "1 low", "article": {"body": "Text", "type": "note"}}
+    created = await zammad.post("/zammad/api/v1/tickets", json=body)
+    assert created.status_code == 201
+    ticket = created.json()
+    assert (ticket["id"], ticket["number"], ticket["state"], ticket["owner_id"]) == (
+        101,
+        "31101",
+        "new",
+        1,
+    )
+    note = {"ticket_id": 101, "body": "Intern", "type": "note", "internal": True}
+    article = await zammad.post("/zammad/api/v1/ticket_articles", json=note)
+    assert article.status_code == 201
+    assert (article.json()["ticket_id"], article.json()["sender"]) == (101, "Agent")
+    changed = await zammad.put(
+        "/zammad/api/v1/tickets/101", json={"state": "closed", "owner_id": 3}
+    )
+    assert (changed.json()["state"], changed.json()["owner_id"]) == ("closed", 3)
+    bodies = [
+        a["body"] for a in (await zammad.get("/zammad/api/v1/ticket_articles/by_ticket/101")).json()
+    ]
+    assert bodies == ["Text", "Intern"]
+    assert (await zammad.put("/zammad/api/v1/tickets/101", json={})).status_code == 422
+    assert (
+        await zammad.put("/zammad/api/v1/tickets/101", json={"state": "erledigt"})
+    ).status_code == 422
+    missing = {"ticket_id": 999, "body": "x"}
+    assert (await zammad.post("/zammad/api/v1/ticket_articles", json=missing)).status_code == 404

@@ -16,6 +16,8 @@ from mock_systems.models import (
     ErpPurchaseOrder,
     ErpPurchaseOrderLine,
     SupportTicket,
+    ZammadArticle,
+    ZammadTicket,
 )
 from mock_systems.seed import load_seed
 
@@ -37,6 +39,8 @@ def test_expected_row_counts(seed: Seed) -> None:
         "AccountingDocument": 6,
         "AccountingDocumentLine": 9,
         "SupportTicket": 12,
+        "ZammadTicket": 4,
+        "ZammadArticle": 6,
     }
 
 
@@ -72,3 +76,9 @@ def test_contacts_are_fictitious(seed: Seed) -> None:
         assert contact["email"].endswith(".beispiel.test")
         assert contact["phone"].startswith("+49 30 0000")
         assert contact["tax_id"] is None or contact["tax_id"].startswith("DE000")
+
+
+def test_every_zammad_article_belongs_to_a_seeded_ticket(seed: Seed) -> None:
+    tickets = {row["id"] for row in seed[ZammadTicket]}
+    assert {row["ticket_id"] for row in seed[ZammadArticle]} <= tickets
+    assert all(isinstance(row["internal"], bool) for row in seed[ZammadArticle])

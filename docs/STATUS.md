@@ -758,6 +758,35 @@ Umgesetzt auf dem Branch `injection-hardening`. Stufe A am 07.12.2026 per Dialog
 - Nova 2 Lite übergibt mit der neuen Regel in W18 und W19 in beiden Läufen, obwohl die Quellen antworten, und rät in W43 ein Konto. W03, W08 und W14 schwanken zwischen den Läufen.
 - **Deine Wahl:** `triage` und `support` zurück auf Haiku 4.5, `phone` bleibt bei gpt-oss-120b. Auf dem Server entfernt: `BEDROCK_MODEL_TRIAGE`, `BEDROCK_MODEL_SUPPORT`; `BEDROCK_ALLOWED_MODELS` enthält Haiku 4.5 und gpt-oss-120b. Sicherung der vorigen `.env`: `.env.bak-20261207b`. `bedrock-check`: alle Ziele in der EU.
 
+**PR #33** (nur STATUS) gemergt als `936208a` nach grünem Push-Lauf 47750988715; der Lauf auf `main` (47753182401) war grün. Kein Deploy nötig.
+
+## Nachweis Systeme anschließen (Entscheidung 0053, PR 1: Grundgerüst und Jira)
+
+Umgesetzt auf dem Branch `pipelines-connect` am 07.12.2026 mit deiner Freigabe für die Nacht (Plan per Dialog: Formular in der App, Hilfsdienst `n8n-connect` statt n8n-API, Jira zuerst, nur Admins).
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `pytest` für `test_connector_catalog.py`, `test_connections.py`, `test_privacy.py`, `test_migrations.py`, `test_database_roles.py`; ruff, `lint-imports`, mypy | 81 passed, sonst ohne Befund. Die Vorlage bekommt eigene IDs, die Adresse und die eigenen Zugangsdaten; die Repo-IDs verschwinden. Anschließen wartet, bis die Pipeline antwortet, und testet; Fehler stehen mit Code (`n8n_cli_failed`, `not_registered`, `test_failed`). Zugangsdaten stehen in keiner Tabelle. Jira aus `.env` und falsche Adressen werden abgelehnt, bevor etwas gesendet wird. Nur Admins mit CSRF-Token schließen an, die Leitung sieht. Der Verlauf ist für `app` nur anfügbar |
+| Web | `npx vitest run`, Lint, Typprüfung | 144 passed, ohne Befund. Das Formular schickt die Werte einmal und vergisst den Token danach; die Leitung sieht weder Formular noch „Trennen“; Trennen fragt nach |
+| Hilfsdienst mit echtem n8n, lokal | Wegwerf-Skript im E2E-Container: Jira-Vorlage mit anderen Webhook-Pfaden importieren, veröffentlichen, abschalten | Import und Veröffentlichung 200; die Lese- und Schreib-Pipeline lehnen eine leere Anfrage mit `invalid_request` ab; nach dem Abschalten 404; die Zugangsdaten sind geleert. Das Log von `n8n-connect` nennt nur IDs |
+| E2E | `pytest backend/tests/e2e/test_connect_e2e.py` | Lokal 1 passed, 1 skipped: Hier ist Jira über `JIRA_SITE_URL` angebunden, der Test weicht dann aus. In der CI läuft er vollständig |
+
+Ungeprüft: ein Anschluss an ein echtes Jira.
+
+**PR #34** gemergt als `8954770`, CI auf `main` grün, deployt am 07.12.2026 um 14:44 UTC. Lesende Prüfungen auf dem Server: alle Dienste `healthy`, auch `n8n-connect`; `/api/health/ready` 200; `/api/pipelines/templates` und `/api/pipelines/connections` ohne Anmeldung 401; Migration `0024_connections`. Auf dem Server ist nichts angeschlossen.
+
+## Nachweis Systeme anschließen (Entscheidung 0053, PR 2: Zammad als Mock und Ticketsystem)
+
+Umgesetzt auf dem Branch `zammad-mock` am 07.12.2026, im Rahmen derselben Freigabe.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `docker compose run --rm dev test` mit den Tests zu Pipelines, Katalog, kanonischem Modell, Mock-Daten, Ticket-Aktionen, Einstellungen, Mock-Systemen und Verbindungen; ruff, `lint-imports`, mypy | 1249 passed, sonst ohne Befund. Das Mock verlangt seinen Header und liefert Tickets mit Artikeln; ein später hinzugekommenes System wird auf dem Server befüllt, die übrigen Mock-Daten bleiben. Die Vorlage hält dieselben Regeln wie die übrigen Pipelines (Knoten, Token, IDs vor der URL, leere Schreibanfrage erreicht kein System). Adressen: nur öffentlicher Host über `https` oder genau das Mock. Zammad nimmt nur Ticket-IDs aus Ziffern an |
+| Web | `npx vitest run`, Lint, Typprüfung | 144 passed, ohne Befund |
+| E2E | `pytest tests/e2e/test_zammad_e2e.py` | 1 passed: Ein Admin schließt Zammad über die API an. Mit falschem Token meldet die App `test_failed`, mit dem richtigen `connected`. Die Testdaten in `pipelines/zammad/testdata` stimmen. Anlegen, interne Notiz, Zuweisen, Zustand und Zuweisung aufheben kommen kanonisch zurück, Anführungszeichen und `{{ }}` unverändert. Nach dem Trennen antworten beide Webhooks mit 404 |
+
+Ungeprüft: ein echtes Zammad.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.

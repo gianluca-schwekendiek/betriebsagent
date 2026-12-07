@@ -4,10 +4,20 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, Numeric, Sequence, String, Text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    Numeric,
+    Sequence,
+    String,
+    Text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "mail")
+SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "mail", "zammad")
 
 
 def utc_now() -> datetime:
@@ -195,3 +205,38 @@ class MailAttachment(Base):
     size: Mapped[int]
     sha256: Mapped[str] = mapped_column(String(64))
     content: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+# A small Zammad (decision 0053): tickets with numeric IDs and articles. Seeded tickets end at 4,
+# articles at 6; new ones start well above.
+zammad_ticket_seq = Sequence("ticket_id_seq", start=101, schema="zammad", metadata=Base.metadata)
+zammad_article_seq = Sequence("article_id_seq", start=1001, schema="zammad", metadata=Base.metadata)
+
+
+class ZammadTicket(Base):
+    __tablename__ = "tickets"
+    __table_args__ = {"schema": "zammad"}  # noqa: RUF012
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(200))
+    group: Mapped[str] = mapped_column(String(60))
+    state: Mapped[str] = mapped_column(String(30))
+    priority: Mapped[str] = mapped_column(String(20))
+    # 1 is Zammad's system user "-": the ticket has no owner.
+    owner_id: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class ZammadArticle(Base):
+    __tablename__ = "ticket_articles"
+    __table_args__ = {"schema": "zammad"}  # noqa: RUF012
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("zammad.tickets.id"), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    internal: Mapped[bool] = mapped_column(Boolean, default=False)
+    sender: Mapped[str] = mapped_column(String(20))
+    created_by_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

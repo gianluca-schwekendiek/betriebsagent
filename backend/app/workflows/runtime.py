@@ -17,6 +17,7 @@ from app.approvals.interface import (
     UnsettledApproval,
 )
 from app.connectors.interface import (
+    ConnectionService,
     PipelineStatusStore,
     disable_recording,
     enable_recording,
@@ -110,6 +111,8 @@ class WorkflowRuntime:
         self.cases.after_settle = self.invoices.after_settle
         # Every pipeline call of this process is recorded while the runtime runs (dashboard).
         self.pipelines = PipelineStatusStore(db)
+        # Systems an admin connects on the page Pipelines (decision 0053).
+        self.connections = ConnectionService(db, settings)
         self._approvals = approvals
         self._engine = engine
         self._executor = executor or ActionExecutor(settings, files=self.invoices.file)

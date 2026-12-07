@@ -1,0 +1,197 @@
+"""Templates of the systems an admin may connect on the page Pipelines (decision 0053).
+
+A template is the repo's pipeline of a system (`pipelines/<system>/workflows`, or `templates` for
+systems that are only connected here, such as Zammad) with IDs of its own:
+the credential and the workflows get IDs that start with `Conn`. The import at every start
+(`ops/n8n/import.sh`) only touches the repo's IDs, and the helper service n8n-connect only writes
+`Conn` IDs. The webhook paths stay the same, so the connector calls the system as before.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+from urllib.parse import urlsplit
+
+from app.connectors.systems import SourceSystem
+
+# The webhook credential that n8n-import keeps up to date; every pipeline's webhook uses it.
+PIPELINE_TOKEN_ID: Final = "PipelineToken001"  # noqa: S105 (an ID, not a secret)
+_OWN_ID: Final = re.compile(r"^Conn[A-Za-z0-9]{12}$")
+_MAX_VALUE: Final = 512
+# Control characters have no place in an address, a user name or a token.
+_FIRST_PRINTABLE: Final = 32
+
+
+class InvalidConnectionError(ValueError):
+    """A value of the form does not fit the template. The message names the field, no value."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TemplateField:
+    name: str
+    label: str
+    secret: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Template:
+    system: SourceSystem
+    label: str
+    site_label: str
+    site_hint: str
+    site_pattern: re.Pattern[str]
+    fields: tuple[TemplateField, ...]
+    credential_type: str
+    credential_id: str
+    credential_name: str
+    # The credential the repo's workflows refer to; replaced by `credential_id`.
+    repo_credential_id: str
+    # File in pipelines/<system>/workflows and the own ID of the workflow made from it.
+    workflows: tuple[tuple[str, str], ...]
+    placeholder: str
+    # A ticket the read test asks for: "not found" proves the system answered.
+    test_ticket: str
+    # The folder below pipelines/<system>: `templates` is never imported at the start.
+    folder: str = "workflows"
+
+    def workflow_ids(self) -> list[str]:
+        return [own for _, own in self.workflows]
+
+    def check_site(self, site: str) -> str:
+        site = site.strip()
+        if not self.site_pattern.fullmatch(site):
+            raise InvalidConnectionError(f"{self.site_label}: {self.site_hint}")
+        return site
+
+    def check_values(self, values: dict[str, str]) -> dict[str, str]:
+        checked: dict[str, str] = {}
+        for field in self.fields:
+            value = values.get(field.name, "")
+            value = value if field.secret else value.strip()
+            if (
+                not value
+                or len(value) > _MAX_VALUE
+                or any(ord(c) < _FIRST_PRINTABLE for c in value)
+            ):
+                raise InvalidConnectionError(f"{field.label}: fehlt oder ist ungültig")
+            checked[field.name] = value
+        return checked
+
+    def credential(self, site: str, values: dict[str, str]) -> dict[str, Any]:
+        """The credential for n8n, with the secret values: never stored or logged by the app."""
+        host = urlsplit(site).hostname or ""
+        match self.credential_type:
+            case "jiraSoftwareCloudApi":
+                data: dict[str, Any] = {
+                    "email": values["email"],
+                    "apiToken": values["api_token"],
+                    "domain": site,
+                }
+            case "httpHeaderAuth":
+                # Zammad's access token (api/intro): Authorization: Token token=<token>.
+                token = values["api_token"]
+                data = {"name": "Authorization", "value": f"Token token={token}" if token else ""}
+            case _:
+                msg = f"unknown credential type {self.credential_type}"
+                raise ValueError(msg)
+        # As for the credentials of ops/n8n/import.sh: requests only to the system's host.
+        data |= {"allowedHttpRequestDomains": "domains", "allowedDomains": host}
+        return {
+            "id": self.credential_id,
+            "name": self.credential_name,
+            "type": self.credential_type,
+            "data": data,
+        }
+
+    def cleared_credential(self) -> dict[str, Any]:
+        """The same credential without its secret values and pointing nowhere, for disconnecting."""
+        return self.credential(self.placeholder, {field.name: "" for field in self.fields})
+
+    def render(self, site: str, pipelines_dir: Path) -> list[dict[str, Any]]:
+        """The repo's workflows with the site, the own IDs and the own credential."""
+        folder = pipelines_dir / self.system / self.folder
+        rendered = []
+        for file, own_id in self.workflows:
+            text = (folder / file).read_text(encoding="utf-8")
+            workflow = json.loads(text.replace(self.placeholder, site))
+            workflow["id"] = own_id
+            workflow["name"] = f"{workflow['name']} (angeschlossen)"
+            workflow["active"] = False
+            for node in workflow["nodes"]:
+                if "webhookId" in node:
+                    node["webhookId"] = f"conn-{node['webhookId']}"
+                for kind, reference in node.get("credentials", {}).items():
+                    if reference["id"] == self.repo_credential_id:
+                        node["credentials"][kind] = {
+                            "id": self.credential_id,
+                            "name": self.credential_name,
+                        }
+                    elif reference["id"] != PIPELINE_TOKEN_ID:
+                        msg = f"{file}: unexpected credential {reference['id']}"
+                        raise ValueError(msg)
+            rendered.append(workflow)
+        return rendered
+
+
+def _template(**kwargs: Any) -> Template:
+    template = Template(**kwargs)
+    ids = [template.credential_id, *template.workflow_ids()]
+    if not all(_OWN_ID.fullmatch(own) for own in ids):
+        msg = f"{template.system}: own IDs must match {_OWN_ID.pattern}"
+        raise ValueError(msg)
+    return template
+
+
+TEMPLATES: Final[dict[str, Template]] = {
+    "jira": _template(
+        system="jira",
+        label="Jira Cloud",
+        site_label="Adresse",
+        site_hint="https://<name>.atlassian.net ohne Schrägstrich am Ende",
+        # The same rule as ops/n8n/jira-site.js.
+        site_pattern=re.compile(r"https://[a-z0-9][a-z0-9-]*\.atlassian\.net"),
+        fields=(
+            TemplateField(name="email", label="E-Mail des Atlassian-Kontos"),
+            TemplateField(name="api_token", label="API-Token", secret=True),
+        ),
+        credential_type="jiraSoftwareCloudApi",
+        credential_id="ConnJiraCred0001",
+        credential_name="jira (angeschlossen)",
+        repo_credential_id="JiraCredential01",
+        workflows=(
+            ("jira-read.json", "ConnJiraRead0001"),
+            ("jira-write.json", "ConnJiraWrite001"),
+            ("jira-meta.json", "ConnJiraMeta0001"),
+        ),
+        placeholder="https://jira-site.invalid",
+        test_ticket="SCRUM-1",
+    ),
+    "zammad": _template(
+        system="zammad",
+        label="Zammad",
+        site_label="Adresse",
+        site_hint="https://<host> ohne Pfad und ohne Schrägstrich am Ende, für das Mock genau "
+        "http://mocks:8100/zammad",
+        # A public host name (no IP address, no port, no path) or exactly the mock (decision 0053).
+        site_pattern=re.compile(
+            r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+            r"|http://mocks:8100/zammad"
+        ),
+        fields=(
+            TemplateField(name="api_token", label="Zugriffstoken (ticket.agent)", secret=True),
+        ),
+        credential_type="httpHeaderAuth",
+        credential_id="ConnZammadCred01",
+        credential_name="zammad (angeschlossen)",
+        repo_credential_id="ZammadTemplate01",
+        workflows=(
+            ("zammad-read.json", "ConnZammadRead01"),
+            ("zammad-write.json", "ConnZammadWrit01"),
+        ),
+        placeholder="https://zammad-site.invalid",
+        test_ticket="1",
+        folder="templates",
+    ),
+}
