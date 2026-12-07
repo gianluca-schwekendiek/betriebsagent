@@ -47,5 +47,6 @@ Alle haben `source_system`, `external_id` und `synced_at` (UTC, ISO 8601). Betr�
 - HTTP-Nodes folgen keinen Weiterleitungen und wiederholen nichts.
 - Jira-Workflows enthalten statt der Site den Platzhalter `https://jira-site.invalid`. Der Import ersetzt ihn durch `JIRA_SITE_URL`. Fehlt die Variable oder ist sie leer, importiert er die Workflows nicht und nimmt bereits veröffentlichte offline.
 - Einzige Ausnahme vom kanonischen Modell ist `jira/meta` (Entscheidung 0020).
+- **Angeschlossene Systeme** (Entscheidung 0053): Ein Admin schließt auf der Seite Pipelines ein System aus einer Vorlage an, zum Beispiel Jira. Der Dienst `n8n-connect` legt dafür Kopien der Workflows dieses Ordners mit eigenen IDs (`Conn…`) und eigenen Zugangsdaten an; die Webhook-Pfade bleiben gleich. Der Import beim Start lässt diese Kopien in Ruhe. Eine neue Vorlage braucht einen Eintrag in `backend/app/connectors/catalog.py`.
 - **Quelle ist das Repo.** Jeder `docker compose up` und jeder `docker compose run --rm e2e` vergleicht die Workflows mit n8n, importiert nur abweichende und überschreibt dabei Änderungen aus dem Editor. Was bleiben soll, dort exportieren und hier einchecken.
 - Unveränderte Workflows laufen beim Import weiter. Läuft n8n schon, kann ein geänderter Workflow etwa 15 Sekunden lang 404 liefern. Der Importjob wartet das ab.

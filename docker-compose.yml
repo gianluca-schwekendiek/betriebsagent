@@ -199,6 +199,9 @@ services:
       TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
       # name=id pairs, comma-separated. Empty: the mock team for mock-tickets, nobody for jira.
       TICKET_ASSIGNEES: ${TICKET_ASSIGNEES:-}
+      # Only to know whether Jira is connected through .env (decision 0053): then the page
+      # Pipelines does not offer to connect it a second time.
+      JIRA_SITE_URL: ${JIRA_SITE_URL:-}
       # Incoming invoices (decision 0037): number=name pairs; empty: the test company's accounts.
       INVOICE_ACCOUNTS: ${INVOICE_ACCOUNTS:-}
       # How often the agent's mailbox is read; short for the mock mailbox and the E2E test.
@@ -352,6 +355,35 @@ services:
       timeout: 5s
       retries: 18
       start_period: 20s
+    restart: unless-stopped
+
+  # Connects systems from the page Pipelines (decision 0053): imports credentials and workflows
+  # with the n8n CLI, like n8n-import. Only inside the compose network, only with its token.
+  n8n-connect:
+    image: *n8n-image
+    <<: *hardened
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /home/node/.cache:size=256m,uid=1000,gid=1000,mode=0700
+    entrypoint: ["node", "/connect/server.js"]
+    environment: *n8n-env
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - secrets:/run/secrets:ro
+      - ./ops/n8n/connect:/connect:ro
+    depends_on:
+      n8n:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5679/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     restart: unless-stopped
 
   caddy:

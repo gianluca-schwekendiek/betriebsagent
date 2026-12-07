@@ -383,6 +383,43 @@ class PipelineResponse(BaseModel):
     failures_since: datetime | None
 
 
+# ----- connected systems (decision 0053) ------------------------------------------------
+
+
+class TemplateFieldResponse(BaseModel):
+    name: str
+    label: str
+    secret: bool
+
+
+class TemplateResponse(BaseModel):
+    """A system that can be connected. `unavailable` says why it is not offered now."""
+
+    system: str
+    label: str
+    site_label: str
+    site_hint: str
+    fields: list[TemplateFieldResponse]
+    unavailable: str | None
+    may_connect: bool
+
+
+class ConnectionRequest(_Strict):
+    """The values of the form, credentials included: passed once to n8n, never stored."""
+
+    system: str = Field(min_length=1, max_length=32)
+    site: str = Field(min_length=1, max_length=200)
+    values: dict[str, str] = Field(max_length=10)
+
+
+class ConnectionResponse(BaseModel):
+    system: str
+    site: str
+    status: Literal["connected", "failed", "disconnected"]
+    code: str | None
+    changed_at: datetime
+
+
 # ----- benchmark (decision 0041) -------------------------------------------------------
 
 

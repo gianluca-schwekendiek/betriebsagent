@@ -205,6 +205,8 @@ Die Sicherung ist verschlüsselt mit restic 0.20.0 und geht an die Storage Box. 
 
 ## 6. n8n-Editor über SSH-Tunnel
 
+Für Systeme mit einer Vorlage (zuerst Jira) ist der Editor nicht mehr nötig: Ein Admin schließt sie auf der Seite **Pipelines** an. Dahinter läuft der Dienst `n8n-connect` (Entscheidung 0053), nur im Compose-Netz und mit dem Geheimnis `n8n_connect_token`; `docker compose ps` zeigt ihn als `healthy`. Sein Log nennt nur IDs, nie Zugangsdaten.
+
 In PowerShell, das Fenster bleibt offen:
 
 ```powershell

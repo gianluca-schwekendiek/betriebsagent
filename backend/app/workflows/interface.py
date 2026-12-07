@@ -3,7 +3,17 @@
 Other modules import from this module only via this file. DBOS stays behind WorkflowEngine.
 """
 
-from app.connectors.interface import PipelineInfo
+from app.connectors.interface import (
+    ConnectionInfo,
+    ConnectionNotOfferedError,
+    ConnectionRecords,
+    ConnectionService,
+    FieldInfo,
+    InvalidConnectionError,
+    PipelineInfo,
+    TemplateInfo,
+    UnknownTemplateError,
+)
 from app.core.settings import Settings
 from app.workflows.cases import (
     MAX_REQUEST_LENGTH,
@@ -65,6 +75,12 @@ __all__ = [
     "CaseService",
     "CaseSource",
     "CaseStatus",
+    "ConnectionInfo",
+    "ConnectionNotOfferedError",
+    "ConnectionRecords",
+    "ConnectionService",
+    "FieldInfo",
+    "InvalidConnectionError",
     "InvalidInvoiceFileError",
     "InvalidRequestTextError",
     "InvoiceDetails",
@@ -74,6 +90,8 @@ __all__ = [
     "ProcessDefinition",
     "RunStep",
     "Step",
+    "TemplateInfo",
+    "UnknownTemplateError",
     "WorkflowEngine",
     "WorkflowRuntime",
     "WorkflowState",
