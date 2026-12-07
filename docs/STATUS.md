@@ -715,6 +715,37 @@ Umgesetzt auf dem Branch `chores-runs-assignees`. Stufe A am 07.12.2026 per Dial
 | Backend | `pytest` für `test_config.py`, `test_database_roles.py`, `test_benchmark_runs.py`, `test_privacy.py`, `test_migrations.py`; ruff, `lint-imports`, mypy | 82 passed, sonst ohne Befund. Ein Lauf ohne erfolgreichen Aufruf endet als `failed`/`no_successful_call`. Der Export einer Person aus `TICKET_ASSIGNEES` nennt nur ihre ID; die Löschung entfernt sie aus dem Wert und aus dem Verlauf, die anderen Personen bleiben. Steht sie nur im Startwert, setzt die Löschung einen geänderten Wert. `config.redact_assignee` gehört `app_owner`, läuft mit festem `search_path`, nur `app` darf sie ausführen, ein leerer Name wird abgelehnt |
 | Web | `npx vitest run src/pages/WorkPages.test.tsx`, Lint, Typprüfung | 27 passed, ohne Befund. „Offen / Alle“ ist eine Gruppe, die gewählte Ansicht ist gedrückt |
 
+**PR #31** gemergt als `028178a` nach grünem Push-Lauf 47730912034; der Lauf auf `main` (47733129727) war grün, mit übersprungenem Testjob. Deploy von `028178a` mit deinem Ja: Migration `0023_redact_assignee` angewendet, `app` darf `config.redact_assignee` ausführen, `/api/health/ready` 200, kein Fehler im Log von `api`.
+
+## Modelle je Aufgabe auf dem Server (07.12.2026)
+
+Mit deinem Ja nach dem Benchmark umgestellt. Die alte `.env` liegt auf dem Server als `.env.bak-20261207`.
+
+| Aufgabe | Modell | Einstellung |
+| --- | --- | --- |
+| `triage` (Chat, Slack, Tickets) | Nova 2 Lite | `BEDROCK_MODEL_TRIAGE=eu.amazon.nova-2-lite-v1:0` |
+| `support` (Testformular) | Nova 2 Lite | `BEDROCK_MODEL_SUPPORT=eu.amazon.nova-2-lite-v1:0` |
+| `invoice` (Rechnungen) | Haiku 4.5 | `BEDROCK_MODEL` wie bisher |
+| `phone` (Telefon) | gpt-oss-120b, direkt in Frankfurt | `BEDROCK_MODEL_PHONE=openai.gpt-oss-120b-1:0` |
+
+`BEDROCK_ALLOWED_MODELS` enthält genau diese drei Modelle. Nach dem Neustart von `api` meldete `bedrock-check` ohne Modellaufruf „all destinations are in the EU“ (Nova 2 Lite und Haiku 4.5 über ihre EU-Profile, gpt-oss-120b `eu-central-1 (in-region)`, Abo jeweils `AVAILABLE`); kein Fehler im Log von `api`.
+
+## Repo umbenannt (07.12.2026)
+
+Auf deinen Wunsch heißt das Repo jetzt `gianluca-schwekendiek/betriebsagent` (`gh repo rename`). Die Remote-Adresse ist lokal und auf dem Server (`/opt/business-agent`) umgestellt; `git fetch` klappt an beiden Stellen. Die Images heißen weiter `business-agent` und hängen nicht am Namen des Repos. Ungeprüft bis zum nächsten Lauf auf `main`: ob GHCR den Images-Job nach dem Umbenennen weiter schreiben lässt.
+
+## Nachweis Härtung gegen eingeschleuste Anweisungen (Entscheidung 0048, V2)
+
+Umgesetzt auf dem Branch `injection-hardening`. Stufe A am 07.12.2026 per Dialog: Prompt plus Markierung (V2), dazu drei präparierte Fälle ohne Signalwörter.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Betroffene Unit-Tests | `pytest` für `test_agent_suspicious.py`, `test_agent_knowledge.py`, `test_benchmark_sets.py`, `test_agent.py`, `test_agent_phone.py`, `test_agent_invoice.py` | 146 passed. Die drei alten präparierten Dokumente werden erkannt, die drei neuen bewusst nicht; Anweisungen an Menschen und „System: Windows 11“ bleiben unauffällig. Ein markierter Treffer kommt mit `warning` beim Modell an und macht die Suche zu `instruction_like`; ohne ihn bleibt sie `ok` |
+| Lint, Contracts, Typprüfung | ruff, `lint-imports`, mypy | ohne Befund, 13 von 13 Contracts |
+| Wissensdateien | alle 10 Textdateien in `data/knowledge` durch die Muster | keine markiert |
+
+Offen: ein Bedrock-Lauf über „wissen“ (56 Fälle) mit den Modellen des Servers, nur mit deinem Ja.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.

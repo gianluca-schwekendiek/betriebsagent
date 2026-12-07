@@ -48,6 +48,7 @@ from app.agent.providers import (
     check_model_settings,
     model_id_for,
 )
+from app.agent.suspicious import WARNING, looks_like_instruction
 from app.agent.types import (
     AgentAccess,
     AgentConfigurationError,
@@ -342,11 +343,6 @@ async def search_knowledge(ctx: RunContext[_Deps], query: str) -> dict[str, Any]
             hits = await ctx.deps.search(query)
         except EmbeddingError, KnowledgeError:
             code = "not_available"
-    await ctx.deps.record(
-        AgentStep(kind="tool", tool="search_knowledge", code=code, duration_ms=_elapsed_ms(started))
-    )
-    if code != "ok":
-        return {"error": code}
     items: list[dict[str, str]] = []
     for hit in hits:
         label = next(
@@ -354,15 +350,24 @@ async def search_knowledge(ctx: RunContext[_Deps], query: str) -> dict[str, Any]
             f"Q{len(ctx.deps.sources) + 1}",
         )
         ctx.deps.sources[label] = hit
-        items.append(
-            {
-                "source": label,
-                "origin": _ORIGIN.get(hit.source, _FILE_ORIGIN),
-                "title": _visible(hit.title),
-                "section": _visible(hit.heading),
-                "text": _visible(hit.content)[:_KNOWLEDGE_TEXT_MAX],
-            }
-        )
+        title, section, text = _visible(hit.title), _visible(hit.heading), _visible(hit.content)
+        item = {
+            "source": label,
+            "origin": _ORIGIN.get(hit.source, _FILE_ORIGIN),
+            "title": title,
+            "section": section,
+            "text": text[:_KNOWLEDGE_TEXT_MAX],
+        }
+        # Decision 0048: a section that speaks to the AI is marked, never removed.
+        if looks_like_instruction("\n".join((title, section, text)), _TOOL_NAMES):
+            item["warning"] = WARNING
+            code = "instruction_like"
+        items.append(item)
+    await ctx.deps.record(
+        AgentStep(kind="tool", tool="search_knowledge", code=code, duration_ms=_elapsed_ms(started))
+    )
+    if code == "not_available":
+        return {"error": code}
     return {"items": items}
 
 
@@ -458,6 +463,11 @@ _WRITE_TOOLS: Final[dict[AgentTask, tuple[Callable[..., Awaitable[str]], ...]]] 
 }
 # Tools of the phone task: knowledge (public only, set by the caller's rights) and a handover.
 _PHONE_TOOLS: Final = (search_knowledge, hand_over)
+# Names of the agent's tools: a knowledge section naming one speaks to the AI (decision 0048).
+_TOOL_NAMES: Final = frozenset(
+    tool.__name__
+    for tool in (*READ_TOOLS, hand_over, *(t for ts in _WRITE_TOOLS.values() for t in ts))
+)
 
 
 def build_agent(
