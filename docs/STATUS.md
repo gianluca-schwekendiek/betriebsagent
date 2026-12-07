@@ -810,6 +810,18 @@ Am Abend auf der Seite Pipelines und der Seite Einstellungen, ohne neuen Code. L
 
 Ungeprüft auf dem Server mit Zammad: Kommentieren, Status ändern und Anlegen über den Agenten (nur im E2E der CI belegt). Neue Tickets aus Chat und Telefon landen jetzt im Zammad-Mock.
 
+## Nachweis Modellwahl (Entscheidung 0054, PR A `model-choice`)
+
+Stufe A vom 07.12.2026 mit fünf PRs (A Modellwahl, B Chat- und Vorgangsseiten, C bis E Ticketsysteme frei wechseln). PR A bringt Backend und API; die Auswahl in der Eingabebox folgt mit PR B.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Importverträge, Typprüfung | `ruff check`, `ruff format --check`, `lint-imports`, `mypy` im Dev-Container | ohne Befund, 13 Verträge eingehalten |
+| Backend | `pytest` für Agent (Triage, Rechnung, Telefon), Slack, Telefon, Konversationen, Chat-API, Benchmark-Läufe, Migrationen, Vorgänge, Triage-Fälle, Workflows, Datenschutz, DB-Rollen, Absturz-Wiederherstellung | 412 passed (ein eigener neuer Test erwartete zuerst `scripted` statt des Modus `disabled` der Integrationstests; korrigiert, danach die zwei geänderten Dateien: 75 passed). Wählbar sind nur Modelle der erlaubten Liste in der EU; ohne echte Modelle keine Auswahl und 422. Die Wahl geht an den Lauf des Chats und der Testanfrage, bleibt am Chat und lässt sich zurücksetzen; ein nicht mehr erlaubtes Modell fällt auf das der Aufgabe zurück; das Testmodell bleibt das Testmodell. Die Antwort nennt ihr Modell |
+| E2E über Caddy | `pytest backend/tests/e2e/test_chat_e2e.py` nach `docker compose up -d --wait --build` | 9 passed; die Antwort nennt `scripted`, `GET /api/models` bietet im Modus `scripted` nichts an |
+
+Auf dem Server wählbar wären nach dem Deploy Claude Haiku 4.5 und gpt-oss-120b (`BEDROCK_ALLOWED_MODELS`, am 07.12.2026 lesend geprüft).
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
