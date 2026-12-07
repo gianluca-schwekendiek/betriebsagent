@@ -24,7 +24,15 @@ from app.agent.embeddings import (
     create_embedder,
 )
 from app.agent.local_embeddings import LOCAL_MODEL, LOCAL_REVISION, LocalEmbedder
-from app.agent.providers import SCRIPTED_MODEL_NAME, check_cost_limit, model_id_for
+from app.agent.providers import (
+    SCRIPTED_MODEL_NAME,
+    check_cost_limit,
+    check_selectable,
+    model_id_for,
+    model_label,
+    model_name,
+    selectable_models,
+)
 from app.agent.types import (
     AGENT_TASKS,
     AgentAccess,
@@ -39,6 +47,7 @@ from app.agent.types import (
     ExtractedLine,
     ExtractionResult,
     ModelClient,
+    ModelNotSelectableError,
     ProposedAction,
     RecordStep,
     SourceRef,
@@ -99,6 +108,7 @@ __all__ = [
     "KnowledgeSearch",
     "LocalEmbedder",
     "ModelClient",
+    "ModelNotSelectableError",
     "ProposedAction",
     "RecordStep",
     "ScriptedEmbedder",
@@ -107,11 +117,15 @@ __all__ = [
     "benchmark_settings",
     "check_cost_limit",
     "check_embedding_settings",
+    "check_selectable",
     "create_embedder",
     "create_model_client",
     "day_estimate",
     "estimate_usd",
     "model_id_for",
+    "model_label",
+    "model_name",
     "prompt_version",
+    "selectable_models",
     "step_cost_usd",
 ]

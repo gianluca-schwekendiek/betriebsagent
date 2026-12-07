@@ -39,6 +39,7 @@ from app.agent.interface import (
     AgentResult,
     AgentStep,
     AgentTask,
+    ModelNotSelectableError,
     create_model_client,
 )
 from app.agent.providers import (
@@ -46,8 +47,11 @@ from app.agent.providers import (
     allowed_models,
     build_model,
     check_model_settings,
+    check_selectable,
     model_id_for,
+    model_label,
     scripted_model,
+    selectable_models,
     stays_in_the_eu,
 )
 from app.approvals.interface import ACTION_RULES, CREATE_TICKET, ActionPolicy, validate_action
@@ -608,6 +612,62 @@ def test_a_model_from_the_allowed_list_is_accepted() -> None:
         bedrock_model_support=HAIKU_45,
     )
     create_model_client(settings)
+
+
+GPT_OSS_120B = "openai.gpt-oss-120b-1:0"
+
+
+def test_people_choose_only_allowed_models_that_stay_in_the_eu() -> None:
+    """Decision 0054: the allowed list is the choice; without real models there is none."""
+    settings = Settings(
+        agent_model_mode="bedrock",
+        bedrock_allowed_models=f"{GPT_OSS_120B},{HAIKU_45},global.anthropic.claude-haiku-5-5",
+    )
+    assert selectable_models(settings) == (HAIKU_45, GPT_OSS_120B)
+    assert check_selectable(settings, GPT_OSS_120B) == GPT_OSS_120B
+    assert check_selectable(settings, None) is None
+    for model in ("eu.anthropic.claude-haiku-5-5", "global.anthropic.claude-haiku-5-5", ""):
+        with pytest.raises(ModelNotSelectableError):
+            check_selectable(settings, model)
+    scripted = Settings(agent_model_mode="scripted", bedrock_allowed_models=HAIKU_45)
+    assert selectable_models(scripted) == ()
+    with pytest.raises(ModelNotSelectableError):
+        check_selectable(scripted, HAIKU_45)
+    assert (model_label(HAIKU_45), model_label("eu.unknown")) == ("Claude Haiku 4.5", "eu.unknown")
+
+
+async def test_a_run_uses_the_chosen_model_only_while_it_may_be_chosen() -> None:
+    settings = Settings(
+        agent_model_mode="bedrock",
+        bedrock_model=HAIKU_45,
+        bedrock_allowed_models=f"{HAIKU_45},{GPT_OSS_120B}",
+    )
+    built: list[str] = []
+
+    def build(settings: Settings, task: AgentTask) -> Model:
+        built.append(model_id_for(settings, task))
+        raise AgentConfigurationError
+
+    async def record(_step: AgentStep) -> None:
+        pytest.fail("no model may be called")
+
+    client = PydanticModelClient(settings, build)
+    results = [
+        await client.run("triage", "Hallo", record, AgentAccess(), model=chosen)
+        # Chosen; no longer allowed (for example after a restart with a new list); not chosen.
+        for chosen in (GPT_OSS_120B, "eu.anthropic.claude-haiku-5-5", None)
+    ]
+    assert built == [GPT_OSS_120B, HAIKU_45, HAIKU_45]
+    assert [result.model for result in results] == built
+    # The scripted model stays the scripted model, whatever was chosen.
+    run = Run()
+    scripted = PydanticModelClient(
+        run.settings, lambda _settings, _task: scripted_model(), run._open
+    )
+    result = await scripted.run(
+        "support", "Wie sind die Öffnungszeiten?", run._record, AgentAccess(), model=HAIKU_45
+    )
+    assert result.model == "scripted"
 
 
 @pytest.mark.parametrize(

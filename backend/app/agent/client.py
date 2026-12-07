@@ -43,10 +43,10 @@ from app.agent.prompts import (
     triage_instructions,
 )
 from app.agent.providers import (
-    SCRIPTED_MODEL_NAME,
     build_model,
     check_model_settings,
-    model_id_for,
+    model_name,
+    with_chosen_model,
 )
 from app.agent.suspicious import WARNING, looks_like_instruction
 from app.agent.types import (
@@ -629,14 +629,8 @@ class PydanticModelClient:
         if estimate is None or estimate >= limit:
             raise _DailyLimitReachedError
 
-    def model_name(self, task: AgentTask) -> str:
-        match self._settings.agent_model_mode:
-            case "bedrock":
-                return model_id_for(self._settings, task)
-            case "scripted":
-                return SCRIPTED_MODEL_NAME
-            case "disabled":
-                return "none"
+    def model_name(self, task: AgentTask, settings: Settings | None = None) -> str:
+        return model_name(settings or self._settings, task)
 
     async def run(
         self,
@@ -645,21 +639,24 @@ class PydanticModelClient:
         record: RecordStep,
         access: AgentAccess,
         history: Sequence[ChatTurn] = (),
+        *,
+        model: str | None = None,
     ) -> AgentResult:
-        model_name = self.model_name(task)
+        settings = with_chosen_model(self._settings, task, model)
+        model_name = self.model_name(task, settings)
 
         def needs_human(code: str, text: str | None = None) -> AgentResult:
             return AgentResult(outcome="needs_human", code=code, model=model_name, text=text)
 
         try:
-            model = self._build(self._settings, task)
+            built = self._build(settings, task)
         except AgentConfigurationError:
             return needs_human("model_not_available")
         limits = UsageLimits(
             request_limit=self._settings.agent_request_limit,
             tool_calls_limit=self._settings.agent_tool_call_limit,
         )
-        recording = _RecordingModel(model, record, self._check_daily_limit)
+        recording = _RecordingModel(built, record, self._check_daily_limit)
         agent = build_agent(recording, self._settings, task, await self._assignee_names())
         ticket_system = (await self._now()).ticket_system
         earlier, prompt = message_history(history, request)

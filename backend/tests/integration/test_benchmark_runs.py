@@ -53,8 +53,10 @@ class FakeClient:
         record: RecordStep,
         access: AgentAccess,
         history: Sequence[ChatTurn] = (),
+        *,
+        model: str | None = None,
     ) -> AgentResult:
-        del request, history
+        del request, history, model
         if self.broken:
             raise RuntimeError("model gone")
         if self.cancel:
@@ -298,8 +300,10 @@ class RefusingClient(FakeClient):
         record: RecordStep,
         access: AgentAccess,
         history: Sequence[ChatTurn] = (),
+        *,
+        model: str | None = None,
     ) -> AgentResult:
-        del task, request, access, history
+        del task, request, access, history, model
         await record(AgentStep(kind="model", code="model_authentication", duration_ms=1))
         return AgentResult(outcome="needs_human", code="model_authentication", model="fake")
 

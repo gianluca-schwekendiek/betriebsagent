@@ -20,6 +20,10 @@ class AgentConfigurationError(Exception):
     """The model settings are not allowed. Names settings, never secrets."""
 
 
+class ModelNotSelectableError(Exception):
+    """A person chose a model that is not among the selectable ones (decision 0054)."""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AgentStep:
     """One finished model or tool call, without content. Unknown values are None, never 0."""
@@ -169,11 +173,14 @@ class ModelClient(Protocol):
         record: RecordStep,
         access: AgentAccess,
         history: Sequence[ChatTurn] = (),
+        *,
+        model: str | None = None,
     ) -> AgentResult:
         """Run the agent for a task with the task's model. It reads, but never writes.
 
         Knowledge search uses `access`, the rights of the person who asked. `history` holds the
-        earlier messages of a conversation, oldest first.
+        earlier messages of a conversation, oldest first. `model` is the model the person chose
+        (decision 0054); it is used only while it may still be chosen, else the task's model.
         """
         ...
 
