@@ -63,6 +63,9 @@ def test_the_chat_starts_with_the_ai_notice_and_answers_with_a_source(user: Test
         time.sleep(2)
     assert reply["kind"] == "answer", reply["text"]
     assert reply["text"].startswith("Testmodell")
+    # The reply names its model; the scripted model offers no choice (decision 0054).
+    assert reply["model"] == "scripted"
+    assert user.get("/api/models")["choices"] == []
     assert [source["label"] for source in reply["sources"]] == ["Q1"]
     # The source leads to its document on the knowledge page, readable for the person who asked.
     (source,) = reply["sources"]
