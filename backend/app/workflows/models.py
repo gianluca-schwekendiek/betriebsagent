@@ -57,6 +57,8 @@ class Case(WorkflowsBase):
     # Knowledge sources the answer cites: label, source, external_id, title and heading.
     answer_sources: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     model: Mapped[str | None] = mapped_column(String(128))
+    # The model the person chose (decision 0054); None: the task's model. `model` says which ran.
+    requested_model: Mapped[str | None] = mapped_column(String(128))
     # support: a test request from the form; triage: a message in a chat channel; invoice: an
     # incoming invoice or the query about one; phone: a question of a caller (decision 0038).
     task: Mapped[str] = mapped_column(String(16), server_default="support")

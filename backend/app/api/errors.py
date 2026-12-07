@@ -5,6 +5,7 @@ from typing import Final
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
+from app.agent.interface import ModelNotSelectableError
 from app.approvals.interface import (
     ApprovalConflictError,
     ApprovalNotFoundError,
@@ -95,6 +96,11 @@ def add_error_handlers(app: FastAPI) -> None:
     async def message_conflict(_: Request, __: MessageConflictError) -> JSONResponse:
         detail = "Diese Nachricht wurde schon mit einem anderen Text gesendet."
         return _response(status.HTTP_409_CONFLICT, detail)
+
+    @app.exception_handler(ModelNotSelectableError)
+    async def model_not_selectable(_: Request, __: ModelNotSelectableError) -> JSONResponse:
+        detail = "Dieses Modell kann nicht gewählt werden."
+        return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
     @app.exception_handler(InvalidMessageError)
     async def invalid_message(_: Request, __: InvalidMessageError) -> JSONResponse:

@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 06.12.2026 · Phase 1 · Branch `status-night`
+Stand: 07.12.2026 · Phase 1 · Branch `model-choice`
 
 ## Meilensteine
 
@@ -793,10 +793,45 @@ Ungeprüft: ein echtes Zammad.
 
 Unter `docs/architecture/` (eigener Doku-PR, ohne Deploy): Kontext und Container, Module mit Import-Verträgen und Tabellen, Abläufe mit Zustandsdiagrammen, Betrieb und Sicherheit; 24 Mermaid-Diagramme, Stand nach PR #36.
 
-Ungeprüft: ob GitHub jedes Diagramm fehlerfrei darstellt. Die Syntax ist nur von Hand geprüft, mit keinem Renderer.
+**PR #37** gemergt als `d2178ce` nach grünem Push-Lauf 47870456539; der Lauf auf `main` (47875145858) war grün. Kein Deploy nötig. Am 07.12.2026 von dir auf GitHub geprüft: Alle 24 Diagramme werden fehlerfrei dargestellt.
+
+## Auf dem Server angeschlossen und umgestellt (07.12.2026, durch dich)
+
+Am Abend auf der Seite Pipelines und der Seite Einstellungen, ohne neuen Code. Lesende Prüfungen auf dem Server (Datenbank, Log von `api`):
+
+| Schritt | Ergebnis |
+| --- | --- |
+| Zammad-Mock angeschlossen (`http://mocks:8100/zammad`) | `connected` um 20:33:44 UTC; Import, Veröffentlichung, Bereitschaft nach 2 × 404, Testticket 1 gelesen (200), etwa 20 Sekunden |
+| Jira angeschlossen (Test-Site aus M2) | `connected` um 20:46:39 UTC; das Testticket `SCRUM-1` gelesen (200), nicht nur „nicht gefunden“ |
+| n8n | 5 angeschlossene Pipelines aktiv (`ConnJira…` meta, read, write; `ConnZammad…` read, write), keine Repo-Jira-Pipeline (`JIRA_SITE_URL` leer) |
+| Ticketsystem | `zammad` seit 20:47:07 UTC (vorher `mock-tickets`, Startwert); im Verlauf der Einstellungen. Offene Freigaben gab es keine |
+| Zuständige | `support-1=3,support-2=4` seit 20:55:29 UTC (vorher leer, auch in `.env`); die IDs sind Besitzer im Zammad-Mock |
+| Lauf mit Bedrock im Web-Chat | Prompt „Lies Ticket 2 und schlage vor, es support-2 zuzuweisen“: Agent liest Ticket 2 (`zammad/read` 200), genau ein Vorschlag `assign_ticket` für `zammad` (Ticket `2`, `support-2`, ID `4`); freigegeben 20:59:39 UTC; Bereitschaftsprüfung 400, Schreiben 200; Ausführung `executed`/`ok`. Im Zammad-Mock hat Ticket 2 den Besitzer 4, Status `new` unverändert, Tickets 1, 3, 4 unverändert |
+
+Ungeprüft auf dem Server mit Zammad: Kommentieren, Status ändern und Anlegen über den Agenten (nur im E2E der CI belegt). Neue Tickets aus Chat und Telefon landen jetzt im Zammad-Mock.
+
+## Nachweis Modellwahl (Entscheidung 0054, PR A `model-choice`)
+
+Stufe A vom 07.12.2026 mit fünf PRs (A Modellwahl, B Chat- und Vorgangsseiten, C bis E Ticketsysteme frei wechseln). PR A bringt Backend und API; die Auswahl in der Eingabebox folgt mit PR B.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Importverträge, Typprüfung | `ruff check`, `ruff format --check`, `lint-imports`, `mypy` im Dev-Container | ohne Befund, 13 Verträge eingehalten |
+| Backend | `pytest` für Agent (Triage, Rechnung, Telefon), Slack, Telefon, Konversationen, Chat-API, Benchmark-Läufe, Migrationen, Vorgänge, Triage-Fälle, Workflows, Datenschutz, DB-Rollen, Absturz-Wiederherstellung | 412 passed (ein eigener neuer Test erwartete zuerst `scripted` statt des Modus `disabled` der Integrationstests; korrigiert, danach die zwei geänderten Dateien: 75 passed). Wählbar sind nur Modelle der erlaubten Liste in der EU; ohne echte Modelle keine Auswahl und 422. Die Wahl geht an den Lauf des Chats und der Testanfrage, bleibt am Chat und lässt sich zurücksetzen; ein nicht mehr erlaubtes Modell fällt auf das der Aufgabe zurück; das Testmodell bleibt das Testmodell. Die Antwort nennt ihr Modell |
+| E2E über Caddy | `pytest backend/tests/e2e/test_chat_e2e.py` nach `docker compose up -d --wait --build` | 9 passed; die Antwort nennt `scripted`, `GET /api/models` bietet im Modus `scripted` nichts an |
+
+Auf dem Server wählbar wären nach dem Deploy Claude Haiku 4.5 und gpt-oss-120b (`BEDROCK_ALLOWED_MODELS`, am 07.12.2026 lesend geprüft).
 
 ## Offene Punkte
 
+- Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
+  1. Offene Freigaben für das vorige System werden nach dem Wechsel blockiert (Entscheidung 0030), auch wenn es angeschlossen bleibt.
+  2. `TICKET_ASSIGNEES` ist eine Liste für alle Systeme, die IDs sind aber je System verschieden.
+  3. Die Seite Einstellungen bietet auch nicht angeschlossene Ticketsysteme an und warnt nur.
+  4. Der Wissens-Sync liest Tickets nur aus `mock-tickets` (`knowledge/tickets.py`); Jira und Zammad können nicht auflisten.
+  5. Nur für Ticketsysteme gibt es Vorlagen; CRM, ERP, Buchhaltung und Postfach hängen fest an den Mocks.
+
+  Punkte 1 bis 4 sind als PRs C bis E geplant (Stufe A vom 07.12.2026), Punkt 5 braucht deine Wahl echter Zielsysteme.
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).

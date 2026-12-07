@@ -62,6 +62,8 @@ class MessageInfo:
     case_id: uuid.UUID | None
     approval_id: uuid.UUID | None
     created_at: datetime
+    # The model that wrote this reply; None for messages of the person and fixed texts.
+    model: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -81,6 +83,8 @@ class ConversationSummary:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConversationInfo(ConversationSummary):
     messages: tuple[MessageInfo, ...]
+    # The model chosen for the next message (decision 0054); None: the task's model.
+    model: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

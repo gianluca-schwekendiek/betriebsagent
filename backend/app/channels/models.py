@@ -41,6 +41,9 @@ class Conversation(ChannelsBase):
     # Where the conversation lives in the channel, for example a Slack thread; unique per channel.
     external_ref: Mapped[str | None] = mapped_column(String(200), unique=True)
     title: Mapped[str] = mapped_column(Text)
+    # The model the person chose for this chat, last set with a message (decision 0054); None:
+    # the task's model. Only the web chat offers a choice.
+    model: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
@@ -73,6 +76,8 @@ class Message(ChannelsBase):
     sources: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     case_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     approval_id: Mapped[uuid.UUID | None]
+    # Replies the model wrote (answer, proposal, its own hand-over): the model of the run.
+    model: Mapped[str | None] = mapped_column(String(128))
     reported: Mapped[str | None] = mapped_column(String(80))
     settled: Mapped[bool] = mapped_column(Boolean, server_default="false", index=True)
     # Slack: the timestamp of the message in its channel, also against duplicate events.

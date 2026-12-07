@@ -10,6 +10,7 @@ import contextlib
 import logging
 import uuid
 from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final, cast
 
@@ -79,6 +80,7 @@ def _message_info(row: Message) -> MessageInfo:
         case_id=row.case_id,
         approval_id=row.approval_id,
         created_at=row.created_at,
+        model=row.model,
     )
 
 
@@ -116,6 +118,14 @@ def history_of(messages: Sequence[Message], before_seq: int, settings: Settings)
     while turns and sum(len(turn.text) for turn in turns) > settings.chat_history_chars:
         turns.pop(0)
     return turns
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _CaseInputs:
+    owner_id: uuid.UUID
+    text: str
+    history: list[ChatTurn]
+    model: str | None
 
 
 async def _db_now(session: AsyncSession) -> datetime:
@@ -217,6 +227,7 @@ class ConversationService:
             busy=summary.busy,
             waiting_approval=summary.waiting_approval,
             messages=tuple(_message_info(m) for m in messages),
+            model=row.model,
         )
 
     async def find_by_ref(self, external_ref: str) -> tuple[uuid.UUID, uuid.UUID] | None:
@@ -276,11 +287,13 @@ class ConversationService:
         channel: Channel = "web",
         external_ref: str | None = None,
         external_ts: str | None = None,
+        model: str | None = None,
     ) -> ConversationInfo:
         """A new conversation: the notice that an AI answers, then the first message.
 
         A conversation that already exists at the same place in the channel is continued, for
-        example when two messages of a new Slack thread arrive at the same time.
+        example when two messages of a new Slack thread arrive at the same time. `model`: see
+        `post`.
         """
         _valid(text)
         conversation_id = uuid.uuid5(owner_id, f"conversation:{request_id}")
@@ -294,6 +307,7 @@ class ConversationService:
                     area=self._area,
                     external_ref=external_ref,
                     title=_title(text),
+                    model=model,
                 )
                 .on_conflict_do_nothing()
                 .returning(Conversation.id)
@@ -322,6 +336,7 @@ class ConversationService:
             request_id=request_id,
             text=text,
             external_ts=external_ts,
+            model=model,
         )
 
     async def post(
@@ -332,11 +347,14 @@ class ConversationService:
         request_id: uuid.UUID,
         text: str,
         external_ts: str | None = None,
+        model: str | None = None,
     ) -> ConversationInfo:
         """Add a message and start its case. The same request ID never adds a second message.
 
         Message and case are stored while the account is held, so an erasure of the person
-        cannot finish in between and leave content behind.
+        cannot finish in between and leave content behind. `model` is the model the person chose
+        (decision 0054); it stays with the conversation for the next messages. The caller checks
+        that it may be chosen; channels without a choice send None, the task's model.
         """
         _valid(text)
         message_id = uuid.uuid5(owner_id, f"message:{request_id}")
@@ -362,6 +380,7 @@ class ConversationService:
                             external_ts=external_ts,
                         )
                     )
+                    conversation.model = model
                     conversation.updated_at = await _db_now(s)
             inputs = await self._case_inputs(message_id)
             if inputs is not None:
@@ -369,10 +388,10 @@ class ConversationService:
         self._wake()
         return await self.get(owner_id, conversation_id)
 
-    async def _case_inputs(
-        self, message_id: uuid.UUID
-    ) -> tuple[uuid.UUID, str, list[ChatTurn]] | None:
-        """Owner, text and history for the case of a message; None if it needs no case."""
+    async def _case_inputs(self, message_id: uuid.UUID) -> _CaseInputs | None:
+        """Owner, text, history and chosen model for the case of a message; None if it needs no
+        case. While a message waits for its case, no other can be added, so the model of the
+        conversation is still the one chosen with it."""
         settings = self._settings if self._current is None else await self._current()
         async with self._db.transaction() as s:
             message = await s.get(Message, message_id)
@@ -380,20 +399,23 @@ class ConversationService:
                 return None
             conversation = await s.get_one(Conversation, message.conversation_id)
             history = history_of(await self._messages(s, conversation.id), message.seq, settings)
-            return conversation.owner_id, message.text, history
+            return _CaseInputs(
+                owner_id=conversation.owner_id,
+                text=message.text,
+                history=history,
+                model=conversation.model,
+            )
 
-    async def _create_case(
-        self, message_id: uuid.UUID, inputs: tuple[uuid.UUID, str, list[ChatTurn]]
-    ) -> None:
+    async def _create_case(self, message_id: uuid.UUID, inputs: _CaseInputs) -> None:
         """Creating is idempotent: the request ID of the case is the ID of the message."""
-        owner_id, text, history = inputs
         info = await self._cases.create(
-            user_id=owner_id,
+            user_id=inputs.owner_id,
             request_id=message_id,
             area=self._area,
-            text=text,
+            text=inputs.text,
             task=self._task,
-            history=history,
+            history=inputs.history,
+            model=inputs.model,
         )
         async with self._db.transaction() as s:
             await s.execute(update(Message).where(Message.id == message_id).values(case_id=info.id))
@@ -403,7 +425,7 @@ class ConversationService:
         inputs = await self._case_inputs(message_id)
         if inputs is None:
             return
-        async with self._keep_account(inputs[0]):
+        async with self._keep_account(inputs.owner_id):
             await self._create_case(message_id, inputs)
         self._wake()
 
@@ -550,6 +572,7 @@ class ConversationService:
                     sources=reply.sources,
                     case_id=message.case_id,
                     approval_id=reply.approval_id,
+                    model=reply.model,
                     settled=True,
                 )
             )

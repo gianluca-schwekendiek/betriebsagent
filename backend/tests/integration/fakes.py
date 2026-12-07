@@ -100,6 +100,8 @@ class FakeModel:
         self.tasks: list[str] = []
         self.accesses: list[AgentAccess] = []
         self.histories: list[tuple[ChatTurn, ...]] = []
+        # The model a person chose for each run; None: the task's model.
+        self.models: list[str | None] = []
 
     async def run(
         self,
@@ -108,11 +110,14 @@ class FakeModel:
         record: RecordStep,
         access: AgentAccess,
         history: Sequence[ChatTurn] = (),
+        *,
+        model: str | None = None,
     ) -> AgentResult:
         self.requests.append(request)
         self.tasks.append(task)
         self.accesses.append(access)
         self.histories.append(tuple(history))
+        self.models.append(model)
         await record(AgentStep(kind="model", model="fake", code="ok", duration_ms=1))
         if isinstance(self.result, Exception):
             raise self.result

@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, status
 
+from app.agent.interface import check_selectable, model_label, model_name, selectable_models
 from app.api.schemas import (
     ConversationResponse,
     ConversationSummaryResponse,
@@ -11,6 +12,8 @@ from app.api.schemas import (
     MessageCreateRequest,
     MessageResponse,
     MessageSourceResponse,
+    ModelChoiceResponse,
+    ModelsResponse,
     SlackLinkResponse,
 )
 from app.api.security import CurrentUser, StateDep, WritingUser, to_decider
@@ -19,6 +22,10 @@ from app.channels.interface import ConversationInfo, ConversationSummary
 from app.channels.interface import MessageInfo as ChannelMessage
 
 router = APIRouter(tags=["chat"])
+
+
+def _choice(model_id: str) -> ModelChoiceResponse:
+    return ModelChoiceResponse(id=model_id, label=model_label(model_id))
 
 
 def _summary(info: ConversationSummary) -> ConversationSummaryResponse:
@@ -52,6 +59,7 @@ def _message(info: ChannelMessage) -> MessageResponse:
         case_id=info.case_id,
         approval_id=info.approval_id,
         created_at=info.created_at,
+        model=info.model,
     )
 
 
@@ -59,6 +67,7 @@ def _conversation(info: ConversationInfo) -> ConversationResponse:
     return ConversationResponse(
         **_summary(info).model_dump(),
         messages=[_message(message) for message in info.messages],
+        model=info.model,
     )
 
 
@@ -66,6 +75,20 @@ def _check_may_chat(user: CurrentUser) -> None:
     """The same people as for test requests (decision 0026): they may decide about proposals."""
     if not may_decide(CREATE_TICKET, to_decider(user)):
         raise NotAllowedError
+
+
+@router.get("/models")
+async def list_models(state: StateDep, user: CurrentUser) -> ModelsResponse:
+    """The models a person may choose for a chat or a test request (decision 0054)."""
+    _check_may_chat(user)
+    settings = state.settings
+    return ModelsResponse(
+        choices=[_choice(model) for model in selectable_models(settings)],
+        defaults={
+            "triage": _choice(model_name(settings, "triage")),
+            "support": _choice(model_name(settings, "support")),
+        },
+    )
 
 
 @router.get("/conversations")
@@ -82,7 +105,10 @@ async def start_conversation(
     """A new conversation with its first message. Sending it again changes nothing."""
     _check_may_chat(user)
     info = await state.conversations.start(
-        owner_id=user.id, request_id=body.request_id, text=body.text
+        owner_id=user.id,
+        request_id=body.request_id,
+        text=body.text,
+        model=check_selectable(state.settings, body.model),
     )
     return _conversation(info)
 
@@ -105,6 +131,7 @@ async def post_message(
         conversation_id=conversation_id,
         request_id=body.request_id,
         text=body.text,
+        model=check_selectable(state.settings, body.model),
     )
     return _conversation(info)
 

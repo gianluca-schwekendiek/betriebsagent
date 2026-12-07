@@ -19,7 +19,12 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.agent.aws import bedrock_provider
 from app.agent.invoice import scripted_invoice
-from app.agent.types import AGENT_TASKS, AgentConfigurationError, AgentTask
+from app.agent.types import (
+    AGENT_TASKS,
+    AgentConfigurationError,
+    AgentTask,
+    ModelNotSelectableError,
+)
 from app.core.settings import Settings
 
 SCRIPTED_MODEL_NAME: Final = "scripted"
@@ -278,6 +283,56 @@ def model_id_for(settings: Settings, task: AgentTask) -> str:
 def allowed_models(settings: Settings) -> frozenset[str]:
     entries = {entry.strip() for entry in settings.bedrock_allowed_models.split(",")}
     return frozenset(entries - {""}) or DEFAULT_ALLOWED_MODELS
+
+
+# Names for the choice in the chat (decision 0054); a model without a name shows its ID.
+_MODEL_LABELS: Final[dict[str, str]] = {
+    SCRIPTED_MODEL_NAME: "Testmodell",
+    "none": "Kein Modell",
+    "eu.anthropic.claude-haiku-5-5": "Claude Haiku 5.5",
+    "eu.anthropic.claude-haiku-4-5-20251001-v1:0": "Claude Haiku 4.5",
+    "eu.amazon.nova-2-lite-v1:0": "Nova 2 Lite",
+    "openai.gpt-oss-120b-1:0": "gpt-oss-120b",
+}
+
+
+def model_label(model_id: str) -> str:
+    return _MODEL_LABELS.get(model_id, model_id)
+
+
+def model_name(settings: Settings, task: AgentTask) -> str:
+    """The name of the model a run of this task uses, as recorded with the case."""
+    match settings.agent_model_mode:
+        case "bedrock":
+            return model_id_for(settings, task)
+        case "scripted":
+            return SCRIPTED_MODEL_NAME
+        case "disabled":
+            return "none"
+
+
+def selectable_models(settings: Settings) -> tuple[str, ...]:
+    """The models a person may choose for a chat or a test request (decision 0054): those in
+    bedrock_allowed_models that stay in the EU. Without real models there is no choice."""
+    if settings.agent_model_mode != "bedrock":
+        return ()
+    return tuple(sorted(m for m in allowed_models(settings) if stays_in_the_eu(m)))
+
+
+def check_selectable(settings: Settings, model: str | None) -> str | None:
+    """The chosen model, checked when the request arrives; None stands for the task's model.
+    Raises ModelNotSelectableError."""
+    if model is not None and model not in selectable_models(settings):
+        raise ModelNotSelectableError
+    return model
+
+
+def with_chosen_model(settings: Settings, task: AgentTask, chosen: str | None) -> Settings:
+    """The settings for one run: the chosen model if it may still be chosen, otherwise the
+    task's model, for example after the allowed list changed (decision 0054)."""
+    if chosen is None or chosen not in selectable_models(settings):
+        return settings
+    return settings.model_copy(update={f"bedrock_model_{task}": chosen})
 
 
 def bedrock_model(settings: Settings, model_id: str) -> Model:

@@ -3,6 +3,7 @@
 import re
 import uuid
 from collections.abc import AsyncIterator
+from decimal import Decimal
 from typing import Any
 
 import httpx2
@@ -108,6 +109,37 @@ async def chat(
             await client.aclose()
 
 
+HAIKU_45 = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+GPT_OSS_120B = "openai.gpt-oss-120b-1:0"
+
+
+@pytest.fixture
+async def bedrock_chat(
+    migrated: Settings, database: Database, service: AuthService
+) -> AsyncIterator[tuple[Chat, FakeModel]]:
+    """The settings of real models with two allowed ones; the model itself stays a fake."""
+    model = FakeModel(ANSWER)
+    changes = {
+        "dispatcher_interval_seconds": 0.1,
+        "chat_follow_seconds": 0.1,
+        "agent_model_mode": "bedrock",
+        "agent_daily_cost_limit_usd": Decimal(1),
+        "bedrock_model": HAIKU_45,
+        "bedrock_allowed_models": f"{HAIKU_45},{GPT_OSS_120B}",
+    }
+    app = create_app(
+        settings=migrated.model_copy(update=changes),
+        database=database,
+        engine=lambda _settings: FakeEngine(),
+        model_client=lambda _settings: model,
+    )
+    clients: list[httpx2.AsyncClient] = []
+    async with app.router.lifespan_context(app):
+        yield Chat(service, clients, app), model
+        for client in clients:
+            await client.aclose()
+
+
 async def _replied(person: Person, conversation_id: str) -> dict[str, Any]:
     """The conversation once the agent has replied to the last message."""
 
@@ -180,6 +212,59 @@ async def test_an_answer_names_the_document_of_each_source(chat: Chat) -> None:
             "external_id": "oeffentlich/rueckgabe-und-reklamation.md",
         }
     ]
+
+
+async def test_without_real_models_there_is_nothing_to_choose(chat: Chat) -> None:
+    person = await chat.person()
+    # These tests run without a model (agent_model_mode disabled); the agent is a fake.
+    none = {"id": "none", "label": "Kein Modell"}
+    assert (await person.get("/models")).json() == {
+        "choices": [],
+        "defaults": {"triage": none, "support": none},
+    }
+    body = {"request_id": str(uuid.uuid4()), "text": "Hallo", "model": HAIKU_45}
+    refused = await person.post("/conversations", body)
+    assert (refused.status_code, refused.json()["detail"]) == (
+        422,
+        "Dieses Modell kann nicht gewählt werden.",
+    )
+    assert (await person.post("/cases", body)).status_code == 422
+    assert (await person.get("/conversations")).json() == []
+    accounting = await chat.person("accounting", "finance")
+    assert (await accounting.get("/models")).status_code == 403
+
+
+async def test_a_person_chooses_among_the_allowed_models(
+    bedrock_chat: tuple[Chat, FakeModel],
+) -> None:
+    """Decision 0054: the choice reaches the run of the chat and of a test request."""
+    chat, model = bedrock_chat
+    person = await chat.person()
+    haiku = {"id": HAIKU_45, "label": "Claude Haiku 4.5"}
+    assert (await person.get("/models")).json() == {
+        "choices": [haiku, {"id": GPT_OSS_120B, "label": "gpt-oss-120b"}],
+        "defaults": {"triage": haiku, "support": haiku},
+    }
+    body = {"request_id": str(uuid.uuid4()), "text": "Hallo", "model": GPT_OSS_120B}
+    started = (await person.post("/conversations", body)).json()
+    assert started["model"] == GPT_OSS_120B
+    reply = (await _replied(person, started["id"]))["messages"][-1]
+    assert (reply["kind"], reply["model"]) == ("answer", "fake")
+    test = {"request_id": str(uuid.uuid4()), "text": "Testanfrage", "model": GPT_OSS_120B}
+    assert (await person.post("/cases", test)).status_code == 201
+
+    async def both_ran() -> bool:
+        return len(model.models) == 2
+
+    await wait_until(both_ran)
+    assert (model.tasks, model.models) == (["triage", "support"], [GPT_OSS_120B, GPT_OSS_120B])
+    # Only models of the allowed list; the default of the code is not among them.
+    other = {
+        "request_id": str(uuid.uuid4()),
+        "text": "Hallo",
+        "model": "eu.anthropic.claude-haiku-5-5",
+    }
+    assert (await person.post("/conversations", other)).status_code == 422
 
 
 async def test_a_link_code_is_shown_once_and_slack_is_off_without_tokens(chat: Chat) -> None:

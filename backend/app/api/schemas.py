@@ -77,6 +77,8 @@ class CaseCreateRequest(_Strict):
     # Chosen by the client, so sending the request twice creates only one case.
     request_id: uuid.UUID
     text: str = Field(min_length=1, max_length=MAX_REQUEST_LENGTH)
+    # The chosen model from GET /api/models (decision 0054); None: the task's model.
+    model: str | None = Field(default=None, max_length=128)
 
 
 class DecisionRequest(_Strict):
@@ -192,6 +194,9 @@ class MessageCreateRequest(_Strict):
     # Chosen by the client, so sending the message twice adds it only once.
     request_id: uuid.UUID
     text: str = Field(min_length=1, max_length=MAX_REQUEST_LENGTH)
+    # The chosen model from GET /api/models (decision 0054); None: the task's model. It stays
+    # with the conversation.
+    model: str | None = Field(default=None, max_length=128)
 
 
 class MessageSourceResponse(BaseModel):
@@ -213,6 +218,8 @@ class MessageResponse(BaseModel):
     case_id: uuid.UUID | None
     approval_id: uuid.UUID | None
     created_at: datetime
+    # The model that wrote an answer, a proposal or a hand-over of the agent; otherwise None.
+    model: str | None
 
 
 class ConversationSummaryResponse(BaseModel):
@@ -230,6 +237,22 @@ class ConversationSummaryResponse(BaseModel):
 
 class ConversationResponse(ConversationSummaryResponse):
     messages: list[MessageResponse]
+    # The model chosen for the next message; None: the task's model.
+    model: str | None
+
+
+class ModelChoiceResponse(BaseModel):
+    id: str
+    label: str
+
+
+class ModelsResponse(BaseModel):
+    """The models a person may choose in the chat and for test requests (decision 0054).
+
+    `choices` is empty without real models; `defaults` names the model of each task."""
+
+    choices: list[ModelChoiceResponse]
+    defaults: dict[Literal["triage", "support"], ModelChoiceResponse]
 
 
 class SlackLinkResponse(BaseModel):
