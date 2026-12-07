@@ -723,8 +723,8 @@ Mit deinem Ja nach dem Benchmark umgestellt. Die alte `.env` liegt auf dem Serve
 
 | Aufgabe | Modell | Einstellung |
 | --- | --- | --- |
-| `triage` (Chat, Slack, Tickets) | Nova 2 Lite, seit dem Abend des 07.12. wieder Haiku 4.5 | `BEDROCK_MODEL_TRIAGE=eu.amazon.nova-2-lite-v1:0`, wieder entfernt |
-| `support` (Testformular) | Nova 2 Lite, seit dem Abend des 07.12. wieder Haiku 4.5 | `BEDROCK_MODEL_SUPPORT=eu.amazon.nova-2-lite-v1:0`, wieder entfernt |
+| `triage` (Chat, Slack, Tickets) | Nova 2 Lite, nach den Messläufen am 07.12. wieder Haiku 4.5 | `BEDROCK_MODEL_TRIAGE=eu.amazon.nova-2-lite-v1:0`, wieder entfernt |
+| `support` (Testformular) | Nova 2 Lite, nach den Messläufen am 07.12. wieder Haiku 4.5 | `BEDROCK_MODEL_SUPPORT=eu.amazon.nova-2-lite-v1:0`, wieder entfernt |
 | `invoice` (Rechnungen) | Haiku 4.5 | `BEDROCK_MODEL` wie bisher |
 | `phone` (Telefon) | gpt-oss-120b, direkt in Frankfurt | `BEDROCK_MODEL_PHONE=openai.gpt-oss-120b-1:0` |
 
