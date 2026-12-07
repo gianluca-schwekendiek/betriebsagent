@@ -313,3 +313,6 @@ async def test_refused_calls_never_count_as_right_handovers(
             test_set, "scripted", judge_model=None, max_usd=None, eur_per_usd=None, folder=folder
         )
         assert info.quality_pct == Decimal("0.0")
+        # Not one call succeeded: the run measured nothing and must not count as complete.
+        cases = 4 if test_set == "wissen" else 1
+        assert (info.status, info.code, info.cases_done) == ("failed", "no_successful_call", cases)
