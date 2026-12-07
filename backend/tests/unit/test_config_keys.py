@@ -19,6 +19,7 @@ BEDROCK = Settings(
     [
         ("ticket_system", " jira ", "jira"),
         ("ticket_system", "mock-tickets", "mock-tickets"),
+        ("ticket_system", "zammad", "zammad"),
         ("ticket_assignees", "Anna = a-1 , Ben=b-2", "Anna=a-1,Ben=b-2"),
         ("ticket_assignees", "", ""),
         ("agent_daily_cost_limit_usd", "2.50", "2.50"),

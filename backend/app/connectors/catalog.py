@@ -1,6 +1,7 @@
 """Templates of the systems an admin may connect on the page Pipelines (decision 0053).
 
-A template is the repo's pipeline of a system (`pipelines/<system>/workflows`) with IDs of its own:
+A template is the repo's pipeline of a system (`pipelines/<system>/workflows`, or `templates` for
+systems that are only connected here, such as Zammad) with IDs of its own:
 the credential and the workflows get IDs that start with `Conn`. The import at every start
 (`ops/n8n/import.sh`) only touches the repo's IDs, and the helper service n8n-connect only writes
 `Conn` IDs. The webhook paths stay the same, so the connector calls the system as before.
@@ -52,6 +53,8 @@ class Template:
     placeholder: str
     # A ticket the read test asks for: "not found" proves the system answered.
     test_ticket: str
+    # The folder below pipelines/<system>: `templates` is never imported at the start.
+    folder: str = "workflows"
 
     def workflow_ids(self) -> list[str]:
         return [own for _, own in self.workflows]
@@ -86,6 +89,10 @@ class Template:
                     "apiToken": values["api_token"],
                     "domain": site,
                 }
+            case "httpHeaderAuth":
+                # Zammad's access token (api/intro): Authorization: Token token=<token>.
+                token = values["api_token"]
+                data = {"name": "Authorization", "value": f"Token token={token}" if token else ""}
             case _:
                 msg = f"unknown credential type {self.credential_type}"
                 raise ValueError(msg)
@@ -104,7 +111,7 @@ class Template:
 
     def render(self, site: str, pipelines_dir: Path) -> list[dict[str, Any]]:
         """The repo's workflows with the site, the own IDs and the own credential."""
-        folder = pipelines_dir / self.system / "workflows"
+        folder = pipelines_dir / self.system / self.folder
         rendered = []
         for file, own_id in self.workflows:
             text = (folder / file).read_text(encoding="utf-8")
@@ -160,5 +167,31 @@ TEMPLATES: Final[dict[str, Template]] = {
         ),
         placeholder="https://jira-site.invalid",
         test_ticket="SCRUM-1",
+    ),
+    "zammad": _template(
+        system="zammad",
+        label="Zammad",
+        site_label="Adresse",
+        site_hint="https://<host> ohne Pfad und ohne Schrägstrich am Ende, für das Mock genau "
+        "http://mocks:8100/zammad",
+        # A public host name (no IP address, no port, no path) or exactly the mock (decision 0053).
+        site_pattern=re.compile(
+            r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+            r"|http://mocks:8100/zammad"
+        ),
+        fields=(
+            TemplateField(name="api_token", label="Zugriffstoken (ticket.agent)", secret=True),
+        ),
+        credential_type="httpHeaderAuth",
+        credential_id="ConnZammadCred01",
+        credential_name="zammad (angeschlossen)",
+        repo_credential_id="ZammadTemplate01",
+        workflows=(
+            ("zammad-read.json", "ConnZammadRead01"),
+            ("zammad-write.json", "ConnZammadWrit01"),
+        ),
+        placeholder="https://zammad-site.invalid",
+        test_ticket="1",
+        folder="templates",
     ),
 }

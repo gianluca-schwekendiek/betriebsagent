@@ -1,0 +1,7 @@
+id,ticket_id,body,internal,sender,created_by_id,created_at
+1,1,Nach dem Tonerwechsel meldet der LD200 einen unbekannten Toner.,false,Customer,2,2026-11-03T08:10:00+00:00
+2,1,Klappe geprüft; Kunde testet erneut.,true,Agent,3,2026-11-03T09:00:00+00:00
+3,2,Die Rechnung RE-2004-1101 enthält einen Betrag doppelt.,false,Customer,5,2026-11-10T10:30:00+00:00
+4,3,Von 20 Packungen kamen nur 18 an.,false,Customer,6,2026-10-21T07:45:00+00:00
+5,3,Zwei Packungen nachgeliefert.,true,Agent,4,2026-10-22T12:00:00+00:00
+6,4,Papier wird schräg eingezogen; der Fehler tritt nur bei Fach 2 auf.,false,Customer,2,2026-11-18T13:20:00+00:00

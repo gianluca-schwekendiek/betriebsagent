@@ -7,7 +7,9 @@ from typing import Any
 import pytest
 
 PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
-WORKFLOWS = sorted(PIPELINES.glob("*/workflows/*.json"))
+# Templates are only connected on the page Pipelines (decision 0053); the same rules apply.
+TEMPLATES = sorted(PIPELINES.glob("*/templates/*.json"))
+WORKFLOWS = sorted([*PIPELINES.glob("*/workflows/*.json"), *TEMPLATES])
 MOCK_WORKFLOWS = [path for path in WORKFLOWS if path.parts[-3].startswith("mock-")]
 WRITE_WORKFLOWS = [path for path in WORKFLOWS if path.stem.endswith("-write")]
 ALLOWED_NODES = {
@@ -15,12 +17,14 @@ ALLOWED_NODES = {
     for name in ("webhook", "respondToWebhook", "httpRequest", "jira", "set", "switch", "if")
 }
 ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id)"
+ZAMMAD_ID_CHECK = "/^[1-9][0-9]{0,9}$/.test($json.body.params.id)"
 # The only object each write pipeline accepts.
 WRITE_OBJECTS = {
     "jira-write": "ticket",
     "mock-tickets-write": "ticket",
     "mock-accounting-write": "document",
     "mock-mail-write": "message",
+    "zammad-write": "ticket",
 }
 
 
@@ -52,6 +56,7 @@ def test_write_pipelines_are_known() -> None:
         "mock-accounting-write",
         "mock-mail-write",
         "mock-tickets-write",
+        "zammad-write",
     ]
 
 
@@ -135,6 +140,39 @@ def test_empty_write_request_reaches_no_system(path: Path) -> None:
 @pytest.mark.parametrize("program", sorted({path.parts[-3] for path in MOCK_WORKFLOWS}))
 def test_each_program_is_documented(program: str) -> None:
     folder = PIPELINES / program
+    assert (folder / "README.md").is_file()
+    assert (folder / "mapping.md").is_file()
+    assert list((folder / "testdata").glob("*.json"))
+
+
+@pytest.mark.parametrize("path", TEMPLATES, ids=lambda path: path.stem)
+def test_template_requests(path: Path) -> None:
+    """Zammad: only the placeholder site, no redirects, the template credential, checked IDs."""
+    workflow = _load(path)
+    (webhook,) = _nodes(workflow, "webhook")
+    direction = path.stem.removeprefix("zammad-")
+    assert webhook["parameters"]["path"] == f"zammad/{direction}"
+    for node in _nodes(workflow, "httpRequest"):
+        parameters = node["parameters"]
+        assert parameters["url"].startswith("=https://zammad-site.invalid/api/v1/")
+        assert direction == "write" or parameters["method"] == "GET"
+        assert parameters["options"]["redirect"]["redirect"]["followRedirects"] is False
+        assert not node.get("retryOnFail", False)
+        assert node["credentials"]["httpHeaderAuth"]["id"] == "ZammadTemplate01"
+    (route,) = [node for node in workflow["nodes"] if node["name"] == "Route"]
+    outputs = workflow["connections"]["Route"]["main"]
+    http = {node["name"]: node for node in _nodes(workflow, "httpRequest")}
+    for rule, output in zip(route["parameters"]["rules"]["values"], outputs, strict=False):
+        (target,) = output
+        if "params.id" in http[target["node"]]["parameters"]["url"] or "params.id" in str(
+            http[target["node"]]["parameters"].get("jsonBody", "")
+        ):
+            (condition,) = rule["conditions"]["conditions"]
+            assert ZAMMAD_ID_CHECK in condition["leftValue"]
+
+
+def test_the_templates_are_documented() -> None:
+    folder = PIPELINES / "zammad"
     assert (folder / "README.md").is_file()
     assert (folder / "mapping.md").is_file()
     assert list((folder / "testdata").glob("*.json"))

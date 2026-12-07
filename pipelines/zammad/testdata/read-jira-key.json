@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "get", "params": { "id": "SCRUM-1" } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}

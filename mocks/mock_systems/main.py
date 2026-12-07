@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from mock_systems.config import MockSettings
 from mock_systems.deps import SessionsDep, require_token
-from mock_systems.routers import accounting, crm, erp, mail, tickets
+from mock_systems.routers import accounting, crm, erp, mail, tickets, zammad
 
 
 def create_app(settings: MockSettings | None = None) -> FastAPI:
@@ -37,4 +37,6 @@ def create_app(settings: MockSettings | None = None) -> FastAPI:
 
     for module in (crm, erp, accounting, tickets, mail):
         app.include_router(module.router, dependencies=[Depends(require_token)])
+    # Zammad checks its own header (Authorization: Token token=…), like the real system.
+    app.include_router(zammad.router)
     return app

@@ -97,6 +97,16 @@ def test_jira_accepts_only_tickets_of_its_space(ticket_id: str) -> None:
     assert error.value.fields == ("ticket_id",)
 
 
+@pytest.mark.parametrize("ticket_id", ["0", "SCRUM-6", "T-5001", "12345678901", "1 "])
+def test_zammad_accepts_only_its_numeric_ticket_ids(ticket_id: str) -> None:
+    zammad = ActionPolicy(ticket_system="zammad")
+    args = {"ticket_id": "12", "status": "closed"}
+    assert _validate(SET_TICKET_STATUS, "zammad", args, zammad) is not None
+    with pytest.raises(InvalidActionError) as error:
+        _validate(SET_TICKET_STATUS, "zammad", args | {"ticket_id": ticket_id}, zammad)
+    assert error.value.fields == ("ticket_id",)
+
+
 def test_create_ticket_has_no_ticket_id() -> None:
     args = {
         "subject": "Drucker",

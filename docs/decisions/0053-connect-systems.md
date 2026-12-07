@@ -30,3 +30,9 @@ Datum: 07.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0018, 
 - Ein angeschlossenes System erscheint unter „Pipelines“ mit seinen Aufrufen, sobald die App es nutzt; welches Ticketsystem die App nutzt, bestimmt weiter `TICKET_SYSTEM`.
 - Wird `JIRA_SITE_URL` gesetzt, während Jira über die Seite angeschlossen ist, kämen zwei Workflows mit denselben Webhook-Pfaden. Vorher auf der Seite trennen.
 - Ungeprüft: ein Anschluss an ein echtes Jira. E2E prüft den Hilfsdienst mit der echten n8n-Kommandozeile, aber ohne Aufruf nach außen.
+
+**Nachtrag Zammad (PR 2, 07.12.2026):**
+- **Mock:** Ein kleines Zammad im Dienst `mocks` unter `/zammad/api/v1` (Tickets mit Artikeln, Felder nach der Zammad-Doku, Header `Authorization: Token token=…` mit dem Token der Mock-Systeme). Neues Schema `zammad` mit Testdaten. Damit der Server es bekommt, ohne seine übrigen Mock-Daten zu verlieren, befüllt `seed-mocks --keep-existing` jetzt auch ein später hinzugekommenes System (`seed_new_schemas`).
+- **Vorlage:** `pipelines/zammad/templates` statt `workflows`: Der Import beim Start fasst sie nie an, Zammad gibt es nur angeschlossen. Erlaubte Adresse: ein öffentlicher Hostname über `https` ohne Port und Pfad oder genau `http://mocks:8100/zammad`. Der Token geht nur an diesen Host.
+- **Ticketsystem `zammad`:** wählbar in den Einstellungen; Ticket-IDs `^[1-9][0-9]{0,9}$`; Zuweisen braucht Zammad-Nutzer-IDs in `TICKET_ASSIGNEES`. Feldzuordnung in `pipelines/zammad/mapping.md` (Kategorie und Kontakt werden nicht übertragen, Kommentare sind interne Notizen). Der Server bleibt bei `mock-tickets`.
+- Ungeprüft: ein echtes Zammad (Tickets ohne `customer`, Zustand `new` wieder setzen).

@@ -224,7 +224,7 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
     ]
     assert page["info"]["model_mode"] == migrated.agent_model_mode
     assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone"}
-    assert page["open_approvals"] == {"jira": 0, "mock-tickets": 0}
+    assert page["open_approvals"] == {"jira": 0, "mock-tickets": 0, "zammad": 0}
     # Without the CSRF token, nothing changes.
     no_token = await admin.http.post(
         "/api/config/chat_history_messages", json={"value": "3", "expected": "10"}

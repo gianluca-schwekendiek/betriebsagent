@@ -178,7 +178,11 @@ async def test_wrong_values_and_jira_from_env_are_refused_before_anything_is_sen
         await service.connect("jira", SITE, {"email": "a@beispiel.test"}, None)
     configured = migrated.model_copy(update={"jira_site_url": SITE})
     in_env = _service(database, configured, connect, FakeProbe())
-    assert [t.unavailable for t in in_env.catalog()] == ["configured_in_env"]
+    # Only Jira comes from .env; Zammad stays on offer.
+    assert [(t.system, t.unavailable) for t in in_env.catalog()] == [
+        ("jira", "configured_in_env"),
+        ("zammad", None),
+    ]
     with pytest.raises(ConnectionNotOfferedError):
         await in_env.connect("jira", SITE, VALUES, None)
     assert connect.calls == []
@@ -220,7 +224,10 @@ async def test_only_admins_connect_and_management_sees(
             admin = await api.user(ROLE_ADMIN)
             assert (await employee.get("/pipelines/templates")).status_code == 403
             templates = (await management.get("/pipelines/templates")).json()
-            assert [(t["system"], t["may_connect"]) for t in templates] == [("jira", False)]
+            assert [(t["system"], t["may_connect"]) for t in templates] == [
+                ("jira", False),
+                ("zammad", False),
+            ]
             assert [f["secret"] for f in templates[0]["fields"]] == [False, True]
             body = {"system": "jira", "site": SITE, "values": VALUES}
             denied = await management.http.post(
