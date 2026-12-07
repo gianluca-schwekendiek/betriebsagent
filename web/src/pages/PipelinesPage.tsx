@@ -1,5 +1,7 @@
 import { CircleAlert, CircleCheck } from 'lucide-react'
+import { useSession } from '../auth/session'
 import { Alert } from '../components/ui'
+import { ConnectedSystems } from '../work/connections'
 import { InfoTip, ListCard, Panel, StatusIcon } from '../work/components'
 import { formatTime, pipelineCode } from '../work/labels'
 import { usePipelines } from '../work/queries'
@@ -9,7 +11,7 @@ const DIRECTION = { read: 'lesen', write: 'schreiben' } as const
 const FINE = new Set(['ok', 'not_found'])
 
 /** The last call of each n8n pipeline since the app records it, only for management (decision 0040). */
-export function PipelinesPage() {
+function PipelineCalls() {
   const pipelines = usePipelines()
   return (
     <Panel title="Pipelines">
@@ -57,5 +59,21 @@ export function PipelinesPage() {
         ))}
       </ul>
     </Panel>
+  )
+}
+
+/**
+ * Connected systems for management and admins (decision 0053). The calls stay as before: the
+ * server answers them for management and shows its refusal to everyone else, except to admins.
+ */
+export function PipelinesPage() {
+  const roles = useSession().data?.user?.roles ?? []
+  const management = roles.includes('management')
+  const admin = roles.includes('admin')
+  return (
+    <>
+      {(management || admin) && <ConnectedSystems />}
+      {(management || !admin) && <PipelineCalls />}
+    </>
   )
 }

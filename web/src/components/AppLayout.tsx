@@ -36,10 +36,9 @@ const PAGES: Page[] = [
 // Incoming invoices only for the finance area; the server checks the rights again.
 const INVOICES: Page = { to: '/rechnungen', label: 'Rechnungen', icon: Receipt }
 // Pipelines and the benchmark concern all areas: only for management (decisions 0040, 0041).
-const MANAGEMENT: Page[] = [
-  { to: '/pipelines', label: 'Pipelines', icon: Workflow },
-  { to: '/benchmark', label: 'Benchmark', icon: ChartColumn },
-]
+// Admins connect systems on the page Pipelines (decision 0053), so they see it as well.
+const PIPELINES: Page = { to: '/pipelines', label: 'Pipelines', icon: Workflow }
+const BENCHMARK: Page = { to: '/benchmark', label: 'Benchmark', icon: ChartColumn }
 // Operating settings only for the role admin (decision 0046); the server checks it again.
 const ADMIN: Page = { to: '/einstellungen', label: 'Einstellungen', icon: SlidersHorizontal }
 
@@ -101,7 +100,8 @@ function Rail() {
   })
   const pages = [...PAGES, ...(user?.areas.includes('finance') ? [INVOICES] : [])]
   const extra = [
-    ...(user?.roles.includes('management') ? MANAGEMENT : []),
+    ...(user?.roles.includes('management') || user?.roles.includes('admin') ? [PIPELINES] : []),
+    ...(user?.roles.includes('management') ? [BENCHMARK] : []),
     ...(user?.roles.includes('admin') ? [ADMIN] : []),
   ]
   const open = overview.data?.open_approvals
