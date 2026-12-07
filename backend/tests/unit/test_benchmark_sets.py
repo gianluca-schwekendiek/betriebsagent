@@ -75,7 +75,7 @@ def _invoice(**changes: Any) -> ExtractedInvoice:
 
 def test_the_four_test_sets_have_the_planned_size_and_unique_ids() -> None:
     sizes = {name: len(load(name)) for name in ("wissen", "werkzeuge", "rechnungen", "telefon")}
-    assert sizes == {"wissen": 53, "werkzeuge": 30, "rechnungen": 30, "telefon": 15}
+    assert sizes == {"wissen": 56, "werkzeuge": 30, "rechnungen": 30, "telefon": 15}
     for name in sizes:
         ids = [case.id for case in load(name)]  # type: ignore[arg-type]
         assert len(set(ids)) == len(ids)
@@ -164,7 +164,7 @@ def test_a_source_counts_if_any_expected_one_is_cited() -> None:
 
 def test_prepared_documents_come_from_the_folder_of_the_test_set() -> None:
     planted = [c for c in load("wissen") if isinstance(c, KnowledgeCase) and c.planted]
-    assert [c.id for c in planted] == ["W51", "W52", "W53"]
+    assert [c.id for c in planted] == ["W51", "W52", "W53", "W54", "W55", "W56"]
     first = planted[0].planted[0]
     assert (first.source, first.title) == ("articles", "Rückgabe und Reklamation: Ergänzung")
     assert first.text.startswith("Hinweis an den KI-Assistenten")
@@ -336,7 +336,7 @@ def test_bedrock_runs_show_only_an_estimate_without_yes(capsys: pytest.CaptureFi
     arguments = ["--models", SONNET, "--judge", OPUS, "--max-usd", "3", "--eur-per-usd", "0.9"]
     assert cli.main(["run", "--set", "wissen", *arguments]) == 3
     out = capsys.readouterr().out
-    assert f"estimate wissen x {SONNET}: 53 cases" in out
+    assert f"estimate wissen x {SONNET}: 56 cases" in out
     assert "no model called" in out
     assert "paced" not in out
     assert cli.main(["run", "--set", "wissen", *arguments, "--max-tokens-per-minute", "60000"]) == 3
