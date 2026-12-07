@@ -25,6 +25,7 @@ from app.api.routes import auth as auth_routes
 from app.api.routes import benchmark as benchmark_routes
 from app.api.routes import chat as chat_routes
 from app.api.routes import config as config_routes
+from app.api.routes import connections as connection_routes
 from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
@@ -153,6 +154,7 @@ _ROUTERS: Final = (
     (invoice_routes.router, "/api"),
     (phone_routes.router, "/api/phone"),
     (dashboard_routes.router, "/api"),
+    (connection_routes.router, "/api"),
     (knowledge_routes.router, "/api"),
     (live_routes.router, "/api"),
     (benchmark_routes.router, "/api/benchmark"),

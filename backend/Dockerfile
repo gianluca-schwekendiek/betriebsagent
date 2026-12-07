@@ -43,6 +43,8 @@ COPY --from=deps /opt/venv /opt/venv
 COPY pyproject.toml ./
 COPY backend ./backend
 COPY data/benchmark ./data/benchmark
+# Templates of the systems an admin may connect (decision 0053); read only.
+COPY pipelines ./pipelines
 USER app
 EXPOSE 8000
 # Logs as JSON lines (app/core/logging.py), uvicorn's own lines included.

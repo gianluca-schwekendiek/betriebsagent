@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     totp_setup_code_hours: int = 72
     n8n_base_url: str = "http://n8n:5678"
     connector_timeout_seconds: float = 30.0
+    # Connecting systems from the page Pipelines (decision 0053): the helper service with the n8n
+    # CLI, the folder of the templates, and how long a new pipeline may take to answer.
+    n8n_connect_url: str = "http://n8n-connect:5679"
+    pipelines_dir: Path = Path("pipelines")
+    connect_wait_seconds: float = 40.0
+    # Set when Jira is connected through .env (pipelines/jira/README.md); only read to refuse a
+    # second connection. Never contains a credential.
+    jira_site_url: str = ""
     # The one ticket system that ticket actions write to and the agent reads tickets from.
     ticket_system: Literal["mock-tickets", "jira"] = "mock-tickets"
     # People tickets may be assigned to: comma-separated `name=id` pairs. Empty means the mock team
