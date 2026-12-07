@@ -27,6 +27,8 @@ from mock_systems.models import (
     ErpPurchaseOrder,
     ErpPurchaseOrderLine,
     SupportTicket,
+    ZammadArticle,
+    ZammadTicket,
 )
 
 type Rows = list[dict[str, Any]]
@@ -36,7 +38,7 @@ type SeedData = list[tuple[type[Base], Rows]]
 ALLOWED_DATABASES: Final = frozenset({"mocks", "mocks_test"})
 # Reset to the seed data on every start. The mailbox has no seed data and keeps its messages:
 # their numbers must never repeat, because the agent remembers how far it has read (0037).
-RESET_SCHEMAS: Final = ("crm", "erp", "accounting", "tickets")
+RESET_SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "zammad")
 KEPT_SCHEMAS: Final = ("mail",)
 
 # Parents before children.
@@ -48,6 +50,8 @@ SEED_FILES: Final[tuple[tuple[str, type[Base]], ...]] = (
     ("accounting_documents.csv", AccountingDocument),
     ("accounting_document_lines.csv", AccountingDocumentLine),
     ("tickets.csv", SupportTicket),
+    ("zammad_tickets.csv", ZammadTicket),
+    ("zammad_articles.csv", ZammadArticle),
 )
 
 _CONVERTERS: Final[dict[type, Callable[[str], object]]] = {
@@ -55,6 +59,7 @@ _CONVERTERS: Final[dict[type, Callable[[str], object]]] = {
     int: int,
     date: date.fromisoformat,
     datetime: datetime.fromisoformat,
+    bool: {"true": True, "false": False}.__getitem__,
 }
 
 
@@ -105,11 +110,40 @@ async def seed_if_empty(engine: AsyncEngine, data: SeedData) -> bool:
     return True
 
 
+async def seed_new_schemas(engine: AsyncEngine, data: SeedData) -> list[str]:
+    """On the server: a system added after the first start (Zammad, decision 0053) gets its example
+    data. The other systems keep theirs; returns the schemas that were seeded."""
+    async with engine.begin() as connection:
+        present = set(
+            await connection.scalars(
+                text(
+                    "SELECT DISTINCT table_schema FROM information_schema.tables"
+                    " WHERE table_schema = ANY(:names)"
+                ),
+                {"names": list(RESET_SCHEMAS)},
+            )
+        )
+        missing = [schema for schema in RESET_SCHEMAS if schema not in present]
+        for schema in missing:
+            await connection.execute(CreateSchema(schema, if_not_exists=True))
+        if missing:
+            # Creates only what is missing, as in reset_and_seed.
+            await connection.run_sync(Base.metadata.create_all)
+        for model, rows in data:
+            if model.__table__.schema in missing:
+                await connection.execute(insert(model), rows)
+    return missing
+
+
 async def _run(settings: MockSettings, data: SeedData, *, keep_existing: bool) -> bool:
     engine = create_async_engine(settings.database_url())
     try:
         if keep_existing:
-            return await seed_if_empty(engine, data)
+            if await seed_if_empty(engine, data):
+                return True
+            for schema in await seed_new_schemas(engine, data):
+                sys.stdout.write(f"seeded new system {schema}\n")
+            return False
         await reset_and_seed(engine, data)
         return True
     finally:
