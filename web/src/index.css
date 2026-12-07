@@ -65,6 +65,22 @@ a:hover {
   }
 }
 
+/* The lists beside chats and cases scroll on their own, only under the pointer or with keyboard focus; touch
+ * screens have no pointer to rest there, so they always scroll (decision 0051, 07.12.2026). */
+.hover-scroll {
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+}
+.hover-scroll:hover,
+.hover-scroll:focus-within {
+  overflow-y: auto;
+}
+@media (hover: none) {
+  .hover-scroll {
+    overflow-y: auto;
+  }
+}
+
 /* The chat history fades out under the header of the chat (decision 0051). */
 .fade-top {
   mask-image: linear-gradient(to bottom, transparent 0, #000 6rem);

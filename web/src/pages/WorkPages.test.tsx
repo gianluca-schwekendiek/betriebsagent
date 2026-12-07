@@ -117,6 +117,25 @@ it('uses a new request ID for a changed text', async () => {
   expect(first).not.toBe(second)
 })
 
+it('lists the cases beside a new test request and sends the chosen model', async () => {
+  const haiku = { id: 'eu.anthropic.claude-haiku-4-5-20251001-v1:0', label: 'Claude Haiku 4.5' }
+  const gptOss = { id: 'openai.gpt-oss-120b-1:0', label: 'gpt-oss-120b' }
+  const sent = renderApp('/vorgaenge', {
+    'GET /api/cases': () => ({ body: [caseDetail({ title: 'Drucker defekt' })] }),
+    'GET /api/models': () => ({ body: { choices: [haiku, gptOss], defaults: { triage: haiku, support: haiku } } }),
+    'POST /api/cases': () => ({ status: 201, body: caseDetail() }),
+    'GET /api/cases/c1': () => ({ body: caseDetail() }),
+  })
+  expect(await screen.findByRole('link', { name: 'Drucker defekt' })).toHaveAttribute('href', '/vorgaenge/c1')
+  expect(screen.getByRole('complementary', { name: 'Vorgänge' })).toBeInTheDocument()
+  await userEvent.selectOptions(await screen.findByLabelText('Modell'), 'gpt-oss-120b')
+  await userEvent.type(screen.getByLabelText('Anfrage'), 'Wie lange dauert eine Lieferung?{Enter}')
+  // The new case opens as before, with the list beside it.
+  expect(await screen.findByText(/fest programmiertes Testmodell/)).toBeInTheDocument()
+  expect(sent[0]?.body).toMatchObject({ text: 'Wie lange dauert eine Lieferung?', model: gptOss.id })
+  expect(screen.getByRole('link', { name: 'Drucker defekt' })).toHaveAttribute('aria-current', 'page')
+})
+
 it('shows request, answer and the complete history as plain text', async () => {
   const html = '<script>alert(1)</script>'
   renderApp('/vorgaenge/c1', {

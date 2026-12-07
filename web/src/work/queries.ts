@@ -112,6 +112,11 @@ export function useInvoiceOptions() {
   return useQuery({ queryKey: [...WORK_KEY, 'invoice-options'], queryFn: api.invoiceOptions, staleTime: 0, gcTime: 0 })
 }
 
+/** The models a person may choose (decision 0054); they change only with a restart, so not polled. */
+export function useModels() {
+  return useQuery({ queryKey: [...WORK_KEY, 'models'], queryFn: api.models, staleTime: 60_000, gcTime: 0 })
+}
+
 /** What the change forms may offer; loaded when a form opens, not polled. */
 export function useTicketOptions() {
   return useQuery({ queryKey: [...WORK_KEY, 'ticket-options'], queryFn: api.ticketOptions, staleTime: 0, gcTime: 0 })

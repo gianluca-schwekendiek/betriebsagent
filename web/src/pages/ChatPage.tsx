@@ -1,16 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
-import { MessageSquarePlus, Send } from 'lucide-react'
+import { MessageSquarePlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, type ChatMessage, type Conversation, type ConversationSummary, type LinkCode } from '../api/client'
 import { Alert, Button } from '../components/ui'
+import { Composer, CopyMessage, SideLayout } from '../work/chatframe'
 import { ActionValues, Panel, PlainText } from '../work/components'
 import { DecisionControls } from '../work/decision'
 import { documentPath } from '../work/knowledge'
 import { APPROVAL_STATUS, formatTime } from '../work/labels'
 import { MarkdownText } from '../work/markdown'
-import { useApproval, useConversation, useConversations, useReloadWork, useSlackLink } from '../work/queries'
+import { modelLabel } from '../work/models'
+import { useApproval, useConversation, useConversations, useModels, useReloadWork, useSlackLink } from '../work/queries'
 
 /** Shown before the first message: every channel says that an AI answers. */
 const AI_HINT =
@@ -31,59 +33,6 @@ const KIND_LABEL: Record<string, string> = {
   error: 'Hinweis',
 }
 
-function MessageForm(props: {
-  label: string
-  disabled: boolean
-  send: (requestId: string, text: string) => Promise<unknown>
-}) {
-  const [text, setText] = useState('')
-  // The same ID for every attempt: sending twice never adds a second message.
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
-  const reload = useReloadWork()
-  const send = useMutation({
-    mutationFn: () => props.send(requestId, text),
-    onSuccess: () => {
-      setText('')
-      setRequestId(crypto.randomUUID())
-    },
-    onSettled: reload,
-  })
-
-  return (
-    <form
-      className="space-y-2 border-t border-line p-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        send.mutate()
-      }}
-    >
-      <div className="flex items-end gap-2">
-        <label className="min-w-0 flex-1 text-sm text-ink">
-          <span className="sr-only">{props.label}</span>
-          <textarea
-            className="block w-full resize-y rounded-lg border border-field bg-raised px-3 py-2 text-ink"
-            rows={2}
-            placeholder={`${props.label} …`}
-            value={text}
-            maxLength={10000}
-            required
-            onChange={(event) => {
-              setText(event.target.value)
-              // A changed text is a new message.
-              setRequestId(crypto.randomUUID())
-            }}
-          />
-        </label>
-        <Button small type="submit" disabled={props.disabled || send.isPending}>
-          <Send size={16} />
-          Senden
-        </Button>
-      </div>
-      {send.isError && <Alert>{send.error.message}</Alert>}
-    </form>
-  )
-}
-
 /** Decide on a proposal right in the chat: the values and the reason first, then the same buttons as on the
  * approval page. Without the approval (not loaded, no access), only the link below remains. */
 function ProposalDecision({ approvalId }: { approvalId: string }) {
@@ -91,7 +40,7 @@ function ProposalDecision({ approvalId }: { approvalId: string }) {
   if (approval === undefined) return null
 
   return (
-    <div className="mt-3 border-t border-line pt-3">
+    <div className="mt-3 rounded-xl bg-raised/60 p-3">
       <h3 className="text-sm font-semibold">
         {approval.approved_args === null ? 'Vorgeschlagene Werte' : 'Freigegebene Werte'}
       </h3>
@@ -115,70 +64,81 @@ function ProposalDecision({ approvalId }: { approvalId: string }) {
   )
 }
 
-function Message({ message }: { message: ChatMessage }) {
+/** Copy sits under every message; it shows on hover or focus, on touch screens always. */
+function MessageTools({ text, own }: { text: string; own: boolean }) {
+  return (
+    <div
+      className={`mt-1 flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100 ${own ? 'justify-end' : ''}`}
+    >
+      <CopyMessage text={text} />
+    </div>
+  )
+}
+
+/** Messages without frames or lines (decision 0051, 07.12.2026): the person's message as a calm bubble on the
+ * right, the AI's text directly in the window. `model` is the name of the model that wrote it. */
+function Message({ message, model }: { message: ChatMessage; model: string | null }) {
   const own = message.role === 'user'
   const label = KIND_LABEL[message.kind]
   return (
-    <li
-      className={
-        own
-          ? 'ml-auto w-fit max-w-[80%] rounded-2xl bg-raised px-4 py-3'
-          : 'mr-auto w-fit max-w-[88%] rounded-2xl border border-line bg-ground px-4 py-3'
-      }
-    >
-      <p className="text-xs text-muted">
+    <li className={`group flex flex-col ${own ? 'items-end' : 'items-start'}`}>
+      <p className="mb-1 text-xs text-muted">
         {own ? 'Du' : 'KI-Assistent'}
+        {model !== null && ` · ${model}`}
         {label !== undefined && ` · ${label}`} · {formatTime(message.created_at)}
       </p>
-      {/* Only answers of the model are Markdown; own messages and fixed texts are shown as they are. */}
-      {message.role === 'agent' && message.kind === 'answer' ? (
-        <MarkdownText text={message.text} />
-      ) : (
-        <p className="mt-1 text-sm">
-          <PlainText text={message.text} />
-        </p>
-      )}
-      {message.sources.length > 0 && (
-        <ul className="mt-2 text-xs text-muted">
-          {message.sources.map((source) => (
-            <li key={source.label}>
-              [<PlainText text={source.label} />]{' '}
-              {/* The knowledge page checks the rights again; older messages have no link. */}
-              {source.external_id === null ? (
-                <PlainText text={source.title} />
-              ) : (
-                <Link className="underline" to={documentPath(source.source, source.external_id)}>
+      <div className={own ? 'max-w-[80%] rounded-2xl bg-raised px-4 py-2.5' : 'w-full'}>
+        {/* Only answers of the model are Markdown; own messages and fixed texts are shown as they are. */}
+        {message.role === 'agent' && message.kind === 'answer' ? (
+          <MarkdownText text={message.text} />
+        ) : (
+          <p className="text-sm">
+            <PlainText text={message.text} />
+          </p>
+        )}
+        {message.sources.length > 0 && (
+          <ul className="mt-2 text-xs text-muted">
+            {message.sources.map((source) => (
+              <li key={source.label}>
+                [<PlainText text={source.label} />]{' '}
+                {/* The knowledge page checks the rights again; older messages have no link. */}
+                {source.external_id === null ? (
                   <PlainText text={source.title} />
-                </Link>
-              )}
-              , <PlainText text={source.heading} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {message.kind === 'proposal' && message.approval_id !== null && (
-        <ProposalDecision approvalId={message.approval_id} />
-      )}
-      {message.approval_id !== null && (
-        <Link className="mt-2 inline-block text-sm underline" to={`/freigaben/${message.approval_id}`}>
-          Zur Freigabe
-        </Link>
-      )}
+                ) : (
+                  <Link className="underline" to={documentPath(source.source, source.external_id)}>
+                    <PlainText text={source.title} />
+                  </Link>
+                )}
+                , <PlainText text={source.heading} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {message.kind === 'proposal' && message.approval_id !== null && (
+          <ProposalDecision approvalId={message.approval_id} />
+        )}
+        {message.approval_id !== null && (
+          <Link className="mt-2 inline-block text-sm underline" to={`/freigaben/${message.approval_id}`}>
+            Zur Freigabe
+          </Link>
+        )}
+      </div>
+      <MessageTools text={message.text} own={own} />
     </li>
   )
 }
 
-/** The frame of the right column: header, a scrolling middle and the input at the bottom. */
+/** The right side: a quiet title, the history in the middle and the input at the bottom, without frames. */
 function ThreadFrame({ title, children, form }: { title: string; children: ReactNode; form: ReactNode }) {
   return (
-    <section className="flex h-[calc(100vh-6rem)] min-h-[28rem] flex-col rounded-xl border border-line bg-card">
-      <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
+    <section className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-baseline gap-3 px-1 pb-2">
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
         <span className="text-xs text-muted">Hier antwortet eine KI</span>
       </header>
-      {/* Newest at the bottom; older messages scroll up and fade out under the header (decision 0051). */}
+      {/* Newest at the bottom; older messages scroll up and fade out under the title (decision 0051). */}
       <div className="fade-top flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
-        <div className="px-5 pt-16 pb-4">{children}</div>
+        <div className="mx-auto w-full max-w-3xl px-2 pt-16 pb-4">{children}</div>
       </div>
       {form}
     </section>
@@ -186,20 +146,32 @@ function ThreadFrame({ title, children, form }: { title: string; children: React
 }
 
 function Thread({ conversation }: { conversation: Conversation }) {
+  // The choice stays with the chat on the server; the box starts from there (decision 0054).
+  const [model, setModel] = useState(conversation.model)
+  const models = useModels().data
   return (
     <ThreadFrame
       title={conversation.title}
       form={
-        <MessageForm
+        <Composer
           label="Nachricht"
+          placeholder="Nachricht …"
+          sendLabel="Senden"
           disabled={conversation.busy}
-          send={(requestId, text) => api.postMessage(conversation.id, requestId, text)}
+          task="triage"
+          model={model}
+          onModel={setModel}
+          send={(requestId, text, chosen) => api.postMessage(conversation.id, requestId, text, chosen)}
         />
       }
     >
-      <ol className="flex flex-col gap-3">
+      <ol className="flex flex-col gap-5">
         {conversation.messages.map((message) => (
-          <Message key={message.id} message={message} />
+          <Message
+            key={message.id}
+            message={message}
+            model={message.model === null ? null : modelLabel(models, message.model)}
+          />
         ))}
       </ol>
       {conversation.busy && (
@@ -226,7 +198,7 @@ export function ConversationPage() {
     content = (
       <>
         {query.error !== null && <Alert>Nicht aktuell: {query.error.message}</Alert>}
-        <Thread conversation={query.data} />
+        <Thread key={query.data.id} conversation={query.data} />
       </>
     )
   }
@@ -300,17 +272,7 @@ function ChatState({ busy, waiting }: { busy: boolean; waiting: boolean }) {
 function ChatList({ current }: { current?: string | undefined }) {
   const conversations = useConversations()
   return (
-    <aside className="w-full shrink-0 rounded-xl border border-line bg-card p-3 lg:w-72">
-      <Link
-        to="/chat"
-        aria-label="Neuer Chat"
-        // The same size and shape as "Senden" (decision 0051).
-        className="inline-flex items-center justify-center gap-2 rounded-md bg-ink px-3 py-1 text-xs text-ground hover:bg-muted"
-      >
-        <MessageSquarePlus size={16} />
-        Chat
-      </Link>
-      <h2 className="mt-4 mb-1 px-1 text-xs font-medium text-muted">Deine Chats</h2>
+    <>
       {conversations.error !== null && <p className="px-1 text-xs text-muted">Liste gerade nicht verfügbar.</p>}
       {conversations.isPending && <p className="px-1 text-sm text-muted">Lade …</p>}
       {conversations.data?.length === 0 && <p className="px-1 text-sm text-muted">Noch keine Chats.</p>}
@@ -333,39 +295,65 @@ function ChatList({ current }: { current?: string | undefined }) {
           </li>
         ))}
       </ul>
-      <SlackPanel />
-    </aside>
+    </>
   )
 }
 
-/** Two columns (decision 0051): the list on the left, the chat on the right; stacked on small screens. */
+/** "+ Chat" in the size and shape of a small button (decision 0051); folded, only the icon. The name stays for
+ * screen readers. */
+function NewChatLink({ folded }: { folded: boolean }) {
+  return (
+    <Link
+      to="/chat"
+      aria-label="Neuer Chat"
+      title="Neuer Chat"
+      className={`inline-flex items-center justify-center gap-2 rounded-md bg-ink py-1.5 text-xs text-ground hover:bg-muted ${folded ? 'size-8' : 'px-3'}`}
+    >
+      <MessageSquarePlus size={16} />
+      {!folded && 'Chat'}
+    </Link>
+  )
+}
+
+/** The list of chats on the left, the chat on the right (decision 0051, 07.12.2026). */
 function ChatLayout({ current, children }: { current?: string | undefined; children: ReactNode }) {
   return (
-    <div className="mx-auto mt-6 flex w-full max-w-6xl flex-col gap-4 lg:flex-row lg:items-start">
-      <ChatList current={current} />
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
+    <SideLayout
+      name="chats"
+      title="Deine Chats"
+      action={(folded) => <NewChatLink folded={folded} />}
+      list={<ChatList current={current} />}
+      footer={<SlackPanel />}
+    >
+      {children}
+    </SideLayout>
   )
 }
 
 export function ChatPage() {
   const navigate = useNavigate()
+  const [model, setModel] = useState<string | null>(null)
   return (
     <ChatLayout>
       <ThreadFrame
         title="Neuer Chat mit der KI"
         form={
-          <MessageForm
+          <Composer
             label="Dein Anliegen"
+            placeholder="Dein Anliegen …"
+            sendLabel="Senden"
             disabled={false}
-            send={async (requestId, text) => {
-              const started = await api.startConversation(requestId, text)
+            task="triage"
+            model={model}
+            onModel={setModel}
+            send={async (requestId, text, chosen) => {
+              const started = await api.startConversation(requestId, text, chosen)
               await navigate(`/chat/${started.id}`)
             }}
           />
         }
       >
-        <p className="mr-auto max-w-[88%] rounded-2xl border border-line bg-ground px-4 py-3 text-sm text-ink">{AI_HINT}</p>
+        <p className="text-sm text-ink">{AI_HINT}</p>
       </ThreadFrame>
     </ChatLayout>
   )
