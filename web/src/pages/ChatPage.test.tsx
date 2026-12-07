@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Approval, ChatMessage, Conversation } from '../api/client'
@@ -18,6 +18,7 @@ function message(changes: Partial<ChatMessage>): ChatMessage {
     case_id: null,
     approval_id: null,
     created_at: '2026-12-02T10:00:00Z',
+    model: null,
     ...changes,
   }
 }
@@ -36,9 +37,14 @@ function conversation(changes: Partial<Conversation> = {}): Conversation {
       message({ role: 'user', kind: 'request', text: 'Der Drucker druckt nicht.' }),
       message({ kind: 'proposal', text: 'Mein Vorschlag: ein neues Ticket anlegen.', approval_id: 'a1' }),
     ],
+    model: null,
     ...changes,
   }
 }
+
+const HAIKU = { id: 'eu.anthropic.claude-haiku-4-5-20251001-v1:0', label: 'Claude Haiku 4.5' }
+const GPT_OSS = { id: 'openai.gpt-oss-120b-1:0', label: 'gpt-oss-120b' }
+const MODELS = { choices: [HAIKU, GPT_OSS], defaults: { triage: HAIKU, support: HAIKU } }
 
 it('says that an AI answers before the first message and opens the new conversation', async () => {
   const sent = renderApp('/chat', {
@@ -183,6 +189,87 @@ it('shows the error of the server, for example while the AI is still working', a
   await userEvent.type(await screen.findByLabelText('Nachricht'), 'Noch etwas')
   await userEvent.click(screen.getByRole('button', { name: 'Senden' }))
   expect(await screen.findByText(/Bitte kurz warten/)).toBeInTheDocument()
+})
+
+it('folds the list of chats away and keeps it folded in this browser', async () => {
+  const answers = {
+    'GET /api/conversations/c1': () => ({ body: conversation() }),
+    'GET /api/conversations': () => ({ body: [conversation()] }),
+  }
+  renderApp('/chat/c1', answers)
+  expect(await screen.findByRole('link', { name: /^Drucker/ })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Deine Chats ausblenden' }))
+  expect(screen.queryByRole('link', { name: /^Drucker/ })).not.toBeInTheDocument()
+  // A new chat stays one click away.
+  expect(screen.getByRole('link', { name: 'Neuer Chat' })).toHaveAttribute('href', '/chat')
+
+  cleanup()
+  renderApp('/chat/c1', answers)
+  const open = await screen.findByRole('button', { name: 'Deine Chats einblenden' })
+  expect(open).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(open)
+  expect(await screen.findByRole('link', { name: /^Drucker/ })).toBeInTheDocument()
+})
+
+it('sends with Enter; Shift+Enter starts a new line', async () => {
+  const sent = renderApp('/chat/c1', {
+    'GET /api/conversations/c1': () => ({ body: conversation() }),
+    'POST /api/conversations/c1/messages': () => ({ status: 201, body: conversation() }),
+  })
+  await userEvent.type(await screen.findByLabelText('Nachricht'), 'Erste Zeile{Shift>}{Enter}{/Shift}zweite{Enter}')
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ text: 'Erste Zeile\nzweite' })
+})
+
+it('starts from the model of the chat, sends the choice and names the model of each answer', async () => {
+  const answer = message({ text: 'Erledigt.', model: HAIKU.id })
+  const sent = renderApp('/chat/c1', {
+    'GET /api/models': () => ({ body: MODELS }),
+    'GET /api/conversations/c1': () => ({ body: conversation({ messages: [answer], model: GPT_OSS.id }) }),
+    'POST /api/conversations/c1/messages': () => ({ status: 201, body: conversation() }),
+  })
+  expect(await screen.findByText(/KI-Assistent · Claude Haiku 4\.5/)).toBeInTheDocument()
+  const choice = await screen.findByLabelText('Modell')
+  expect(choice).toHaveValue(GPT_OSS.id)
+  expect(screen.getByRole('option', { name: 'Standard: Claude Haiku 4.5' })).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Nachricht'), 'Noch etwas')
+  await userEvent.click(screen.getByRole('button', { name: 'Senden' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ text: 'Noch etwas', model: GPT_OSS.id })
+
+  await userEvent.selectOptions(choice, 'Standard: Claude Haiku 4.5')
+  await userEvent.type(screen.getByLabelText('Nachricht'), 'Wieder normal')
+  await userEvent.click(screen.getByRole('button', { name: 'Senden' }))
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1]?.body).toMatchObject({ text: 'Wieder normal', model: null })
+})
+
+it('offers no model without a choice, for example with the test model', async () => {
+  const sent = renderApp('/chat', {
+    'GET /api/conversations': () => ({ body: [] }),
+    'GET /api/models': () => ({
+      body: { choices: [], defaults: { triage: { id: 'scripted', label: 'Testmodell' }, support: HAIKU } },
+    }),
+    'POST /api/conversations': () => ({ status: 201, body: conversation() }),
+    'GET /api/conversations/c1': () => ({ body: conversation() }),
+  })
+  expect(await screen.findByText('Noch keine Chats.')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Modell')).not.toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Dein Anliegen'), 'Hallo')
+  await userEvent.click(screen.getByRole('button', { name: 'Senden' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ text: 'Hallo', model: null })
+})
+
+it('copies a message exactly as it is, hidden characters included', async () => {
+  const user = userEvent.setup()
+  const text = 'Bis **50 Euro**​ netto'
+  renderApp('/chat/c1', {
+    'GET /api/conversations/c1': () => ({ body: conversation({ messages: [message({ text })] }) }),
+  })
+  await user.click(await screen.findByRole('button', { name: 'Nachricht kopieren' }))
+  expect(await navigator.clipboard.readText()).toBe(text)
+  expect(await screen.findByRole('button', { name: 'Kopiert' })).toBeInTheDocument()
 })
 
 it('shows nothing of a conversation of another person', async () => {

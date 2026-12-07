@@ -1,92 +1,106 @@
-import { useMutation } from '@tanstack/react-query'
-import { Send } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api/client'
-import { Alert, Button } from '../components/ui'
-import { InfoTip, ListCard, Panel, PlainText, StatusIcon } from '../work/components'
+import { Composer, SideLayout } from '../work/chatframe'
+import { InfoTip, PlainText, StatusIcon } from '../work/components'
 import { CASE_ICON, CASE_STATUS, CASE_TONE, formatTime } from '../work/labels'
-import { useCases, useReloadWork } from '../work/queries'
-import { LIST_TITLE } from '../work/styles'
+import { useCases } from '../work/queries'
+import { CasePage } from './CasePage'
+
+/** All cases of the person's areas, newest first; the open one is marked. */
+function CaseList({ current }: { current?: string | undefined }) {
+  const cases = useCases()
+  return (
+    <>
+      {cases.error !== null && <p className="px-1 text-xs text-muted">{cases.error.message}</p>}
+      {cases.isPending && <p className="px-1 text-sm text-muted">Lade …</p>}
+      {cases.data?.length === 0 && <p className="px-1 text-sm text-muted">Noch keine Vorgänge.</p>}
+      <ul className="flex flex-col gap-0.5">
+        {cases.data?.map((item) => (
+          // The link carries only the title as its name, as in the list before (decision 0051).
+          <li
+            key={item.id}
+            className={`flex items-start gap-2 rounded-md px-3 py-2 ${item.id === current ? 'bg-raised' : 'hover:bg-raised'}`}
+          >
+            <StatusIcon tone={CASE_TONE[item.status]} icon={CASE_ICON[item.status]} label={CASE_STATUS[item.status]} />
+            <span className="min-w-0 flex-1">
+              <Link
+                to={`/vorgaenge/${item.id}`}
+                aria-current={item.id === current ? 'page' : undefined}
+                className="block truncate text-sm text-ink"
+              >
+                <PlainText text={item.title} />
+              </Link>
+              <span className="block text-xs text-muted">{formatTime(item.created_at)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+/** The list of cases on the left, the content on the right (decision 0051, 07.12.2026). */
+function CasesLayout({ current, children }: { current?: string | undefined; children: ReactNode }) {
+  return (
+    <SideLayout name="cases" title="Vorgänge" list={<CaseList current={current} />}>
+      {children}
+    </SideLayout>
+  )
+}
 
 /** Starts a test run (task support). Ticket triage runs in the chat on /chat and in Slack. */
-function RequestForm() {
-  const [text, setText] = useState('')
-  // The same ID for every attempt: sending twice never creates a second case.
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+function NewRequest() {
   const navigate = useNavigate()
-  const reload = useReloadWork()
-  const create = useMutation({
-    mutationFn: () => api.createCase(requestId, text),
-    onSuccess: (created) => navigate(`/vorgaenge/${created.id}`),
-    onSettled: reload,
-  })
-
+  const [model, setModel] = useState<string | null>(null)
   return (
-    <form
-      className="space-y-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        create.mutate()
-      }}
-    >
-      <p className="text-sm text-ink">
-        Ein KI-Assistent bearbeitet die Anfrage. Bitte nur Testdaten eingeben.{' '}
-        <InfoTip>
-          Er kann Testsysteme lesen und ein Ticket vorschlagen. Angelegt wird es erst nach einer Freigabe.
-        </InfoTip>
-      </p>
-      <label className="block text-sm text-ink">
-        Anfrage
-        <textarea
-          className="mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
-          rows={4}
-          value={text}
-          maxLength={10000}
-          required
-          onChange={(event) => {
-            setText(event.target.value)
-            // A changed text is a new request.
-            setRequestId(crypto.randomUUID())
-          }}
-        />
-      </label>
-      {create.isError && <Alert>{create.error.message}</Alert>}
-      {/* Icon, size and shape as "Senden" in the chat (decision 0051). */}
-      <Button small type="submit" disabled={create.isPending || create.isSuccess}>
-        <Send size={16} />
-        Anfrage senden
-      </Button>
-    </form>
+    <section className="flex min-h-0 flex-1 flex-col">
+      <header className="px-1 pb-2">
+        <h1 className="text-base font-semibold">Testanfrage an die KI</h1>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col justify-end overflow-y-auto">
+        {/* A div, not a p: the info tip is a <details> element. */}
+        <div className="mx-auto w-full max-w-3xl px-2 pb-4 text-sm text-ink">
+          Ein KI-Assistent bearbeitet die Anfrage. Bitte nur Testdaten eingeben.{' '}
+          <InfoTip>
+            Er kann Testsysteme lesen und ein Ticket vorschlagen. Angelegt wird es erst nach einer Freigabe. Jede
+            Anfrage wird ein eigener Vorgang.
+          </InfoTip>
+        </div>
+      </div>
+      <Composer
+        label="Anfrage"
+        placeholder="Neue Testanfrage …"
+        sendLabel="Anfrage senden"
+        disabled={false}
+        task="support"
+        model={model}
+        onModel={setModel}
+        send={async (requestId, text, chosen) => {
+          const created = await api.createCase(requestId, text, chosen)
+          await navigate(`/vorgaenge/${created.id}`)
+        }}
+      />
+    </section>
   )
 }
 
 export function CasesPage() {
-  const cases = useCases()
   return (
-    <>
-      <Panel title="Testanfrage an die KI">
-        <RequestForm />
-      </Panel>
-      <Panel title="Vorgänge">
-        {cases.error !== null && <Alert>{cases.error.message}</Alert>}
-        {cases.isPending && <p className="text-sm text-muted">Lade …</p>}
-        {cases.data?.length === 0 && <p className="text-sm text-muted">Noch keine Vorgänge.</p>}
-        <ul className="space-y-1">
-          {cases.data?.map((item) => (
-            <ListCard key={item.id}>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <StatusIcon tone={CASE_TONE[item.status]} icon={CASE_ICON[item.status]} label={CASE_STATUS[item.status]} />
-                <Link className={LIST_TITLE} to={`/vorgaenge/${item.id}`}>
-                  <PlainText text={item.title} />
-                </Link>
-                <span className="text-xs text-muted">{formatTime(item.created_at)}</span>
-              </div>
-              <p className="mt-1 text-sm text-muted">{item.requested_by}</p>
-            </ListCard>
-          ))}
-        </ul>
-      </Panel>
-    </>
+    <CasesLayout>
+      <NewRequest />
+    </CasesLayout>
+  )
+}
+
+/** An open case: its page stays as it is, with the list beside it. */
+export function CaseView() {
+  const { id = '' } = useParams()
+  return (
+    <CasesLayout current={id}>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <CasePage />
+      </div>
+    </CasesLayout>
   )
 }

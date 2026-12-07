@@ -6,8 +6,7 @@ import { ApprovalPage } from './pages/ApprovalPage'
 import { ApprovalsPage } from './pages/ApprovalsPage'
 import { BenchmarkPage } from './pages/BenchmarkPage'
 import { BenchmarkRunPage } from './pages/BenchmarkRunPage'
-import { CasePage } from './pages/CasePage'
-import { CasesPage } from './pages/CasesPage'
+import { CasesPage, CaseView } from './pages/CasesPage'
 import { ChatPage, ConversationPage } from './pages/ChatPage'
 import { HomePage } from './pages/HomePage'
 import { InvoicesPage } from './pages/InvoicesPage'
@@ -51,7 +50,7 @@ export const routes: RouteObject[] = [
       { path: '/freigaben', element: signedIn(<ApprovalsPage />) },
       { path: '/freigaben/:id', element: signedIn(<ApprovalPage />) },
       { path: '/vorgaenge', element: signedIn(<CasesPage />) },
-      { path: '/vorgaenge/:id', element: signedIn(<CasePage />) },
+      { path: '/vorgaenge/:id', element: signedIn(<CaseView />) },
       { path: '/rechnungen', element: signedIn(<InvoicesPage />) },
       { path: '/wissen', element: signedIn(<KnowledgePage />) },
       { path: '/wissen/neu', element: signedIn(<KnowledgeNewPage />) },
