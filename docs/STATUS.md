@@ -787,7 +787,7 @@ Umgesetzt auf dem Branch `zammad-mock` am 07.12.2026, im Rahmen derselben Freiga
 
 Ungeprüft: ein echtes Zammad.
 
-**PR #35** war im Push-Lauf rot (erster Versuch): Der E2E-Test schrieb gleich nach dem zweiten Anschließen und bekam von `zammad/write` 404, weil das Anschließen nur auf die Lese-Pipeline wartet. Behoben auf dem Branch `zammad-mock-fix`: Der Test wartet jetzt auch auf die Schreib-Pipeline. Im Produkt wartet der Connector vor jedem Schreiben ohnehin (Entscheidung 0021). **PR #36** (ersetzt #35) gemergt als `0f632cd`, CI auf `main` grün, deployt am 07.12.2026 um 16:03 UTC. Lesende Prüfungen auf dem Server: `seed-mocks` meldet `seeded new system zammad` und `existing mock data kept` (4 Zammad-Tickets, die 15 Mock-Tickets bleiben), `/api/health/ready` 200, `/api/pipelines/templates` ohne Anmeldung 401, keine Verbindung angelegt.
+**PR #35** war im Push-Lauf rot (erster Versuch): Der E2E-Test schrieb gleich nach dem zweiten Anschließen und bekam von `zammad/write` 404, weil das Anschließen nur auf die Lese-Pipeline wartet. Behoben auf dem Branch `zammad-mock-fix`: Der Test wartet jetzt auch auf die Schreib-Pipeline. Im Produkt wartet der Connector vor jedem Schreiben ohnehin (Entscheidung 0021). **PR #36** (ersetzt #35) gemergt als `0f632cd`, CI auf `main` grün, deployt am 07.12.2026 um 16:37 UTC. Lesende Prüfungen auf dem Server: `seed-mocks` meldet `seeded new system zammad` und `existing mock data kept` (4 Zammad-Tickets, die 15 Mock-Tickets bleiben), `/api/health/ready` 200, `/api/pipelines/templates` ohne Anmeldung 401, keine Verbindung angelegt.
 
 ## Architekturdiagramme
 
