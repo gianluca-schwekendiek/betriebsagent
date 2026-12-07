@@ -69,9 +69,9 @@ class Settings(BaseSettings):
     # second connection. Never contains a credential.
     jira_site_url: str = ""
     # The one ticket system that ticket actions write to and the agent reads tickets from.
-    ticket_system: Literal["mock-tickets", "jira"] = "mock-tickets"
+    ticket_system: Literal["mock-tickets", "jira", "zammad"] = "mock-tickets"
     # People tickets may be assigned to: comma-separated `name=id` pairs. Empty means the mock team
-    # for mock-tickets and nobody for Jira.
+    # for mock-tickets and nobody for Jira and Zammad.
     ticket_assignees: str = ""
     # Incoming invoices (milestone 6): expense accounts as number=name pairs; empty: the accounts
     # of the test company. Tolerance against the purchase order, and the payment term used when an

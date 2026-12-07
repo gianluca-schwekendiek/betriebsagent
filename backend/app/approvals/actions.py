@@ -35,13 +35,15 @@ ACCOUNTING_SYSTEM: Final = "mock-accounting"
 MAIL_SYSTEM: Final = "mock-mail"
 
 # The ticket systems an action may write to; `ActionPolicy.ticket_system` picks one of them.
-TicketSystem = Literal["mock-tickets", "jira"]
-TICKET_SYSTEMS: Final = frozenset({"mock-tickets", "jira"})
+TicketSystem = Literal["mock-tickets", "jira", "zammad"]
+TICKET_SYSTEMS: Final = frozenset({"mock-tickets", "jira", "zammad"})
 
 # Ticket numbers per system, the same patterns as in the write pipelines.
 _TICKET_IDS: Final[Mapping[str, re.Pattern[str]]] = {
     "mock-tickets": re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"),
     "jira": re.compile(r"SCRUM-[1-9][0-9]{0,9}"),
+    # Zammad's ticket ID, not the displayed number (decision 0053).
+    "zammad": re.compile(r"[1-9][0-9]{0,9}"),
 }
 # The mock team from data/seed/tickets.csv: used when no list is set and the mock is the target.
 _MOCK_ASSIGNEES: Final[Mapping[str, str]] = {"support-1": "support-1", "support-2": "support-2"}

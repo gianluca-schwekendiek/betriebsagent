@@ -57,7 +57,7 @@ def normalize(key: ConfigKey, raw: str, settings: Settings) -> str:
     match key:
         case "ticket_system":
             if text not in TICKET_SYSTEMS:
-                msg = "Ticketsystem: mock-tickets oder jira."
+                msg = "Ticketsystem: mock-tickets, jira oder zammad."
                 raise InvalidConfigValueError(msg)
             return text
         case "ticket_assignees":
