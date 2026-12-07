@@ -762,7 +762,7 @@ Umgesetzt auf dem Branch `injection-hardening`. Stufe A am 07.12.2026 per Dialog
 
 ## Nachweis Systeme anschließen (Entscheidung 0053, PR 1: Grundgerüst und Jira)
 
-Umgesetzt auf dem Branch `pipelines-connect`, in der Nacht vom 07. auf den 08.12.2026 mit deiner Freigabe (Plan per Dialog: Formular in der App, Hilfsdienst `n8n-connect` statt n8n-API, Jira zuerst, nur Admins).
+Umgesetzt auf dem Branch `pipelines-connect` am 07.12.2026 mit deiner Freigabe für die Nacht (Plan per Dialog: Formular in der App, Hilfsdienst `n8n-connect` statt n8n-API, Jira zuerst, nur Admins).
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
@@ -772,6 +772,20 @@ Umgesetzt auf dem Branch `pipelines-connect`, in der Nacht vom 07. auf den 08.12
 | E2E | `pytest backend/tests/e2e/test_connect_e2e.py` | Lokal 1 passed, 1 skipped: Hier ist Jira über `JIRA_SITE_URL` angebunden, der Test weicht dann aus. In der CI läuft er vollständig |
 
 Ungeprüft: ein Anschluss an ein echtes Jira.
+
+**PR #34** gemergt als `8954770`, CI auf `main` grün, deployt am 07.12.2026 um 14:44 UTC. Lesende Prüfungen auf dem Server: alle Dienste `healthy`, auch `n8n-connect`; `/api/health/ready` 200; `/api/pipelines/templates` und `/api/pipelines/connections` ohne Anmeldung 401; Migration `0024_connections`. Auf dem Server ist nichts angeschlossen.
+
+## Nachweis Systeme anschließen (Entscheidung 0053, PR 2: Zammad als Mock und Ticketsystem)
+
+Umgesetzt auf dem Branch `zammad-mock` am 07.12.2026, im Rahmen derselben Freigabe.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `docker compose run --rm dev test` mit den Tests zu Pipelines, Katalog, kanonischem Modell, Mock-Daten, Ticket-Aktionen, Einstellungen, Mock-Systemen und Verbindungen; ruff, `lint-imports`, mypy | 1249 passed, sonst ohne Befund. Das Mock verlangt seinen Header und liefert Tickets mit Artikeln; ein später hinzugekommenes System wird auf dem Server befüllt, die übrigen Mock-Daten bleiben. Die Vorlage hält dieselben Regeln wie die übrigen Pipelines (Knoten, Token, IDs vor der URL, leere Schreibanfrage erreicht kein System). Adressen: nur öffentlicher Host über `https` oder genau das Mock. Zammad nimmt nur Ticket-IDs aus Ziffern an |
+| Web | `npx vitest run`, Lint, Typprüfung | 144 passed, ohne Befund |
+| E2E | `pytest tests/e2e/test_zammad_e2e.py` | 1 passed: Ein Admin schließt Zammad über die API an. Mit falschem Token meldet die App `test_failed`, mit dem richtigen `connected`. Die Testdaten in `pipelines/zammad/testdata` stimmen. Anlegen, interne Notiz, Zuweisen, Zustand und Zuweisung aufheben kommen kanonisch zurück, Anführungszeichen und `{{ }}` unverändert. Nach dem Trennen antworten beide Webhooks mit 404 |
+
+Ungeprüft: ein echtes Zammad.
 
 ## Offene Punkte
 
