@@ -1,6 +1,6 @@
 # Kontext und Container
 
-Stand: 07.12.2026 · Quellen: `docker-compose.yml`, `compose.prod.yml`, `ops/caddy/Caddyfile`, `backend/app/api/app.py`, `docs/PLAN.md`, `docs/OPERATIONS.md`, Entscheidungen 0013 bis 0052.
+Stand: 07.12.2026 · Quellen: `docker-compose.yml`, `compose.prod.yml`, `ops/caddy/Caddyfile`, `backend/app/api/app.py`, `docs/PLAN.md`, `docs/OPERATIONS.md`, Entscheidungen 0013 bis 0053.
 
 Der Betriebs-Agent ist ein KI-Agent für betriebswirtschaftliche Abläufe. In Phase 1 erledigt er zwei Workflows mit Testdaten: Ticket-Triage und Eingangsrechnungen. Lesen und vorschlagen darf er allein, schreiben in fremde Systeme nur nach der Freigabe durch einen Menschen.
 
@@ -33,7 +33,7 @@ flowchart LR
   MA -->|"Chat, Testanfragen, Freigaben im Support"| BA
   BU -->|"Rechnungen, Freigaben in Finanzen"| BA
   LE -->|"Freigaben, Dashboard, Wissen, Benchmark"| BA
-  AD -->|"Seite Einstellungen"| BA
+  AD -->|"Einstellungen, Systeme anschließen"| BA
   MA -->|"Direktnachricht an die App"| SL
   BA -->|"Socket Mode, ausgehend"| SL
   AN -->|"Anruf"| SG
@@ -72,7 +72,8 @@ flowchart TB
     API["api<br/>FastAPI, Agent, DBOS-Workflows,<br/>Hintergrund-Schleifen"]
     PG[("postgres<br/>PostgreSQL 18 mit pgvector")]
     N8N["n8n<br/>Pipelines ohne Modelle"]
-    MOCKS["mocks<br/>CRM, ERP, Buchhaltung,<br/>Tickets, Postfach"]
+    CONNECT["n8n-connect<br/>legt angeschlossene Pipelines<br/>mit der n8n-Kommandozeile an"]
+    MOCKS["mocks<br/>CRM, ERP, Buchhaltung,<br/>Tickets, Postfach, Zammad"]
   end
   SBX["sandbox<br/>ohne Netz, gVisor auf Server und CI"]
   JOBS[("Volume sandbox_jobs")]
@@ -84,7 +85,9 @@ flowchart TB
   CADDY -->|"n8n-Editor, nur 127.0.0.1:8443"| N8N
   API -->|"SQL als Rolle app"| PG
   API -->|"Webhooks n8n:5678 mit Token"| N8N
-  N8N -->|"REST mit X-Mock-Token"| MOCKS
+  API -->|"Anschließen, Trennen mit Token"| CONNECT
+  CONNECT -->|"n8n-CLI, Datenbank n8n"| PG
+  N8N -->|"REST mit Mock-Token"| MOCKS
   N8N -->|"HTTPS, Zugang liegt in n8n"| JIRA
   N8N -->|"eigene Datenbank n8n"| PG
   MOCKS -->|"eigene Datenbank mocks"| PG
@@ -94,10 +97,11 @@ flowchart TB
   API -->|"Socket Mode, ausgehend"| SLACK
 ```
 
-**Abbildung 2:** Laufende Dienste · 7 Container, 5 externe Gegenstellen.
+**Abbildung 2:** Laufende Dienste · 8 Container, 5 externe Gegenstellen.
 
 - `caddy` ist der einzige Dienst mit veröffentlichten Ports. Lokal nur `127.0.0.1:8443`; auf dem Server 80 und 443 (TCP und UDP) öffentlich, 8443 weiter nur auf `127.0.0.1` für den n8n-Editor über einen SSH-Tunnel.
 - `api` enthält Agent, Workflow-Engine (DBOS) und alle Hintergrund-Schleifen in einem Prozess. Fremdsysteme erreicht es nur über n8n-Webhooks im Compose-Netz; die Webhook-Pfade sperrt Caddy nach außen.
+- `n8n-connect` (Entscheidung 0053) hat keinen Port nach außen. Er nimmt nur Aufträge von `api` mit dem Geheimnis `n8n_connect_token` an, legt Zugangsdaten und Workflows mit eigenen IDs (`Conn…`) an und schaltet sie ein oder aus. Die Zugangsdaten eines angeschlossenen Systems gehen dabei einmal durch `api`, gespeichert werden sie nur in n8n.
 - `sandbox` hat kein Netz und keine Geheimnisse. Die einzige Verbindung zu `api` ist das Volume `sandbox_jobs` (Entscheidung 0036).
 - `phone-tunnel` teilt nur das Netz `phone_edge` mit Caddy und erreicht dort nur den Listener `caddy:8081` (Entscheidung 0039). Auf dem Server entfällt der Tunnel.
 
@@ -120,6 +124,7 @@ flowchart LR
   SBX["sandbox"] -->|"gestartet"| API
   SEEDM --> MOCKS["mocks"]
   IMP --> N8N["n8n"]
+  N8N -->|"healthy"| CONN["n8n-connect"]
   API -->|"healthy"| CADDY["caddy"]
   CADDY -->|"healthy"| TUN["phone-tunnel<br/>nur mit Profil"]
 ```
@@ -128,7 +133,7 @@ flowchart LR
 
 - `api` wartet nicht auf `n8n` und `mocks`. Eine Schreibaktion wartet stattdessen im Workflow, bis die Pipeline bereit ist (Entscheidung 0021).
 - Auf dem Server liegt `seed-test-users` im Profil `test-users`, das dort nie startet; `api` hängt dann direkt an `migrate` (`compose.prod.yml`).
-- `seed-mocks` setzt lokal die Mock-Daten bei jedem Start zurück. Auf dem Server behält es sie (`--keep-existing`).
+- `seed-mocks` setzt lokal die Mock-Daten bei jedem Start zurück. Auf dem Server behält es sie (`--keep-existing`) und befüllt nur ein später hinzugekommenes System wie Zammad.
 
 ## 4. Hintergrund-Schleifen in `api`
 

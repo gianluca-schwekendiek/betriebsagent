@@ -21,7 +21,7 @@ flowchart TB
   AG["agent<br/>ModelClient, Tools, Prompts"]
   AP["approvals<br/>Freigaben, einmalige Ausführung"]
   KN["knowledge<br/>Quellen, Abgleich, Suche"]
-  CO["connectors<br/>n8n-Client, kanonisches Modell"]
+  CO["connectors<br/>n8n-Client, kanonisches Modell,<br/>Vorlagen und Anschlüsse"]
   SB["sandbox<br/>Übergabe an den Runner"]
   AU["audit<br/>Verlauf case_events"]
   AUTH["auth<br/>Nutzer, Rollen, Bereiche, Sitzungen"]
@@ -103,7 +103,7 @@ flowchart TB
 | `workflows` | Vorgänge, Rechnungen, Prozesse `propose`, `intake`, `execute`, Dispatcher, DBOS | `agent`, `approvals`, `audit`, `connectors`, `sandbox` |
 | `approvals` | Freigaben, Aktionsregeln, Fingerabdruck, höchstens eine Ausführung | `audit` |
 | `knowledge` | Quellen (Dateien, Tickets, Artikel), Abgleich, Suche mit Rechtefilter | `auth`, `connectors` |
-| `connectors` | `SystemReader`, `SystemWriter`, n8n-Client, kanonische Objekte, Pipeline-Status | – |
+| `connectors` | `SystemReader`, `SystemWriter`, n8n-Client, kanonische Objekte, Pipeline-Status, Vorlagen und Anschlüsse über `n8n-connect` (0053; `api` erreicht sie über `workflows`) | – |
 | `sandbox` | gibt Rechnungsdateien an den Runner und prüft dessen Ergebnis | – |
 | `audit` | nur anfügbarer Verlauf `case_events`, Tageskosten | – |
 | `auth` | Nutzer, Rollen, Bereiche, Sitzungen, TOTP, Limits je Adresse | – |
@@ -148,7 +148,7 @@ Jedes Modul mit Tabellen hat eine eigene `MetaData` mit seinem Schema (`app/core
 | `workflows` | `workflows` | `cases`, `invoices`, `mailbox_state` | Inhalte der Vorgänge und Rechnungsdateien |
 | `channels` | `channels` | `conversations`, `messages`, `slack_links`, `slack_link_codes`, `phone_calls` | Rufnummer nur als HMAC |
 | `knowledge` | `knowledge` | `documents`, `chunks`, `chunk_embeddings`, `sync_state`, `articles`, `article_versions` | `article_versions` nur anfügbar; Löschfunktion `delete_expired_articles` |
-| `connectors` | `connectors` | `pipeline_status` | nur Zeiten, Codes, Zähler |
+| `connectors` | `connectors` | `pipeline_status`, `connections`, `connection_changes` | nur Zeiten, Codes, Zähler, Adressen; nie Zugangsdaten; `connection_changes` nur anfügbar |
 | `privacy` | `privacy` | `retention_rules`, `retention_runs`, `erasure_jobs` | Löschauftrag ohne E-Mail-Adresse |
 | `config` | `config` | `entries`, `changes` | `changes` nur anfügbar; Funktionen `delete_expired_changes`, `redact_assignee` |
 | `dashboard` | `dashboard` | `user_layouts`, `role_defaults` | |

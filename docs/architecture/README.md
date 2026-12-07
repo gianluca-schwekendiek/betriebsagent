@@ -4,7 +4,7 @@ Stand: 07.12.2026
 
 Diese Seiten zeigen den Betriebs-Agenten in Diagrammen: wer ihn nutzt, aus welchen Diensten und Modulen er besteht, wie Anfragen, Rechnungen, Anrufe und das Wissen durch das System laufen und wie Betrieb und Sicherheit geregelt sind. Alle Diagramme sind Mermaid und werden auf GitHub direkt dargestellt.
 
-Grundlage ist der Stand des Repos: Code, Compose-Dateien, `ops/`, `docs/PLAN.md`, `docs/STATUS.md`, `docs/OPERATIONS.md` und die Entscheidungen 0001 bis 0052 in `docs/decisions/`. Bei Abweichungen gelten Code und Entscheidungen. Ungeprüftes ist mit „Annahme:“ gekennzeichnet.
+Grundlage ist der Stand des Repos: Code, Compose-Dateien, `ops/`, `docs/PLAN.md`, `docs/STATUS.md`, `docs/OPERATIONS.md` und die Entscheidungen 0001 bis 0053 in `docs/decisions/`. Bei Abweichungen gelten Code und Entscheidungen. Ungeprüftes ist mit „Annahme:“ gekennzeichnet.
 
 Annahme: Die Diagramme werden auf GitHub fehlerfrei dargestellt. Die Mermaid-Syntax ist von Hand geprüft, nicht mit einem Renderer.
 
@@ -36,5 +36,6 @@ Annahme: Die Diagramme werden auf GitHub fehlerfrei dargestellt. Die Mermaid-Syn
 | Ausführung | Der höchstens einmalige Aufruf der Schreib-Pipeline nach einer Freigabe (`approvals.executions`) |
 | Verlauf | Die nur anfügbaren Ereignisse eines Vorgangs (`audit.case_events`), ohne Inhalte |
 | Pipeline | Ein n8n-Workflow, der ein Fremdsystem in das kanonische Datenmodell übersetzt, je Programm eine zum Lesen und eine zum Schreiben |
-| Mock-System | Nachgebildetes Fremdsystem mit Testdaten im Dienst `mocks`: CRM, ERP, Buchhaltung, Tickets, Postfach |
+| Mock-System | Nachgebildetes Fremdsystem mit Testdaten im Dienst `mocks`: CRM, ERP, Buchhaltung, Tickets, Postfach, Zammad |
+| Angeschlossenes System | Ein Fremdsystem, das ein Admin auf der Seite Pipelines aus einer Vorlage anschließt (Jira, Zammad; Entscheidung 0053) |
 | Bereich | `support` oder `finance`; bestimmt mit der Rolle, was jemand sieht und entscheidet |
