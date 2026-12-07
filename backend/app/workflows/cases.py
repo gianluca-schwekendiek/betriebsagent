@@ -282,11 +282,13 @@ class CaseService:
         history: Sequence[ChatTurn] = (),
         on_created: OnCreated | None = None,
         actor: Actor = "user",
+        model: str | None = None,
     ) -> CaseInfo:
         """Create a case. The same request ID of a user never creates a second case.
 
         `history` is a copy of the earlier messages of a conversation; it stays with the case.
-        `on_created` stores what belongs to a new case, in the same transaction.
+        `on_created` stores what belongs to a new case, in the same transaction. `model` is the
+        model the person chose (decision 0054); a repeated request keeps the first choice.
         """
         if not text.strip() or len(text) > MAX_REQUEST_LENGTH or "\x00" in text:
             raise InvalidRequestTextError
@@ -303,6 +305,7 @@ class CaseService:
                     request_text=text,
                     task=task,
                     history=stored or None,
+                    requested_model=model,
                 )
                 .on_conflict_do_nothing(index_elements=[Case.id])
                 .returning(Case.id)
@@ -382,6 +385,7 @@ class CaseService:
             area, text, requested_by = row.area, row.request_text, row.requested_by
             task = cast("AgentTask", row.task)
             history = _turns(row.history)
+            chosen = row.requested_model
 
         async def record(step: AgentStep) -> None:
             await self._record_step(case_id, area, step)
@@ -392,7 +396,7 @@ class CaseService:
                 access = AgentAccess(external=True)
             else:
                 access = await self._access(requested_by)
-            result = await self._model_client.run(task, text, record, access, history)
+            result = await self._model_client.run(task, text, record, access, history, model=chosen)
         except Exception as exc:  # whatever happens, a person takes over
             # Only the type: the message could contain content.
             log.error("agent run failed case_id=%s error=%s", case_id, type(exc).__name__)
@@ -527,6 +531,7 @@ class CaseService:
             row.answer_sources = None
             row.history = None
             row.model = None
+            row.requested_model = None
             # An incoming invoice: the file and everything read from it.
             await s.execute(delete(Invoice).where(Invoice.case_id == case_id))
             await s.execute(

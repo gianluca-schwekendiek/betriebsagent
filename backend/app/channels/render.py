@@ -4,7 +4,7 @@ Model text (answers, reasons) is passed on unchanged; the channels show it as pl
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from app.approvals.interface import ApprovalInfo
@@ -36,6 +36,8 @@ class Reply:
     text: str
     sources: list[dict[str, str]] | None = None
     approval_id: uuid.UUID | None = None
+    # Set when the model wrote the content: answer, proposal and its own hand-over.
+    model: str | None = None
 
 
 def _short(text: str) -> str:
@@ -101,7 +103,9 @@ def _answer(info: CaseInfo) -> Reply:
         }
         for s in info.answer_sources
     ]
-    return Reply(kind="answer", text=info.answer_text or "", sources=sources or None)
+    return Reply(
+        kind="answer", text=info.answer_text or "", sources=sources or None, model=info.model
+    )
 
 
 def _handed_over(info: CaseInfo) -> Reply:
@@ -110,7 +114,7 @@ def _handed_over(info: CaseInfo) -> Reply:
         text = "Ich gebe dein Anliegen an einen Menschen weiter."
         if info.answer_text:
             text = f"{text} Begründung der KI: {info.answer_text}"
-        return Reply(kind="handover", text=text)
+        return Reply(kind="handover", text=text, model=info.model)
     default = f"Das konnte ich nicht bearbeiten. {_TAKES_OVER}"
     return Reply(kind="handover", text=_HANDED_OVER.get(code, default))
 
@@ -125,7 +129,7 @@ def reply_for(info: CaseInfo, approval: ApprovalInfo | None) -> Reply | None:
         case "completed", _:
             return _executed(approval)
         case "waiting", _:
-            return _proposal(approval)
+            return replace(_proposal(approval), model=info.model)
         case "unclear", _:
             text = (
                 "Ob die Änderung ausgeführt wurde, ist unklar. Ein Mensch prüft das im Zielsystem."

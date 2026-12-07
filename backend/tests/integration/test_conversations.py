@@ -105,6 +105,33 @@ async def test_the_next_message_sees_the_conversation(chat: Chat) -> None:
     assert _kinds(second)[-2:] == [("user", "request"), ("agent", "answer")]
 
 
+async def test_the_chosen_model_stays_with_the_conversation(chat: Chat) -> None:
+    """Decision 0054: the choice goes to the case of each message until the person changes it;
+    the reply names the model that wrote it."""
+    chat.world.model.result = ANSWER
+    started = await chat.service.start(
+        owner_id=chat.owner, request_id=uuid.uuid4(), text="Hallo", model="eu.chosen"
+    )
+    assert started.model == "eu.chosen"
+    first = await chat.settle(started)
+    reply = first.messages[-1]
+    assert (reply.kind, reply.model) == ("answer", "fake")
+    assert [m.model for m in first.messages if m.role == "user" or m.kind == "notice"] == [
+        None,
+        None,
+    ]
+    changed = await chat.service.post(
+        owner_id=chat.owner,
+        conversation_id=first.id,
+        request_id=uuid.uuid4(),
+        text="Noch etwas",
+        model=None,
+    )
+    assert changed.model is None
+    await chat.settle(changed)
+    assert chat.world.model.models == ["eu.chosen", None]
+
+
 async def test_a_new_message_waits_for_the_reply(chat: Chat) -> None:
     started = await chat.start()
     with pytest.raises(ConversationBusyError):
