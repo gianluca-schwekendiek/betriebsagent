@@ -48,6 +48,11 @@ it('lists open approvals, updates them regularly and can show all', async () => 
   expect(await screen.findByText('Keine Freigaben vorhanden.')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Alle' }))
+  // One group: the chosen view is pressed (decision 0051).
+  expect(within(screen.getByRole('group', { name: 'Anzeigen' })).getByRole('button', { name: 'Alle' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   expect(await screen.findByRole('img', { name: 'Unklar' })).toHaveClass('text-err')
 })
 

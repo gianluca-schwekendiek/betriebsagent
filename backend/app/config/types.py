@@ -60,3 +60,13 @@ class Change:
     new_value: str
     changed_by: uuid.UUID | None
     changed_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AssigneeErasure:
+    """The result of erasing a person of TICKET_ASSIGNEES. The start value in `.env` cannot be
+    changed by the app: `in_start_value` says whether it still names the person."""
+
+    removed_from_current: bool
+    history_entries: int
+    in_start_value: bool

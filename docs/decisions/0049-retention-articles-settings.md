@@ -26,4 +26,8 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0024,
 - Die Frist des Verlaufs löscht auch Einträge über frühere Änderungen der Fristen selbst.
 - Eine missbrauchte Rolle `app` könnte mit einer Frist von einem Tag fast den ganzen Verlauf löschen. Das ist der Preis dafür, dass die Löschung in der API läuft, wie im Plan vorgesehen.
 - In Backups bleiben gelöschte Zeilen etwa 3 Monate (0043). Eine Wiederherstellung löscht beim nächsten Lauf erneut, weil die Fristen nach Alter gelten.
-- Die Personen in `TICKET_ASSIGNEES` (Werte im Verlauf) erfassen Export und Löschung je Person weiter nicht; das bleibt offen.
+- Ergänzt am 07.12.2026 (per Dialog, A2): Personen in `TICKET_ASSIGNEES` haben oft kein Konto. `export-person --assignee <Name>` und `delete-person --assignee <Name> --yes` finden sie über den Namen.
+  - Der Export liefert nur die ID dieser Person: aus dem aktuellen Wert, dem Startwert und jedem Eintrag im Verlauf. Andere Personen desselben Werts stehen nicht darin.
+  - Die Löschung entfernt die Person aus dem aktuellen Wert. Steht sie nur im Startwert, setzt sie einen geänderten Wert. Im Verlauf ersetzt die Funktion `config.redact_assignee` des Schema-Eigentümers (Migration 0023, gleiche Regeln wie oben) ihr Paar Name=ID durch „[gelöscht]“. Der neue Verlaufseintrag nennt sie nicht.
+  - Den Startwert in `.env` ändert die App nicht; der Befehl sagt, wenn er die Person noch nennt.
+  - Freigaben, die ihr ein Ticket zugewiesen haben, bleiben als Nachweis einer Entscheidung unverändert, wie die IDs in `case_events` (vor Echtdaten rechtlich klären).

@@ -41,6 +41,24 @@ async def test_deleting_functions_run_as_the_owner_and_only_for_the_api_role(
             await session.execute(call)
 
 
+async def test_the_assignee_redaction_runs_as_the_owner_and_only_for_the_api_role(
+    database: Database, owner_database: Database
+) -> None:
+    """Decision 0049: the only way for the API to change the history of the settings."""
+    query = text(
+        "SELECT p.prosecdef, pg_get_userbyid(p.proowner), p.proconfig,"
+        " has_function_privilege('app', p.oid, 'EXECUTE'),"
+        " has_function_privilege('public', p.oid, 'EXECUTE')"
+        " FROM pg_proc p WHERE p.oid = to_regprocedure('config.redact_assignee(text)')"
+    )
+    async with owner_database.transaction() as session:
+        row = (await session.execute(query)).one()
+    assert tuple(row) == (True, "app_owner", ["search_path=config, pg_temp"], True, False)
+    with pytest.raises(DBAPIError, match="person must not be empty"):
+        async with database.transaction() as session:
+            await session.execute(text("SELECT config.redact_assignee(' ')"))
+
+
 @pytest.mark.parametrize(
     "statement",
     [

@@ -4,7 +4,8 @@ The running API deletes the data; `delete-person` waits for the result and only 
 when every part is done. The export contains personal data: do not store it in the project.
 
 A caller on the phone is found by the number (`--phone`): only its HMAC is stored, and each call
-has its own pseudonym (decision 0038).
+has its own pseudonym (decision 0038). A person named in TICKET_ASSIGNEES is found by the name
+(`--assignee`); the erasure runs at once and does not touch the start value in `.env`.
 
 Exit codes: 0 done, 1 unknown user or not finished yet, 2 invalid input or not confirmed.
 """
@@ -50,7 +51,10 @@ def _caller(settings: Settings, number: str) -> str | None:
 
 
 async def _export(service: PrivacyService, settings: Settings, args: argparse.Namespace) -> int:
-    if args.phone is not None:
+    if args.assignee is not None:
+        data = await service.export_assignee(args.assignee, settings)
+        unknown = "not named in TICKET_ASSIGNEES or its history"
+    elif args.phone is not None:
         found = _caller(settings, args.phone)
         if found is None:
             _write("invalid phone number")
@@ -87,7 +91,25 @@ async def _wait(service: PrivacyService, jobs: list[JobInfo], wait_seconds: floa
     return 1
 
 
+async def _delete_assignee(service: PrivacyService, settings: Settings, name: str) -> int:
+    result = await service.erase_assignee(name, settings)
+    if not result.removed_from_current and result.history_entries == 0:
+        if result.in_start_value:
+            _write("named only in the start value: remove the person from TICKET_ASSIGNEES in .env")
+            return 1
+        _write("not named in TICKET_ASSIGNEES or its history")
+        return 1
+    current = "removed" if result.removed_from_current else "not named"
+    _write(f"current value: {current}; history entries changed: {result.history_entries}")
+    if result.in_start_value:
+        _write("the start value in .env still names the person: remove it there as well")
+    _write("deleted")
+    return 0
+
+
 async def _delete(service: PrivacyService, settings: Settings, args: argparse.Namespace) -> int:
+    if args.assignee is not None:
+        return await _delete_assignee(service, settings, args.assignee)
     if args.phone is not None:
         found = _caller(settings, args.phone)
         if found is None:
@@ -145,6 +167,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         who = sub.add_parser(name).add_mutually_exclusive_group(required=True)
         who.add_argument("--email")
         who.add_argument("--phone", help="the caller's number, e.g. +49 30 1234567")
+        who.add_argument("--assignee", help="a person of TICKET_ASSIGNEES, by name (decision 0049)")
     delete = sub.choices["delete-person"]
     delete.add_argument("--yes", action="store_true")
     delete.add_argument("--wait-seconds", type=float, default=60.0)

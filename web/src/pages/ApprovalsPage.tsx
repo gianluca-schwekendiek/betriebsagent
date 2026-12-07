@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import type { Approval } from '../api/client'
 import { Alert } from '../components/ui'
 import { actionSummary } from '../work/actions'
-import { ActionValues, ListCard, Panel, PlainText, StatusIcon, type Tone } from '../work/components'
+import { ActionValues, ButtonGroup, GroupButton, ListCard, Panel, PlainText, StatusIcon, type Tone } from '../work/components'
 import { DecisionControls } from '../work/decision'
 import { ACTION_TITLE, APPROVAL_ICON, APPROVAL_STATUS, formatTime, OUTCOME, OUTCOME_ICON } from '../work/labels'
 import { useApprovals } from '../work/queries'
@@ -86,23 +86,19 @@ export function ApprovalsPage() {
   const [scope, setScope] = useState<'open' | 'all'>('open')
   const approvals = useApprovals(scope)
   const choice = (value: 'open' | 'all', text: string) => (
-    <button
-      type="button"
-      aria-pressed={scope === value}
-      onClick={() => setScope(value)}
-      className={`rounded-md border px-3 py-1.5 text-sm ${
-        scope === value ? 'border-ink bg-ink text-ground' : 'border-line bg-raised text-ink hover:border-field'
-      }`}
-    >
+    <GroupButton pressed={scope === value} onClick={() => setScope(value)} className="px-3 py-1.5 text-sm">
       {text}
-    </button>
+    </GroupButton>
   )
 
   return (
     <Panel title="Freigaben">
-      <div role="group" aria-label="Anzeigen" className="mb-4 flex gap-2">
-        {choice('open', 'Offen')}
-        {choice('all', 'Alle')}
+      {/* A choice as one group, like the period of the charts (decision 0051). */}
+      <div className="mb-4">
+        <ButtonGroup label="Anzeigen">
+          {choice('open', 'Offen')}
+          {choice('all', 'Alle')}
+        </ButtonGroup>
       </div>
       {approvals.error !== null && <Alert>{approvals.error.message}</Alert>}
       {approvals.isPending && <p className="text-sm text-muted">Lade …</p>}

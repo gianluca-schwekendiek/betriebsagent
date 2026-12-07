@@ -202,6 +202,10 @@ class _Meter:
             _sum([s.output_tokens for s in self.steps if s.kind == "model"]),
         )
 
+    def answered(self) -> bool:
+        """Whether at least one model call succeeded."""
+        return any(s.kind == "model" and s.code == "ok" for s in self.steps)
+
     def reserved(self) -> int:
         """Tokens Bedrock takes from the quota when the calls start: the input of every call
         plus its output limit. A refused call has no input tokens and takes nothing."""
@@ -523,6 +527,9 @@ class BenchmarkRunner:
         results: list[CaseResult] = []
         spent = judge_spent = _ZERO
         judge_known = True
+        # A run without one successful call measured nothing about the model, for example when
+        # AWS refuses every call: it fails instead of standing as complete with 0 %.
+        answered = False
         # Until the last case is done, an end (also Ctrl+C) counts as failed, never as complete.
         status: str = "failed"
         code: str | None = "interrupted"
@@ -540,11 +547,12 @@ class BenchmarkRunner:
                     pace.add(meter.reserved())
                 await self._store.add(run_id, result)
                 results.append(result)
+                answered = answered or meter.answered()
                 spent += meter.spent()
                 judge_spent += judge_meter.spent()
                 judge_known = judge_known and judge_meter.cost() is not None
             else:
-                status, code = "completed", None
+                status, code = ("completed", None) if answered else ("failed", "no_successful_call")
         except Exception as exc:
             status, code = "failed", type(exc).__name__
             raise

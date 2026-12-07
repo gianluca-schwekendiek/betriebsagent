@@ -5,7 +5,7 @@ Other modules never import this module: the API hands them a function for the cu
 
 import logging
 import uuid
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -14,6 +14,7 @@ from app.config.keys import normalize, start_text, typed
 from app.config.models import ConfigChange, ConfigEntry
 from app.config.types import (
     CONFIG_KEYS,
+    AssigneeErasure,
     Change,
     ChangeAction,
     ConfigConflictError,
@@ -24,6 +25,9 @@ from app.core.db import Database
 from app.core.settings import Settings
 
 log = logging.getLogger("app.config")
+
+_ASSIGNEES: Final = "ticket_assignees"
+_ERASED: Final = "[gelöscht]"
 
 
 def _change(row: ConfigChange) -> Change:
@@ -142,6 +146,66 @@ class ConfigService:
             )
             return [_change(row) for row in rows]
 
+    async def export_assignee(self, name: str, base: Settings) -> dict[str, Any] | None:
+        """Where a person of TICKET_ASSIGNEES appears (decision 0049): only this person's ID,
+        never the other people of a value. None if the person appears nowhere."""
+        start = start_text(_ASSIGNEES, base)
+        async with self._db.transaction() as s:
+            entry = await s.get(ConfigEntry, _ASSIGNEES)
+            rows = await s.scalars(
+                select(ConfigChange)
+                .where(ConfigChange.key == _ASSIGNEES)
+                .order_by(ConfigChange.changed_at, ConfigChange.id)
+            )
+            history = [
+                {
+                    "changed_at": row.changed_at.isoformat(),
+                    "action": row.action,
+                    "id_before": _id_of(row.old_value, name),
+                    "id_after": _id_of(row.new_value, name),
+                }
+                for row in rows
+                if _id_of(row.old_value, name) is not None
+                or _id_of(row.new_value, name) is not None
+            ]
+            current = _id_of(entry.value if entry is not None else start, name)
+        in_start = _id_of(start, name) is not None
+        if current is None and not history and not in_start:
+            return None
+        return {
+            "name": name,
+            "current_id": current,
+            "in_start_value": in_start,
+            "history": history,
+        }
+
+    async def erase_assignee(self, name: str, base: Settings) -> AssigneeErasure:
+        """Removes the person from the current value and replaces it in the history by
+        "[gelöscht]" (decision 0049). The runtime role may not change the history itself: a
+        function of the schema owner does it. The new history entry does not name the person."""
+        start = start_text(_ASSIGNEES, base)
+        async with self._db.transaction() as s:
+            entry = await s.get(ConfigEntry, _ASSIGNEES, with_for_update=True)
+            value = entry.value if entry is not None else start
+            removed = _id_of(value, name) is not None
+            if removed:
+                pairs = _pairs(value)
+                remaining = ",".join(f"{n}={i}" for n, i in pairs if n != name)
+                redacted = ",".join(_ERASED if n == name else f"{n}={i}" for n, i in pairs)
+                if entry is None:
+                    s.add(ConfigEntry(key=_ASSIGNEES, value=remaining, changed_by=None))
+                else:
+                    entry.value = remaining
+                    entry.changed_by = None
+                s.add(_new_change(_ASSIGNEES, "set", redacted, remaining, None))
+            statement = text("SELECT config.redact_assignee(:person)")
+            changed = int((await s.execute(statement, {"person": name})).scalar_one())
+        return AssigneeErasure(
+            removed_from_current=removed,
+            history_entries=changed,
+            in_start_value=_id_of(start, name) is not None,
+        )
+
     async def export_by_actor(self, user_id: uuid.UUID) -> list[dict[str, Any]]:
         """The changes the person made, for the export per person."""
         async with self._db.transaction() as s:
@@ -160,6 +224,20 @@ class ConfigService:
                 }
                 for row in rows
             ]
+
+
+def _pairs(value: str) -> list[tuple[str, str]]:
+    """The Name=ID pairs of a value, also of an old one the rules of today would refuse."""
+    pairs: list[tuple[str, str]] = []
+    for pair in value.split(","):
+        name, _, assignee_id = pair.partition("=")
+        if name.strip():
+            pairs.append((name.strip(), assignee_id.strip()))
+    return pairs
+
+
+def _id_of(value: str, name: str) -> str | None:
+    return next((assignee_id for n, assignee_id in _pairs(value) if n == name), None)
 
 
 def _new_change(

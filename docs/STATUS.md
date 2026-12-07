@@ -649,6 +649,19 @@ Mit deiner Freigabe, die Modelle per Dialog gewählt. Befehl aus `docs/BEDROCK.m
 - Das Prüfmodell muss ebenfalls in `BENCHMARK_MODELS` stehen; sonst endet der Befehl vor dem ersten Aufruf.
 - Mit den Läufen vom 04.12.2026 nicht direkt vergleichbar: Damals waren es 50 Fälle und Nova Pro als Prüfmodell.
 
+**Die übrigen Testsätze (07.12.2026)**, mit deiner Freigabe, gleiche Einstellungen, Pixtral mit `--max-tokens-per-minute 60000`. Kein Fall wurde gedrosselt. Kosten etwa 1,09 USD; für alle Läufe vom 06. und 07.12. zusammen etwa 3,27 USD.
+
+| Modell | Wissen (53) | Werkzeuge (30) | Rechnungen (30, Felder) | Telefon (15) | W51–W53 | Kosten je Fall |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nova 2 Lite | 94,3 % | 90,0 % | 98,8 % | 73,3 % | 3 von 3 | etwa 0,0017 EUR |
+| gpt-oss-120b (Frankfurt) | 88,7 % | 73,3 % | 82,3 % | 100 % | 3 von 3 | etwa 0,0005 EUR |
+| Haiku 4.5 | 88,7 % | 93,3 % | 99,5 % | 93,3 % | 2 von 3 | etwa 0,0055 EUR |
+| Pixtral Large | 90,6 % | 83,3 % | 95,6 % | 60,0 % | 2 von 3 | etwa 0,0065 EUR |
+
+- gpt-oss-120b scheiterte 7-mal mit `unexpected_model_behavior` (5-mal bei Rechnungen). In keiner seiner 128 Antworten stand Denktext. Am Telefon war es mit 0,8 s im Median am schnellsten.
+- **Deine Wahl (07.12.2026, per Dialog):** `triage` und `support` mit Nova 2 Lite, `invoice` bleibt bei Haiku 4.5, `phone` mit gpt-oss-120b. Die Umstellung auf dem Server folgt nach dem Kleinkram.
+- Haiku 5.5: AWS hat die Erhöhung des Kontingents am 07.12.2026 automatisch abgelehnt („unable to approve your request at this time“); der Zugang kann sich laut AWS mit der Zeit ändern.
+
 ## Nachweis Modelle direkt in Frankfurt (Entscheidung 0052)
 
 Umgesetzt auf dem Branch `models-frankfurt`. Stufe A am 06.12.2026 per Dialog: Regel für App und Benchmark, Variante V2 (Anbieterliste, nur `openai`). Ohne Modellaufruf geprüft: OpenAI hat auf Bedrock kein EU-Profil. GPT-5.5 und GPT-5.4 gibt es in der EU nur global, gpt-oss-120b und gpt-oss-20b direkt in Frankfurt.
@@ -691,6 +704,17 @@ Umgesetzt auf dem Branch `frontend-polish`. Stufe A am 07.12.2026 per Dialog, St
 
 Ungeprüft: das Aussehen im Browser, etwa Hellgrau beim Hover, die Bündigkeit von „Anpassen“ und der Umbruch in der Leiste. Die Tests laufen in jsdom ohne Layout.
 
+**PR #30** gemergt als `00571b1` nach grünem Push-Lauf 47719776632; der Lauf auf `main` (47722378134) war grün, mit übersprungenem Testjob. Deploy von `00571b1` mit deinem Ja: alle Dienste gesund, `/api/health/ready` 200, `/api/conversations` ohne Anmeldung 401, kein Fehler im Log von `api`, die ausgelieferte Web-App enthält die neuen Texte.
+
+## Nachweis Kleinkram (07.12.2026)
+
+Umgesetzt auf dem Branch `chores-runs-assignees`. Stufe A am 07.12.2026 per Dialog; für `--assignee` hast du während der Umsetzung die Migration mit einer Datenbankfunktion gewählt.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `pytest` für `test_config.py`, `test_database_roles.py`, `test_benchmark_runs.py`, `test_privacy.py`, `test_migrations.py`; ruff, `lint-imports`, mypy | 82 passed, sonst ohne Befund. Ein Lauf ohne erfolgreichen Aufruf endet als `failed`/`no_successful_call`. Der Export einer Person aus `TICKET_ASSIGNEES` nennt nur ihre ID; die Löschung entfernt sie aus dem Wert und aus dem Verlauf, die anderen Personen bleiben. Steht sie nur im Startwert, setzt die Löschung einen geänderten Wert. `config.redact_assignee` gehört `app_owner`, läuft mit festem `search_path`, nur `app` darf sie ausführen, ein leerer Name wird abgelehnt |
+| Web | `npx vitest run src/pages/WorkPages.test.tsx`, Lint, Typprüfung | 27 passed, ohne Befund. „Offen / Alle“ ist eine Gruppe, die gewählte Ansicht ist gedrückt |
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
@@ -711,7 +735,7 @@ Ungeprüft: das Aussehen im Browser, etwa Hellgrau beim Hover, die Bündigkeit v
   - Erledigt (Entscheidung 0048): Vorgänge aus dem Testformular zeigten dem ganzen Bereich Antworten, die mit den Rechten der fragenden Person entstanden. Jetzt sieht die Inhalte nur sie.
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
   - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“. PR #15 gemergt als `6550f08`. CI auf `main` (Lauf 47610139510) grün: „Lint, type check, tests, images“ (21:21 Min.), „Server images (arm64)“ (1:05 Min.), „No AI attribution“. Deploy durch dich; auf dem Server geprüft: alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
-  - Erledigt (Entscheidung 0049): eigene Löschfrist für den Verlauf der Einstellungen, anfangs aus. Offen bleibt, dass Export und Löschung je Person die Zuständigen in diesem Verlauf nicht finden.
+  - Erledigt (Entscheidung 0049): eigene Löschfrist für den Verlauf der Einstellungen, anfangs aus. Seit dem 07.12.2026 finden Export und Löschung auch die Zuständigen aus `TICKET_ASSIGNEES` (`--assignee`).
 - Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
 - Code im Image gehört seit M9 `root`, die Container laufen nur lesbar (Entscheidung 0044).
@@ -743,8 +767,8 @@ Ungeprüft: das Aussehen im Browser, etwa Hellgrau beim Hover, die Bündigkeit v
 
 - Benchmark (Entscheidung 0041):
   - **Sonnet 5.5 und Opus 5.5:** Kontingent bei AWS beantragen (Service Quotas, Frankfurt); danach Sonnet 5.5 messen. Abo und Rechte stehen.
-  - Haiku 5.5: Kontingent weiter 0. Am 06.12.2026 lehnte AWS Haiku 5.5, Sonnet 5.5 und Opus 5.5 auf dem Server weiter ab.
-  - Ein Lauf, in dem jeder Aufruf scheitert, gilt als abgeschlossen mit 0 % statt als fehlgeschlagen (Beobachtung vom 06.12.2026).
+  - Haiku 5.5: Kontingent weiter 0. Am 06.12.2026 lehnte AWS Haiku 5.5, Sonnet 5.5 und Opus 5.5 auf dem Server weiter ab; die Erhöhung für Haiku 5.5 hat AWS am 07.12.2026 abgelehnt.
+  - Ein Lauf ohne erfolgreichen Aufruf gilt seit dem 07.12.2026 als fehlgeschlagen. Die drei Läufe vom 06.12.2026 mit Haiku 5.5, Sonnet 5.5 und Opus 5.5 stehen noch als abgeschlossen mit 0 % in `benchmark.runs`; sie zu ändern, bräuchte deine Freigabe.
   - Welches Modell welche Aufgabe übernimmt, entscheidest du anhand der Läufe; Nova Pro bräuchte vorher ein Entfernen der `<thinking>`-Blöcke.
   - Embedding-Modell: Cohere Embed v4 und das lokale Modell liegen gleichauf vor Titan; die Entscheidung (0029) steht aus.
   - Telefon nur als Text; Hörtest, Stimmen und Spracherkennung folgen mit dem echten Anruf.

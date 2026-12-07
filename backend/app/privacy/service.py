@@ -26,9 +26,11 @@ from app.config.interface import (
     ARTICLE_RETENTION_KEY,
     RETENTION_KEY,
     SETTINGS_RETENTION_KEY,
+    AssigneeErasure,
     ConfigService,
 )
 from app.core.db import Database
+from app.core.settings import Settings
 from app.dashboard.interface import DashboardService
 from app.knowledge.interface import article_changes_by, delete_expired_articles
 from app.privacy.models import ErasureJob, RetentionRule, RetentionRun
@@ -169,6 +171,16 @@ class PrivacyService:
             return None
         user = cast("dict[str, str]", exported["user"])
         return uuid.UUID(user["id"]), exported
+
+    async def export_assignee(self, name: str, settings: Settings) -> dict[str, object] | None:
+        """A person named in TICKET_ASSIGNEES (`Name=ID`), who need not have an account:
+        the current value and the history of the settings (decision 0049)."""
+        return await self._config.export_assignee(name, settings)
+
+    async def erase_assignee(self, name: str, settings: Settings) -> AssigneeErasure:
+        """Removes such a person from the current value and from the history. Approvals that
+        assigned a ticket to the person stay as the record of a decision (decision 0049)."""
+        return await self._config.erase_assignee(name, settings)
 
     async def export_person(self, email: str) -> dict[str, object] | None:
         """All data about a person, from all modules.
