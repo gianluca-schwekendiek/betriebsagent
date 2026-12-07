@@ -3,6 +3,7 @@ the admin role and the API."""
 
 import uuid
 from collections.abc import AsyncIterator
+from unittest.mock import ANY
 
 import pytest
 from sqlalchemy import text
@@ -310,6 +311,57 @@ async def test_the_export_contains_the_changes_and_deletion_keeps_them(
     assert await service.delete_person(email)
     # Like decisions on approvals (0024): the history stays, the name becomes unknown.
     assert [c.changed_by for c in await config.history()] == [user_id]
+
+
+async def test_a_person_of_the_assignees_is_exported_and_erased(
+    database: Database, migrated: Settings
+) -> None:
+    """Decision 0049: names in TICKET_ASSIGNEES belong to people who need not have an account."""
+    config = ConfigService(database)
+    start = migrated.ticket_assignees
+    both = await config.set(
+        "ticket_assignees", "Anna=a-1, Ben=b-2", expected=start, base=migrated, changed_by=None
+    )
+    await config.set("ticket_assignees", "Anna=a-1", expected=both, base=migrated, changed_by=None)
+
+    exported = await config.export_assignee("Ben", migrated)
+    assert exported == {
+        "name": "Ben",
+        "current_id": None,
+        "in_start_value": False,
+        "history": [
+            {"changed_at": ANY, "action": "set", "id_before": None, "id_after": "b-2"},
+            {"changed_at": ANY, "action": "set", "id_before": "b-2", "id_after": None},
+        ],
+    }
+    # Only this person: the other people of a value are not part of the export.
+    assert "Anna" not in str(exported)
+    assert await config.export_assignee("Carla", migrated) is None
+
+    erased = await config.erase_assignee("Anna", migrated)
+    assert (erased.removed_from_current, erased.history_entries, erased.in_start_value) == (
+        True,
+        2,
+        False,
+    )
+    assert (await config.current(migrated)).ticket_assignees == ""
+    values = [(c.old_value, c.new_value) for c in await config.history()]
+    assert all("Anna" not in old + new and "a-1" not in old + new for old, new in values)
+    # The newest entry records the removal without naming the person; Ben stays as he was.
+    assert values[0] == ("[gelöscht]", "")
+    assert ("[gelöscht],Ben=b-2", "[gelöscht]") in values
+    assert await config.export_assignee("Anna", migrated) is None
+
+
+async def test_a_person_only_in_the_start_value_is_removed_by_an_entry(
+    database: Database, migrated: Settings
+) -> None:
+    config = ConfigService(database)
+    base = migrated.model_copy(update={"ticket_assignees": "Anna=a-1,Ben=b-2"})
+    erased = await config.erase_assignee("Ben", base)
+    # The app cannot change .env: the entry overrides it, and the CLI names the start value.
+    assert (erased.removed_from_current, erased.in_start_value) == (True, True)
+    assert (await config.current(base)).ticket_assignees == "Anna=a-1"
 
 
 async def test_every_change_of_the_retention_period_is_in_the_history(
