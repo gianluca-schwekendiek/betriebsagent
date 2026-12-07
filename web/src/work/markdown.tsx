@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useCopy } from './copy'
 import { revealHidden } from './hidden'
 
 /** The part of an HTML tree (hast) the plugin below needs, without importing the unist packages. */
@@ -60,28 +61,13 @@ function textOf(node: TreeNode | undefined): string {
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  useEffect(() => {
-    if (state === 'idle') return
-    const timer = setTimeout(() => setState('idle'), 2000)
-    return () => clearTimeout(timer)
-  }, [state])
+  const [state, copy] = useCopy(text)
 
   return (
     <button
       type="button"
       className="rounded border border-field bg-card px-2 py-0.5 text-xs text-ink hover:bg-raised"
-      onClick={() => {
-        // Only over HTTPS; elsewhere the browser offers no clipboard.
-        if (!('clipboard' in navigator)) {
-          setState('failed')
-          return
-        }
-        navigator.clipboard.writeText(text).then(
-          () => setState('copied'),
-          () => setState('failed'),
-        )
-      }}
+      onClick={copy}
     >
       {state === 'copied' ? 'Kopiert' : state === 'failed' ? 'Kopieren nicht möglich' : 'Kopieren'}
     </button>

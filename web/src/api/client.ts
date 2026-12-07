@@ -220,6 +220,8 @@ export interface ChatMessage {
   case_id: string | null
   approval_id: string | null
   created_at: string
+  /** The model that wrote an answer, a proposal or a hand-over of the AI; otherwise null. */
+  model: string | null
 }
 
 /** busy: the AI still works on the last message; the next one has to wait. waiting_approval: an
@@ -236,6 +238,19 @@ export interface ConversationSummary {
 
 export interface Conversation extends ConversationSummary {
   messages: ChatMessage[]
+  /** The model chosen for the next message (decision 0054); null: the model of the task. */
+  model: string | null
+}
+
+export interface ModelChoice {
+  id: string
+  label: string
+}
+
+/** The models a person may choose (decision 0054); none without real models. */
+export interface Models {
+  choices: ModelChoice[]
+  defaults: { triage: ModelChoice; support: ModelChoice }
 }
 
 /** enabled: Slack is set up; linked: the Slack account of this person is linked. */
@@ -604,8 +619,9 @@ export const api = {
   logout: () => request<undefined>('/api/auth/logout', 'POST'),
   cases: () => request<CaseSummary[]>('/api/cases'),
   case: (id: string) => request<CaseDetail>(`/api/cases/${encodeURIComponent(id)}`),
-  createCase: (requestId: string, text: string) =>
-    request<CaseSummary>('/api/cases', 'POST', { request_id: requestId, text }),
+  createCase: (requestId: string, text: string, model: string | null) =>
+    request<CaseSummary>('/api/cases', 'POST', { request_id: requestId, text, model }),
+  models: () => request<Models>('/api/models'),
   approvals: (scope: 'open' | 'all') => request<Approval[]>(`/api/approvals?scope=${scope}`),
   approval: (id: string) => request<Approval>(`/api/approvals/${encodeURIComponent(id)}`),
   decide: (id: string, decision: Decision) =>
@@ -619,12 +635,13 @@ export const api = {
   uploadInvoice: (file: File, requestId: string) => upload<Invoice>('/api/invoices', file, requestId),
   conversations: () => request<ConversationSummary[]>('/api/conversations'),
   conversation: (id: string) => request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`),
-  startConversation: (requestId: string, text: string) =>
-    request<Conversation>('/api/conversations', 'POST', { request_id: requestId, text }),
-  postMessage: (id: string, requestId: string, text: string) =>
+  startConversation: (requestId: string, text: string, model: string | null) =>
+    request<Conversation>('/api/conversations', 'POST', { request_id: requestId, text, model }),
+  postMessage: (id: string, requestId: string, text: string, model: string | null) =>
     request<Conversation>(`/api/conversations/${encodeURIComponent(id)}/messages`, 'POST', {
       request_id: requestId,
       text,
+      model,
     }),
   slackLink: () => request<SlackLink>('/api/slack/link'),
   overview: () => request<Overview>('/api/overview'),
