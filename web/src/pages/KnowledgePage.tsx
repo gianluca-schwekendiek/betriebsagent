@@ -1,13 +1,14 @@
-import { BookPlus } from 'lucide-react'
+import { BookPlus, CircleAlert, CircleCheck, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { KnowledgeList } from '../api/client'
 import { useSession } from '../auth/session'
-import { Alert, Button } from '../components/ui'
-import { InfoTip, ListCard, Panel, PlainText, StatusBadge } from '../work/components'
+import { Alert } from '../components/ui'
+import { InfoTip, ListCard, Panel, PlainText, StatusIcon } from '../work/components'
 import { accessLabel, documentPath, SOURCE_LABEL } from '../work/knowledge'
 import { formatTime, syncCode } from '../work/labels'
 import { useKnowledgeDocuments, useKnowledgeStatus } from '../work/queries'
+import { QUIET_BUTTON } from '../work/styles'
 
 function count(value: number | null): string {
   return value === null ? '–' : String(value)
@@ -45,15 +46,15 @@ function SyncStatus() {
       {sources.error !== null && <Alert>{sources.error.message}</Alert>}
       {sources.isPending && <p className="text-sm text-muted">Lade …</p>}
       {sources.data?.length === 0 && <p className="text-sm text-muted">Noch kein Abgleich gelaufen.</p>}
-      <ul className="space-y-2">
+      <ul className="space-y-1">
         {sources.data?.map((source) => (
           <ListCard key={source.source}>
             <div className="flex items-center gap-2">
               <h3 className="flex-1 font-medium text-ink">{SOURCE_LABEL[source.source] ?? source.source}</h3>
               {source.code === null ? (
-                <StatusBadge tone="ok">in Ordnung</StatusBadge>
+                <StatusIcon tone="ok" icon={CircleCheck} label="in Ordnung" />
               ) : (
-                <StatusBadge tone="err">gestört</StatusBadge>
+                <StatusIcon tone="err" icon={CircleAlert} label="gestört" />
               )}
             </div>
             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
@@ -96,30 +97,37 @@ export function KnowledgePage() {
         {list.error !== null && <Alert>{list.error.message}</Alert>}
         {list.data !== undefined && <Overview overview={list.data.overview} />}
         <form
-          className="mt-4 flex flex-wrap items-end gap-3"
+          className="mt-4 flex flex-wrap items-center gap-2"
           role="search"
           onSubmit={(event) => {
             event.preventDefault()
             setQuery(input.trim())
           }}
         >
-          <label className="block flex-1 text-sm text-ink">
-            Suche in Titel und Text
+          {/* One row of the same height, without outlines; the names stay for screen readers. */}
+          <label className="relative block min-w-48 flex-1">
+            <span className="sr-only">Suche in Titel und Text</span>
+            <Search
+              aria-hidden="true"
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+            />
             <input
-              className="mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
+              className="block h-9 w-full rounded-md bg-raised pr-3 pl-9 text-sm text-ink placeholder:text-muted"
+              placeholder="Suchen in Titel und Text"
               value={input}
               onChange={(event) => setInput(event.target.value)}
               maxLength={200}
             />
           </label>
-          <label className="block text-sm text-ink">
-            Quelle
+          <label className="block">
+            <span className="sr-only">Quelle</span>
             <select
-              className="mt-1 block rounded-md border border-field bg-raised px-3 py-2 text-ink"
+              className="block h-9 rounded-md bg-raised px-3 text-sm text-ink"
               value={source}
               onChange={(event) => setSource(event.target.value)}
             >
-              <option value="">Alle</option>
+              <option value="">Alle Quellen</option>
               {Object.entries(SOURCE_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -127,14 +135,19 @@ export function KnowledgePage() {
               ))}
             </select>
           </label>
-          <Button small type="submit">
-            Suchen
-          </Button>
+          <button
+            type="submit"
+            aria-label="Suchen"
+            title="Suchen"
+            className="inline-flex size-9 items-center justify-center rounded-md bg-ink text-ground hover:bg-muted"
+          >
+            <Search size={16} />
+          </button>
           {list.data?.may_create === true && (
             <Link
               to="/wissen/neu"
               aria-label="Neuer Artikel"
-              className="inline-flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-1.5 text-sm hover:border-field"
+              className={`${QUIET_BUTTON} h-9 px-3 text-sm`}
             >
               <BookPlus size={16} />
               Artikel
@@ -143,10 +156,10 @@ export function KnowledgePage() {
         </form>
         {list.isPending && <p className="mt-3 text-sm text-muted">Lade …</p>}
         {list.data?.documents.length === 0 && <p className="mt-3 text-sm text-muted">Nichts gefunden.</p>}
-        <ul aria-label="Dokumente" className="mt-3 space-y-2">
+        <ul aria-label="Dokumente" className="mt-3 space-y-1">
           {list.data?.documents.map((doc) => (
             <ListCard key={`${doc.source}/${doc.external_id}`}>
-              <Link to={documentPath(doc.source, doc.external_id)} className="font-medium text-ink underline">
+              <Link to={documentPath(doc.source, doc.external_id)} className="font-medium text-ink">
                 <PlainText text={doc.title} />
               </Link>
               <span className="block text-xs text-muted">

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Approval, ChatMessage, Conversation } from '../api/client'
@@ -30,6 +30,7 @@ function conversation(changes: Partial<Conversation> = {}): Conversation {
     created_at: '2026-12-02T10:00:00Z',
     updated_at: '2026-12-02T10:01:00Z',
     busy: false,
+    waiting_approval: false,
     messages: [
       message({ kind: 'notice', text: 'Hier antwortet eine KI.' }),
       message({ role: 'user', kind: 'request', text: 'Der Drucker druckt nicht.' }),
@@ -66,6 +67,30 @@ it('shows the list of chats beside the open one and marks it', async () => {
   expect(screen.getByRole('link', { name: 'Neuer Chat' })).toHaveAttribute('href', '/chat')
   // The input stays at the bottom of the chat, named for screen readers.
   expect(screen.getByLabelText('Nachricht')).toBeInTheDocument()
+})
+
+it('marks chats where the AI still works or an approval waits', async () => {
+  const summary = (id: string, title: string, busy: boolean, waiting: boolean) => ({
+    id,
+    channel: 'web',
+    title,
+    created_at: '2026-12-02T10:00:00Z',
+    updated_at: '2026-12-02T10:01:00Z',
+    busy,
+    waiting_approval: waiting,
+  })
+  renderApp('/chat', {
+    'GET /api/conversations': () => ({
+      body: [summary('c1', 'Drucker', true, true), summary('c2', 'Rückgabe', false, true), summary('c3', 'Urlaub', false, false)],
+    }),
+  })
+  // While the AI works, blue wins over an open approval.
+  const busy = await screen.findByRole('link', { name: /^Drucker/ })
+  expect(within(busy).getByRole('img', { name: 'Die KI arbeitet noch' })).toHaveClass('animate-pulse')
+  expect(within(busy).queryByRole('img', { name: 'Wartet auf eine Freigabe' })).not.toBeInTheDocument()
+  const waiting = screen.getByRole('link', { name: /^Rückgabe/ })
+  expect(within(waiting).getByRole('img', { name: 'Wartet auf eine Freigabe' })).toHaveClass('bg-warn')
+  expect(within(screen.getByRole('link', { name: /^Urlaub/ })).queryByRole('img')).not.toBeInTheDocument()
 })
 
 it('names the channel of every chat', async () => {

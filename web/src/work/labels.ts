@@ -1,3 +1,16 @@
+import {
+  CircleCheck,
+  CircleQuestionMark,
+  CircleSlash,
+  CircleX,
+  Clock,
+  Hourglass,
+  LoaderCircle,
+  TimerOff,
+  Undo2,
+  UserRoundArrowLeft,
+  type LucideIcon,
+} from 'lucide-react'
 import type { ActionName, Approval, CaseStatus, Outcome, TicketArgs, TicketStatus } from '../api/client'
 
 export const CASE_STATUS: Record<CaseStatus, string> = {
@@ -29,6 +42,29 @@ export const OUTCOME: Record<Outcome, string> = {
   executed: 'Ausgeführt',
   not_executed: 'Sicher nicht ausgeführt',
   unknown: 'Unklar',
+}
+
+/** States as icons in lists and tiles (decision 0051); the text stays their name and tooltip. */
+export const CASE_ICON: Record<CaseStatus, LucideIcon> = {
+  new: LoaderCircle,
+  waiting: Clock,
+  unclear: CircleQuestionMark,
+  completed: CircleCheck,
+  needs_human: UserRoundArrowLeft,
+}
+
+export const APPROVAL_ICON: Record<Approval['status'], LucideIcon> = {
+  pending: Clock,
+  approved: Hourglass,
+  rejected: CircleX,
+  expired: TimerOff,
+  cancelled: Undo2,
+}
+
+export const OUTCOME_ICON: Record<Outcome, LucideIcon> = {
+  executed: CircleCheck,
+  not_executed: CircleSlash,
+  unknown: CircleQuestionMark,
 }
 
 export const FIELD: Record<keyof TicketArgs, string> = {

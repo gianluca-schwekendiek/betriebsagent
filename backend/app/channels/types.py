@@ -66,18 +66,20 @@ class MessageInfo:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConversationSummary:
+    """`busy`: the agent is still working on the last message; a new one has to wait.
+    `waiting_approval`: an approval to a message of this conversation still waits for a person."""
+
     id: uuid.UUID
     channel: Channel
     title: str
     created_at: datetime
     updated_at: datetime
+    busy: bool
+    waiting_approval: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConversationInfo(ConversationSummary):
-    """`busy`: the agent is still working on the last message; a new one has to wait."""
-
-    busy: bool
     messages: tuple[MessageInfo, ...]
 
 

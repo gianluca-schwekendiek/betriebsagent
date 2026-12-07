@@ -156,6 +156,33 @@ async def test_a_proposal_is_followed_until_it_is_executed(chat: Chat) -> None:
     assert await chat.service.follow_once() == 0
 
 
+async def test_the_list_shows_work_of_the_ai_and_open_approvals(
+    chat: Chat, database: Database
+) -> None:
+    started = await chat.start("Der Drucker druckt nicht.")
+    (summary,) = await chat.service.list_for(chat.owner)
+    assert (summary.busy, summary.waiting_approval) == (True, False)
+    proposed = await chat.settle(started)
+    (summary,) = await chat.service.list_for(chat.owner)
+    assert (summary.busy, summary.waiting_approval) == (False, True)
+    assert proposed.waiting_approval
+    # An approval past its time no longer waits for anybody, even before the cleanup marks it.
+    async with database.transaction() as session:
+        await session.execute(
+            text("UPDATE approvals.approvals SET expires_at = now() - interval '1 minute'")
+        )
+    (summary,) = await chat.service.list_for(chat.owner)
+    assert not summary.waiting_approval
+
+
+async def test_a_decided_approval_no_longer_waits(chat: Chat) -> None:
+    await chat.settle(await chat.start("Der Drucker druckt nicht."))
+    (case,) = await chat.world.runtime.cases.list_cases(["support"])
+    await chat.world.decide(case, "reject")
+    (summary,) = await chat.service.list_for(chat.owner)
+    assert not summary.waiting_approval
+
+
 async def test_a_rejection_hands_over(chat: Chat) -> None:
     proposed = await chat.settle(await chat.start("Der Drucker druckt nicht."))
     (case,) = await chat.world.runtime.cases.list_cases(["support"])

@@ -20,6 +20,15 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
 - **Datenschutz:** Die eigene Anordnung ist Teil von Export und Löschung je Person (Entscheidung 0024).
 - **Weggelassen:** die Schnellaktion „+ Artikel“. Wer Artikel anlegen darf, entscheidet der Server je Bereich (Entscheidung 0047); die Startseite kennt diese Angabe nicht und würde das Recht sonst falsch nachbauen. Der Knopf bleibt auf der Seite Wissen.
 
+**Feinschliff (07.12.2026, per Dialog):**
+- **Status als Icon:** Tags zeigen nur noch ein Icon in ihrer Farbe; der Text ist Tooltip und Name für Screenreader. Ausgeführt und Abgeschlossen `circle-check`, Abgelehnt `circle-x`, an einen Menschen übergeben `user-round-arrow-left`, in Ordnung `circle-check`. Dazu nach meinem Vorschlag: wartet `clock`, freigegeben und wartet auf Ausführung `hourglass`, in Arbeit und wird ausgeführt `loader-circle`, unklar `circle-question-mark`, abgelaufen `timer-off`, zurückgezogen `undo-2`, sicher nicht ausgeführt `circle-slash`, gestört und Fehler `circle-alert`. In Detailseiten bleibt der Status Text.
+- **Listen wie „Deine Chats“:** Einträge in Freigaben, Vorgängen, Wissen, Rechnungen, Abgleich und Pipelines liegen ohne Rahmen und Hintergrund im Panel und zeigen sich erst beim Hover oder Tastaturfokus als Kachel. Titel ohne Unterstrich, Größen wie bisher. Das gilt auch für künftige Listen (`ListCard`).
+- **Buttons:** Zusammengehörige Knöpfe bilden eine Gruppe (`ButtonGroup`). Als Auswahl ist der aktive Knopf weiß mit schwarzer Schrift, die anderen invertiert: der Zeitraum aller vier Tagesdiagramme. Als Aktion sind alle invertiert und werden beim Hover weiß: Freigeben, Ändern, Ablehnen. Nebenaktionen wie „Anpassen“, die Schnellaktionen und „+ Artikel“ haben keinen Rahmen und werden beim Hover hellgrau. „+ Chat“, „Anfrage senden“ (mit Send-Icon) und „Rechnung hochladen“ haben Größe und Form von „Senden“.
+- **Startseite:** Kacheln ohne Rahmen; nur im Bearbeiten-Modus zeigt eine Linie ihre Grenze. Das Raster hat keinen Innenabstand, damit „Anpassen“ bündig mit der obersten rechten Kachel endet.
+- **Chats:** In „Deine Chats“ pulsiert rechts ein ruhiger Punkt: blau, solange die KI arbeitet, gelb, solange zu einer Nachricht eine Freigabe offen und nicht abgelaufen ist. Blau hat Vorrang. Bei „Bewegung reduzieren“ steht er still. Die Liste der API hat dafür `busy` und `waiting_approval`; `channels` fragt die Freigaben gebündelt über das Interface von `approvals` ab. Sie aktualisiert sich über die Live-Verbindung wie die anderen Listen.
+- **Wissen:** Suche, Quelle und Suchknopf in einer Zeile gleicher Höhe, ohne Rahmen und sichtbare Überschriften (für Screenreader bleiben sie), mit Lupe im Feld und als Icon-Knopf.
+- **Leiste unten:** Abmelden ohne Rahmen und mit dem Hover der Menüpunkte; Rollen und Bereiche auf je einer eigenen, heller lesbaren Zeile, die umbrechen darf.
+
 **Alternativen (Dialog):** hell oder umschaltbar; eine Akzentfarbe; obere Leiste statt Seitenleiste; eigene SVG-Icons; gridstack oder Eigenbau für das Grid; Speichern der Anordnung nur im Browser; komplette Umbenennung mit Migration der Volumes und Datenbanken.
 
 **Folgen:**

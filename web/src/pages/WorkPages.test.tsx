@@ -40,14 +40,15 @@ it('lists open approvals, updates them regularly and can show all', async () => 
   })
   const link = await screen.findByRole('link', { name: 'Drucker defekt' })
   expect(link).toHaveAttribute('href', '/freigaben/a1')
-  expect(screen.getByText(/Wartet auf Entscheidung/)).toBeInTheDocument()
+  // The state is an icon; its text is the name and the tooltip (decision 0051).
+  expect(screen.getByRole('img', { name: 'Wartet auf Entscheidung' })).toHaveAttribute('title', 'Wartet auf Entscheidung')
 
   open = []
   await vi.advanceTimersByTimeAsync(6000)
   expect(await screen.findByText('Keine Freigaben vorhanden.')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Alle' }))
-  expect(await screen.findByText(/Unklar/)).toBeInTheDocument()
+  expect(await screen.findByRole('img', { name: 'Unklar' })).toHaveClass('text-err')
 })
 
 it('decides in the list only after the card shows all values', async () => {

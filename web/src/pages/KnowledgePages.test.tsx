@@ -107,6 +107,8 @@ it('shows everyone the knowledge they may read, and management also the sync', a
   expect(screen.queryByRole('link', { name: 'Neuer Artikel' })).not.toBeInTheDocument()
   expect(screen.queryByText('Abgleich der Quellen')).not.toBeInTheDocument()
 
+  // One row without visible headings: the names stay for screen readers (decision 0051).
+  expect(screen.getByLabelText('Quelle')).toHaveDisplayValue('Alle Quellen')
   await userEvent.type(screen.getByLabelText('Suche in Titel und Text'), 'Toner')
   await userEvent.click(screen.getByRole('button', { name: 'Suchen' }))
   expect(await screen.findByText('Nichts gefunden.')).toBeInTheDocument()

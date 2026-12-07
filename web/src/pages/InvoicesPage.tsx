@@ -3,10 +3,10 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { InfoTip, ListCard, Panel, PlainText, StatusBadge } from '../work/components'
-import { CASE_STATUS, CASE_TONE, formatTime } from '../work/labels'
+import { InfoTip, ListCard, Panel, PlainText, StatusIcon } from '../work/components'
+import { CASE_ICON, CASE_STATUS, CASE_TONE, formatTime } from '../work/labels'
 import { useInvoices, useReloadWork } from '../work/queries'
-import { INPUT, LABEL } from '../work/styles'
+import { INPUT, LABEL, LIST_TITLE } from '../work/styles'
 
 const MAX_BYTES = 5_000_000
 
@@ -50,7 +50,8 @@ function UploadForm() {
       </label>
       {tooLarge && <Alert>Die Datei ist größer als 5 MB.</Alert>}
       {upload.isError && <Alert>{upload.error.message}</Alert>}
-      <Button type="submit" disabled={file === null || tooLarge || upload.isPending || upload.isSuccess}>
+      {/* Size and shape as "Senden" in the chat (decision 0051). */}
+      <Button small type="submit" disabled={file === null || tooLarge || upload.isPending || upload.isSuccess}>
         Rechnung hochladen
       </Button>
     </form>
@@ -72,12 +73,16 @@ export function InvoicesPage() {
         {invoices.error !== null && <Alert>{invoices.error.message}</Alert>}
         {invoices.isPending && <p className="text-sm text-muted">Lade …</p>}
         {invoices.data?.length === 0 && <p className="text-sm text-muted">Noch keine Rechnungen.</p>}
-        <ul className="space-y-3">
+        <ul className="space-y-1">
           {invoices.data?.map((invoice) => (
             <ListCard key={invoice.case.id}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <StatusBadge tone={CASE_TONE[invoice.case.status]}>{CASE_STATUS[invoice.case.status]}</StatusBadge>
-                <Link className="min-w-0 flex-1 font-medium text-ink hover:underline" to={`/vorgaenge/${invoice.case.id}`}>
+                <StatusIcon
+                  tone={CASE_TONE[invoice.case.status]}
+                  icon={CASE_ICON[invoice.case.status]}
+                  label={CASE_STATUS[invoice.case.status]}
+                />
+                <Link className={LIST_TITLE} to={`/vorgaenge/${invoice.case.id}`}>
                   <PlainText text={invoice.file_name} />
                 </Link>
                 <span className="text-xs text-muted">{formatTime(invoice.case.created_at)}</span>

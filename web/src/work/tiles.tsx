@@ -1,14 +1,15 @@
 import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip } from 'chart.js'
-import { MessageSquarePlus, Upload } from 'lucide-react'
+import { CircleAlert, Clock, MessageSquarePlus, Upload, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Bar } from 'react-chartjs-2'
 import { Link } from 'react-router'
 import type { CaseCount, DayCosts, DayHistory, Overview } from '../api/client'
 import { useSession } from '../auth/session'
 import { actionSummary } from './actions'
-import { PlainText, StatusBadge, type Tone } from './components'
-import { CASE_STATUS, CASE_TONE, eventLabel, formatTime, formatUsd, taskLabel } from './labels'
+import { ButtonGroup, GroupButton, PlainText, StatusIcon, type Tone } from './components'
+import { CASE_ICON, CASE_STATUS, CASE_TONE, eventLabel, formatTime, formatUsd, taskLabel } from './labels'
 import { useApprovals, useCases, useDashboardHistory } from './queries'
+import { QUIET_BUTTON } from './styles'
 import { TILE_TITLE } from './tileNames'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend)
@@ -22,11 +23,11 @@ const MODE: Record<DayCosts['mode'], string> = {
   bedrock: 'Bedrock',
 }
 
-function Figure({ value, note, tone }: { value: number; note: string; tone: Tone }) {
+function Figure(props: { value: number; note: string; tone: Tone; icon: LucideIcon }) {
   return (
-    <div className="flex items-baseline gap-2">
-      <span className="text-3xl font-semibold">{value}</span>
-      {value !== 0 && <StatusBadge tone={tone}>{note}</StatusBadge>}
+    <div className="flex items-center gap-2">
+      <span className="text-3xl font-semibold">{props.value}</span>
+      {props.value !== 0 && <StatusIcon tone={props.tone} icon={props.icon} label={props.note} />}
     </div>
   )
 }
@@ -34,7 +35,7 @@ function Figure({ value, note, tone }: { value: number; note: string; tone: Tone
 function OpenApprovals({ overview }: { overview: Overview }) {
   return (
     <>
-      <Figure value={overview.open_approvals} note="wartet" tone="warn" />
+      <Figure value={overview.open_approvals} note="wartet" tone="warn" icon={Clock} />
       <p className="mt-1 text-sm text-muted">
         {overview.open_approvals === 0
           ? 'Keine Freigabe wartet.'
@@ -48,7 +49,7 @@ function Errors({ overview }: { overview: Overview }) {
   const total = overview.problems.reduce((sum, problem) => sum + problem.count, 0)
   return (
     <>
-      <Figure value={total} note="Fehler" tone="err" />
+      <Figure value={total} note="Fehler" tone="err" icon={CircleAlert} />
       <p className="mt-1 text-xs text-muted">Letzte {overview.problem_hours} Stunden</p>
       {overview.problems.length === 0 && <p className="mt-1 text-sm text-muted">Keine Fehler.</p>}
       <ul className="mt-1 space-y-0.5 text-sm text-muted">
@@ -124,8 +125,8 @@ function Waiting() {
     <ul className="divide-y divide-line text-sm">
       {items.map((approval) => (
         <li key={approval.id} className="flex items-center gap-2 py-2">
-          <StatusBadge tone="warn">wartet</StatusBadge>
-          <Link className="min-w-0 flex-1 truncate hover:underline" to={`/freigaben/${approval.id}`}>
+          <StatusIcon tone="warn" icon={Clock} label="wartet" />
+          <Link className="min-w-0 flex-1 truncate" to={`/freigaben/${approval.id}`}>
             <PlainText text={actionSummary(approval)} />
           </Link>
           <span className="text-xs text-muted">{formatTime(approval.created_at)}</span>
@@ -143,8 +144,8 @@ function Recent() {
     <ul className="divide-y divide-line text-sm">
       {items.map((item) => (
         <li key={item.id} className="flex items-center gap-2 py-2">
-          <StatusBadge tone={CASE_TONE[item.status]}>{CASE_STATUS[item.status]}</StatusBadge>
-          <Link className="min-w-0 flex-1 truncate hover:underline" to={`/vorgaenge/${item.id}`}>
+          <StatusIcon tone={CASE_TONE[item.status]} icon={CASE_ICON[item.status]} label={CASE_STATUS[item.status]} />
+          <Link className="min-w-0 flex-1 truncate" to={`/vorgaenge/${item.id}`}>
             <PlainText text={item.title} />
           </Link>
         </li>
@@ -188,23 +189,16 @@ function Chart({ id }: { id: string }) {
     datasets: series.map((s) => ({ label: s.label, data: rows.map(s.value), backgroundColor: s.color })),
   }
   const choice = (value: number) => (
-    <button
-      type="button"
-      aria-pressed={days === value}
-      onClick={() => setDays(value)}
-      className={`rounded-md border px-2 py-0.5 text-xs ${
-        days === value ? 'border-ink bg-ink text-ground' : 'border-line hover:border-field'
-      }`}
-    >
+    <GroupButton pressed={days === value} onClick={() => setDays(value)} className="px-2.5 py-1 text-xs">
       {value} Tage
-    </button>
+    </GroupButton>
   )
   return (
     <div className="flex h-full flex-col gap-2">
-      <div role="group" aria-label="Zeitraum" className="flex gap-1.5">
+      <ButtonGroup label="Zeitraum">
         {choice(7)}
         {choice(30)}
-      </div>
+      </ButtonGroup>
       <div className="min-h-0 flex-1">
         <Bar
           data={data}
@@ -217,8 +211,7 @@ function Chart({ id }: { id: string }) {
   )
 }
 
-const ACTION =
-  'inline-flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-1.5 text-sm hover:border-field'
+const ACTION = `${QUIET_BUTTON} px-3 py-1.5 text-sm`
 
 function Actions() {
   const user = useSession().data?.user

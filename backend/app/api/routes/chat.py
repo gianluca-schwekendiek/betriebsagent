@@ -28,6 +28,8 @@ def _summary(info: ConversationSummary) -> ConversationSummaryResponse:
         title=info.title,
         created_at=info.created_at,
         updated_at=info.updated_at,
+        busy=info.busy,
+        waiting_approval=info.waiting_approval,
     )
 
 
@@ -56,7 +58,6 @@ def _message(info: ChannelMessage) -> MessageResponse:
 def _conversation(info: ConversationInfo) -> ConversationResponse:
     return ConversationResponse(
         **_summary(info).model_dump(),
-        busy=info.busy,
         messages=[_message(message) for message in info.messages],
     )
 

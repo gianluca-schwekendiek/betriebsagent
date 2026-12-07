@@ -79,7 +79,10 @@ it('lists the knowledge sources with the changes of their last run', async () =>
   const tickets = (await screen.findByRole('heading', { name: 'Tickets' })).closest('li') as HTMLElement
   expect(within(tickets).getByText(/Quelle nicht lesbar/)).toBeInTheDocument()
   expect(within(tickets).getByText('– aktualisiert, – gelöscht, – fehlgeschlagen')).toBeInTheDocument()
+  // The state as an icon in its colour, named for screen readers (decision 0051).
+  expect(within(tickets).getByRole('img', { name: 'gestört' })).toHaveClass('text-err')
   const files = screen.getByRole('heading', { name: 'Dateien' }).closest('li') as HTMLElement
+  expect(within(files).getByRole('img', { name: 'in Ordnung' })).toHaveClass('text-ok')
   expect(within(files).getByText('13')).toBeInTheDocument()
   expect(within(files).getByText('2 aktualisiert, 1 gelöscht, 0 fehlgeschlagen')).toBeInTheDocument()
 })
@@ -104,6 +107,7 @@ it('lists the pipelines with their last call and the failures of the day', async
   expect(within(jira).getByText(/erfolgreich, 310 ms/)).toBeInTheDocument()
   expect(within(jira).getByText(/2 seit/)).toBeInTheDocument()
   expect(within(jira).getByText(/Ergebnis des Schreibens unklar/)).toBeInTheDocument()
+  expect(within(jira).getByRole('img', { name: 'in Ordnung' })).toHaveAttribute('title', 'in Ordnung')
 })
 
 it('shows the refusal of the server instead of the pages for other roles', async () => {

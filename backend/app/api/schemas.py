@@ -216,15 +216,19 @@ class MessageResponse(BaseModel):
 
 
 class ConversationSummaryResponse(BaseModel):
+    """`busy`: the agent still works on the last message. `waiting_approval`: an approval to a
+    message of this conversation still waits for a person (decision 0051)."""
+
     id: uuid.UUID
     channel: Literal["web", "slack", "phone"]
     title: str
     created_at: datetime
     updated_at: datetime
+    busy: bool
+    waiting_approval: bool
 
 
 class ConversationResponse(ConversationSummaryResponse):
-    busy: bool
     messages: list[MessageResponse]
 
 

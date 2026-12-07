@@ -148,6 +148,9 @@ async def test_chat_cases_hide_their_content_from_others(chat: Chat) -> None:
     replied = await _replied(owner, started["id"])
     assert replied["messages"][-1]["kind"] == "proposal"
     case_id = replied["messages"][-1]["case_id"]
+    # The list marks the chat while its approval is open (decision 0051).
+    (listed,) = (await owner.get("/conversations")).json()
+    assert (listed["busy"], listed["waiting_approval"]) == (False, True)
 
     own = (await owner.get(f"/cases/{case_id}")).json()
     assert marker in own["request_text"]

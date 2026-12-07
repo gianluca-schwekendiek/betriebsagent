@@ -1,9 +1,10 @@
-import { Info } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Info, type LucideIcon } from 'lucide-react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import type { ActionArgs, TicketArgs } from '../api/client'
 import { changeRows } from './actions'
 import { revealHidden } from './hidden'
 import { FIELD, URGENCY } from './labels'
+import { GROUP_ACTION } from './styles'
 
 /** Shows a complete text, never as HTML. Hidden characters are shown as their code. */
 export function PlainText({ text }: { text: string }) {
@@ -118,12 +119,47 @@ const TONE: Record<Tone, string> = {
   muted: 'text-muted',
 }
 
-/** The state of an item as a small badge; the text says it, the colour only supports it. */
-export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
+/** The state of an item as a coloured icon. The text is its name for screen readers and its tooltip. */
+export function StatusIcon({ tone, icon: Icon, label }: { tone: Tone; icon: LucideIcon; label: string }) {
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold ${TONE[tone]}`}>
-      {children}
+    <span role="img" aria-label={label} title={label} className={`inline-flex shrink-0 items-center ${TONE[tone]}`}>
+      <Icon size={17} aria-hidden="true" />
     </span>
+  )
+}
+
+/** Buttons that belong together, joined into one group (decision 0051); `wide` spreads it over the row. */
+export function ButtonGroup({ label, wide = false, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  const layout = wide ? 'grid w-full grid-flow-col auto-cols-fr' : 'inline-flex w-fit'
+  return (
+    <div role="group" aria-label={label} className={`${layout} gap-px overflow-hidden rounded-md bg-line`}>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * One button of a group. With `pressed` it is a choice: the chosen one is white with black text, the
+ * others inverted. Without it, it is an action: inverted, and white on hover.
+ */
+export function GroupButton({
+  pressed,
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { pressed?: boolean }) {
+  const look =
+    pressed === undefined
+      ? GROUP_ACTION
+      : pressed
+        ? 'bg-ink text-ground'
+        : 'bg-raised text-ink hover:bg-field'
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      {...props}
+      className={`inline-flex items-center justify-center gap-2 disabled:opacity-50 ${look} ${className}`}
+    />
   )
 }
 
@@ -143,7 +179,10 @@ export function InfoTip({ children }: { children: ReactNode }) {
   )
 }
 
-/** One entry of a card list: header row, preview and whatever the page adds. */
+/**
+ * One entry of a list, like the list of chats (decision 0051): set into the panel without outline or
+ * background; it shows as a card on hover and while something in it has the keyboard focus.
+ */
 export function ListCard({ children }: { children: ReactNode }) {
-  return <li className="rounded-lg border border-line bg-raised/60 p-4">{children}</li>
+  return <li className="rounded-lg p-4 hover:bg-raised focus-within:bg-raised">{children}</li>
 }
