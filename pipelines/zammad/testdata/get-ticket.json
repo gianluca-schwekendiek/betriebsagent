@@ -1,0 +1,11 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "get", "params": { "id": "1" } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "zammad", "external_id": "1", "subject": "Toner LT20 wird nicht erkannt",
+    "description": "Nach dem Tonerwechsel meldet der LD200 einen unbekannten Toner.", "category": null,
+    "urgency": "high", "status": "in_progress", "contact_id": null, "assignee": "3",
+    "comments": [{ "author": "3", "text": "Klappe geprüft; Kunde testet erneut.", "created_at": "2026-11-03T09:00:00Z" }]
+  }] }
+}

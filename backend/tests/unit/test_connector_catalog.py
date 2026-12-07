@@ -10,6 +10,8 @@ from app.connectors.catalog import PIPELINE_TOKEN_ID, TEMPLATES, InvalidConnecti
 
 PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
 JIRA = TEMPLATES["jira"]
+ZAMMAD = TEMPLATES["zammad"]
+MOCK_ZAMMAD = "http://mocks:8100/zammad"
 SITE = "https://beispiel.atlassian.net"
 OWN = re.compile(r"^Conn[A-Za-z0-9]{12}$")
 
@@ -99,3 +101,57 @@ def test_the_credential_carries_the_values_and_only_the_site_host() -> None:
     assert cleared["id"] == JIRA.credential_id
     assert cleared["data"]["apiToken"] == cleared["data"]["email"] == ""
     assert cleared["data"]["allowedDomains"] == "jira-site.invalid"
+
+
+def test_the_zammad_templates_get_the_site_own_ids_and_the_own_credential() -> None:
+    workflows = ZAMMAD.render(MOCK_ZAMMAD, PIPELINES)
+    assert [w["id"] for w in workflows] == ["ConnZammadRead01", "ConnZammadWrit01"]
+    text = json.dumps(workflows)
+    assert ZAMMAD.placeholder not in text
+    assert f"{MOCK_ZAMMAD}/api/v1/tickets" in text
+    assert "ZammadTemplate01" not in text
+    references = {
+        reference["id"]
+        for workflow in workflows
+        for node in workflow["nodes"]
+        for reference in node.get("credentials", {}).values()
+    }
+    assert references == {PIPELINE_TOKEN_ID, ZAMMAD.credential_id}
+    paths = {n["parameters"]["path"] for w in workflows for n in w["nodes"] if "webhookId" in n}
+    assert paths == {"zammad/read", "zammad/write"}
+
+
+@pytest.mark.parametrize("site", ["https://support.beispiel.de", MOCK_ZAMMAD])
+def test_a_zammad_site_is_a_public_host_or_exactly_the_mock(site: str) -> None:
+    assert ZAMMAD.check_site(site) == site
+
+
+@pytest.mark.parametrize(
+    "site",
+    [
+        "http://support.beispiel.de",
+        "https://support.beispiel.de/",
+        "https://support.beispiel.de/zammad",
+        "https://support.beispiel.de:8443",
+        "https://10.0.0.5",
+        "https://localhost",
+        "http://mocks:8100/zammad/",
+        "http://mocks:8100/tickets",
+        "http://postgres:5432/zammad",
+    ],
+)
+def test_other_zammad_sites_are_refused(site: str) -> None:
+    with pytest.raises(InvalidConnectionError, match="Adresse"):
+        ZAMMAD.check_site(site)
+
+
+def test_the_zammad_credential_sends_the_token_only_to_the_site_host() -> None:
+    credential = ZAMMAD.credential(MOCK_ZAMMAD, ZAMMAD.check_values({"api_token": "geheim"}))
+    assert credential["type"] == "httpHeaderAuth"
+    assert credential["data"] == {
+        "name": "Authorization",
+        "value": "Token token=geheim",
+        "allowedHttpRequestDomains": "domains",
+        "allowedDomains": "mocks",
+    }
+    assert ZAMMAD.cleared_credential()["data"]["value"] == ""

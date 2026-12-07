@@ -1,6 +1,6 @@
 # Pipelines
 
-Je Programm ein Ordner: `workflows/` (n8n-JSON), `mapping.md` (Feldzuordnung), `testdata/` (Anfragen mit erwarteter Antwort), `README.md` (Steckbrief). `smoke/` prüft nur die Technik.
+Je Programm ein Ordner: `workflows/` (n8n-JSON), `mapping.md` (Feldzuordnung), `testdata/` (Anfragen mit erwarteter Antwort), `README.md` (Steckbrief). `smoke/` prüft nur die Technik. Systeme, die es nur angeschlossen gibt (Zammad), haben `templates/` statt `workflows/` (Entscheidung 0053).
 
 ## Vertrag
 
