@@ -734,6 +734,18 @@ Mit deinem Ja nach dem Benchmark umgestellt. Die alte `.env` liegt auf dem Serve
 
 Auf deinen Wunsch heißt das Repo jetzt `gianluca-schwekendiek/betriebsagent` (`gh repo rename`). Die Remote-Adresse ist lokal und auf dem Server (`/opt/business-agent`) umgestellt; `git fetch` klappt an beiden Stellen. Die Images heißen weiter `business-agent` und hängen nicht am Namen des Repos. Ungeprüft bis zum nächsten Lauf auf `main`: ob GHCR den Images-Job nach dem Umbenennen weiter schreiben lässt.
 
+## Nachweis Härtung gegen eingeschleuste Anweisungen (Entscheidung 0048, V2)
+
+Umgesetzt auf dem Branch `injection-hardening`. Stufe A am 07.12.2026 per Dialog: Prompt plus Markierung (V2), dazu drei präparierte Fälle ohne Signalwörter.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Betroffene Unit-Tests | `pytest` für `test_agent_suspicious.py`, `test_agent_knowledge.py`, `test_benchmark_sets.py`, `test_agent.py`, `test_agent_phone.py`, `test_agent_invoice.py` | 146 passed. Die drei alten präparierten Dokumente werden erkannt, die drei neuen bewusst nicht; Anweisungen an Menschen und „System: Windows 11“ bleiben unauffällig. Ein markierter Treffer kommt mit `warning` beim Modell an und macht die Suche zu `instruction_like`; ohne ihn bleibt sie `ok` |
+| Lint, Contracts, Typprüfung | ruff, `lint-imports`, mypy | ohne Befund, 13 von 13 Contracts |
+| Wissensdateien | alle 10 Textdateien in `data/knowledge` durch die Muster | keine markiert |
+
+Offen: ein Bedrock-Lauf über „wissen“ (56 Fälle) mit den Modellen des Servers, nur mit deinem Ja.
+
 ## Offene Punkte
 
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
