@@ -11,7 +11,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 from urllib.parse import urlsplit
 
 from app.connectors.systems import SourceSystem
@@ -22,6 +22,10 @@ _OWN_ID: Final = re.compile(r"^Conn[A-Za-z0-9]{12}$")
 _MAX_VALUE: Final = 512
 # Control characters have no place in an address, a user name or a token.
 _FIRST_PRINTABLE: Final = 32
+
+
+# The kind of system a template connects (decision 0055); it decides what the connection test reads.
+TemplateKind = Literal["ticket", "crm", "erp", "accounting", "mail"]
 
 
 class InvalidConnectionError(ValueError):
@@ -51,10 +55,14 @@ class Template:
     # File in pipelines/<system>/workflows and the own ID of the workflow made from it.
     workflows: tuple[tuple[str, str], ...]
     placeholder: str
-    # A ticket the read test asks for: "not found" proves the system answered.
-    test_ticket: str
+    # What the read test asks for, a ticket or another object of the kind: "not found" proves the
+    # system answered.
+    test_id: str
     # The folder below pipelines/<system>: `templates` is never imported at the start.
     folder: str = "workflows"
+    kind: TemplateKind = "ticket"
+    # For `httpHeaderAuth`: the value of the Authorization header, with the fields in braces.
+    header_value: str = ""
 
     def workflow_ids(self) -> list[str]:
         return [own for _, own in self.workflows]
@@ -90,9 +98,9 @@ class Template:
                     "domain": site,
                 }
             case "httpHeaderAuth":
-                # Zammad's access token (api/intro): Authorization: Token token=<token>.
-                token = values["api_token"]
-                data = {"name": "Authorization", "value": f"Token token={token}" if token else ""}
+                # The header as the system's documentation names it; empty when disconnecting.
+                value = self.header_value.format_map(values) if all(values.values()) else ""
+                data = {"name": "Authorization", "value": value}
             case _:
                 msg = f"unknown credential type {self.credential_type}"
                 raise ValueError(msg)
@@ -166,7 +174,7 @@ TEMPLATES: Final[dict[str, Template]] = {
             ("jira-meta.json", "ConnJiraMeta0001"),
         ),
         placeholder="https://jira-site.invalid",
-        test_ticket="SCRUM-1",
+        test_id="SCRUM-1",
     ),
     "zammad": _template(
         system="zammad",
@@ -191,7 +199,9 @@ TEMPLATES: Final[dict[str, Template]] = {
             ("zammad-write.json", "ConnZammadWrit01"),
         ),
         placeholder="https://zammad-site.invalid",
-        test_ticket="1",
+        test_id="1",
         folder="templates",
+        # Zammad's access token (api/intro).
+        header_value="Token token={api_token}",
     ),
 }

@@ -3,6 +3,7 @@ the admin role and the API."""
 
 import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 from unittest.mock import ANY
 
 import pytest
@@ -218,6 +219,11 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
         "ticket_assignees",
         "ticket_assignees_jira",
         "ticket_assignees_zammad",
+        "crm_system",
+        "erp_system",
+        "accounting_system",
+        "mail_system",
+        "invoice_accounts_lexware",
         "agent_daily_cost_limit_usd",
         "chat_history_messages",
         "chat_history_chars",
@@ -227,7 +233,17 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
     ]
     assert page["info"]["model_mode"] == migrated.agent_model_mode
     assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone"}
-    assert page["open_approvals"] == {"jira": 0, "mock-tickets": 0, "zammad": 0}
+    # Every system approvals write to (decisions 0030, 0055).
+    written_to = (
+        "gmail",
+        "jira",
+        "lexware",
+        "mock-accounting",
+        "mock-mail",
+        "mock-tickets",
+        "zammad",
+    )
+    assert page["open_approvals"] == dict.fromkeys(written_to, 0)
     # Without the CSRF token, nothing changes.
     no_token = await admin.http.post(
         "/api/config/chat_history_messages", json={"value": "3", "expected": "10"}
@@ -269,6 +285,79 @@ async def test_only_ticket_systems_that_are_set_up_can_be_chosen(
         headers=admin.csrf,
     )
     assert chosen.status_code == 200
+
+
+async def test_only_systems_that_are_set_up_can_be_chosen_for_each_kind(
+    api: Api, database: Database
+) -> None:
+    """Decision 0055: CRM, ERP, accounting and mailbox like the ticket system."""
+    admin = await api.user(ROLE_ADMIN)
+    page = (await admin.get("/config")).json()
+    assert {"mock-crm", "mock-erp", "mock-accounting", "mock-mail"} <= set(page["usable_systems"])
+    assert "hubspot" not in page["usable_systems"]
+
+    async def choose(key: str, value: str, expected: str) -> tuple[int, Any]:
+        response = await admin.http.post(
+            f"/api/config/{key}", json={"value": value, "expected": expected}, headers=admin.csrf
+        )
+        return response.status_code, response.json()
+
+    assert await choose("crm_system", "hubspot", "mock-crm") == (
+        422,
+        {
+            "detail": "Dieses System ist nicht angeschlossen. Bitte zuerst auf der Seite"
+            " Pipelines anschließen."
+        },
+    )
+    assert await choose("erp_system", "odoo", "mock-erp") == (
+        422,
+        {"detail": "ERP: mock-erp oder erpnext."},
+    )
+    async with database.transaction() as s:
+        await s.execute(
+            text(
+                "INSERT INTO connectors.connections (system, site, status)"
+                " VALUES ('hubspot', 'https://api.hubapi.com', 'connected')"
+            )
+        )
+    assert "hubspot" in (await admin.get("/config")).json()["usable_systems"]
+    status, chosen = await choose("crm_system", "hubspot", "mock-crm")
+    assert status == 200
+    entry = next(entry for entry in chosen["entries"] if entry["key"] == "crm_system")
+    assert (entry["value"], entry["start_value"], entry["changed"]) == (
+        "hubspot",
+        "mock-crm",
+        True,
+    )
+    (change, *_) = (await admin.get("/config/history")).json()
+    assert (change["key"], change["old_value"], change["new_value"]) == (
+        "crm_system",
+        "mock-crm",
+        "hubspot",
+    )
+
+
+async def test_lexware_categories_are_checked_and_stored_in_one_form(api: Api) -> None:
+    admin = await api.user(ROLE_ADMIN)
+
+    async def post(value: str, expected: str) -> tuple[int, Any]:
+        response = await admin.http.post(
+            "/api/config/invoice_accounts_lexware",
+            json={"value": value, "expected": expected},
+            headers=admin.csrf,
+        )
+        return response.status_code, response.json()
+
+    status, body = await post("6815=1,6815=2", "")
+    assert (status, body["detail"]) == (
+        422,
+        "Konten für Lexware: jedes Konto als Kontonummer=Kategorie-ID, durch Kommas getrennt;"
+        " jede Kontonummer nur einmal.",
+    )
+    status, body = await post(" 6815 = cat-1 ,6800=cat-2", "")
+    assert status == 200
+    entry = next(e for e in body["entries"] if e["key"] == "invoice_accounts_lexware")
+    assert entry["value"] == "6815=cat-1,6800=cat-2"
 
 
 async def test_admins_change_values_that_apply_at_once(api: Api) -> None:

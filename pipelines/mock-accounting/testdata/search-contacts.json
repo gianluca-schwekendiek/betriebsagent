@@ -1,0 +1,10 @@
+{
+  "pipeline": "read",
+  "request": { "object": "contact", "op": "search", "params": { "query": "DE000002001", "limit": 5 } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "mock-accounting", "external_id": "L-2001", "name": "Papierwerk Musterwald GmbH", "type": "supplier",
+    "address": { "street": "Waldstraße 11", "postal_code": "00006", "city": "Beispieltal", "country": "DE" },
+    "vat_id": "DE000002001", "default_account": "6815"
+  }] }
+}

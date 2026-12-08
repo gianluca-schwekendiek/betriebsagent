@@ -45,6 +45,7 @@ function page(changes: Partial<ConfigPage> = {}): ConfigPage {
     info: { model_mode: 'bedrock', region: 'eu-central-1', models: { triage: 'eu.anthropic.claude-haiku' } },
     open_approvals: { jira: 0, 'mock-tickets': 2 },
     usable_ticket_systems: ['jira', 'mock-tickets'],
+    usable_systems: ['jira', 'mock-tickets', 'mock-crm', 'mock-erp', 'mock-accounting', 'mock-mail'],
     ...changes,
   }
 }
@@ -178,4 +179,62 @@ it('resets a changed value and shows a conflict', async () => {
   ]) {
     expect(within(setting(label)).queryByRole('button', { name: /Zurücksetzen/ })).not.toBeInTheDocument()
   }
+})
+
+it('offers for each kind only the systems that are set up', async () => {
+  const kinds = [
+    entry('crm_system', 'mock-crm'),
+    entry('erp_system', 'mock-erp'),
+    entry('accounting_system', 'mock-accounting'),
+    entry('mail_system', 'mock-mail'),
+  ]
+  renderApp(
+    '/einstellungen',
+    answers({
+      'GET /api/config': () => ({
+        body: page({
+          entries: kinds,
+          usable_systems: ['mock-crm', 'mock-erp', 'mock-accounting', 'mock-mail', 'lexware'],
+        }),
+      }),
+    }),
+    ADMIN,
+  )
+  // Decision 0055: like the ticket system, an unconnected system cannot be chosen.
+  const crm = await screen.findByLabelText('CRM')
+  expect(within(crm).getByRole('option', { name: 'hubspot (nicht angeschlossen)' })).toBeDisabled()
+  expect(within(screen.getByLabelText('ERP')).getByRole('option', { name: 'erpnext (nicht angeschlossen)' })).toBeDisabled()
+  expect(within(screen.getByLabelText('Buchhaltung')).getByRole('option', { name: 'lexware' })).toBeEnabled()
+  expect(
+    within(screen.getByLabelText('Postfach des Agenten')).getByRole('option', { name: 'gmail (nicht angeschlossen)' }),
+  ).toBeDisabled()
+})
+
+it('asks before switching the accounting system, not before switching the CRM', async () => {
+  const kinds = [entry('crm_system', 'mock-crm'), entry('accounting_system', 'mock-accounting')]
+  const sent = renderApp(
+    '/einstellungen',
+    answers({
+      'GET /api/config': () => ({
+        body: page({
+          entries: kinds,
+          open_approvals: { 'mock-accounting': 1, lexware: 0 },
+          usable_systems: ['mock-crm', 'hubspot', 'mock-accounting', 'lexware'],
+        }),
+      }),
+      'POST /api/config/crm_system': () => ({ body: page({ entries: kinds }) }),
+    }),
+    ADMIN,
+  )
+  await userEvent.selectOptions(await screen.findByLabelText('Buchhaltung'), 'lexware')
+  const accounting = within(setting('Buchhaltung'))
+  // Open bookings stay with their system while it is set up (decision 0055).
+  expect(accounting.getByText(/Offene Freigaben für mock-accounting: 1/)).toBeInTheDocument()
+  expect(accounting.getByRole('button', { name: 'Speichern' })).toBeDisabled()
+  // The CRM is only read: no approval waits for it.
+  await userEvent.selectOptions(screen.getByLabelText('CRM'), 'hubspot')
+  const crm = within(setting('CRM'))
+  expect(crm.queryByLabelText('Wechsel bestätigen')).not.toBeInTheDocument()
+  await userEvent.click(crm.getByRole('button', { name: 'Speichern' }))
+  expect(sent).toContainEqual({ path: '/api/config/crm_system', body: { value: 'hubspot', expected: 'mock-crm' } })
 })

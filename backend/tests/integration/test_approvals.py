@@ -154,12 +154,16 @@ def test_rules_use_the_codes_of_the_auth_module() -> None:
             # Only one of them at a time: the one in TICKET_SYSTEM (test_ticket_actions.py).
             assert rule.systems == {"mock-tickets", "jira", "zammad"}
         else:
-            # Incoming invoices (milestone 6): one fixed system each, decided by accounting.
+            # Incoming invoices (milestone 6), decided by accounting. Since decision 0055 to the
+            # configured accounting system or mailbox, one at a time (test_invoices.py).
             assert rule.area == AREA_FINANCE
             assert rule.roles == {ROLE_ACCOUNTING, ROLE_MANAGEMENT}
-            assert rule.systems == {
-                {"book_invoice": "mock-accounting", "draft_query": "mock-mail"}[name]
-            }
+            kind, systems = {
+                "book_invoice": ("accounting", {"mock-accounting", "lexware"}),
+                "draft_query": ("mail", {"mock-mail", "gmail"}),
+            }[name]
+            assert rule.kind == kind
+            assert rule.systems == systems
 
 
 async def test_proposal_is_stored_with_an_event(

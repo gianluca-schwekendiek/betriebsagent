@@ -127,6 +127,9 @@ class Document(CanonicalBase):
     number: str
     status: str
     partner_id: str
+    # The partner's VAT ID where the system names it: systems have IDs of their own, so the
+    # backend links a partner across systems by it (decision 0055).
+    partner_vat_id: str | None
     reference: str | None
     date: dt.date
     due_date: dt.date | None

@@ -33,7 +33,7 @@ Alle haben `source_system`, `external_id` und `synced_at` (UTC, ISO 8601). Betr√
 | --- | --- |
 | `contact` | `name`, `type` (`customer`, `supplier`), `address` (`street`, `postal_code`, `city`, `country`), `vat_id`, `default_account` |
 | `article` | `number`, `name`, `unit`, `price`, `currency`, `stock` |
-| `document` | `type`, `number`, `status`, `partner_id`, `reference`, `date`, `due_date`, `currency`, `net_total`, `tax_total`, `gross_total`, `account`, `file`, `lines` (`position`, `article_number`, `description`, `quantity`, `unit_price`, `tax_rate`) |
+| `document` | `type`, `number`, `status`, `partner_id`, `partner_vat_id` (USt-IdNr. des Partners, falls das System sie nennt; Entscheidung 0055), `reference`, `date`, `due_date`, `currency`, `net_total`, `tax_total`, `gross_total`, `account`, `file`, `lines` (`position`, `article_number`, `description`, `quantity`, `unit_price`, `tax_rate`) |
 | `ticket` | `subject`, `description`, `category`, `urgency` (`low`, `normal`, `high`), `status` (`open`, `in_progress`, `waiting`, `closed`), `contact_id`, `assignee`, `comments` (`author`, `text`, `created_at`) |
 
 | `message` | `status` (`received`, `draft`), `sender`, `recipient`, `subject`, `text`, `created_at`, `attachments` (`name`, `media_type`, `size`, `sha256`, `content` als Base64 oder `null`) |

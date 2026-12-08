@@ -14,11 +14,23 @@ from mock_systems.models import (
     AccountingDocumentLine,
     document_no_seq,
 )
-from mock_systems.schemas import DocumentIn, DocumentOut, Page
+from mock_systems.routers.crm import search_contacts as _search_crm
+from mock_systems.schemas import ContactOut, DocumentIn, DocumentOut, Page
 
 _LOAD = (selectinload(AccountingDocument.lines), selectinload(AccountingDocument.file))
 
 router = APIRouter(prefix="/accounting", tags=["accounting"])
+
+
+@router.get("/contacts")
+async def search_partners(
+    sessions: SessionsDep,
+    q: Annotated[str, Query(max_length=100)] = "",
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> Page[ContactOut]:
+    """The partners the accounting system books on: in this mock the CRM's, with the same numbers
+    (decision 0055)."""
+    return await _search_crm(sessions, q, limit)
 
 
 @router.get("/documents")

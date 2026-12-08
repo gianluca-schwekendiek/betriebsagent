@@ -4,7 +4,7 @@
   "status": 200,
   "response": { "items": [{
     "source_system": "mock-accounting", "external_id": "D-6001", "type": "incoming_invoice", "number": "RE-2001-0901",
-    "status": "paid", "partner_id": "L-2001", "reference": "PO-4001", "date": "2026-09-04", "due_date": "2026-10-04",
+    "status": "paid", "partner_id": "L-2001", "partner_vat_id": null, "reference": "PO-4001", "date": "2026-09-04", "due_date": "2026-10-04",
     "currency": "EUR", "net_total": "2230.00", "tax_total": "423.70", "gross_total": "2653.70", "account": "6815", "file": null,
     "lines": [
       { "position": 1, "article_number": null, "description": "Kopierpapier A4 500 Blatt", "quantity": "500", "unit_price": "3.10", "tax_rate": "19.00" },

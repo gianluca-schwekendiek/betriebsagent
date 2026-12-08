@@ -5,13 +5,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Literal
 
-# The values an admin may change while the API runs (decisions 0034, 0046). The names are those
-# of `Settings`; the retention period lives in the privacy module and is only recorded here.
+# The values an admin may change while the API runs (decisions 0034, 0046, 0055). The names are
+# those of `Settings`; the retention period lives in the privacy module and is only recorded here.
 ConfigKey = Literal[
     "ticket_system",
     "ticket_assignees",
     "ticket_assignees_jira",
     "ticket_assignees_zammad",
+    "crm_system",
+    "erp_system",
+    "accounting_system",
+    "mail_system",
+    "invoice_accounts_lexware",
     "agent_daily_cost_limit_usd",
     "chat_history_messages",
     "chat_history_chars",
@@ -21,6 +26,11 @@ CONFIG_KEYS: Final[tuple[ConfigKey, ...]] = (
     "ticket_assignees",
     "ticket_assignees_jira",
     "ticket_assignees_zammad",
+    "crm_system",
+    "erp_system",
+    "accounting_system",
+    "mail_system",
+    "invoice_accounts_lexware",
     "agent_daily_cost_limit_usd",
     "chat_history_messages",
     "chat_history_chars",

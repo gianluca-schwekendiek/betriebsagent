@@ -1,0 +1,50 @@
+# 0055 CRM, ERP, Buchhaltung und Postfach frei wechseln
+
+Datum: 08.12.2026 · Status: angenommen · ergänzt 0030, 0037 und 0053
+
+**Kontext:** Ticketsysteme lassen sich seit dem 08.12.2026 frei wechseln (Nachträge in 0030). CRM, ERP, Buchhaltung und Postfach waren dagegen fest an die Mocks gebunden. Die Rechnungsprüfung erwartete außerdem in allen drei Systemen dieselbe Lieferanten-ID. Du willst auch diese Arten frei wechseln (Lücke 5) und hast echte Zielsysteme gewählt.
+
+**Entscheidung (Dialoge vom 08.12.2026):**
+- **Zielsysteme:**
+  - CRM: HubSpot
+  - ERP: ERPNext
+  - Buchhaltung: Lexware Office
+  - Postfach: Gmail mit Google Workspace
+
+  Jedes System bekommt eine Vorlage für die Seite Pipelines und ein Mock seiner API, wie Zammad (0053).
+- **Phase:** Der Plan sieht diese Programme erst für Phase 2 vor. Sie kommen vorher, aber wie Jira nur mit Testkonten und Testdaten.
+- **Einstellungen je Art:**
+  - `crm_system`, `erp_system`, `accounting_system` und `mail_system`; Standard ist jeweils das Mock.
+  - Wählbar ist nur ein angeschlossenes System, sonst 422; die Seite Einstellungen graut die übrigen aus.
+- **Freigaben:** Buchungen gehen an die eingestellte Buchhaltung, Entwürfe an das eingestellte Postfach, wie Ticket-Aktionen an das Ticketsystem. Offene Freigaben behalten ihr System, solange es angeschlossen ist.
+- **Lieferant über Systemgrenzen per USt-IdNr. (deine Wahl):**
+  - Das kanonische Feld `partner_vat_id` am Beleg nennt die USt-IdNr. des Partners, wenn das System sie kennt.
+  - Die Prüfung vergleicht die Bestellung damit; fehlt das Feld, vergleicht sie wie bisher die IDs.
+  - Für die Buchung sucht der Workflow den Lieferanten per USt-IdNr. in der Buchhaltung (`contact.search`) und bucht auf dessen ID. Das Mock bietet die Suche mit den Daten des Mock-CRM.
+  - Gibt es den Lieferanten dort nicht, übernimmt ein Mensch (`supplier_not_in_accounting`). Wurde die Buchhaltung zwischen Prüfung und Vorschlag gewechselt, ebenso (`accounting_system_changed`).
+- **Konten je System (deine Wahl):**
+  - Lexware Office kennt keine Kontonummern, nur Buchungskategorien. Dafür gibt es die Einstellung `invoice_accounts_lexware` mit Paaren Kontonummer=Kategorie-ID.
+  - Freigabe und Prüfung zeigen die Kontonummer. Erst die freigegebene Aktion trägt die Kategorie, und die Ausführung sendet sie.
+  - Ohne zugeordnetes Konto übernimmt ein Mensch (`account_not_mapped`).
+- **Postfach:**
+  - Jedes Postfach hat seine eigene Leseposition.
+  - Die Anfrage-ID einer Mail enthält das System. Nur das Mock-Postfach behält seine bisherigen IDs, damit nach dem Deploy keine Mail doppelt angelegt wird.
+- **Anschließen:**
+  - Eine Vorlage nennt ihre Art. Der Test liest ein Objekt dieser Art; „nicht gefunden“ gilt weiter als Erfolg.
+  - Header-Zugangsdaten haben ein Format je Vorlage (`Token token=…` bei Zammad).
+- **Gmail-Anmeldung (deine Wahl):** Die App leitet zu Google und gibt den Code an `n8n-connect`. `n8n-connect` tauscht ihn gegen das Token und legt die Zugangsdaten in n8n an; die App sieht kein Token. Vorher prüft ein Spike, ob n8n importierte `oauthTokenData` annimmt und selbst erneuert.
+
+**Alternativen:**
+- USt-IdNr. mit Sammelkontakt in Lexware: Die Buchung hinge an keinem Lexware-Lieferanten.
+- Eigene Zuordnungstabelle der IDs: genauer, aber Pflege von Hand und deutlich mehr Code.
+- Kategorie-IDs direkt als Konten: Konten bedeuteten je System etwas anderes.
+- Gmail-Anmeldung im n8n-Editor über den SSH-Tunnel; Service Account mit domänenweiter Delegation.
+
+**Folgen:**
+- Neue Einstellungen ohne Migration; Systemnamen sind in der Datenbank nicht begrenzt.
+- Für ERPNext, HubSpot, Lexware Office und Gmail folgt je ein PR mit Mock, Vorlage und Tests. Gmail startet nach dem Spike mit einer eigenen, kurzen Stufe A.
+- Mit gemischten Systemen ohne USt-IdNr. an der Bestellung (etwa HubSpot mit dem Mock-ERP) passen die IDs nicht. Die Rechnung geht dann mit „Bestellung von einem anderen Lieferanten“ an einen Menschen.
+- Ungeprüft:
+  - ob Lexware einen Kontakt nur mit der Rolle Lieferant für Einkaufsbelege annimmt (die Doku nennt Customer);
+  - ob HubSpot-Service-Keys im kostenlosen Konto gehen;
+  - der Import von `oauthTokenData` in n8n.

@@ -146,6 +146,7 @@ DOCUMENT: dict[str, Any] = {
     "number": "RE-1",
     "status": "posted",
     "partner_id": "L-2003",
+    "partner_vat_id": None,
     "reference": None,
     "date": "2026-11-20",
     "due_date": "2026-12-20",

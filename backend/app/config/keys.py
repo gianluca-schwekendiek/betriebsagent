@@ -4,23 +4,32 @@ The rules belong to the modules that use the values; this file calls them via th
 """
 
 from decimal import Decimal, InvalidOperation
-from typing import Final
+from typing import Final, get_args
 
 from app.agent.interface import AgentConfigurationError, check_cost_limit
 from app.approvals.interface import (
     ASSIGNEE_SETTINGS,
     TICKET_SYSTEMS,
+    InvalidAccountsError,
     InvalidAssigneesError,
+    parse_account_refs,
     parse_assignees,
 )
 from app.config.types import ConfigKey, InvalidConfigValueError
-from app.core.settings import Settings
+from app.core.settings import AccountingSystem, CrmSystem, ErpSystem, MailSystem, Settings
 
 # Nine digits: far more than any history, and small enough for every integer type.
 _MAX_DIGITS: Final = 9
 # The ticket system of each list of people (08.12.2026).
 _ASSIGNEE_SYSTEMS: Final[dict[str, str]] = {
     key: system for system, key in ASSIGNEE_SETTINGS.items()
+}
+# The systems of each other kind and the name of the kind on the page (decision 0055).
+_SYSTEMS: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
+    "crm_system": ("CRM", get_args(CrmSystem)),
+    "erp_system": ("ERP", get_args(ErpSystem)),
+    "accounting_system": ("Buchhaltung", get_args(AccountingSystem)),
+    "mail_system": ("Postfach", get_args(MailSystem)),
 }
 
 
@@ -38,6 +47,11 @@ def typed(key: ConfigKey, text: str) -> object:
             | "ticket_assignees"
             | "ticket_assignees_jira"
             | "ticket_assignees_zammad"
+            | "crm_system"
+            | "erp_system"
+            | "accounting_system"
+            | "mail_system"
+            | "invoice_accounts_lexware"
         ):
             return text
         case "agent_daily_cost_limit_usd":
@@ -87,6 +101,22 @@ def normalize(key: ConfigKey, raw: str, settings: Settings) -> str:
                     msg += " Bei Zammad ist die ID die Nummer des Kontos, ab 2."
                 raise InvalidConfigValueError(msg) from exc
             return ",".join(f"{name}={assignee_id}" for name, assignee_id in assignees.items())
+        case "crm_system" | "erp_system" | "accounting_system" | "mail_system":
+            kind, systems = _SYSTEMS[key]
+            if text not in systems:
+                msg = f"{kind}: {' oder '.join(systems)}."
+                raise InvalidConfigValueError(msg)
+            return text
+        case "invoice_accounts_lexware":
+            try:
+                refs = parse_account_refs(text, "lexware")
+            except InvalidAccountsError as exc:
+                msg = (
+                    "Konten für Lexware: jedes Konto als Kontonummer=Kategorie-ID, durch Kommas"
+                    " getrennt; jede Kontonummer nur einmal."
+                )
+                raise InvalidConfigValueError(msg) from exc
+            return ",".join(f"{number}={ref}" for number, ref in refs.items())
         case "agent_daily_cost_limit_usd":
             return _limit(text, settings)
         case "chat_history_messages" | "chat_history_chars":

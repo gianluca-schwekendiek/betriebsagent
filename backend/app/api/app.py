@@ -249,6 +249,7 @@ def create_app(
             sandbox=create_sandbox(cfg),
             # Tests never reach the mailbox pipeline.
             read_mailbox=cfg.app_env != "test",
+            current=current_settings,
         )
         privacy_service = PrivacyService(db, auth, audit, approvals)
         privacy = PrivacyRuntime(

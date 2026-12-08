@@ -3,10 +3,13 @@
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from app.connectors.catalog import PIPELINE_TOKEN_ID, TEMPLATES, InvalidConnectionError
+from app.connectors.connections import _N8nProbe
+from app.connectors.errors import NotFoundError
 
 PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
 JIRA = TEMPLATES["jira"]
@@ -155,3 +158,42 @@ def test_the_zammad_credential_sends_the_token_only_to_the_site_host() -> None:
         "allowedDomains": "mocks",
     }
     assert ZAMMAD.cleared_credential()["data"]["value"] == ""
+
+
+def test_every_template_names_its_kind_and_the_ticket_systems_read_a_ticket() -> None:
+    assert {system: t.kind for system, t in TEMPLATES.items()} == {
+        "jira": "ticket",
+        "zammad": "ticket",
+    }
+
+
+class _Reader:
+    """Records which read a connection test makes; the object never exists."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, str]] = []
+
+    def __getattr__(self, name: str) -> Any:
+        async def read(system: str, external_id: str) -> None:
+            self.calls.append((name, system, external_id))
+            raise NotFoundError(external_id)
+
+        return read
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("kind", "read"),
+    [
+        ("ticket", "get_ticket"),
+        ("crm", "get_contact"),
+        ("erp", "get_document"),
+        ("accounting", "get_document"),
+        ("mail", "get_message"),
+    ],
+)
+async def test_the_connection_test_reads_an_object_of_the_kind(kind: Any, read: str) -> None:
+    """Decision 0055: "not found" proves that the system answered, for every kind."""
+    reader = _Reader()
+    await _N8nProbe(reader).read_test("hubspot", kind, "X-1")  # type: ignore[arg-type]
+    assert reader.calls == [(read, "hubspot", "X-1")]

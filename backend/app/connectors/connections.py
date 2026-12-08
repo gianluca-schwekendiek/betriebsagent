@@ -18,7 +18,7 @@ from typing import Any, Final, Literal, Protocol, cast, get_args
 
 from sqlalchemy import select
 
-from app.connectors.catalog import TEMPLATES, InvalidConnectionError, Template
+from app.connectors.catalog import TEMPLATES, InvalidConnectionError, Template, TemplateKind
 from app.connectors.connect_client import (
     ConnectService,
     ConnectServiceError,
@@ -78,7 +78,7 @@ class ConnectionInfo:
 class PipelineProbe(Protocol):
     async def is_registered(self, system: SourceSystem) -> bool: ...
 
-    async def read_test(self, system: SourceSystem, ticket: str) -> None: ...
+    async def read_test(self, system: SourceSystem, kind: TemplateKind, test_id: str) -> None: ...
 
 
 class _N8nProbe:
@@ -88,11 +88,20 @@ class _N8nProbe:
     async def is_registered(self, system: SourceSystem) -> bool:
         return await self._reader.is_registered(system)
 
-    async def read_test(self, system: SourceSystem, ticket: str) -> None:
+    async def read_test(self, system: SourceSystem, kind: TemplateKind, test_id: str) -> None:
+        """Reads one object of the kind (decision 0055)."""
         try:
-            await self._reader.get_ticket(system, ticket)
+            match kind:
+                case "ticket":
+                    await self._reader.get_ticket(system, test_id)
+                case "crm":
+                    await self._reader.get_contact(system, test_id)
+                case "erp" | "accounting":
+                    await self._reader.get_document(system, test_id)
+                case "mail":
+                    await self._reader.get_message(system, test_id)
         except NotFoundError:
-            # The system answered: the test ticket only does not exist there.
+            # The system answered: the test object only does not exist there.
             return
 
 
@@ -210,7 +219,7 @@ class ConnectionService:
                     return "failed", "not_registered"
                 await self._sleep(_POLL_SECONDS)
             try:
-                await probe.read_test(template.system, template.test_ticket)
+                await probe.read_test(template.system, template.kind, template.test_id)
             except ConnectorError:
                 return "failed", "test_failed"
         return "connected", None
