@@ -172,12 +172,14 @@ it('shows a late result next to the resolution and nothing left to resolve', asy
 })
 
 const OPTIONS = 'GET /api/ticket-options'
+const MOCK_PEOPLE = [
+  { name: 'support-1', id: 'support-1' },
+  { name: 'support-2', id: 'support-2' },
+]
 const PEOPLE = {
   ticket_system: 'mock-tickets',
-  assignees: [
-    { name: 'support-1', id: 'support-1' },
-    { name: 'support-2', id: 'support-2' },
-  ],
+  assignees: MOCK_PEOPLE,
+  assignees_by_system: { 'mock-tickets': MOCK_PEOPLE, jira: [], zammad: [] },
 }
 
 it('shows a comment with its title and sends a changed text', async () => {
@@ -222,6 +224,32 @@ it('offers only listed people and sends name and id together', async () => {
     expect(sent[0]?.body).toMatchObject({
       args: { ticket_id: 'T-5001', assignee_name: 'support-2', assignee_id: 'support-2' },
     }),
+  )
+})
+
+it("offers the people of the approval's own ticket system", async () => {
+  // Configured is the mock; the approval stayed with Zammad after a switch (08.12.2026).
+  const assign = changeApproval(
+    {
+      action: 'assign_ticket',
+      proposed_args: { ticket_id: '2', assignee_name: 'Team Zammad', assignee_id: '3' },
+      approved_args: null,
+    },
+    { system: 'zammad' },
+  )
+  const zammad = [
+    { name: 'Team Zammad', id: '3' },
+    { name: 'Zweitteam', id: '4' },
+  ]
+  const options = { ...PEOPLE, assignees_by_system: { ...PEOPLE.assignees_by_system, zammad } }
+  renderApproval(assign, { [OPTIONS]: () => ({ body: options }) })
+  await userEvent.click(await button('Ändern'))
+  const person = screen.getByLabelText('Zuständig')
+  await waitFor(() =>
+    expect(within(person).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Team Zammad',
+      'Zweitteam',
+    ]),
   )
 })
 

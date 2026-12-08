@@ -101,10 +101,14 @@ class AssigneeResponse(BaseModel):
 
 
 class TicketOptionsResponse(BaseModel):
-    """What the change forms may offer: the configured system and the people to assign to."""
+    """What the change forms may offer: the configured system and the people to assign to.
+
+    `assignees` belong to the configured system; `assignees_by_system` has one list per ticket
+    system, for approvals that keep another one (08.12.2026)."""
 
     ticket_system: str
     assignees: list[AssigneeResponse]
+    assignees_by_system: dict[str, list[AssigneeResponse]]
 
 
 class ExecutionResponse(BaseModel):

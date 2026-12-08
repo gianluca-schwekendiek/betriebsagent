@@ -637,7 +637,8 @@ class SlackChannel:
             await self._ephemeral(channel, slack_user, "Keine Berechtigung für diese Freigabe.")
             return
         policy = await self._approvals.current_policy()
-        inputs = change_inputs(approval, list(policy.assignees))
+        # The people of the approval's own ticket system (08.12.2026).
+        inputs = change_inputs(approval, list(policy.assignees_for(approval.system)))
         if inputs is None or approval.fingerprint != fingerprint:
             text = "Diese Werte lassen sich hier nicht ändern. Bitte in der Web-UI ändern."
             await self._ephemeral(channel, slack_user, text)
@@ -694,7 +695,7 @@ class SlackChannel:
             return
         values = (view.get("state") or {}).get("values") or {}
         policy = await self._approvals.current_policy()
-        args = submitted_args(approval.action, values, dict(policy.assignees))
+        args = submitted_args(approval.action, values, dict(policy.assignees_for(approval.system)))
         try:
             await self._approvals.decide(
                 approval_id, decider, Decision(kind="change", fingerprint=fingerprint, args=args)
