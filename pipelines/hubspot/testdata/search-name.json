@@ -1,0 +1,10 @@
+{
+  "pipeline": "read",
+  "request": { "object": "contact", "op": "search", "params": { "query": "testsee" } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "hubspot", "external_id": "2003", "name": "Verpackung Testsee KG", "type": "supplier",
+    "address": { "street": "Seeweg 13", "postal_code": "00007", "city": "Testsee", "country": "DE" },
+    "vat_id": "DE000002003", "default_account": "6800"
+  }] }
+}

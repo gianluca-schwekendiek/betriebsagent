@@ -232,4 +232,25 @@ TEMPLATES: Final[dict[str, Template]] = {
         # Frappe's token authentication (framework/user/en/api/rest).
         header_value="token {api_key}:{api_secret}",
     ),
+    "hubspot": _template(
+        system="hubspot",
+        label="HubSpot",
+        site_label="Adresse",
+        site_hint="genau https://api.hubapi.com; für das Mock genau http://mocks:8100/hubspot",
+        # HubSpot's API has one host (decision 0055); or exactly the mock.
+        site_pattern=re.compile(r"https://api\.hubapi\.com|http://mocks:8100/hubspot"),
+        fields=(TemplateField(name="service_key", label="Service Key", secret=True),),
+        credential_type="httpHeaderAuth",
+        credential_id="ConnHubspotCred1",
+        credential_name="hubspot (angeschlossen)",
+        repo_credential_id="HubspotTemplate1",
+        workflows=(("hubspot-read.json", "ConnHubspotRead1"),),
+        placeholder="https://hubspot-site.invalid",
+        # A company that does not exist: "not found" proves that HubSpot answered.
+        test_id="1",
+        folder="templates",
+        kind="crm",
+        # A service key is sent as a bearer token (account service keys).
+        header_value="Bearer {service_key}",
+    ),
 }

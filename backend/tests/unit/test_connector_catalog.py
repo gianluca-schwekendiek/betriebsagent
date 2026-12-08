@@ -15,6 +15,7 @@ PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
 JIRA = TEMPLATES["jira"]
 ZAMMAD = TEMPLATES["zammad"]
 ERPNEXT = TEMPLATES["erpnext"]
+HUBSPOT = TEMPLATES["hubspot"]
 MOCK_ZAMMAD = "http://mocks:8100/zammad"
 SITE = "https://beispiel.atlassian.net"
 OWN = re.compile(r"^Conn[A-Za-z0-9]{12}$")
@@ -166,7 +167,27 @@ def test_every_template_names_its_kind_and_the_ticket_systems_read_a_ticket() ->
         "jira": "ticket",
         "zammad": "ticket",
         "erpnext": "erp",
+        "hubspot": "crm",
     }
+
+
+def test_the_hubspot_service_key_goes_only_to_hubspot_as_a_bearer_token() -> None:
+    """Decision 0055: one host, the key as bearer; empty when disconnecting."""
+    values = HUBSPOT.check_values({"service_key": "pat-eu1-geheim"})
+    credential = HUBSPOT.credential(HUBSPOT.check_site("https://api.hubapi.com"), values)
+    assert credential["data"] == {
+        "name": "Authorization",
+        "value": "Bearer pat-eu1-geheim",
+        "allowedHttpRequestDomains": "domains",
+        "allowedDomains": "api.hubapi.com",
+    }
+    assert HUBSPOT.cleared_credential()["data"]["value"] == ""
+    for site in ("https://app.hubspot.com", "https://api.hubapi.com/", "http://api.hubapi.com"):
+        with pytest.raises(InvalidConnectionError, match="Adresse"):
+            HUBSPOT.check_site(site)
+    (workflow,) = HUBSPOT.render("http://mocks:8100/hubspot", PIPELINES)
+    assert workflow["id"] == "ConnHubspotRead1"
+    assert "hubspot-site.invalid" not in json.dumps(workflow)
 
 
 def test_the_erpnext_credential_sends_key_and_secret_only_to_the_site_host() -> None:
