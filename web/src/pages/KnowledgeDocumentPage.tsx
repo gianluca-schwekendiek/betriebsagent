@@ -10,8 +10,7 @@ import { ACTION_LABEL, accessLabel, AREA_LABEL, documentPath, ROLE_LABEL, SOURCE
 import { formatTime } from '../work/labels'
 import { MarkdownText } from '../work/markdown'
 import { useKnowledgeDocument, useReloadWork } from '../work/queries'
-
-const FIELD = 'mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink'
+import { INPUT as FIELD } from '../work/styles'
 
 /** Title and Markdown text with a preview; the preview shows what the page will show. */
 function TextFields(props: {

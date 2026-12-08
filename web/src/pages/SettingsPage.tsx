@@ -6,6 +6,7 @@ import { Alert, Button } from '../components/ui'
 import { InfoTip, Panel } from '../work/components'
 import { formatTime } from '../work/labels'
 import { useConfig, useConfigHistory, useReloadWork } from '../work/queries'
+import { FIELD } from '../work/styles'
 
 const LABEL: Record<string, string> = {
   ticket_system: 'Ticketsystem',
@@ -71,7 +72,7 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
         {entry.key === 'ticket_system' ? (
           <select
             id={id}
-            className="block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
+            className={FIELD}
             value={value}
             onChange={(event) => setValue(event.target.value)}
           >
@@ -84,7 +85,7 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
         ) : (
           <input
             id={id}
-            className="block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
+            className={FIELD}
             value={value}
             onChange={(event) => setValue(event.target.value)}
             inputMode={entry.key === 'ticket_assignees' ? 'text' : 'decimal'}

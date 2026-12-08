@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { MessageSquarePlus } from 'lucide-react'
+import { ArrowRight, MessageSquarePlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -13,6 +13,7 @@ import { APPROVAL_STATUS, formatTime } from '../work/labels'
 import { MarkdownText } from '../work/markdown'
 import { modelLabel } from '../work/models'
 import { useApproval, useConversation, useConversations, useModels, useReloadWork, useSlackLink } from '../work/queries'
+import { GROUP_ACTION } from '../work/styles'
 
 /** Shown before the first message: every channel says that an AI answers. */
 const AI_HINT =
@@ -33,11 +34,30 @@ const KIND_LABEL: Record<string, string> = {
   error: 'Hinweis',
 }
 
+/** "→ Freigabe", the way to the approval page (08.12.2026): inside the approval it looks like its buttons,
+ * elsewhere like an entry of "Deine Chats", without underline. */
+function ApprovalLink({ id, quiet = false }: { id: string; quiet?: boolean }) {
+  const look = quiet ? '-ml-3 px-3 py-2 text-sm text-ink hover:bg-raised' : `px-3 py-1 text-xs ${GROUP_ACTION}`
+  return (
+    <Link to={`/freigaben/${id}`} className={`inline-flex shrink-0 items-center gap-2 rounded-md ${look}`}>
+      <ArrowRight size={16} />
+      Freigabe
+    </Link>
+  )
+}
+
 /** Decide on a proposal right in the chat: the values and the reason first, then the same buttons as on the
- * approval page. Without the approval (not loaded, no access), only the link below remains. */
+ * approval page, with "→ Freigabe" among them. Without the approval (not loaded, no access), only that link
+ * remains. */
 function ProposalDecision({ approvalId }: { approvalId: string }) {
   const { data: approval } = useApproval(approvalId)
-  if (approval === undefined) return null
+  if (approval === undefined) {
+    return (
+      <div className="mt-2">
+        <ApprovalLink id={approvalId} quiet />
+      </div>
+    )
+  }
 
   return (
     <div className="mt-3 rounded-xl bg-raised/60 p-3">
@@ -50,15 +70,21 @@ function ProposalDecision({ approvalId }: { approvalId: string }) {
         <PlainText text={approval.reason} />
       </p>
       {approval.status !== 'pending' ? (
-        <p className="mt-3 text-sm font-semibold">
-          {APPROVAL_STATUS[approval.status]}
-          {approval.decided_by !== null && ` von ${approval.decided_by}`}
-          {approval.decided_at !== null && `, ${formatTime(approval.decided_at)}`}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm font-semibold">
+            {APPROVAL_STATUS[approval.status]}
+            {approval.decided_by !== null && ` von ${approval.decided_by}`}
+            {approval.decided_at !== null && `, ${formatTime(approval.decided_at)}`}
+          </p>
+          <ApprovalLink id={approval.id} />
+        </div>
       ) : approval.can_decide ? (
-        <DecisionControls key={approval.id} approval={approval} small />
+        <DecisionControls key={approval.id} approval={approval} small openHref={`/freigaben/${approval.id}`} />
       ) : (
-        <p className="mt-3 text-sm text-ink">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-ink">Mit deiner Rolle kannst du hier nicht entscheiden.</p>
+          <ApprovalLink id={approval.id} />
+        </div>
       )}
     </div>
   )
@@ -114,14 +140,15 @@ function Message({ message, model }: { message: ChatMessage; model: string | nul
             ))}
           </ul>
         )}
-        {message.kind === 'proposal' && message.approval_id !== null && (
-          <ProposalDecision approvalId={message.approval_id} />
-        )}
-        {message.approval_id !== null && (
-          <Link className="mt-2 inline-block text-sm underline" to={`/freigaben/${message.approval_id}`}>
-            Zur Freigabe
-          </Link>
-        )}
+        {message.approval_id !== null &&
+          (message.kind === 'proposal' ? (
+            <ProposalDecision approvalId={message.approval_id} />
+          ) : (
+            // For example "Erledigt": the way to the approval as a plain button (08.12.2026).
+            <div className="mt-1">
+              <ApprovalLink id={message.approval_id} quiet />
+            </div>
+          ))}
       </div>
       <MessageTools text={message.text} own={own} />
     </li>

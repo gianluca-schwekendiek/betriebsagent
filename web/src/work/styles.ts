@@ -1,5 +1,13 @@
-/** Form styles shared by the approval page and the chat. */
-export const INPUT = 'mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink'
+/** Fields like the search on the knowledge page (decision 0051, 08.12.2026): a dark surface without an outline;
+ * only keyboard focus shows a faint ring. */
+export const FIELD_LOOK =
+  'rounded-md bg-raised text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-muted/50'
+
+/** A field on its own line, for example in settings. */
+export const FIELD = `block w-full px-3 py-2 ${FIELD_LOOK}`
+
+/** Form styles shared by the approval page and the chat: a field under its label. */
+export const INPUT = `mt-1 ${FIELD}`
 export const LABEL = 'block text-sm text-ink'
 
 /** Buttons without an outline that turn light grey on hover: secondary actions such as "Anpassen". */
