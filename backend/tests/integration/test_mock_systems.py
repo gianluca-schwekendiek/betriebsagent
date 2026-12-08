@@ -522,3 +522,149 @@ async def test_hubspot_search_joins_groups_by_or_and_ignores_case(
         "filterGroups": [{"filters": [{"propertyName": "name", "operator": "GT", "value": "a"}]}]
     }
     assert (await hubspot.post(f"{HUBSPOT}/search", json=bad)).status_code == 400
+
+
+# ----- Lexware Office (decision 0055) --------------------------------------------------
+
+LEXWARE = "/lexware/v1"
+L_2003 = "3637de31-7561-5fe2-998a-b9b279309108"
+PORTO = "a5f3c3a0-6800-4c6e-9d1e-000000006800"
+
+
+@pytest.fixture
+def lexware(http: httpx2.AsyncClient) -> httpx2.AsyncClient:
+    """The API key as bearer instead of X-Mock-Token: the mocks' token."""
+    token = http.headers.pop("X-Mock-Token")
+    http.headers["Authorization"] = f"Bearer {token}"
+    return http
+
+
+def _voucher(**changes: Any) -> dict[str, Any]:
+    voucher: dict[str, Any] = {
+        "type": "purchaseinvoice",
+        "voucherNumber": "MOCK-1",
+        "voucherDate": "2026-11-20",
+        "dueDate": "2026-12-20",
+        "totalGrossAmount": 880.60,
+        "totalTaxAmount": 140.60,
+        "taxType": "net",
+        "useCollectiveContact": False,
+        "contactId": L_2003,
+        "remark": "Bestellung PO-4007",
+        "voucherItems": [
+            {"amount": 740.00, "taxAmount": 140.60, "taxRatePercent": 19, "categoryId": PORTO}
+        ],
+    }
+    return voucher | changes
+
+
+async def test_lexware_requires_its_bearer_key(lexware: httpx2.AsyncClient) -> None:
+    assert (await lexware.get(f"{LEXWARE}/posting-categories")).status_code == 200
+    for header in ("Bearer wrong", "token mock:x", ""):
+        response = await lexware.get(f"{LEXWARE}/contacts", headers={"Authorization": header})
+        assert response.status_code == 401
+
+
+async def test_lexware_books_a_voucher_that_adds_up_and_files_its_original_once(
+    lexware: httpx2.AsyncClient,
+) -> None:
+    created = await lexware.post(f"{LEXWARE}/vouchers", json=_voucher())
+    assert created.status_code == 200, created.text
+    voucher_id = created.json()["id"]
+    upload = await lexware.post(
+        f"{LEXWARE}/vouchers/{voucher_id}/files",
+        files={"file": ("rechnung.xml", b"<x/>", "application/xml")},
+    )
+    assert (upload.status_code, upload.json()["voucherId"]) == (202, voucher_id)
+    again = await lexware.post(
+        f"{LEXWARE}/vouchers/{voucher_id}/files",
+        files={"file": ("kopie.xml", b"<x/>", "application/xml")},
+    )
+    # The same file: the ID of the one already there (checksum).
+    assert again.json()["id"] == upload.json()["id"]
+    voucher = (await lexware.get(f"{LEXWARE}/vouchers/{voucher_id}")).json()
+    assert (voucher["voucherNumber"], voucher["contactId"], voucher["contactName"]) == (
+        "MOCK-1",
+        L_2003,
+        "Verpackung Testsee KG",
+    )
+    assert (voucher["voucherDate"], voucher["totalGrossAmount"], voucher["files"]) == (
+        "2026-11-20T00:00:00.000+01:00",
+        880.6,
+        [upload.json()["id"]],
+    )
+    listed = await lexware.get(
+        f"{LEXWARE}/voucherlist",
+        params={
+            "voucherType": "purchaseinvoice",
+            "voucherStatus": "any",
+            "voucherNumber": "MOCK-1",
+        },
+    )
+    assert [(v["id"], v["contactId"]) for v in listed.json()["content"]] == [(voucher_id, L_2003)]
+
+
+@pytest.mark.parametrize(
+    ("changes", "source"),
+    [
+        # 740.00 at 19 % is 140.60 (column method), not 140.59.
+        (
+            {
+                "totalTaxAmount": 140.59,
+                "totalGrossAmount": 880.59,
+                "voucherItems": [
+                    {
+                        "amount": 740.0,
+                        "taxAmount": 140.59,
+                        "taxRatePercent": 19,
+                        "categoryId": PORTO,
+                    }
+                ],
+            },
+            "totalGrossAmount",
+        ),
+        ({"totalGrossAmount": 880.61}, "totalGrossAmount"),
+        ({"contactId": "00000000-0000-4000-8000-000000000001"}, "contactId"),
+        ({"id": "x"}, "id"),
+        ({"taxType": "gross"}, "type"),
+        (
+            {
+                "voucherItems": [
+                    {"amount": 740.0, "taxAmount": 140.6, "taxRatePercent": 19, "categoryId": "x"}
+                ]
+            },
+            "voucherItems",
+        ),
+    ],
+)
+async def test_lexware_refuses_a_voucher_that_does_not_add_up(
+    lexware: httpx2.AsyncClient, changes: dict[str, Any], source: str
+) -> None:
+    refused = await lexware.post(f"{LEXWARE}/vouchers", json=_voucher(**changes))
+    assert refused.status_code == 406
+    assert refused.json()["IssueList"][0]["source"] == source
+
+
+async def test_lexware_lists_vendors_and_files_only_known_types(
+    lexware: httpx2.AsyncClient,
+) -> None:
+    vendors = (
+        await lexware.get(f"{LEXWARE}/contacts", params={"vendor": "true", "size": 250})
+    ).json()
+    assert all("vendor" in c["roles"] for c in vendors["content"])
+    l_2003 = next(c for c in vendors["content"] if c["id"] == L_2003)
+    assert (l_2003["company"]["vatRegistrationId"], l_2003["roles"]["vendor"]["number"]) == (
+        "DE000002003",
+        2003,
+    )
+    assert (await lexware.get(f"{LEXWARE}/contacts", params={"name": "ab"})).status_code == 400
+    missing = await lexware.get(f"{LEXWARE}/vouchers/00000000-0000-4000-8000-000000000000")
+    assert missing.status_code == 404
+    created = (
+        await lexware.post(f"{LEXWARE}/vouchers", json=_voucher(voucherNumber="MOCK-2"))
+    ).json()
+    text = await lexware.post(
+        f"{LEXWARE}/vouchers/{created['id']}/files",
+        files={"file": ("x.txt", b"text", "text/plain")},
+    )
+    assert text.status_code == 406

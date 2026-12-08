@@ -5,7 +5,9 @@ from decimal import Decimal
 from typing import Final
 
 from sqlalchemy import (
+    JSON,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -239,4 +241,41 @@ class ZammadArticle(Base):
     internal: Mapped[bool] = mapped_column(Boolean, default=False)
     sender: Mapped[str] = mapped_column(String(20))
     created_by_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+# A small Lexware Office (decision 0055): vouchers booked through the Public API and their files.
+# The contacts are those of the mock CRM; there are no example vouchers.
+class LexwareVoucher(Base):
+    __tablename__ = "vouchers"
+    __table_args__ = {"schema": "lexware"}  # noqa: RUF012
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    voucher_type: Mapped[str] = mapped_column(String(30))
+    voucher_status: Mapped[str] = mapped_column(String(20))
+    voucher_number: Mapped[str] = mapped_column(String(50), index=True)
+    voucher_date: Mapped[date] = mapped_column(Date)
+    due_date: Mapped[date] = mapped_column(Date)
+    contact_id: Mapped[str | None] = mapped_column(String(36))
+    contact_name: Mapped[str | None] = mapped_column(String(200))
+    tax_type: Mapped[str] = mapped_column(String(10))
+    total_gross: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    total_tax: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    remark: Mapped[str | None] = mapped_column(Text)
+    # amount, taxAmount, taxRatePercent, categoryId per item, as sent.
+    items: Mapped[list[dict[str, object]]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    files: Mapped[list[LexwareVoucherFile]] = relationship(order_by="LexwareVoucherFile.created_at")
+
+
+class LexwareVoucherFile(Base):
+    __tablename__ = "voucher_files"
+    __table_args__ = {"schema": "lexware"}  # noqa: RUF012
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    voucher_id: Mapped[str] = mapped_column(ForeignKey("lexware.vouchers.id"), index=True)
+    file_name: Mapped[str] = mapped_column(String(200))
+    media_type: Mapped[str] = mapped_column(String(100))
+    sha256: Mapped[str] = mapped_column(String(64))
+    content: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
