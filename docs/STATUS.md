@@ -904,6 +904,42 @@ Behoben auf dem Branch `ticket-sources-fix`:
 - Zammad und Jira angeschlossen, Ticketsystem `zammad`.
 - Im Wissen: `tickets` 15 Dokumente, `tickets_jira` 6 (SCRUM-1 bis -4, -6, -7; damit ist die Jira-Liste mit echten Vorgängen belegt), `tickets_zammad` 5. Alle drei Abgleiche liefen ohne Fehler.
 
+## Nachweis Systeme je Art (Entscheidung 0055, PR 1 `system-kinds`)
+
+Stufe A vom 08.12.2026 (Lücke 5) mit fünf PRs: Unterbau, ERPNext, HubSpot, Lexware Office, Gmail. Dieser PR bringt den Unterbau und wird nur mit den Mocks geprüft.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Importverträge, Typprüfung | `docker compose run --rm dev lint` · `… dev typecheck` | ohne Befund, 13 Verträge eingehalten; mypy ohne Befund in 279 Dateien |
+| Unit-Tests | `pytest backend/tests/unit` im Dev-Container | 803 passed |
+| Integration gegen Postgres | `pytest` für Einstellungen, Freigaben, Ticket-Aktionen, Anschlüsse und Rechnungen | 139 passed (siehe Liste unter der Tabelle) |
+| Web | `docker compose run --rm dev web-test` | 156 passed (siehe Liste unter der Tabelle) |
+| E2E über Caddy | `pytest` für Rechnungen, Einstellungen, Pipelines, Anschließen, Zammad und Connector nach `docker compose up -d --wait --build` | 50 passed, 1 übersprungen (Jira lokal über `JIRA_SITE_URL`). Die neuen Testdaten `contact.search` der Mock-Buchhaltung laufen durch n8n |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 10 Befehle mit Exit 0; `T-5103` genau einmal, Verlauf vollständig |
+| Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; Verlauf, offene Freigaben und n8n wie erwartet |
+
+Neu in den Integrationstests:
+- Gegen die echte Datenbank: Buchung an Lexware mit dessen Partner-ID und Kategorie.
+- Übergabe an einen Menschen, wenn der Lieferant in der Buchhaltung fehlt, ein Konto ohne Kategorie ist oder die Buchhaltung nach der Prüfung gewechselt wurde.
+- Bestellung per USt-IdNr. (auch mit Leerzeichen und Kleinbuchstaben).
+- Gleiche Mail-Nummer in zwei Postfächern: zwei Vorgänge, zwei Lesepositionen; das Mock behält seine IDs.
+- Ein Entwurf behält nach dem Wechsel auf Gmail sein Postfach.
+- Einstellungen je Art: 422 ohne Anschluss, mit Anschluss gespeichert und im Verlauf; Lexware-Konten geprüft und vereinheitlicht.
+
+Neu in den Web-Tests: vier Auswahlen, nicht angeschlossene Systeme ausgegraut, Bestätigung nur bei Buchhaltung, Postfach und Tickets.
+
+Angepasst, nicht abgeschwächt:
+- Die Liste der Einstellungen und `open_approvals` enthalten die neuen Schlüssel und Systeme.
+- Die Regeln der Rechnungsaktionen nennen ihre Art und beide Systeme.
+- Testdaten mit Belegen haben das neue Feld `partner_vat_id`.
+
+Abweichungen von der Stufe A:
+- Keine neuen Variablen in `.env`: Die Systeme werden nur auf der Seite Einstellungen gewählt, mit Prüfung des Anschlusses.
+- `CREDENTIAL_TYPES` in `n8n-connect` bleibt unverändert: Die drei neuen Systeme mit Header-Zugang nutzen `httpHeaderAuth`, das es dort schon gibt. Erst Gmail braucht einen neuen Typ.
+
+Offen für PR 4:
+- `DocumentDraft` erlaubt für `partner_id` höchstens 20 und für `account` höchstens 10 Zeichen. Annahme: Lexware-IDs und Kategorie-IDs sind länger (UUIDs). Ungeprüft; das klärt PR 4 mit der API-Doku.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
