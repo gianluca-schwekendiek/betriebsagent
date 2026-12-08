@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 08.12.2026 · Phase 1 · Branch `system-kinds`
+Stand: 08.12.2026 · Phase 1 · Branch `erpnext`
 
 ## Meilensteine
 
@@ -936,6 +936,12 @@ Angepasst, nicht abgeschwächt:
 Abweichungen von der Stufe A:
 - Keine neuen Variablen in `.env`: Die Systeme werden nur auf der Seite Einstellungen gewählt, mit Prüfung des Anschlusses.
 - `CREDENTIAL_TYPES` in `n8n-connect` bleibt unverändert: Die drei neuen Systeme mit Header-Zugang nutzen `httpHeaderAuth`, das es dort schon gibt. Erst Gmail braucht einen neuen Typ.
+
+**PR #46** gemergt als `0fe2a19` nach grünem Push-Lauf 48011725028; der Lauf auf `main` (48015862847) war grün. Deployt am 08.12.2026 um 08:07 UTC. Lesende Prüfungen auf dem Server:
+- Migration unverändert `0027_ticket_source_names`; alle Dienste gesund.
+- `/api/health/ready` 200; `/api/models`, `/api/conversations` und `/api/config` ohne Anmeldung 401; keine Fehler im Log von `api`.
+- `n8n-import` hat die geänderten Mock-Pipelines neu veröffentlicht, ohne Neustart von n8n.
+- Über den Connector gelesen: Belege aus Mock-Buchhaltung und Mock-ERP haben `partner_vat_id`; `contact.search` der Mock-Buchhaltung findet L-2001.
 
 Offen für PR 4:
 - `DocumentDraft` erlaubt für `partner_id` höchstens 20 und für `account` höchstens 10 Zeichen. Annahme: Lexware-IDs und Kategorie-IDs sind länger (UUIDs). Ungeprüft; das klärt PR 4 mit der API-Doku.
