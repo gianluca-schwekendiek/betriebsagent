@@ -23,7 +23,14 @@ from app.knowledge.articles import (
 )
 from app.knowledge.files import ACCESS_FILE, FileSource
 from app.knowledge.service import KnowledgeRuntime, KnowledgeService
-from app.knowledge.tickets import TICKET_ACCESS, TICKET_SOURCE, TicketSource
+from app.knowledge.tickets import (
+    TICKET_ACCESS,
+    TICKET_SOURCE,
+    TICKET_SOURCES,
+    TICKET_SYSTEM,
+    AvailableSystems,
+    TicketSource,
+)
 from app.knowledge.types import (
     AccessTags,
     ArticleChange,
@@ -55,13 +62,16 @@ def file_source(settings: Settings) -> FileSource:
     return FileSource(settings.knowledge_files_dir, settings.knowledge_max_file_bytes)
 
 
-def ticket_source(settings: Settings) -> TicketSource:
-    """Reads the ticket history through the n8n pipeline, read-only."""
+def ticket_source(
+    settings: Settings, system: str = TICKET_SYSTEM, available: AvailableSystems | None = None
+) -> TicketSource:
+    """Reads the ticket history of one ticket system through its n8n pipeline, read-only.
+    `available` names the systems that are set up now (see TicketSource)."""
 
     def reader() -> AbstractAsyncContextManager[SystemReader]:
         return open_reader(settings)
 
-    return TicketSource(reader)
+    return TicketSource(reader, system, available)
 
 
 def article_source(db: Database) -> ArticleSource:
@@ -76,6 +86,7 @@ __all__ = [
     "ARTICLE_SOURCE",
     "TICKET_ACCESS",
     "TICKET_SOURCE",
+    "TICKET_SOURCES",
     "AccessTags",
     "ArticleChange",
     "ArticleConflictError",

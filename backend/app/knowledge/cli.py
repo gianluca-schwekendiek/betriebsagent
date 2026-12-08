@@ -18,6 +18,7 @@ from pathlib import Path
 from app.core.db import Database, database_url
 from app.core.settings import get_settings
 from app.knowledge.interface import (
+    TICKET_SOURCES,
     FileSource,
     KnowledgeService,
     KnowledgeSource,
@@ -27,6 +28,8 @@ from app.knowledge.interface import (
 )
 
 _NAME = re.compile(r"^[a-z_]{1,32}$")
+# The source name of each ticket system, for --source.
+_TICKET_SYSTEMS = {source: system for system, source in TICKET_SOURCES.items()}
 
 
 async def _sync(source: KnowledgeSource) -> int:
@@ -61,7 +64,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.knowledge.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     sync = commands.add_parser("sync", help="sync one source once")
-    sync.add_argument("--source", choices=["files", "tickets"], default="files")
+    # The tickets of Jira and Zammad only while they are connected; otherwise the run fails and
+    # deletes nothing (08.12.2026).
+    sync.add_argument("--source", choices=["files", *_TICKET_SYSTEMS], default="files")
     sync.add_argument("--folder", type=Path, help="another folder, only with --name")
     sync.add_argument("--name", help="source name for --folder, lower case letters and _")
     search = commands.add_parser("search", help="full-text search as a reader")
@@ -74,14 +79,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = get_settings()
         if args.folder is None and args.name is None:
             source: KnowledgeSource = (
-                ticket_source(settings) if args.source == "tickets" else file_source(settings)
+                ticket_source(settings, _TICKET_SYSTEMS[args.source])
+                if args.source in _TICKET_SYSTEMS
+                else file_source(settings)
             )
             return asyncio.run(_sync(source))
         if (
             args.folder is None
             or args.name is None
             or not _NAME.match(args.name)
-            or args.name in {"files", "tickets"}
+            or args.name in {"files", *_TICKET_SYSTEMS}
         ):
             sys.stderr.write("--folder and --name belong together; the name must be new\n")
             return 2

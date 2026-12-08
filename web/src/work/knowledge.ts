@@ -1,7 +1,14 @@
 import type { AccessTags } from '../api/client'
 
 /** Labels of the knowledge page (decision 0047). */
-export const SOURCE_LABEL: Record<string, string> = { articles: 'Artikel', files: 'Dateien', tickets: 'Tickets' }
+// Each ticket system has its own source (08.12.2026); "tickets" is the mock ticket system.
+export const SOURCE_LABEL: Record<string, string> = {
+  articles: 'Artikel',
+  files: 'Dateien',
+  tickets: 'Tickets',
+  'tickets-jira': 'Tickets (Jira)',
+  'tickets-zammad': 'Tickets (Zammad)',
+}
 export const ROLE_LABEL: Record<string, string> = {
   employee: 'Mitarbeiter',
   accounting: 'Buchhaltung',
