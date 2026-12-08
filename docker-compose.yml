@@ -68,7 +68,7 @@ x-n8n-env: &n8n-env
   N8N_DISABLED_MODULES: instance-ai,agents
   # Whitelist: no code node, no AI/LLM nodes (pipelines contain no model calls, CLAUDE.md). Split Out
   # only splits a list into items, for the ticket lists (decision 0018, 08.12.2026).
-  NODES_INCLUDE: '["n8n-nodes-base.webhook","n8n-nodes-base.respondToWebhook","n8n-nodes-base.httpRequest","n8n-nodes-base.jira","n8n-nodes-base.set","n8n-nodes-base.switch","n8n-nodes-base.if","n8n-nodes-base.noOp","n8n-nodes-base.merge","n8n-nodes-base.splitOut"]'
+  NODES_INCLUDE: '["n8n-nodes-base.webhook","n8n-nodes-base.respondToWebhook","n8n-nodes-base.httpRequest","n8n-nodes-base.jira","n8n-nodes-base.set","n8n-nodes-base.switch","n8n-nodes-base.if","n8n-nodes-base.noOp","n8n-nodes-base.merge","n8n-nodes-base.splitOut","n8n-nodes-base.convertToFile"]'
   # Executions hold the data of requests: deleted after 7 days (milestone 9).
   EXECUTIONS_DATA_PRUNE: "true"
   EXECUTIONS_DATA_MAX_AGE: "168"

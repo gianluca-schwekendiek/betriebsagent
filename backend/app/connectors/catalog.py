@@ -253,4 +253,27 @@ TEMPLATES: Final[dict[str, Template]] = {
         # A service key is sent as a bearer token (account service keys).
         header_value="Bearer {service_key}",
     ),
+    "lexware": _template(
+        system="lexware",
+        label="Lexware Office",
+        site_label="Adresse",
+        site_hint="genau https://api.lexware.io; für das Mock genau http://mocks:8100/lexware",
+        # The Public API has one host (decision 0055); or exactly the mock.
+        site_pattern=re.compile(r"https://api\.lexware\.io|http://mocks:8100/lexware"),
+        fields=(TemplateField(name="api_key", label="API-Key (Public API)", secret=True),),
+        credential_type="httpHeaderAuth",
+        credential_id="ConnLexwareCred1",
+        credential_name="lexware (angeschlossen)",
+        repo_credential_id="LexwareTemplate1",
+        workflows=(
+            ("lexware-read.json", "ConnLexwareRead1"),
+            ("lexware-write.json", "ConnLexwareWrit1"),
+        ),
+        placeholder="https://lexware-site.invalid",
+        # A voucher that does not exist: "not found" proves that Lexware Office answered.
+        test_id="00000000-0000-4000-8000-000000000000",
+        folder="templates",
+        kind="accounting",
+        header_value="Bearer {api_key}",
+    ),
 }

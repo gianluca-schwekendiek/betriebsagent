@@ -1,0 +1,693 @@
+{
+  "id": "LexwareTmplRead1",
+  "name": "lexware: read",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lexware/read",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "lexware-read",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PipelineToken001",
+          "name": "pipeline-token"
+        }
+      },
+      "id": "lexware-read-01"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "document.get",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.body.object === 'document' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test($json.body.params.id) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "document.search",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.body.object === 'document' && $json.body.op === 'search' && typeof $json.body.params?.number === 'string' && $json.body.params.number.length >= 1 && $json.body.params.number.length <= 50 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "contact.search",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ $json.body.object === 'contact' && $json.body.op === 'search' && typeof $json.body.params?.query === 'string' && $json.body.params.query.trim().length >= 1 && $json.body.params.query.length <= 100 && ($json.body.params.limit === undefined || (Number.isInteger($json.body.params.limit) && $json.body.params.limit >= 1 && $json.body.params.limit <= 100)) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ],
+      "id": "lexware-read-02"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lexware-site.invalid/v1/vouchers/{{ $json.body.params.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Get Voucher",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        -240
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LexwareTemplate1",
+          "name": "lexware"
+        }
+      },
+      "id": "lexware-read-03"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.statusCode === 200 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Voucher Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        -240
+      ],
+      "id": "lexware-read-04"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ { items: [$json.body].map(v => ({ source_system: 'lexware', external_id: v.id, synced_at: $now.toUTC().toISO(), type: String(v.type).startsWith('sales') ? 'invoice' : 'incoming_invoice', number: v.voucherNumber ?? '', status: v.voucherStatus, partner_id: v.contactId ?? '', partner_vat_id: null, reference: null, date: String(v.voucherDate).slice(0, 10), due_date: v.dueDate ? String(v.dueDate).slice(0, 10) : null, currency: 'EUR', net_total: (Math.round((v.totalGrossAmount - v.totalTaxAmount) * 100) / 100).toFixed(2), tax_total: Number(v.totalTaxAmount).toFixed(2), gross_total: Number(v.totalGrossAmount).toFixed(2), account: v.voucherItems?.[0]?.categoryId ?? null, file: v.files?.[0] ?? null, lines: (v.voucherItems ?? []).map((i, n) => ({ position: n + 1, article_number: null, description: null, quantity: '1', unit_price: Number(i.amount).toFixed(2), tax_rate: String(i.taxRatePercent) })) })) } }}"
+      },
+      "name": "Map Voucher",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        -240
+      ],
+      "id": "lexware-read-05"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lexware-site.invalid/v1/voucherlist",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "voucherType",
+              "value": "purchaseinvoice"
+            },
+            {
+              "name": "voucherStatus",
+              "value": "any"
+            },
+            {
+              "name": "voucherNumber",
+              "value": "={{ $json.body.params.number }}"
+            },
+            {
+              "name": "size",
+              "value": "250"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Voucher List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LexwareTemplate1",
+          "name": "lexware"
+        }
+      },
+      "id": "lexware-read-06"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.statusCode === 200 && Array.isArray($json.body.content) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "List Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        0
+      ],
+      "id": "lexware-read-07"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ { items: $json.body.content.map(v => ({ source_system: 'lexware', external_id: v.id, synced_at: $now.toUTC().toISO(), type: String(v.voucherType).startsWith('sales') ? 'invoice' : 'incoming_invoice', number: v.voucherNumber ?? '', status: v.voucherStatus, partner_id: v.contactId ?? '', partner_vat_id: null, reference: null, date: String(v.voucherDate).slice(0, 10), due_date: v.dueDate ? String(v.dueDate).slice(0, 10) : null, currency: v.currency ?? 'EUR', net_total: null, tax_total: null, gross_total: v.totalAmount == null ? null : Number(v.totalAmount).toFixed(2), account: null, file: null, lines: [] })) } }}"
+      },
+      "name": "Map List",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        0
+      ],
+      "id": "lexware-read-08"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lexware-site.invalid/v1/contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "vendor",
+              "value": "true"
+            },
+            {
+              "name": "size",
+              "value": "250"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Vendors",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        240
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LexwareTemplate1",
+          "name": "lexware"
+        }
+      },
+      "id": "lexware-read-09"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json.statusCode === 200 && Array.isArray($json.body.content) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Vendors Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        240
+      ],
+      "id": "lexware-read-10"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ { items: ((q, key) => $json.body.content.filter(c => (key(c.company?.vatRegistrationId ?? '') !== '' && key(c.company?.vatRegistrationId ?? '') === key(q)) || (c.company?.name ?? '').toLowerCase().includes(q.trim().toLowerCase()) || String(c.roles?.vendor?.number ?? '') === q.trim()))($('Webhook').first().json.body.params.query, v => String(v).replace(/\\s/g, '').toUpperCase()).slice(0, $('Webhook').first().json.body.params.limit ?? 10).map(c => ({ source_system: 'lexware', external_id: c.id, synced_at: $now.toUTC().toISO(), name: c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' '), type: c.roles?.vendor ? 'supplier' : 'customer', address: { street: c.addresses?.billing?.[0]?.street ?? null, postal_code: c.addresses?.billing?.[0]?.zip ?? null, city: c.addresses?.billing?.[0]?.city ?? null, country: c.addresses?.billing?.[0]?.countryCode ?? null }, vat_id: c.company?.vatRegistrationId ?? null, default_account: null })) } }}"
+      },
+      "name": "Map Contacts",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        240
+      ],
+      "id": "lexware-read-11"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "lexware-read-12"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: $json.statusCode === 404 ? 'not_found' : 'upstream_error' } }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode === 404 ? 404 : 502 }}"
+        }
+      },
+      "name": "Respond Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        480
+      ],
+      "id": "lexware-read-13"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'upstream_error' } }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "name": "Respond Upstream Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        640
+      ],
+      "id": "lexware-read-14"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'invalid_request' } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "name": "Respond Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        480,
+        480
+      ],
+      "id": "lexware-read-15"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Voucher",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Voucher List",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Vendors",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Get Voucher": {
+      "main": [
+        [
+          {
+            "node": "Voucher Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voucher Result": {
+      "main": [
+        [
+          {
+            "node": "Map Voucher",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Voucher": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Voucher List": {
+      "main": [
+        [
+          {
+            "node": "List Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Result": {
+      "main": [
+        [
+          {
+            "node": "Map List",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Upstream Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map List": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Vendors": {
+      "main": [
+        [
+          {
+            "node": "Vendors Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vendors Result": {
+      "main": [
+        [
+          {
+            "node": "Map Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Upstream Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Contacts": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

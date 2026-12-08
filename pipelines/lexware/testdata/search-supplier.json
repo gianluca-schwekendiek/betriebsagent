@@ -1,0 +1,10 @@
+{
+  "pipeline": "read",
+  "request": { "object": "contact", "op": "search", "params": { "query": "DE 000002003", "limit": 5 } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "lexware", "external_id": "3637de31-7561-5fe2-998a-b9b279309108", "name": "Verpackung Testsee KG", "type": "supplier",
+    "address": { "street": "Seeweg 13", "postal_code": "00007", "city": "Testsee", "country": "DE" },
+    "vat_id": "DE000002003", "default_account": null
+  }] }
+}

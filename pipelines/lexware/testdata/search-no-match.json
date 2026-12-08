@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "document", "op": "search", "params": { "number": "GIBT-ES-NICHT" } },
+  "status": 200,
+  "response": { "items": [] }
+}
