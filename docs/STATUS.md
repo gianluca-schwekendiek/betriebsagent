@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 08.12.2026 · Phase 1 · Branch `hubspot`
+Stand: 08.12.2026 · Phase 1 · Branch `lexware`
 
 ## Meilensteine
 
@@ -996,6 +996,12 @@ Ungeprüft: ein echtes HubSpot (Developer-Testkonto, siehe `pipelines/hubspot/RE
 **PR #48** (erster Versuch): Der Push-Lauf 48047673671 wurde nach 30 Minuten abgebrochen. Gescheitert ist kein Test: Alle Prüfungen bis zum Wiederherstellungs-Test waren grün, nur der letzte Schritt (Serverkonfiguration auf localhost) lief in die Zeitgrenze des Jobs. Die Läufe davor dauerten 27:54 und 26:26 Minuten; mit den E2E-Tests für ERPNext und HubSpot braucht E2E gut 10 Minuten.
 
 Auf deine Wahl behoben auf dem Branch `hubspot-ci`: Die Zeitgrenze des Haupt-Jobs in `ci.yml` steht jetzt auf 45 Minuten; sonst gleich.
+
+**PR #49** (ersetzt #48; GitHub markiert #48 als gemergt) gemergt als `ea37cc3` nach grünem Push-Lauf 48148357988; der Haupt-Job brauchte 30:15 Minuten. Der Lauf auf `main` (48154359398) war grün. Deployt am 08.12.2026 um 20:32 UTC. Lesende Prüfungen auf dem Server:
+- Migration unverändert, alle Dienste gesund.
+- `/api/health/ready` 200; `/api/models`, `/api/conversations` und `/api/config` ohne Anmeldung 401; keine Fehler im Log von `api`.
+- Die Vorlage `hubspot-read.json` liegt auf dem Server.
+- Das HubSpot-Mock antwortet mit dem richtigen Key 200, mit falschem 401.
 
 ## Offene Punkte
 
