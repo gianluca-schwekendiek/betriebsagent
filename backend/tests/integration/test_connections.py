@@ -109,6 +109,29 @@ async def _all_text(database: Database) -> str:
         return " ".join(row[0] for row in rows)
 
 
+async def test_the_systems_that_are_set_up_follow_the_connections(
+    database: Database, migrated: Settings
+) -> None:
+    """Approvals keep their ticket system while it is set up (decisions 0030, 0053)."""
+    settings = migrated.model_copy(update={"jira_site_url": ""})
+    service = _service(database, settings, FakeConnect(), FakeProbe())
+    mocks = {"mock-crm", "mock-erp", "mock-accounting", "mock-tickets", "mock-mail"}
+    assert mocks <= await service.available_systems()
+    zammad = ("zammad", "http://mocks:8100/zammad", {"api_token": TOKEN})
+    await service.connect(*zammad, uuid.uuid4())
+    assert "zammad" in await service.available_systems()
+    await service.disconnect("zammad", uuid.uuid4())
+    assert "zammad" not in await service.available_systems()
+    # A failed connection does not count.
+    failing = _service(database, settings, FakeConnect(fail="n8n_cli_failed"), FakeProbe())
+    assert (await failing.connect(*zammad, uuid.uuid4())).status == "failed"
+    assert "zammad" not in await service.available_systems()
+    from_env = _service(
+        database, settings.model_copy(update={"jira_site_url": SITE}), FakeConnect(), FakeProbe()
+    )
+    assert "jira" in await from_env.available_systems()
+
+
 async def test_a_system_is_connected_tested_and_disconnected(
     database: Database, migrated: Settings
 ) -> None:

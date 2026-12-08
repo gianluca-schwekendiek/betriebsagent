@@ -35,6 +35,15 @@ def _service(database: Database, settings: Settings, **changes: Any) -> Approval
     return ApprovalService(database, settings.model_copy(update=changes))
 
 
+def _usable(*systems: str) -> Any:
+    """The systems that are set up, as the connections of the page Pipelines would say."""
+
+    async def usable() -> frozenset[str]:
+        return frozenset(systems)
+
+    return usable
+
+
 async def _approved(
     database: Database, approvals: ApprovalService, action: str, args: dict[str, Any]
 ) -> ApprovalInfo:
@@ -129,6 +138,77 @@ async def test_changed_configuration_blocks_approved_actions(
     assert await after_restart.execute_once(info.id, executor.perform) == "not_executed"
     assert writer.changes == []
     assert await _last_event(database, info) == ("execution.blocked", "invalid_action")
+
+
+async def _pending(
+    database: Database, approvals: ApprovalService, system: str, ticket: str
+) -> ApprovalInfo:
+    new = NewApproval(
+        case_id=uuid.uuid4(),
+        run_no=1,
+        area="support",
+        action=SET_TICKET_STATUS,
+        system=system,
+        args={"ticket_id": ticket, "status": "closed"},
+        reason="x",
+        requested_by=uuid.uuid4(),
+    )
+    async with database.transaction() as session:
+        approval_id = await approvals.create(session, new)
+    return await approvals.get(approval_id, DECIDER)
+
+
+async def test_an_approval_keeps_its_system_while_that_one_is_set_up(
+    database: Database, migrated: Settings
+) -> None:
+    """Switching systems freely (decisions 0030, 0053): after the switch to Zammad, an open
+    approval for the mock is decided and written there, because the mock is still set up."""
+    usable = _usable("mock-tickets", "zammad")
+    before = ApprovalService(database, migrated, usable=usable)
+    pending = await _pending(database, before, "mock-tickets", "T-5001")
+    after = ApprovalService(
+        database, migrated.model_copy(update={"ticket_system": "zammad"}), usable=usable
+    )
+    approved = await after.decide(
+        pending.id, DECIDER, Decision(kind="approve", fingerprint=pending.fingerprint)
+    )
+    assert approved.status == "approved"
+    writer = FakeWriter()
+    assert await after.execute_once(pending.id, ActionExecutor(migrated, writer.open).perform) == (
+        "executed"
+    )
+    assert writer.changes == [("mock-tickets", "T-5001", TicketUpdate(status="closed"))]
+    # New proposals still go to the configured system only.
+    with pytest.raises(InvalidActionError, match="system"):
+        await _pending(database, after, "mock-tickets", "T-5002")
+
+
+async def test_an_approval_of_a_system_that_is_not_set_up_is_refused_and_blocked(
+    database: Database, migrated: Settings
+) -> None:
+    zammad = migrated.model_copy(update={"ticket_system": "zammad"})
+    connected = ApprovalService(database, zammad, usable=_usable("mock-tickets", "zammad"))
+    first = await _pending(database, connected, "zammad", "2")
+    second = await _pending(database, connected, "zammad", "3")
+    approved = await connected.decide(
+        second.id, DECIDER, Decision(kind="approve", fingerprint=second.fingerprint)
+    )
+    disconnected = ApprovalService(database, zammad, usable=_usable("mock-tickets"))
+    assert await disconnected.usable_ticket_systems() == {"mock-tickets"}
+    with pytest.raises(InvalidActionError, match="system"):
+        await disconnected.decide(
+            first.id, DECIDER, Decision(kind="approve", fingerprint=first.fingerprint)
+        )
+    # Rejecting still works; an approved one is blocked instead of written.
+    rejected = await disconnected.decide(
+        first.id, DECIDER, Decision(kind="reject", fingerprint=first.fingerprint)
+    )
+    assert rejected.status == "rejected"
+    writer = FakeWriter()
+    executor = ActionExecutor(migrated, writer.open)
+    assert await disconnected.execute_once(approved.id, executor.perform) == "not_executed"
+    assert writer.changes == []
+    assert await _last_event(database, approved) == ("execution.blocked", "invalid_action")
 
 
 async def test_a_switch_also_refuses_new_approvals_for_the_old_system(

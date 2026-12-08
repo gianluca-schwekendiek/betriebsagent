@@ -132,11 +132,24 @@ def parse_accounts(value: str) -> dict[str, str]:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ActionPolicy:
     """What the configuration allows: the one ticket system, the people to assign to and the
-    expense accounts an invoice may be booked on."""
+    expense accounts an invoice may be booked on.
+
+    `usable_systems`: the ticket systems that are set up now (decisions 0030, 0053). An approval
+    that already exists keeps its own system and may be decided and executed while that system
+    is usable; None means only the configured one, as before.
+    """
 
     ticket_system: TicketSystem
     assignees: Mapping[str, str] = field(default_factory=dict)
     invoice_accounts: Mapping[str, str] = field(default_factory=lambda: dict(_MOCK_ACCOUNTS))
+    usable_systems: frozenset[str] | None = None
+
+    def allows(self, system: str, *, existing: bool) -> bool:
+        """A new proposal writes to the configured system; an existing approval to its own one
+        while it is usable."""
+        if not existing or self.usable_systems is None:
+            return system == self.ticket_system
+        return system in self.usable_systems
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ActionPolicy:
@@ -336,14 +349,17 @@ def validate_action(
     args: Mapping[str, Any],
     *,
     policy: ActionPolicy,
+    existing: bool = False,
 ) -> Action:
+    """`existing`: an approval that is decided or executed, not a new proposal (see
+    `ActionPolicy.allows`)."""
     rule = ACTION_RULES.get(action)
     if rule is None:
         raise InvalidActionError("action")
     if version != rule.version:
         raise UnknownActionVersionError(f"{action} {version}")
     if system not in rule.systems or (
-        rule.follows_ticket_system and system != policy.ticket_system
+        rule.follows_ticket_system and not policy.allows(system, existing=existing)
     ):
         raise InvalidActionError("system")
     if area != rule.area:

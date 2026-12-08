@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Final, Literal, Protocol, cast
+from typing import Any, Final, Literal, Protocol, cast, get_args
 
 from sqlalchemy import select
 
@@ -160,6 +160,18 @@ class ConnectionService:
         async with self._db.transaction() as s:
             rows = await s.scalars(select(Connection).order_by(Connection.system))
             return [_info(row) for row in rows]
+
+    async def available_systems(self) -> frozenset[str]:
+        """Systems whose pipelines are set up now: the mock systems of the repo, Jira through
+        JIRA_SITE_URL, and every system connected on the page Pipelines (decisions 0030, 0053).
+        A failed connection counts as not available."""
+        mocks = {system for system in get_args(SourceSystem) if system.startswith("mock-")}
+        from_env = {"jira"} if self._settings.jira_site_url else set()
+        async with self._db.transaction() as s:
+            connected = set(
+                await s.scalars(select(Connection.system).where(Connection.status == "connected"))
+            )
+        return frozenset(mocks | from_env | connected)
 
     def _template(self, system: str) -> Template:
         template = TEMPLATES.get(system)
