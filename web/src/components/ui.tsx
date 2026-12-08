@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { INPUT } from '../work/styles'
 
 export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -29,7 +30,7 @@ export function TextField(props: {
     <label className="block text-sm text-ink">
       {props.label}
       <input
-        className="mt-1 block w-full rounded-md border border-field bg-raised px-3 py-2 text-ink"
+        className={INPUT}
         type={props.type ?? 'text'}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}

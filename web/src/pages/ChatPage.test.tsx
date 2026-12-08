@@ -56,7 +56,7 @@ it('says that an AI answers before the first message and opens the new conversat
   expect(await screen.findByText('Noch keine Chats.')).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Dein Anliegen'), 'Der Drucker druckt nicht.')
   await userEvent.click(screen.getByRole('button', { name: 'Senden' }))
-  expect(await screen.findByRole('link', { name: 'Zur Freigabe' })).toHaveAttribute('href', '/freigaben/a1')
+  expect(await screen.findByRole('link', { name: 'Freigabe' })).toHaveAttribute('href', '/freigaben/a1')
   expect(sent).toHaveLength(1)
   expect(sent[0]?.body).toMatchObject({ text: 'Der Drucker druckt nicht.' })
 })
@@ -332,8 +332,28 @@ it.each([
   expect(await screen.findByText(new RegExp(label))).toBeInTheDocument()
   expect(sent).toEqual([{ path: '/api/approvals/a1/decision', body: { kind, fingerprint: 'f'.repeat(64) } }])
   expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
-  // The link to the approval page stays for the details.
-  expect(screen.getByRole('link', { name: 'Zur Freigabe' })).toHaveAttribute('href', '/freigaben/a1')
+  // The way to the approval page stays for the details, now beside the decision (08.12.2026).
+  const decided = screen.getByText(new RegExp(label))
+  const link = screen.getByRole('link', { name: 'Freigabe' })
+  expect(link).toHaveAttribute('href', '/freigaben/a1')
+  expect(decided.parentElement).toContainElement(link)
+  expect(screen.getAllByRole('link', { name: 'Freigabe' })).toHaveLength(1)
+})
+
+it('puts the way to the approval into the group of the decision, and a plain one under the result', async () => {
+  const done = message({ kind: 'result', text: 'Erledigt: ein neues Ticket anlegen.', approval_id: 'a1' })
+  const chat = conversation()
+  renderApp(CHAT, {
+    [CONVERSATION]: () => ({ body: { ...chat, messages: [...chat.messages, done] } }),
+    [APPROVAL]: () => ({ body: approval() }),
+  })
+  const group = await screen.findByRole('group', { name: 'Entscheidung' })
+  const [inGroup, plain] = screen.getAllByRole('link', { name: 'Freigabe' })
+  expect(group).toContainElement(inGroup ?? null)
+  // Not underlined: a quiet button like an entry of "Deine Chats".
+  expect(plain).toHaveAttribute('href', '/freigaben/a1')
+  expect(plain).not.toHaveClass('underline')
+  expect(plain).toHaveClass('hover:bg-raised')
 })
 
 it('shows the values and the reason of the AI before the buttons', async () => {
@@ -392,6 +412,6 @@ it('offers no buttons without the right to decide', async () => {
 
 it('shows only the link while the approval cannot be loaded', async () => {
   renderApp(CHAT, { [CONVERSATION]: () => ({ body: conversation() }) })
-  expect(await screen.findByRole('link', { name: 'Zur Freigabe' })).toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Freigabe' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
 })

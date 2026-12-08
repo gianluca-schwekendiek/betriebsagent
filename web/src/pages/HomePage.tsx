@@ -8,7 +8,7 @@ import { api, type DashboardLayout, type DashboardTile, type Overview, type Sess
 import { useSession } from '../auth/session'
 import { Alert } from '../components/ui'
 import { useDashboardLayout, useOverview, useReloadWork } from '../work/queries'
-import { QUIET_BUTTON } from '../work/styles'
+import { FIELD_LOOK, QUIET_BUTTON } from '../work/styles'
 import { TILE_TITLE } from '../work/tileNames'
 import { TileContent } from '../work/tiles'
 
@@ -117,7 +117,7 @@ function RoleDefaults({ tiles }: { tiles: DashboardTile[] }) {
       <label className="block text-sm text-muted">
         Rolle
         <select
-          className="mt-1 block rounded-md border border-field bg-raised px-3 py-1.5 text-ink"
+          className={`mt-1 block px-3 py-1.5 ${FIELD_LOOK}`}
           value={role}
           onChange={(event) => {
             setSaved('')

@@ -1,4 +1,4 @@
-import { Check, PenLine, X } from 'lucide-react'
+import { ArrowRight, Check, PenLine, X } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -311,15 +311,18 @@ function ChangeForm(props: {
 }
 
 /** Approve, change or reject an open approval: on the approval page, in the chat and in the list, with the
- * same rules. `small` keeps the buttons unobtrusive; with `editHref`, changing happens on that page. */
+ * same rules. `small` keeps the buttons unobtrusive; with `editHref`, changing happens on that page. `openHref`
+ * adds "→ Freigabe" to the group, a link to the approval page (in the chat, 08.12.2026). */
 export function DecisionControls({
   approval,
   small = false,
   editHref,
+  openHref,
 }: {
   approval: Approval
   small?: boolean
   editHref?: string
+  openHref?: string
 }) {
   // The version on screen when editing started: a newer proposal is refused by the server.
   const [editing, setEditing] = useState<Approval | null>(null)
@@ -376,6 +379,12 @@ export function DecisionControls({
               <X size={16} />
               Ablehnen
             </GroupButton>
+            {openHref !== undefined && (
+              <Link to={openHref} className={`inline-flex items-center justify-center gap-2 ${GROUP_ACTION} ${size}`}>
+                <ArrowRight size={16} />
+                Freigabe
+              </Link>
+            )}
           </ButtonGroup>
         </div>
       ) : editing.action === 'create_ticket' ? (

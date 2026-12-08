@@ -54,8 +54,10 @@ export function SideLayout(props: {
   const Toggle = folded ? PanelLeftOpen : PanelLeftClose
   const toggle = folded ? `${props.title} einblenden` : `${props.title} ausblenden`
   const columns = folded ? 'lg:grid-cols-[2.5rem_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(13rem,1fr)_minmax(0,4fr)]'
+  // On large screens the page reaches down to the footer with the AI notice: the bottom padding of the page is
+  // taken back (-mb-6), so the input sits right above the notice (08.12.2026).
   return (
-    <div className={`mt-4 grid gap-x-6 gap-y-4 lg:h-[calc(100dvh-5rem)] ${columns}`}>
+    <div className={`mt-4 grid gap-x-6 gap-y-4 lg:-mb-6 lg:h-[calc(100dvh-3.5rem)] ${columns}`}>
       <aside aria-label={props.title} className="flex min-h-0 flex-col">
         <div className={`flex gap-2 ${folded ? 'flex-row lg:flex-col' : 'items-center'}`}>
           <button
@@ -135,13 +137,14 @@ export function Composer(props: {
   const choices = models?.choices ?? []
   return (
     <form
-      className="px-2 pt-2 pb-1"
+      className="px-2 pt-2"
       onSubmit={(event) => {
         event.preventDefault()
         send.mutate()
       }}
     >
-      <div className="mx-auto w-full max-w-3xl rounded-2xl border border-field bg-raised px-3 pt-2 pb-1.5 focus-within:ring-1 focus-within:ring-muted">
+      {/* A hardly visible outline (08.12.2026); keyboard focus makes it a little lighter. */}
+      <div className="mx-auto w-full max-w-3xl rounded-2xl border border-line bg-raised px-3 pt-2 pb-1.5 focus-within:border-field/40">
         <label className="block text-sm text-ink">
           <span className="sr-only">{props.label}</span>
           <textarea
@@ -170,7 +173,7 @@ export function Composer(props: {
             <label className="text-xs text-muted">
               <span className="sr-only">Modell</span>
               <select
-                className="rounded-md bg-transparent py-1 pr-1 text-xs text-muted hover:text-ink focus:text-ink"
+                className="rounded-lg bg-transparent px-2 py-1 text-xs text-muted hover:bg-card hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-muted/50"
                 value={props.model ?? ''}
                 onChange={(event) => props.onModel(event.target.value === '' ? null : event.target.value)}
               >
@@ -188,7 +191,7 @@ export function Composer(props: {
             aria-label={props.sendLabel}
             title={props.sendLabel}
             disabled={props.disabled || send.isPending}
-            className="ml-auto inline-flex size-8 items-center justify-center rounded-full bg-ink text-ground hover:bg-muted disabled:opacity-50"
+            className="ml-auto inline-flex size-8 items-center justify-center rounded-lg bg-ink text-ground hover:bg-muted disabled:opacity-50"
           >
             <ArrowUp size={16} strokeWidth={2.2} />
           </button>
