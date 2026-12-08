@@ -874,6 +874,15 @@ Angepasst, nicht abgeschwächt: Tests, die eine Jira-Liste in `ticket_assignees`
 | E2E mit echtem n8n | `pytest` für Zammad, Anschließen und Pipelines nach `docker compose up -d --wait --build` | 33 passed, 1 übersprungen (Jira hier über `JIRA_SITE_URL`). Die Zammad-Liste läuft durch n8n mit „Split Out“: Seite mit zwei Tickets samt Artikeln, leere Seite, ungültiges `limit` |
 | Jira-Liste lokal, ein lesender Aufruf | `jira/read` mit `ticket.list` | 200 mit leerer Liste; auch `ticket.get SCRUM-1` meldet lokal `not_found`: Hier fehlt ein gültiger Jira-Token. Ein Lauf mit echten Vorgängen steht aus |
 
+**PR #43** war im Push-Lauf rot (erster Versuch). Zwei Tests in `test_jira_pipelines.py` schlugen an, die ich lokal nicht hatte laufen lassen:
+- Jede Route muss den Key mit dem SCRUM-Muster prüfen. Der Test kannte nur `params.id`.
+- Eine URL darf höchstens einen Ausdruck enthalten, damit Host und Pfad fester Text bleiben. Die Such-URL hatte zwei.
+
+Behoben auf dem Branch `ticket-knowledge-fix`:
+- Die Such-URLs von Jira und Zammad haben jeweils einen Ausdruck am Ende.
+- Der Test prüft für die Liste die gleich strenge Prüfung von `after` und zusätzlich die zurückgelieferten Keys; die bisherigen Prüfungen bleiben.
+- Danach alle Unit-Tests (822 passed), die Mock-Tests und die E2E-Tests für Zammad und Pipelines (32 passed).
+
 Ungeprüft: Jira-Liste mit echten Vorgängen und die Zammad-Suche nach `id` gegen ein echtes Zammad. Auf dem Server müssen Zammad und Jira nach dem Deploy einmal neu angeschlossen werden, damit n8n die Vorlagen mit der Liste bekommt; bis dahin scheitert der Wissens-Sync dieser Quellen und löscht nichts.
 
 ## Offene Punkte
