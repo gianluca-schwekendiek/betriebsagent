@@ -974,6 +974,25 @@ Ungeprüft: ein echtes ERPNext (Testkonto bei Frappe Cloud, 14 Tage).
 - Die Vorlage `erpnext-read.json` liegt auf dem Server.
 - Das ERPNext-Mock antwortet mit dem richtigen Token 200, mit falschem 401.
 
+## Nachweis HubSpot (Entscheidung 0055, PR 3 `hubspot`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Importverträge, Typprüfung | `docker compose run --rm dev lint` · `… dev typecheck` | ohne Befund, 13 Verträge eingehalten; mypy ohne Befund in 283 Dateien |
+| Unit-Tests und Integration | `pytest backend/tests/unit` sowie Anschlüsse und Mock-Systeme im Dev-Container | 867 passed. Neu: Service Key als Bearer nur an `api.hubapi.com`; andere Adressen abgelehnt; der Mock verlangt seinen Key, liefert nur angefragte Eigenschaften als Text, verbindet Filtergruppen mit ODER und ignoriert Groß- und Kleinschreibung |
+| E2E mit echtem n8n | `pytest` für HubSpot, ERPNext, Zammad, Anschließen und Pipelines nach `docker compose up -d --wait --build` | 36 passed, 1 übersprungen (Jira lokal über `JIRA_SITE_URL`). Siehe Liste unter der Tabelle |
+
+Der neue E2E-Test für HubSpot prüft:
+- Ein Admin schließt HubSpot an: Mit falschem Key meldet die App `test_failed`, mit dem richtigen `connected`.
+- Die Testdaten laufen durch n8n.
+- Danach werden ERPNext angeschlossen und CRM und ERP umgestellt. Eine Rechnung zu PO-4007 wird geprüft, vorgeschlagen und gebucht, obwohl alle drei Systeme eigene IDs haben: HubSpot 2003, ERPNext „Verpackung Testsee KG“, Buchhaltung L-2003. Gebucht wird auf L-2003 mit Konto 6800 aus HubSpot.
+
+Angepasst, nicht abgeschwächt:
+- Der Katalog in den Tests der Anschlüsse nennt HubSpot.
+- Die Vorlagenregeln erlauben einer Lese-Pipeline einen POST nur an die einzeln genannten Such-Adressen. Für Zammad und ERPNext ist das keine.
+
+Ungeprüft: ein echtes HubSpot (Developer-Testkonto, siehe `pipelines/hubspot/README.md`).
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
