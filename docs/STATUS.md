@@ -945,6 +945,7 @@ Abweichungen von der Stufe A:
 
 Offen für PR 4:
 - `DocumentDraft` erlaubt für `partner_id` höchstens 20 und für `account` höchstens 10 Zeichen. Annahme: Lexware-IDs und Kategorie-IDs sind länger (UUIDs). Ungeprüft; das klärt PR 4 mit der API-Doku.
+- Erledigt mit PR 4: Laut Lexware-Doku sind beide UUIDs; die Grenzen stehen jetzt bei 64 Zeichen.
 
 ## Nachweis ERPNext (Entscheidung 0055, PR 2 `erpnext`)
 
@@ -1002,6 +1003,29 @@ Auf deine Wahl behoben auf dem Branch `hubspot-ci`: Die Zeitgrenze des Haupt-Job
 - `/api/health/ready` 200; `/api/models`, `/api/conversations` und `/api/config` ohne Anmeldung 401; keine Fehler im Log von `api`.
 - Die Vorlage `hubspot-read.json` liegt auf dem Server.
 - Das HubSpot-Mock antwortet mit dem richtigen Key 200, mit falschem 401.
+
+## Nachweis Lexware Office (Entscheidung 0055, PR 4 `lexware`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Importverträge, Typprüfung | `docker compose run --rm dev lint` · `… dev typecheck` | ohne Befund, 13 Verträge eingehalten; mypy ohne Befund in 285 Dateien |
+| Unit-Tests | `pytest backend/tests/unit` im Dev-Container | 832 passed |
+| Integration | `pytest` für Anschlüsse, Mock-Systeme und Rechnungen | zusammen mit den Unit-Tests 928 passed. Neu: Der Lexware-Mock verlangt seinen Key; er bucht nur Belege, die je Steuersatz aufgehen; er lehnt schreibgeschützte Felder, unbekannte Kontakte und Kategorien ab; er erkennt dieselbe Datei an der Prüfsumme. Die Buchung an Lexware läuft im Integrationstest jetzt mit UUIDs als Partner und Kategorie |
+| E2E mit echtem n8n | `pytest` für Lexware, Rechnungen, Pipelines und Anschließen nach `docker compose up -d --wait --build` | 43 passed, 1 übersprungen (Jira lokal über `JIRA_SITE_URL`). Siehe Liste unter der Tabelle |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle 10 Befehle mit Exit 0; `T-5102` genau einmal, Verlauf vollständig |
+| Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | alle Befehle mit Exit 0; Verlauf, offene Freigaben und n8n wie erwartet |
+
+Der neue E2E-Test für Lexware prüft:
+- Ein Admin schließt Lexware an: Mit falschem Key meldet die App `test_failed`, mit dem richtigen `connected`.
+- Die Testdaten laufen durch n8n, darunter eine Buchung mit zwei Steuersätzen, die die Pipeline vorab ablehnt.
+- Danach werden die Konten den Kategorien zugeordnet und die Buchhaltung umgestellt. Eine Rechnung zu PO-4007 wird freigegeben und in Lexware gebucht: Partner ist der Lexware-Kontakt von L-2003, Kategorie die von Konto 6800, Brutto 880,60. Das hochgeladene Original hat denselben SHA-256 wie die Datei.
+- Dieselbe Nummer aus einer anderen Datei (CII statt UBL) wird als Dublette erkannt; das geht nur über die Belegliste von Lexware.
+
+Angepasst, nicht abgeschwächt:
+- Katalog und Liste der Schreib-Pipelines nennen Lexware.
+- Der Integrationstest der Lexware-Buchung aus PR 1 nutzt UUIDs statt kurzer IDs.
+
+Ungeprüft: ein echtes Lexware Office (Testzugang mit allen Funktionen von XL, 30 Tage).
 
 ## Offene Punkte
 
