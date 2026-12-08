@@ -9,6 +9,7 @@ from typing import Any, Final
 
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.keys import normalize, start_text, typed
 from app.config.models import ConfigChange, ConfigEntry
@@ -26,7 +27,12 @@ from app.core.settings import Settings
 
 log = logging.getLogger("app.config")
 
-_ASSIGNEES: Final = "ticket_assignees"
+# The lists of people, one per ticket system (08.12.2026).
+_ASSIGNEE_KEYS: Final[tuple[ConfigKey, ...]] = (
+    "ticket_assignees",
+    "ticket_assignees_jira",
+    "ticket_assignees_zammad",
+)
 _ERASED: Final = "[gelöscht]"
 
 
@@ -147,63 +153,70 @@ class ConfigService:
             return [_change(row) for row in rows]
 
     async def export_assignee(self, name: str, base: Settings) -> dict[str, Any] | None:
-        """Where a person of TICKET_ASSIGNEES appears (decision 0049): only this person's ID,
-        never the other people of a value. None if the person appears nowhere."""
-        start = start_text(_ASSIGNEES, base)
+        """Where a person of the lists of people appears (decision 0049), per list of a ticket
+        system: only this person's ID, never the other people of a value. None if the person
+        appears nowhere."""
+        lists: dict[str, Any] = {}
         async with self._db.transaction() as s:
-            entry = await s.get(ConfigEntry, _ASSIGNEES)
-            rows = await s.scalars(
-                select(ConfigChange)
-                .where(ConfigChange.key == _ASSIGNEES)
-                .order_by(ConfigChange.changed_at, ConfigChange.id)
-            )
-            history = [
-                {
-                    "changed_at": row.changed_at.isoformat(),
-                    "action": row.action,
-                    "id_before": _id_of(row.old_value, name),
-                    "id_after": _id_of(row.new_value, name),
-                }
-                for row in rows
-                if _id_of(row.old_value, name) is not None
-                or _id_of(row.new_value, name) is not None
-            ]
-            current = _id_of(entry.value if entry is not None else start, name)
+            for key in _ASSIGNEE_KEYS:
+                found = await self._export_list(s, key, name, start_text(key, base))
+                if found is not None:
+                    lists[key] = found
+        return {"name": name, "lists": lists} if lists else None
+
+    @staticmethod
+    async def _export_list(
+        session: AsyncSession, key: ConfigKey, name: str, start: str
+    ) -> dict[str, Any] | None:
+        entry = await session.get(ConfigEntry, key)
+        rows = await session.scalars(
+            select(ConfigChange)
+            .where(ConfigChange.key == key)
+            .order_by(ConfigChange.changed_at, ConfigChange.id)
+        )
+        history = [
+            {
+                "changed_at": row.changed_at.isoformat(),
+                "action": row.action,
+                "id_before": _id_of(row.old_value, name),
+                "id_after": _id_of(row.new_value, name),
+            }
+            for row in rows
+            if _id_of(row.old_value, name) is not None or _id_of(row.new_value, name) is not None
+        ]
+        current = _id_of(entry.value if entry is not None else start, name)
         in_start = _id_of(start, name) is not None
         if current is None and not history and not in_start:
             return None
-        return {
-            "name": name,
-            "current_id": current,
-            "in_start_value": in_start,
-            "history": history,
-        }
+        return {"current_id": current, "in_start_value": in_start, "history": history}
 
     async def erase_assignee(self, name: str, base: Settings) -> AssigneeErasure:
-        """Removes the person from the current value and replaces it in the history by
-        "[gelöscht]" (decision 0049). The runtime role may not change the history itself: a
-        function of the schema owner does it. The new history entry does not name the person."""
-        start = start_text(_ASSIGNEES, base)
+        """Removes the person from the current value of every list and replaces it in the history
+        by "[gelöscht]" (decision 0049). The runtime role may not change the history itself: a
+        function of the schema owner does it. The new history entries do not name the person."""
+        removed = in_start = False
         async with self._db.transaction() as s:
-            entry = await s.get(ConfigEntry, _ASSIGNEES, with_for_update=True)
-            value = entry.value if entry is not None else start
-            removed = _id_of(value, name) is not None
-            if removed:
+            for key in _ASSIGNEE_KEYS:
+                start = start_text(key, base)
+                in_start = in_start or _id_of(start, name) is not None
+                entry = await s.get(ConfigEntry, key, with_for_update=True)
+                value = entry.value if entry is not None else start
+                if _id_of(value, name) is None:
+                    continue
+                removed = True
                 pairs = _pairs(value)
                 remaining = ",".join(f"{n}={i}" for n, i in pairs if n != name)
                 redacted = ",".join(_ERASED if n == name else f"{n}={i}" for n, i in pairs)
                 if entry is None:
-                    s.add(ConfigEntry(key=_ASSIGNEES, value=remaining, changed_by=None))
+                    s.add(ConfigEntry(key=key, value=remaining, changed_by=None))
                 else:
                     entry.value = remaining
                     entry.changed_by = None
-                s.add(_new_change(_ASSIGNEES, "set", redacted, remaining, None))
+                s.add(_new_change(key, "set", redacted, remaining, None))
             statement = text("SELECT config.redact_assignee(:person)")
             changed = int((await s.execute(statement, {"person": name})).scalar_one())
         return AssigneeErasure(
-            removed_from_current=removed,
-            history_entries=changed,
-            in_start_value=_id_of(start, name) is not None,
+            removed_from_current=removed, history_entries=changed, in_start_value=in_start
         )
 
     async def export_by_actor(self, user_id: uuid.UUID) -> list[dict[str, Any]]:

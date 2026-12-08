@@ -70,9 +70,12 @@ class Settings(BaseSettings):
     jira_site_url: str = ""
     # The one ticket system that ticket actions write to and the agent reads tickets from.
     ticket_system: Literal["mock-tickets", "jira", "zammad"] = "mock-tickets"
-    # People tickets may be assigned to: comma-separated `name=id` pairs. Empty means the mock team
-    # for mock-tickets and nobody for Jira and Zammad.
+    # People tickets may be assigned to, one list per ticket system (08.12.2026): comma-separated
+    # `name=id` pairs. `ticket_assignees` is the list of mock-tickets; empty means the mock team
+    # there and nobody for Jira and Zammad. Zammad IDs are numbers.
     ticket_assignees: str = ""
+    ticket_assignees_jira: str = ""
+    ticket_assignees_zammad: str = ""
     # Incoming invoices (milestone 6): expense accounts as number=name pairs; empty: the accounts
     # of the test company. Tolerance against the purchase order, and the payment term used when an
     # invoice names no due date.

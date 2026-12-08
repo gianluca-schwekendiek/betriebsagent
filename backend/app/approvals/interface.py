@@ -8,6 +8,7 @@ from app.approvals.actions import (
     ACCOUNTING_SYSTEM,
     ACTION_RULES,
     ASSIGN_TICKET,
+    ASSIGNEE_SETTINGS,
     BOOK_INVOICE,
     COMMENT_TICKET,
     CREATE_TICKET,
@@ -62,6 +63,7 @@ from app.approvals.types import (
 __all__ = [
     "ACCOUNTING_SYSTEM",
     "ACTION_RULES",
+    "ASSIGNEE_SETTINGS",
     "ASSIGN_TICKET",
     "BOOK_INVOICE",
     "COMMENT_TICKET",

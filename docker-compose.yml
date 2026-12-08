@@ -195,10 +195,13 @@ services:
       AWS_CONFIG_FILE: /run/aws-secrets/config
       # Daily limit of the estimated model costs in USD; required in bedrock mode (decision 0032).
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}
-      # Ticket actions write only to this system: mock-tickets (default, CI) or jira.
+      # New ticket actions go to this system: mock-tickets (default, CI), jira or zammad.
       TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
-      # name=id pairs, comma-separated. Empty: the mock team for mock-tickets, nobody for jira.
+      # name=id pairs, comma-separated, one list per ticket system. Empty: the mock team for
+      # mock-tickets, nobody for Jira and Zammad.
       TICKET_ASSIGNEES: ${TICKET_ASSIGNEES:-}
+      TICKET_ASSIGNEES_JIRA: ${TICKET_ASSIGNEES_JIRA:-}
+      TICKET_ASSIGNEES_ZAMMAD: ${TICKET_ASSIGNEES_ZAMMAD:-}
       # Only to know whether Jira is connected through .env (decision 0053): then the page
       # Pipelines does not offer to connect it a second time.
       JIRA_SITE_URL: ${JIRA_SITE_URL:-}

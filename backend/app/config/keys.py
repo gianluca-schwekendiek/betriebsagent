@@ -7,12 +7,21 @@ from decimal import Decimal, InvalidOperation
 from typing import Final
 
 from app.agent.interface import AgentConfigurationError, check_cost_limit
-from app.approvals.interface import TICKET_SYSTEMS, InvalidAssigneesError, parse_assignees
+from app.approvals.interface import (
+    ASSIGNEE_SETTINGS,
+    TICKET_SYSTEMS,
+    InvalidAssigneesError,
+    parse_assignees,
+)
 from app.config.types import ConfigKey, InvalidConfigValueError
 from app.core.settings import Settings
 
 # Nine digits: far more than any history, and small enough for every integer type.
 _MAX_DIGITS: Final = 9
+# The ticket system of each list of people (08.12.2026).
+_ASSIGNEE_SYSTEMS: Final[dict[str, str]] = {
+    key: system for system, key in ASSIGNEE_SETTINGS.items()
+}
 
 
 def start_text(key: ConfigKey, settings: Settings) -> str:
@@ -24,7 +33,12 @@ def start_text(key: ConfigKey, settings: Settings) -> str:
 def typed(key: ConfigKey, text: str) -> object:
     """The stored text as the type of the Settings field. Raises ValueError or ArithmeticError."""
     match key:
-        case "ticket_system" | "ticket_assignees":
+        case (
+            "ticket_system"
+            | "ticket_assignees"
+            | "ticket_assignees_jira"
+            | "ticket_assignees_zammad"
+        ):
             return text
         case "agent_daily_cost_limit_usd":
             return None if text == "" else Decimal(text)
@@ -60,14 +74,17 @@ def normalize(key: ConfigKey, raw: str, settings: Settings) -> str:
                 msg = "Ticketsystem: mock-tickets, jira oder zammad."
                 raise InvalidConfigValueError(msg)
             return text
-        case "ticket_assignees":
+        case "ticket_assignees" | "ticket_assignees_jira" | "ticket_assignees_zammad":
+            system = _ASSIGNEE_SYSTEMS[key]
             try:
-                assignees = parse_assignees(text)
+                assignees = parse_assignees(text, system)
             except InvalidAssigneesError as exc:
                 msg = (
                     "Zuständige: jede Person als Name=ID, durch Kommas getrennt;"
                     " jeder Name und jede ID nur einmal."
                 )
+                if system == "zammad":
+                    msg += " Bei Zammad ist die ID die Nummer des Kontos, ab 2."
                 raise InvalidConfigValueError(msg) from exc
             return ",".join(f"{name}={assignee_id}" for name, assignee_id in assignees.items())
         case "agent_daily_cost_limit_usd":

@@ -33,6 +33,8 @@ from app.privacy.interface import (
 )
 
 _POLL_SECONDS = 1.0
+# One list of people per ticket system (08.12.2026).
+_ASSIGNEE_LISTS = "TICKET_ASSIGNEES, TICKET_ASSIGNEES_JIRA, TICKET_ASSIGNEES_ZAMMAD"
 _NAME = {CASES: "closed cases", ARTICLES: "articles", SETTINGS_HISTORY: "history of the settings"}
 _RULE = {
     CASES: "deleted {days} days after closing",
@@ -53,7 +55,7 @@ def _caller(settings: Settings, number: str) -> str | None:
 async def _export(service: PrivacyService, settings: Settings, args: argparse.Namespace) -> int:
     if args.assignee is not None:
         data = await service.export_assignee(args.assignee, settings)
-        unknown = "not named in TICKET_ASSIGNEES or its history"
+        unknown = f"not named in {_ASSIGNEE_LISTS} or their history"
     elif args.phone is not None:
         found = _caller(settings, args.phone)
         if found is None:
@@ -95,9 +97,11 @@ async def _delete_assignee(service: PrivacyService, settings: Settings, name: st
     result = await service.erase_assignee(name, settings)
     if not result.removed_from_current and result.history_entries == 0:
         if result.in_start_value:
-            _write("named only in the start value: remove the person from TICKET_ASSIGNEES in .env")
+            _write(
+                f"named only in the start value: remove the person from {_ASSIGNEE_LISTS} in .env"
+            )
             return 1
-        _write("not named in TICKET_ASSIGNEES or its history")
+        _write(f"not named in {_ASSIGNEE_LISTS} or their history")
         return 1
     current = "removed" if result.removed_from_current else "not named"
     _write(f"current value: {current}; history entries changed: {result.history_entries}")

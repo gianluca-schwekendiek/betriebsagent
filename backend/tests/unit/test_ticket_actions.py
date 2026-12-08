@@ -151,3 +151,29 @@ def test_the_mock_team_is_the_default_only_for_the_mock() -> None:
     assert mock.assignees == {"support-1": "support-1", "support-2": "support-2"}
     assert jira.assignees == {}
     assert configured.assignees == {"Anna": "a-1"}
+
+
+def test_each_ticket_system_has_its_own_list_of_people() -> None:
+    """08.12.2026: an approval of another system is checked against that system's list."""
+    policy = ActionPolicy.from_settings(
+        Settings(
+            ticket_system="zammad",
+            ticket_assignees="Anna=a-1",
+            ticket_assignees_jira="Team Support=acc-1",
+            ticket_assignees_zammad="Team Support=3",
+        )
+    )
+    assert dict(policy.assignees) == {"Team Support": "3"}
+    assert dict(policy.assignees_for("mock-tickets")) == {"Anna": "a-1"}
+    assert dict(policy.assignees_for("jira")) == {"Team Support": "acc-1"}
+    # Without a list, the mock still has its team, whatever system is configured.
+    assert dict(
+        ActionPolicy.from_settings(Settings(ticket_system="jira")).assignees_for("mock-tickets")
+    ) == {"support-1": "support-1", "support-2": "support-2"}
+
+
+@pytest.mark.parametrize("value", ["Team=a-1", "Team=1", "Team=0", "Team=3x"])
+def test_zammad_people_are_numbers_from_two(value: str) -> None:
+    with pytest.raises(InvalidAssigneesError, match="TICKET_ASSIGNEES_ZAMMAD"):
+        parse_assignees(value, "zammad")
+    assert parse_assignees("Team=2,Zweit=31", "zammad") == {"Team": "2", "Zweit": "31"}

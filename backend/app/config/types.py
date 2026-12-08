@@ -10,6 +10,8 @@ from typing import Final, Literal
 ConfigKey = Literal[
     "ticket_system",
     "ticket_assignees",
+    "ticket_assignees_jira",
+    "ticket_assignees_zammad",
     "agent_daily_cost_limit_usd",
     "chat_history_messages",
     "chat_history_chars",
@@ -17,6 +19,8 @@ ConfigKey = Literal[
 CONFIG_KEYS: Final[tuple[ConfigKey, ...]] = (
     "ticket_system",
     "ticket_assignees",
+    "ticket_assignees_jira",
+    "ticket_assignees_zammad",
     "agent_daily_cost_limit_usd",
     "chat_history_messages",
     "chat_history_chars",

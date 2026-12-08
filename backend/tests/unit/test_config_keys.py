@@ -22,6 +22,8 @@ BEDROCK = Settings(
         ("ticket_system", "zammad", "zammad"),
         ("ticket_assignees", "Anna = a-1 , Ben=b-2", "Anna=a-1,Ben=b-2"),
         ("ticket_assignees", "", ""),
+        ("ticket_assignees_jira", " Team Support = 5b10a:8-x ", "Team Support=5b10a:8-x"),
+        ("ticket_assignees_zammad", "support-1 = 3, support-2=4", "support-1=3,support-2=4"),
         ("agent_daily_cost_limit_usd", "2.50", "2.50"),
         ("agent_daily_cost_limit_usd", "2,5", "2.5"),
         ("agent_daily_cost_limit_usd", "", ""),
@@ -42,6 +44,9 @@ def test_valid_values_are_stored_normalized(key: str, raw: str, stored: str) -> 
         ("ticket_assignees", "Anna"),
         ("ticket_assignees", "Anna=a-1,Anna=b-2"),
         ("ticket_assignees", "Anna=a-1,Ben=a-1"),
+        # Zammad knows its people by number, from 2.
+        ("ticket_assignees_zammad", "Anna=a-1"),
+        ("ticket_assignees_zammad", "Anna=1"),
         ("agent_daily_cost_limit_usd", "-1"),
         ("agent_daily_cost_limit_usd", "zwei"),
         ("agent_daily_cost_limit_usd", "NaN"),
