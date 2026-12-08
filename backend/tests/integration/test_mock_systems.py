@@ -5,6 +5,7 @@ import hashlib
 import os
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -456,3 +457,68 @@ async def test_erpnext_lists_prices_and_bins_by_filters(erpnext: httpx2.AsyncCli
     assert (
         await erpnext.get("/erpnext/api/resource/Bin", params={"filters": "kein json"})
     ).status_code == 417
+
+
+# ----- HubSpot (decision 0055) ---------------------------------------------------------
+
+HUBSPOT = "/hubspot/crm/objects/2026-09/companies"
+
+
+@pytest.fixture
+def hubspot(http: httpx2.AsyncClient) -> httpx2.AsyncClient:
+    """A service key as bearer instead of X-Mock-Token: the mocks' token."""
+    token = http.headers.pop("X-Mock-Token")
+    http.headers["Authorization"] = f"Bearer {token}"
+    return http
+
+
+async def test_hubspot_requires_its_bearer_key(hubspot: httpx2.AsyncClient) -> None:
+    assert (await hubspot.get(f"{HUBSPOT}/2003")).status_code == 200
+    token = hubspot.headers["Authorization"].removeprefix("Bearer ")
+    for header in ("Bearer wrong", f"token mock:{token}", token, ""):
+        response = await hubspot.get(f"{HUBSPOT}/2003", headers={"Authorization": header})
+        assert response.status_code == 401
+
+
+async def test_hubspot_reads_a_company_with_the_properties_asked_for(
+    hubspot: httpx2.AsyncClient,
+) -> None:
+    asked = {"properties": "name,ust_idnr,x"}
+    company = (await hubspot.get(f"{HUBSPOT}/2003", params=asked)).json()
+    assert company["id"] == "2003"
+    assert company["properties"] == {
+        "createdate": "2026-09-01T08:00:00.000Z",
+        "hs_lastmodifieddate": "2026-09-01T08:00:00.000Z",
+        "hs_object_id": "2003",
+        "name": "Verpackung Testsee KG",
+        "ust_idnr": "DE000002003",
+    }
+    missing = await hubspot.get(f"{HUBSPOT}/1")
+    assert (missing.status_code, missing.json()["category"]) == (404, "OBJECT_NOT_FOUND")
+
+
+async def test_hubspot_search_joins_groups_by_or_and_ignores_case(
+    hubspot: httpx2.AsyncClient,
+) -> None:
+    def groups(vat_id: str, name: str) -> dict[str, Any]:
+        return {
+            "filterGroups": [
+                {"filters": [{"propertyName": "ust_idnr", "operator": "EQ", "value": vat_id}]},
+                {
+                    "filters": [
+                        {"propertyName": "name", "operator": "CONTAINS_TOKEN", "value": name}
+                    ]
+                },
+            ],
+            "properties": ["name", "type"],
+            "limit": 5,
+        }
+
+    found = (await hubspot.post(f"{HUBSPOT}/search", json=groups("de000002003", "*nichts*"))).json()
+    assert [(c["id"], c["properties"]["type"]) for c in found["results"]] == [("2003", "VENDOR")]
+    named = (await hubspot.post(f"{HUBSPOT}/search", json=groups("x", "*TESTSEE*"))).json()
+    assert [c["id"] for c in named["results"]] == ["2003"]
+    bad = {
+        "filterGroups": [{"filters": [{"propertyName": "name", "operator": "GT", "value": "a"}]}]
+    }
+    assert (await hubspot.post(f"{HUBSPOT}/search", json=bad)).status_code == 400
