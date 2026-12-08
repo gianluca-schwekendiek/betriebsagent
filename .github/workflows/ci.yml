@@ -87,7 +87,8 @@ jobs:
     # On a branch the job `tested` is skipped; `!cancelled()` keeps this job running then.
     if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    # 30 minutes were too few after the E2E tests of ERPNext and HubSpot (08.12.2026, PR #48).
+    timeout-minutes: 45
     env:
       # The sandbox runner under gVisor; it refuses to read files without it (decision 0036).
       SANDBOX_RUNTIME: runsc
