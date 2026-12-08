@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 08.12.2026 · Phase 1 · Branch `erpnext`
+Stand: 08.12.2026 · Phase 1 · Branch `hubspot`
 
 ## Meilensteine
 
@@ -967,6 +967,12 @@ Angepasst, nicht abgeschwächt:
 Neustart- und Wiederherstellungs-Test nicht erneut: Der PR ändert weder Vorgänge noch Freigaben.
 
 Ungeprüft: ein echtes ERPNext (Testkonto bei Frappe Cloud, 14 Tage).
+
+**PR #47** gemergt als `8148eb7` nach grünem Push-Lauf 48027718283; der Lauf auf `main` (48032270693) war grün. Deployt am 08.12.2026 um 09:52 UTC. Lesende Prüfungen auf dem Server:
+- Migration unverändert, alle Dienste gesund.
+- `/api/health/ready` 200; `/api/models`, `/api/conversations` und `/api/config` ohne Anmeldung 401; keine Fehler im Log von `api`.
+- Die Vorlage `erpnext-read.json` liegt auf dem Server.
+- Das ERPNext-Mock antwortet mit dem richtigen Token 200, mit falschem 401.
 
 ## Offene Punkte
 
