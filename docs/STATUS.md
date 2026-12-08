@@ -843,16 +843,26 @@ Ungeprüft: das Aussehen im Browser (Höhe, Einklappen, Scrollen unter dem Mausz
 
 Ungeprüft: das Aussehen im Browser und welche Browser `base-select` schon können. Annahme: Chrome und Edge ja; wo es fehlt, zeigt der Browser seine eigene Liste.
 
+## Nachweis Ticketsysteme frei wechseln, Teil 1 (Nachtrag 0030, PR C `ticket-switch`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `ruff`, `lint-imports`, `mypy`; `pytest` für Ticket-Aktionen (Unit und Integration), Anschlüsse, Einstellungen, Freigaben, Vorgänge-API, Slack, Workflows, Absturz-Wiederherstellung, Datenschutz, Chat-API | ohne Befund, 13 Verträge; 261 passed. Neu: Nach dem Wechsel auf Zammad wird eine offene Freigabe für `mock-tickets` entschieden und dort geschrieben, ein neuer Vorschlag geht nur an Zammad; ist Zammad getrennt, lehnt die Entscheidung ab, Ablehnen geht, eine freigegebene Aktion wird blockiert; eingerichtet sind die Mocks, Jira über `JIRA_SITE_URL` und verbundene Anschlüsse, ein gescheiterter Anschluss nicht; die Einstellungen lehnen Zammad ohne Anschluss ab (422) und nehmen es mit Anschluss an. Die bestehenden Tests liefen unverändert |
+| Web | `npm run lint`, `npm run typecheck`, `npx vitest run` | ohne Befund; 152 passed. Nicht eingerichtete Ticketsysteme sind ausgegraut („nicht angeschlossen“); der Warntext beim Wechsel sagt, dass offene Freigaben bei ihrem System bleiben |
+| E2E über Caddy | `pytest` für Einstellungen, Zammad, Freigaben und Chat nach `docker compose up -d --wait --build` | 16 passed. Der Test der Sperre gegen ein anderes Ticketsystem schließt jetzt den Zammad-Mock an und stellt darauf um, weil Jira ohne Anschluss nicht mehr wählbar ist; er prüft dazu, dass Jira ohne Anschluss mit 422 abgelehnt wird |
+
+Weggefallen: die Hinweise „Für Jira braucht n8n die Zugangsdaten …“ und „Zammad muss auf der Seite Pipelines angeschlossen sein …“ beim Wechsel; ein nicht angeschlossenes System lässt sich nicht mehr wählen.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
-  1. Offene Freigaben für das vorige System werden nach dem Wechsel blockiert (Entscheidung 0030), auch wenn es angeschlossen bleibt.
+  1. ~~Offene Freigaben für das vorige System werden nach dem Wechsel blockiert~~: erledigt mit PR C, sie behalten ihr System, solange es angeschlossen ist.
   2. `TICKET_ASSIGNEES` ist eine Liste für alle Systeme, die IDs sind aber je System verschieden.
-  3. Die Seite Einstellungen bietet auch nicht angeschlossene Ticketsysteme an und warnt nur.
+  3. ~~Die Seite Einstellungen bietet auch nicht angeschlossene Ticketsysteme an~~: erledigt mit PR C.
   4. Der Wissens-Sync liest Tickets nur aus `mock-tickets` (`knowledge/tickets.py`); Jira und Zammad können nicht auflisten.
   5. Nur für Ticketsysteme gibt es Vorlagen; CRM, ERP, Buchhaltung und Postfach hängen fest an den Mocks.
 
-  Punkte 1 bis 4 sind als PRs C bis E geplant (Stufe A vom 07.12.2026), Punkt 5 braucht deine Wahl echter Zielsysteme.
+  Punkte 2 und 4 sind als PRs D und E geplant (Stufe A vom 07.12.2026), Punkt 5 braucht deine Wahl echter Zielsysteme.
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).

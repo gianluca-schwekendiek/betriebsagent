@@ -46,7 +46,15 @@ function labelOf(key: string): string {
   return LABEL[key] ?? key
 }
 
-function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: Record<string, number> }) {
+function Setting({
+  entry,
+  openApprovals,
+  usable,
+}: {
+  entry: ConfigEntry
+  openApprovals: Record<string, number>
+  usable: string[]
+}) {
   const [value, setValue] = useState(entry.value)
   const [confirmed, setConfirmed] = useState(false)
   const reload = useReloadWork()
@@ -76,9 +84,10 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
             value={value}
             onChange={(event) => setValue(event.target.value)}
           >
+            {/* Only a system that is set up can be chosen; the server checks it again (decisions 0030, 0053). */}
             {TICKET_SYSTEMS.map((system) => (
-              <option key={system} value={system}>
-                {system}
+              <option key={system} value={system} disabled={system !== entry.value && !usable.includes(system)}>
+                {usable.includes(system) ? system : `${system} (nicht angeschlossen)`}
               </option>
             ))}
           </select>
@@ -95,13 +104,9 @@ function Setting({ entry, openApprovals }: { entry: ConfigEntry; openApprovals: 
         {switching && (
           <div className="space-y-1 rounded-md bg-warn/10 px-3 py-2 text-sm text-warn">
             <p>
-              Offene Freigaben für {entry.value}: {blocked}. Nach dem Wechsel lassen sie sich nicht mehr freigeben, und
-              freigegebene werden nicht ausgeführt.
+              Offene Freigaben für {entry.value}: {blocked}. Sie bleiben bei {entry.value} und lassen sich freigeben und
+              ausführen, solange {entry.value} angeschlossen ist. Neue Vorschläge gehen an {value}.
             </p>
-            {value === 'jira' && <p>Für Jira braucht n8n die Zugangsdaten; sonst scheitert jede Ausführung.</p>}
-            {value === 'zammad' && (
-              <p>Zammad muss auf der Seite Pipelines angeschlossen sein; sonst scheitert jede Ausführung.</p>
-            )}
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
               Wechsel bestätigen
@@ -169,7 +174,12 @@ export function SettingsPage() {
         <ul className="mt-3 space-y-2">
           {config.data?.entries.map((entry) => (
             // A new key after every change: the field starts again from the stored value.
-            <Setting key={`${entry.key}:${entry.value}`} entry={entry} openApprovals={config.data.open_approvals} />
+            <Setting
+              key={`${entry.key}:${entry.value}`}
+              entry={entry}
+              openApprovals={config.data.open_approvals}
+              usable={config.data.usable_ticket_systems}
+            />
           ))}
         </ul>
       </Panel>

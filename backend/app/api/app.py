@@ -62,7 +62,12 @@ from app.knowledge.interface import (
 )
 from app.privacy.interface import AccountNotAvailableError, PrivacyRuntime, PrivacyService
 from app.sandbox.interface import create_sandbox
-from app.workflows.interface import WorkflowEngine, WorkflowRuntime, create_engine
+from app.workflows.interface import (
+    ConnectionService,
+    WorkflowEngine,
+    WorkflowRuntime,
+    create_engine,
+)
 
 log = logging.getLogger("app.api")
 
@@ -195,7 +200,11 @@ def create_app(
             return await config.current(cfg)
 
         auth, audit = AuthService(db, cfg), AuditService(db)
-        approvals = ApprovalService(db, cfg, current_settings)
+        # Approvals keep their own ticket system while it is set up (decisions 0030, 0053); the
+        # connections are only read here.
+        approvals = ApprovalService(
+            db, cfg, current_settings, usable=ConnectionService(db, cfg).available_systems
+        )
         embedder = create_embedder(cfg)
         knowledge_service = KnowledgeService(db, cfg, embedder)
         articles = article_source(db)

@@ -27,7 +27,7 @@ Datum: 07.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0018, 
 
 **Folgen:**
 - Neuer Dienst `n8n-connect` mit Healthcheck; er braucht dieselben Rechte an der n8n-Datenbank wie `n8n-import`. Die Zugangsdaten liegen nur im Speicher und kurz als Datei mit 0600 im `tmpfs` des Dienstes.
-- Ein angeschlossenes System erscheint unter „Pipelines“ mit seinen Aufrufen, sobald die App es nutzt; welches Ticketsystem die App nutzt, bestimmt weiter `TICKET_SYSTEM`.
+- Ein angeschlossenes System erscheint unter „Pipelines“ mit seinen Aufrufen, sobald die App es nutzt; welches Ticketsystem die App nutzt, bestimmt weiter `TICKET_SYSTEM`. Seit dem 08.12.2026 (Nachtrag in 0030) lässt es sich nur auf ein angeschlossenes System stellen, und offene Freigaben behalten ihr System, solange es angeschlossen bleibt.
 - Wird `JIRA_SITE_URL` gesetzt, während Jira über die Seite angeschlossen ist, kämen zwei Workflows mit denselben Webhook-Pfaden. Vorher auf der Seite trennen.
 - Ungeprüft: ein Anschluss an ein echtes Jira. E2E prüft den Hilfsdienst mit der echten n8n-Kommandozeile, aber ohne Aufruf nach außen.
 

@@ -521,6 +521,8 @@ class ConfigResponse(BaseModel):
     info: ConfigInfoResponse
     # Pending and approved, not yet executed approvals per ticket system (decision 0030).
     open_approvals: dict[str, int]
+    # The ticket systems that are set up now and may be chosen (decisions 0030, 0053).
+    usable_ticket_systems: list[str]
 
 
 class ConfigChangeRequest(_Strict):

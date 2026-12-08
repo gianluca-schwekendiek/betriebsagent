@@ -515,6 +515,8 @@ export interface ConfigPage {
   info: { model_mode: string; region: string; models: Record<string, string> }
   /** Pending and approved, not yet executed approvals per ticket system. */
   open_approvals: Record<string, number>
+  /** The ticket systems that are set up now and may be chosen (decisions 0030, 0053). */
+  usable_ticket_systems: string[]
 }
 
 export interface ConfigChange {

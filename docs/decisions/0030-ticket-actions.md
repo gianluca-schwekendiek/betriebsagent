@@ -23,3 +23,15 @@ Datum: 02.12.2026 · Status: angenommen (Stufe A von M5) · Meilenstein 5 · erg
 - Nach einem Wechsel von `TICKET_SYSTEM` oder der Liste werden offene Freigaben für das alte System oder eine geänderte Person vor der Ausführung blockiert (`invalid_action`). Ablehnen geht weiter.
 - Mit `TICKET_SYSTEM=jira` liest der Wissens-Sync Tickets weiter aus `mock-tickets`, weil `jira/read` kein Auflisten kennt.
 - Kommentare, Statuswechsel und Zuweisungen in Jira sind erst nach dem echten Jira-Test belegt.
+
+**Nachtrag (08.12.2026, Stufe A vom 07.12.2026, PR C `ticket-switch`):** Ticketsysteme lassen sich frei wechseln. Alle angeschlossenen Systeme bleiben angeschlossen.
+- Ein Vorschlag geht weiter nur an das eingestellte System.
+- Eine Freigabe behält ihr System. Sie lässt sich freigeben, ändern und ausführen, solange dieses System eingerichtet ist:
+  - `mock-tickets` immer;
+  - Jira über `JIRA_SITE_URL` oder als Anschluss `connected`;
+  - Zammad als Anschluss `connected` (0053).
+- Ist ihr System nicht mehr eingerichtet, lehnt die Entscheidung mit „Das Ticketsystem dieser Freigabe ist nicht angeschlossen.“ ab, und eine freigegebene Aktion wird blockiert (`invalid_action`). Ablehnen geht immer.
+- Die Seite Einstellungen bietet nur eingerichtete Ticketsysteme an; der Server prüft das beim Speichern noch einmal (422).
+- Woher das Wissen kommt: `connectors` (`ConnectionService.available_systems`), an `approvals` als Funktion übergeben, wie die aktuellen Einstellungen (0046).
+- Die Folge oben („nach einem Wechsel … blockiert“) gilt damit nur noch für Systeme, die nicht mehr eingerichtet sind.
+- Grenze bis PR D: Die Zuständigen sind noch eine Liste für alle Systeme. Eine Zuweisung an das vorige System scheitert deshalb nach einem Wechsel, wenn die Liste dort nicht passt.

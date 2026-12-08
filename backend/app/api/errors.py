@@ -75,6 +75,9 @@ def add_error_handlers(app: FastAPI) -> None:
     async def invalid_action(_: Request, error: InvalidActionError) -> JSONResponse:
         fields = ", ".join(error.fields)
         detail = f"Ungültige Angaben: {fields}."
+        if error.fields == ("system",):
+            # An approval keeps its ticket system; it may be decided while that one is set up.
+            detail = "Das Ticketsystem dieser Freigabe ist nicht angeschlossen."
         return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail, fields=list(error.fields))
 
     @app.exception_handler(InvalidInvoiceFileError)

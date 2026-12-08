@@ -10,8 +10,8 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Collection
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal, cast
 
@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.approvals.actions import (
     ACTION_RULES,
+    TICKET_SYSTEMS,
     ActionPolicy,
     InvalidActionError,
     UnknownActionVersionError,
@@ -53,6 +54,9 @@ from app.core.db import Database
 from app.core.settings import CurrentSettings, Settings
 
 log = logging.getLogger("app.approvals")
+
+# The systems that are set up now, for example from the connections of the page Pipelines.
+UsableSystems = Callable[[], Awaitable[Collection[str]]]
 
 _POLL_SECONDS: Final = 1.0
 _MAX_SAVE_PAUSE_SECONDS: Final = 5.0
@@ -120,7 +124,7 @@ def _approval_info(row: Approval, execution: Execution | None) -> ApprovalInfo:
 
 def _validated(row: Approval, args: dict[str, Any], policy: ActionPolicy) -> dict[str, Any]:
     action = validate_action(
-        row.action, row.action_version, row.system, row.area, args, policy=policy
+        row.action, row.action_version, row.system, row.area, args, policy=policy, existing=True
     )
     return action.model_dump(mode="json")
 
@@ -169,10 +173,17 @@ async def _record(
 
 class ApprovalService:
     def __init__(
-        self, db: Database, settings: Settings, current: CurrentSettings | None = None
+        self,
+        db: Database,
+        settings: Settings,
+        current: CurrentSettings | None = None,
+        *,
+        usable: UsableSystems | None = None,
     ) -> None:
         """`current` gives the values an admin changed (decision 0046); without it, the start
-        values apply."""
+        values apply. `usable` names the systems that are set up now; with it, an approval keeps
+        its own ticket system after the configured one changed (decisions 0030, 0053). Without
+        it, only the configured ticket system counts, as before."""
         if settings.execution_claim_seconds <= settings.execution_timeout_seconds:
             msg = "execution_claim_seconds must be longer than execution_timeout_seconds"
             raise ValueError(msg)
@@ -180,6 +191,7 @@ class ApprovalService:
         # Checks the start values, so a wrong list still stops the start of the API.
         self._start_policy = ActionPolicy.from_settings(settings)
         self._current = current
+        self._usable = usable
         self._valid_for = timedelta(days=settings.approval_valid_days)
         self._executable_for = timedelta(minutes=settings.approval_execute_minutes)
         self._claim_for = timedelta(seconds=settings.execution_claim_seconds)
@@ -190,6 +202,19 @@ class ApprovalService:
         if self._current is None:
             return self._start_policy
         return ActionPolicy.from_settings(await self._current())
+
+    async def usable_ticket_systems(self) -> frozenset[str]:
+        """The ticket systems that are set up now; without that knowledge, the configured one."""
+        if self._usable is None:
+            return frozenset({(await self.current_policy()).ticket_system})
+        return frozenset(await self._usable()) & TICKET_SYSTEMS
+
+    async def _existing_policy(self) -> ActionPolicy:
+        """The policy for approvals that exist: their own ticket system while it is set up."""
+        policy = await self.current_policy()
+        if self._usable is None:
+            return policy
+        return replace(policy, usable_systems=await self.usable_ticket_systems())
 
     # ----- proposals ------------------------------------------------------------------
 
@@ -313,7 +338,7 @@ class ApprovalService:
 
         Raises InvalidActionError for invalid changed arguments; the approval stays pending.
         """
-        policy = await self.current_policy()
+        policy = await self._existing_policy()
         async with self._db.transaction() as s:
             row = await self._lock(s, approval_id, decider)
             execution = await s.get(Execution, approval_id)
@@ -415,6 +440,7 @@ class ApprovalService:
                 row.area,
                 row.approved_args,
                 policy=policy,
+                existing=True,
             )
         except UnknownActionVersionError:
             return "unknown_action_version"
@@ -433,7 +459,7 @@ class ApprovalService:
 
     async def _claim(self, approval_id: uuid.UUID) -> _Claim | None:
         """Store the only execution. None: it already exists or must not happen."""
-        policy = await self.current_policy()
+        policy = await self._existing_policy()
         async with self._db.transaction() as s:
             row = await s.get(Approval, approval_id, with_for_update=True)
             if row is None:
