@@ -865,16 +865,27 @@ Weggefallen: die Hinweise „Für Jira braucht n8n die Zugangsdaten …“ und �
 
 Angepasst, nicht abgeschwächt: Tests, die eine Jira-Liste in `ticket_assignees` setzten, setzen sie jetzt in `ticket_assignees_jira`; der Export einer Person hat das Format `lists` je Liste, mit denselben Prüfungen.
 
+## Nachweis Tickets aller angeschlossenen Systeme im Wissen (Nachträge 0018, 0030, PR E `ticket-knowledge`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `ruff`, `lint-imports`, `mypy`; `pytest` für Pipelines, Wissensquelle Tickets, Katalog, Agent (Wissen), Mock-Systeme, Anschlüsse, Wissen, Dashboard | ohne Befund, 13 Verträge; 230 und 30 passed. Neu: je Ticketsystem eine Quelle (`tickets-jira`, `tickets-zammad`, Titel „Jira-Ticket …“, „Zammad-Ticket …“); ein nicht mehr eingerichtetes System fragt keine Pipeline und gibt seine Tickets zum Löschen frei; ist der Stand der Anschlüsse unbekannt, bricht der Lauf ab und löscht nichts; der Zammad-Mock listet ab einer ID aufsteigend und seitenweise und lehnt andere Anfragen ab. Der neue Mock-Test fand dabei einen Fehler (ID über dem Integer-Bereich), behoben |
+| Web | `npm run lint`, `npm run typecheck`, `npx vitest run` | ohne Befund; 154 passed; die Seite Wissen nennt die neuen Quellen |
+| E2E mit echtem n8n | `pytest` für Zammad, Anschließen und Pipelines nach `docker compose up -d --wait --build` | 33 passed, 1 übersprungen (Jira hier über `JIRA_SITE_URL`). Die Zammad-Liste läuft durch n8n mit „Split Out“: Seite mit zwei Tickets samt Artikeln, leere Seite, ungültiges `limit` |
+| Jira-Liste lokal, ein lesender Aufruf | `jira/read` mit `ticket.list` | 200 mit leerer Liste; auch `ticket.get SCRUM-1` meldet lokal `not_found`: Hier fehlt ein gültiger Jira-Token. Ein Lauf mit echten Vorgängen steht aus |
+
+Ungeprüft: Jira-Liste mit echten Vorgängen und die Zammad-Suche nach `id` gegen ein echtes Zammad. Auf dem Server müssen Zammad und Jira nach dem Deploy einmal neu angeschlossen werden, damit n8n die Vorlagen mit der Liste bekommt; bis dahin scheitert der Wissens-Sync dieser Quellen und löscht nichts.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
   1. ~~Offene Freigaben für das vorige System werden nach dem Wechsel blockiert~~: erledigt mit PR C, sie behalten ihr System, solange es angeschlossen ist.
   2. ~~`TICKET_ASSIGNEES` ist eine Liste für alle Systeme~~: erledigt mit PR D, eine Liste je System.
   3. ~~Die Seite Einstellungen bietet auch nicht angeschlossene Ticketsysteme an~~: erledigt mit PR C.
-  4. Der Wissens-Sync liest Tickets nur aus `mock-tickets` (`knowledge/tickets.py`); Jira und Zammad können nicht auflisten.
+  4. ~~Der Wissens-Sync liest Tickets nur aus `mock-tickets`~~: erledigt mit PR E, je eingerichtetes System eine Quelle.
   5. Nur für Ticketsysteme gibt es Vorlagen; CRM, ERP, Buchhaltung und Postfach hängen fest an den Mocks.
 
-  Punkt 4 ist als PR E geplant (Stufe A vom 07.12.2026), Punkt 5 braucht deine Wahl echter Zielsysteme.
+  Punkt 5 braucht deine Wahl echter Zielsysteme.
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).
