@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "list", "params": { "after": "9999999999", "limit": 10 } },
+  "status": 200,
+  "response": { "items": [] }
+}

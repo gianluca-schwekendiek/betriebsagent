@@ -55,6 +55,31 @@
                   }
                 ]
               }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "ticket.list",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'list' && typeof $json.body.params === 'object' && $json.body.params !== null && ($json.body.params.after === undefined || (typeof $json.body.params.after === 'string' && /^[1-9][0-9]{0,9}$/.test($json.body.params.after))) && ($json.body.params.limit === undefined || (Number.isInteger($json.body.params.limit) && $json.body.params.limit >= 1 && $json.body.params.limit <= 100)) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
             }
           ]
         },
@@ -318,7 +343,202 @@
       "typeVersion": 1.5,
       "position": [
         480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://zammad-site.invalid/api/v1/tickets/search?query={{ encodeURIComponent('id:[' + (Number($json.body.params.after ?? '0') + 1) + ' TO *]') }}&sort_by=id&order_by=asc&per_page={{ $json.body.params.limit ?? 50 }}&expand=true",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "zammad-read-12",
+      "name": "HTTP Search Tickets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
         160
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ZammadTemplate01",
+          "name": "zammad"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "empty",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "l1",
+                    "leftValue": "={{ $json.statusCode === 200 && Array.isArray($json.body) && $json.body.length === 0 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "l2",
+                    "leftValue": "={{ $json.statusCode === 200 && Array.isArray($json.body) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "zammad-read-13",
+      "name": "List Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { items: [] } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "zammad-read-14",
+      "name": "Respond Empty",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "id": "zammad-read-15",
+      "name": "Split Tickets",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        960,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://zammad-site.invalid/api/v1/ticket_articles/by_ticket/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "zammad-read-16",
+      "name": "HTTP List Articles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        240
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ZammadTemplate01",
+          "name": "zammad"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $input.all().every(a => a.json.statusCode === 200 && Array.isArray(a.json.body)) ? { items: $('Split Tickets').all().map((s, n) => ((t, arts) => ({ source_system: 'zammad', external_id: String(t.id), synced_at: $now.toUTC().toISO(), subject: t.title, description: arts[0]?.body ?? '', category: null, urgency: ({ '1 low': 'low', '2 normal': 'normal', '3 high': 'high' })[t.priority], status: ({ new: 'open', open: 'in_progress', 'pending reminder': 'waiting', 'pending close': 'waiting', closed: 'closed', merged: 'closed' })[t.state], contact_id: null, assignee: t.owner_id === 1 ? null : String(t.owner_id), comments: arts.slice(1).map(a => ({ author: String(a.created_by_id), text: a.body, created_at: DateTime.fromISO(a.created_at).toUTC().toISO({ suppressMilliseconds: true }) })) }))(s.json, $input.all()[n].json.body)) } : { error: 'upstream_error' } }}",
+        "options": {
+          "responseCode": "={{ $input.all().every(a => a.json.statusCode === 200 && Array.isArray(a.json.body)) ? 200 : 502 }}"
+        }
+      },
+      "id": "zammad-read-17",
+      "name": "Respond List",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1440,
+        240
       ]
     }
   ],
@@ -345,7 +565,72 @@
         ],
         [
           {
+            "node": "HTTP Search Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Search Tickets": {
+      "main": [
+        [
+          {
+            "node": "List Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Result": {
+      "main": [
+        [
+          {
+            "node": "Respond Empty",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Upstream Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Tickets": {
+      "main": [
+        [
+          {
+            "node": "HTTP List Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP List Articles": {
+      "main": [
+        [
+          {
+            "node": "Respond List",
             "type": "main",
             "index": 0
           }

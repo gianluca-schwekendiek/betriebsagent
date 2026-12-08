@@ -12,9 +12,19 @@ TEMPLATES = sorted(PIPELINES.glob("*/templates/*.json"))
 WORKFLOWS = sorted([*PIPELINES.glob("*/workflows/*.json"), *TEMPLATES])
 MOCK_WORKFLOWS = [path for path in WORKFLOWS if path.parts[-3].startswith("mock-")]
 WRITE_WORKFLOWS = [path for path in WORKFLOWS if path.stem.endswith("-write")]
+# Split Out only splits a list into items (decision 0018, addendum of 08.12.2026).
 ALLOWED_NODES = {
     f"n8n-nodes-base.{name}"
-    for name in ("webhook", "respondToWebhook", "httpRequest", "jira", "set", "switch", "if")
+    for name in (
+        "webhook",
+        "respondToWebhook",
+        "httpRequest",
+        "jira",
+        "set",
+        "switch",
+        "if",
+        "splitOut",
+    )
 }
 ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id)"
 ZAMMAD_ID_CHECK = "/^[1-9][0-9]{0,9}$/.test($json.body.params.id)"

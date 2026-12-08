@@ -16,7 +16,10 @@
         "rules": { "values": [
           { "renameOutput": true, "outputKey": "ticket.get", "conditions": {
             "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
-            "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+            "conditions": [{ "id": "c1", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.params.id) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+          { "renameOutput": true, "outputKey": "ticket.list", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "c2", "leftValue": "={{ $json.body.object === 'ticket' && $json.body.op === 'list' && typeof $json.body.params === 'object' && $json.body.params !== null && ($json.body.params.after === undefined || (typeof $json.body.params.after === 'string' && /^SCRUM-[1-9][0-9]{0,9}$/.test($json.body.params.after))) && ($json.body.params.limit === undefined || (Number.isInteger($json.body.params.limit) && $json.body.params.limit >= 1 && $json.body.params.limit <= 100)) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
         ] },
         "options": { "fallbackOutput": "extra" }
       }
@@ -98,12 +101,72 @@
       "id": "jira-read-11", "name": "Respond Invalid", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
       "position": [480, 160],
       "parameters": { "respondWith": "json", "responseBody": "={{ { error: 'invalid_request' } }}", "options": { "responseCode": 400 } }
+    },
+    {
+      "id": "jira-read-12", "name": "HTTP Search Issues", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [480, 320], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET", "url": "=https://jira-site.invalid/rest/api/2/search/jql?jql={{ encodeURIComponent('project = SCRUM' + ($json.body.params.after ? ' AND key > ' + $json.body.params.after : '') + ' ORDER BY key ASC') }}&fields=summary,description,labels,priority,status,assignee&maxResults={{ $json.body.params.limit ?? 50 }}",
+        "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
+      },
+      "credentials": { "jiraSoftwareCloudApi": { "id": "JiraCredential01", "name": "jira" } }
+    },
+    {
+      "id": "jira-read-13", "name": "List Result", "type": "n8n-nodes-base.switch", "typeVersion": 3.5,
+      "position": [720, 320],
+      "parameters": {
+        "mode": "rules",
+        "rules": { "values": [
+          { "renameOutput": true, "outputKey": "empty", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "l1", "leftValue": "={{ $json.statusCode === 200 && Array.isArray($json.body.issues) && $json.body.issues.length === 0 }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } },
+          { "renameOutput": true, "outputKey": "ok", "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 }, "combinator": "and",
+            "conditions": [{ "id": "l2", "leftValue": "={{ $json.statusCode === 200 && Array.isArray($json.body.issues) && $json.body.issues.every(i => /^SCRUM-[1-9][0-9]{0,9}$/.test(i.key)) }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }] } }
+        ] },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    {
+      "id": "jira-read-14", "name": "Respond Empty", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [960, 280],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { items: [] } }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "jira-read-15", "name": "Split Issues", "type": "n8n-nodes-base.splitOut", "typeVersion": 1,
+      "position": [960, 400],
+      "parameters": { "fieldToSplitOut": "body.issues", "include": "noOtherFields", "options": {} }
+    },
+    {
+      "id": "jira-read-16", "name": "HTTP List Comments", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
+      "position": [1200, 400], "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET", "url": "=https://jira-site.invalid/rest/api/2/issue/{{ $json.key }}/comment?orderBy=-created&maxResults=100",
+        "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
+      },
+      "credentials": { "jiraSoftwareCloudApi": { "id": "JiraCredential01", "name": "jira" } }
+    },
+    {
+      "id": "jira-read-17", "name": "Respond List", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5,
+      "position": [1440, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $input.all().every(a => a.json.statusCode === 200 && Array.isArray(a.json.body.comments)) ? { items: $('Split Issues').all().map((s, n) => ((i, comments) => ({ source_system: 'jira', external_id: i.key, synced_at: $now.toUTC().toISO(), subject: i.fields.summary, description: i.fields.description ?? '', category: (i.fields.labels.find(l => l.startsWith('category-')) ?? '').slice(9) || null, urgency: i.fields.priority ? ({ '1': 'high', '2': 'high', '3': 'normal', '4': 'low', '5': 'low' })[i.fields.priority.id] : 'normal', status: ({ 'new': 'open', indeterminate: 'in_progress', done: 'closed' })[i.fields.status.statusCategory.key], contact_id: (i.fields.labels.find(l => l.startsWith('contact-')) ?? '').slice(8) || null, assignee: i.fields.assignee?.accountId ?? null, comments: comments.slice().reverse().map(c => ({ author: c.author?.accountId ?? 'unknown', text: c.body, created_at: DateTime.fromISO(c.created).toUTC().toISO() })) }))(s.json, $input.all()[n].json.body.comments)) } : { error: 'upstream_error' } }}",
+        "options": { "responseCode": "={{ $input.all().every(a => a.json.statusCode === 200 && Array.isArray(a.json.body.comments)) ? 200 : 502 }}" }
+      }
     }
   ],
   "connections": {
     "Webhook": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
     "Route": { "main": [
       [{ "node": "HTTP Get Issue", "type": "main", "index": 0 }],
+      [{ "node": "HTTP Search Issues", "type": "main", "index": 0 }],
       [{ "node": "Respond Invalid", "type": "main", "index": 0 }]
     ] },
     "HTTP Get Issue": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] },
@@ -116,7 +179,15 @@
       [{ "node": "Map Ticket", "type": "main", "index": 0 }],
       [{ "node": "Respond Upstream Error", "type": "main", "index": 0 }]
     ] },
-    "Map Ticket": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+    "Map Ticket": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] },
+    "HTTP Search Issues": { "main": [[{ "node": "List Result", "type": "main", "index": 0 }]] },
+    "List Result": { "main": [
+      [{ "node": "Respond Empty", "type": "main", "index": 0 }],
+      [{ "node": "Split Issues", "type": "main", "index": 0 }],
+      [{ "node": "Respond Upstream Error", "type": "main", "index": 0 }]
+    ] },
+    "Split Issues": { "main": [[{ "node": "HTTP List Comments", "type": "main", "index": 0 }]] },
+    "HTTP List Comments": { "main": [[{ "node": "Respond List", "type": "main", "index": 0 }]] }
   },
   "settings": { "executionOrder": "v1" },
   "active": false

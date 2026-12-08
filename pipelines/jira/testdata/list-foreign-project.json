@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "list", "params": { "after": "OTHER-1", "limit": 10 } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}

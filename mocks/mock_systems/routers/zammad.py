@@ -5,11 +5,12 @@ Paths, fields and the header `Authorization: Token token=…` follow the Zammad 
 and group by name. Only test data; the token is the mocks' token. The agent's user has ID 3.
 """
 
+import re
 import secrets
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -104,6 +105,43 @@ class NewArticle(_In):
 
 async def _ticket(session: AsyncSession, ticket_id: int) -> ZammadTicket:
     return found(await session.get(ZammadTicket, ticket_id), "ticket")
+
+
+# The one search the template sends (api/intro: search, sort_by, order_by, page, per_page): all
+# tickets from an ID on, by ID ascending. The mock knows only this query.
+# Eleven digits: the template asks for the last ID plus one, and IDs have up to ten.
+_FROM_ID: Final = re.compile(r"id:\[([1-9][0-9]{0,10}) TO \*\]")
+_MAX_PER_PAGE: Final = 100
+# The mock keeps IDs as integer: beyond that there are no tickets.
+_MAX_ID: Final = 2_147_483_647
+
+
+@router.get("/tickets/search")
+async def search_tickets(  # noqa: PLR0917
+    sessions: SessionsDep,
+    query: str,
+    sort_by: Literal["id"],
+    order_by: Literal["asc"],
+    per_page: Annotated[int, Query(ge=1, le=_MAX_PER_PAGE)] = 50,
+    page: Annotated[int, Query(ge=1)] = 1,
+    expand: bool = False,
+) -> list[TicketOut]:
+    """Declared before /tickets/{ticket_id}, which would otherwise take "search" as an ID."""
+    del sort_by, order_by, expand  # only the one order; tickets always come expanded
+    match = _FROM_ID.fullmatch(query)
+    if match is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="unsupported query")
+    if int(match.group(1)) > _MAX_ID:
+        return []
+    async with sessions.begin() as session:
+        rows = await session.scalars(
+            select(ZammadTicket)
+            .where(ZammadTicket.id >= int(match.group(1)))
+            .order_by(ZammadTicket.id)
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+        )
+        return [TicketOut.model_validate(row) for row in rows]
 
 
 @router.get("/tickets/{ticket_id}")
