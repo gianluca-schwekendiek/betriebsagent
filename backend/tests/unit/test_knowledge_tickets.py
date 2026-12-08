@@ -73,12 +73,12 @@ async def test_each_ticket_system_has_its_own_source() -> None:
     """08.12.2026: the tickets of Zammad are in the knowledge as a source of their own."""
     reader = FakeReader([_ticket(2, source_system="zammad", external_id="2")], system="zammad")
     source = _source(reader, "zammad")
-    assert source.name == "tickets-zammad"
+    assert source.name == "tickets_zammad"
     assert (await source.changes_since(None, {})).external_ids == ("2",)
     document = await source.fetch("2")
     assert document is not None
     assert document.title == "Zammad-Ticket 2"
-    assert _source(FakeReader([], system="jira"), "jira").name == "tickets-jira"
+    assert _source(FakeReader([], system="jira"), "jira").name == "tickets_jira"
 
 
 async def test_the_tickets_of_a_system_that_is_no_longer_set_up_leave_the_index() -> None:
