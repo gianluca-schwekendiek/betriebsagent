@@ -395,3 +395,64 @@ async def test_zammad_creates_notes_and_updates(zammad: httpx2.AsyncClient) -> N
     ).status_code == 422
     missing = {"ticket_id": 999, "body": "x"}
     assert (await zammad.post("/zammad/api/v1/ticket_articles", json=missing)).status_code == 404
+
+
+# ----- ERPNext (decision 0055) ---------------------------------------------------------
+
+
+@pytest.fixture
+def erpnext(http: httpx2.AsyncClient) -> httpx2.AsyncClient:
+    """Frappe's header instead of X-Mock-Token: API key `mock`, the mocks' token as secret."""
+    token = http.headers.pop("X-Mock-Token")
+    http.headers["Authorization"] = f"token mock:{token}"
+    return http
+
+
+async def test_erpnext_requires_its_token_header(erpnext: httpx2.AsyncClient) -> None:
+    path = "/erpnext/api/resource/Item/A-3007"
+    assert (await erpnext.get(path)).status_code == 200
+    token = erpnext.headers["Authorization"].removeprefix("token mock:")
+    for header in ("token mock:wrong", f"token other:{token}", f"Bearer {token}", token, ""):
+        assert (await erpnext.get(path, headers={"Authorization": header})).status_code == 401
+
+
+async def test_erpnext_serves_the_orders_of_the_mock_erp_with_named_suppliers(
+    erpnext: httpx2.AsyncClient,
+) -> None:
+    order = (await erpnext.get("/erpnext/api/resource/Purchase Order/PO-4007")).json()["data"]
+    assert (order["name"], order["supplier"], order["status"]) == (
+        "PO-4007",
+        "Verpackung Testsee KG",
+        "To Receive and Bill",
+    )
+    assert [(i["item_code"], i["qty"], i["rate"]) for i in order["items"]] == [
+        ("A-3007", 400, 1.05),
+        ("A-3008", 40, 8.0),
+    ]
+    supplier = (await erpnext.get("/erpnext/api/resource/Supplier/Verpackung Testsee KG")).json()
+    assert supplier["data"]["tax_id"] == "DE000002003"
+    closed = (await erpnext.get("/erpnext/api/resource/Purchase Order/PO-4001")).json()["data"]
+    assert closed["status"] == "To Bill"
+    for path in ("Purchase Order/PO-0", "Supplier/Unbekannt GmbH", "Item/A-0"):
+        assert (await erpnext.get(f"/erpnext/api/resource/{path}")).status_code == 404
+
+
+async def test_erpnext_lists_prices_and_bins_by_filters(erpnext: httpx2.AsyncClient) -> None:
+    filters = '[["item_code", "=", "A-3008"], ["selling", "=", 1]]'
+    prices = await erpnext.get(
+        "/erpnext/api/resource/Item Price",
+        params={"fields": '["price_list_rate","currency"]', "filters": filters},
+    )
+    assert prices.json() == {"data": [{"price_list_rate": 12.5, "currency": "EUR"}]}
+    bins = await erpnext.get(
+        "/erpnext/api/resource/Bin",
+        params={"fields": '["actual_qty"]', "filters": '[["item_code", "=", "A-3008"]]'},
+    )
+    assert bins.json() == {"data": [{"actual_qty": 140.0}]}
+    unknown = await erpnext.get(
+        "/erpnext/api/resource/Bin", params={"filters": '[["item_code", "=", "A-0"]]'}
+    )
+    assert unknown.json() == {"data": []}
+    assert (
+        await erpnext.get("/erpnext/api/resource/Bin", params={"filters": "kein json"})
+    ).status_code == 417
