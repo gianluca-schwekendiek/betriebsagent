@@ -320,10 +320,14 @@ async def stack(migrated: Settings, database: Database) -> Stack:
     return _stack(database, migrated)
 
 
-# Lexware Office (decision 0055): partners with IDs of their own, categories instead of accounts.
+# Lexware Office (decision 0055): partners with IDs of their own, categories instead of accounts;
+# both are UUIDs there.
+LEXWARE_PARTNER = "3637de31-7561-5fe2-998a-b9b279309108"
 LEXWARE: dict[str, object] = {
     "accounting_system": "lexware",
-    "invoice_accounts_lexware": "6800=cat-porto,6815=cat-buero",
+    "invoice_accounts_lexware": (
+        "6800=a5f3c3a0-6800-4c6e-9d1e-000000006800,6815=a5f3c3a0-6815-4c6e-9d1e-000000006815"
+    ),
 }
 
 
@@ -709,7 +713,9 @@ async def test_booking_goes_to_the_configured_accounting_system(
 ) -> None:
     """Decision 0055: the partner is the accounting system's own one, found by the VAT ID, and
     the account is sent as the system's category; the approval still shows the number."""
-    systems = Systems(accounting="lexware", partners=_lexware_partners(("LX-77", "DE 000002003")))
+    systems = Systems(
+        accounting="lexware", partners=_lexware_partners((LEXWARE_PARTNER, "DE 000002003"))
+    )
     stack = _stack(database, migrated.model_copy(update=LEXWARE), systems)
     case_id = await stack.upload(samples.ubl(samples.PO_4007))
     assert await stack.intake(case_id) == ["structured", "skipped", "ok", "waiting"]
@@ -717,21 +723,24 @@ async def test_booking_goes_to_the_configured_accounting_system(
     assert (info.action, info.system) == ("book_invoice", "lexware")
     args = info.proposed_args
     assert (args["supplier_id"], args["account"], args["account_name"]) == (
-        "LX-77",
+        LEXWARE_PARTNER,
         "6800",
         "Porto und Versand",
     )
     supplier = (await stack.invoice(case_id)).supplier or {}
     assert (supplier["id"], supplier["booking_id"], supplier["booking_system"]) == (
         "L-2003",
-        "LX-77",
+        LEXWARE_PARTNER,
         "lexware",
     )
 
     await stack.decide(case_id, "approve")
     assert await stack.execute_and_settle(case_id) == "executed"
     (booking,) = stack.systems.bookings
-    assert (booking.partner_id, booking.account) == ("LX-77", "cat-porto")
+    assert (booking.partner_id, booking.account) == (
+        LEXWARE_PARTNER,
+        "a5f3c3a0-6800-4c6e-9d1e-000000006800",
+    )
 
 
 async def test_a_supplier_unknown_to_the_accounting_system_goes_to_a_person(
@@ -750,7 +759,9 @@ async def test_a_supplier_unknown_to_the_accounting_system_goes_to_a_person(
 async def test_an_account_without_category_goes_to_a_person(
     migrated: Settings, database: Database
 ) -> None:
-    systems = Systems(accounting="lexware", partners=_lexware_partners(("LX-77", "DE000002003")))
+    systems = Systems(
+        accounting="lexware", partners=_lexware_partners((LEXWARE_PARTNER, "DE000002003"))
+    )
     settings = migrated.model_copy(update=LEXWARE | {"invoice_accounts_lexware": ""})
     stack = _stack(database, settings, systems)
     case_id = await stack.upload(samples.ubl(samples.PO_4007))

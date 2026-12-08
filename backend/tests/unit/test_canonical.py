@@ -178,6 +178,15 @@ def test_document_draft_sends_strings_and_base64() -> None:
     assert data["file"]["content"] == "PHgvPg=="
     with pytest.raises(ValidationError):
         DocumentDraft.model_validate(data | {"net_total": 740})
+    # Lexware Office's contacts and categories are UUIDs (decision 0055).
+    lexware = data | {
+        "partner_id": "3637de31-7561-5fe2-998a-b9b279309108",
+        "account": "a5f3c3a0-6800-4c6e-9d1e-000000006800",
+    }
+    assert DocumentDraft.model_validate(lexware).account == "a5f3c3a0-6800-4c6e-9d1e-000000006800"
+    for field in ("partner_id", "account"):
+        with pytest.raises(ValidationError):
+            DocumentDraft.model_validate(data | {field: "a" * 65})
 
 
 def test_message_draft_needs_recipient_subject_and_text() -> None:

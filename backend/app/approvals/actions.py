@@ -305,7 +305,7 @@ class AssignTicketAction(BaseModel):
 TicketAction = CreateTicketAction | CommentTicketAction | SetTicketStatusAction | AssignTicketAction
 
 _Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
-# As long as the canonical booking allows (DocumentDraft.partner_id and .reference).
+# As long as the canonical booking allows (DocumentDraft.reference).
 _ShortId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,19}$")]
 _Money = Annotated[str, Field(pattern=r"^-?[0-9]{1,10}\.[0-9]{2}$")]
 _Rate = Annotated[str, Field(pattern=r"^[0-9]{1,3}(\.[0-9]{1,2})?$")]
@@ -330,7 +330,8 @@ class BookInvoiceAction(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     invoice_id: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
-    supplier_id: _ShortId
+    # The supplier's ID in the accounting system: Lexware Office uses UUIDs (decision 0055).
+    supplier_id: _Id
     supplier_name: _Line
     invoice_number: Annotated[str, Field(min_length=1, max_length=50), AfterValidator(_single_line)]
     invoice_date: _Date
