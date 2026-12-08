@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from mock_systems.config import MockSettings
 from mock_systems.deps import SessionsDep, require_token
-from mock_systems.routers import accounting, crm, erp, erpnext, mail, tickets, zammad
+from mock_systems.routers import accounting, crm, erp, erpnext, hubspot, mail, tickets, zammad
 
 
 def create_app(settings: MockSettings | None = None) -> FastAPI:
@@ -41,4 +41,6 @@ def create_app(settings: MockSettings | None = None) -> FastAPI:
     app.include_router(zammad.router)
     # ERPNext likewise (Authorization: token <key>:<secret>, decision 0055).
     app.include_router(erpnext.router)
+    # HubSpot likewise (Authorization: Bearer <service key>, decision 0055).
+    app.include_router(hubspot.router)
     return app

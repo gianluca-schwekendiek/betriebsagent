@@ -29,14 +29,29 @@ ALLOWED_NODES = {
 ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id)"
 ZAMMAD_ID_CHECK = "/^[1-9][0-9]{0,9}$/.test($json.body.params.id)"
 ERPNEXT_ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test($json.body.params.id)"
-# Per program of a template: the placeholder site with the API path, the template's credential
-# and the check of an ID before it reaches a URL (decisions 0053, 0055).
-TEMPLATE_RULES = {
-    "zammad": ("=https://zammad-site.invalid/api/v1/", "ZammadTemplate01", ZAMMAD_ID_CHECK),
+HUBSPOT_ID_CHECK = "/^[1-9][0-9]{0,19}$/.test($json.body.params.id)"
+HUBSPOT_API = "=https://hubspot-site.invalid/crm/objects/2026-09/companies"
+# Per program of a template: the placeholder site with the API path, the template's credential,
+# the check of an ID before it reaches a URL and the only URLs a read pipeline may POST to: a
+# search whose filters are a body, as HubSpot's (decisions 0053, 0055).
+TEMPLATE_RULES: dict[str, tuple[str, str, str, frozenset[str]]] = {
+    "zammad": (
+        "=https://zammad-site.invalid/api/v1/",
+        "ZammadTemplate01",
+        ZAMMAD_ID_CHECK,
+        frozenset(),
+    ),
     "erpnext": (
         "=https://erpnext-site.invalid/api/resource/",
         "ErpnextTemplate1",
         ERPNEXT_ID_CHECK,
+        frozenset(),
+    ),
+    "hubspot": (
+        HUBSPOT_API + "/",
+        "HubspotTemplate1",
+        HUBSPOT_ID_CHECK,
+        frozenset({HUBSPOT_API + "/search"}),
     ),
 }
 # The only object each write pipeline accepts.
@@ -171,7 +186,7 @@ def test_template_requests(path: Path) -> None:
     """Only the placeholder site, no redirects, the template credential, checked IDs."""
     workflow = _load(path)
     program = path.parts[-3]
-    site, credential, id_check = TEMPLATE_RULES[program]
+    site, credential, id_check, read_posts = TEMPLATE_RULES[program]
     (webhook,) = _nodes(workflow, "webhook")
     direction = path.stem.removeprefix(f"{program}-")
     assert webhook["parameters"]["path"] == f"{program}/{direction}"
@@ -180,7 +195,11 @@ def test_template_requests(path: Path) -> None:
         assert parameters["url"].startswith(site)
         # One expression at most, at the end: host and path stay fixed text (as for Jira).
         assert parameters["url"].count("{{") <= 1
-        assert direction == "write" or parameters["method"] == "GET"
+        assert (
+            direction == "write"
+            or parameters["method"] == "GET"
+            or (parameters["method"] == "POST" and parameters["url"] in read_posts)
+        )
         assert parameters["options"]["redirect"]["redirect"]["followRedirects"] is False
         assert not node.get("retryOnFail", False)
         assert node["credentials"]["httpHeaderAuth"]["id"] == credential

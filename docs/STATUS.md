@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 08.12.2026 · Phase 1 · Branch `erpnext`
+Stand: 08.12.2026 · Phase 1 · Branch `hubspot`
 
 ## Meilensteine
 
@@ -967,6 +967,35 @@ Angepasst, nicht abgeschwächt:
 Neustart- und Wiederherstellungs-Test nicht erneut: Der PR ändert weder Vorgänge noch Freigaben.
 
 Ungeprüft: ein echtes ERPNext (Testkonto bei Frappe Cloud, 14 Tage).
+
+**PR #47** gemergt als `8148eb7` nach grünem Push-Lauf 48027718283; der Lauf auf `main` (48032270693) war grün. Deployt am 08.12.2026 um 09:52 UTC. Lesende Prüfungen auf dem Server:
+- Migration unverändert, alle Dienste gesund.
+- `/api/health/ready` 200; `/api/models`, `/api/conversations` und `/api/config` ohne Anmeldung 401; keine Fehler im Log von `api`.
+- Die Vorlage `erpnext-read.json` liegt auf dem Server.
+- Das ERPNext-Mock antwortet mit dem richtigen Token 200, mit falschem 401.
+
+## Nachweis HubSpot (Entscheidung 0055, PR 3 `hubspot`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Importverträge, Typprüfung | `docker compose run --rm dev lint` · `… dev typecheck` | ohne Befund, 13 Verträge eingehalten; mypy ohne Befund in 283 Dateien |
+| Unit-Tests und Integration | `pytest backend/tests/unit` sowie Anschlüsse und Mock-Systeme im Dev-Container | 867 passed. Neu: Service Key als Bearer nur an `api.hubapi.com`; andere Adressen abgelehnt; der Mock verlangt seinen Key, liefert nur angefragte Eigenschaften als Text, verbindet Filtergruppen mit ODER und ignoriert Groß- und Kleinschreibung |
+| E2E mit echtem n8n | `pytest` für HubSpot, ERPNext, Zammad, Anschließen und Pipelines nach `docker compose up -d --wait --build` | 36 passed, 1 übersprungen (Jira lokal über `JIRA_SITE_URL`). Siehe Liste unter der Tabelle |
+
+Der neue E2E-Test für HubSpot prüft:
+- Ein Admin schließt HubSpot an: Mit falschem Key meldet die App `test_failed`, mit dem richtigen `connected`.
+- Die Testdaten laufen durch n8n.
+- Danach werden ERPNext angeschlossen und CRM und ERP umgestellt. Eine Rechnung zu PO-4007 wird geprüft, vorgeschlagen und gebucht, obwohl alle drei Systeme eigene IDs haben: HubSpot 2003, ERPNext „Verpackung Testsee KG“, Buchhaltung L-2003. Gebucht wird auf L-2003 mit Konto 6800 aus HubSpot.
+
+Angepasst, nicht abgeschwächt:
+- Der Katalog in den Tests der Anschlüsse nennt HubSpot.
+- Die Vorlagenregeln erlauben einer Lese-Pipeline einen POST nur an die einzeln genannten Such-Adressen. Für Zammad und ERPNext ist das keine.
+
+Ungeprüft: ein echtes HubSpot (Developer-Testkonto, siehe `pipelines/hubspot/README.md`).
+
+**PR #48** (erster Versuch): Der Push-Lauf 48047673671 wurde nach 30 Minuten abgebrochen. Gescheitert ist kein Test: Alle Prüfungen bis zum Wiederherstellungs-Test waren grün, nur der letzte Schritt (Serverkonfiguration auf localhost) lief in die Zeitgrenze des Jobs. Die Läufe davor dauerten 27:54 und 26:26 Minuten; mit den E2E-Tests für ERPNext und HubSpot braucht E2E gut 10 Minuten.
+
+Auf deine Wahl behoben auf dem Branch `hubspot-ci`: Die Zeitgrenze des Haupt-Jobs in `ci.yml` steht jetzt auf 45 Minuten; sonst gleich.
 
 ## Offene Punkte
 

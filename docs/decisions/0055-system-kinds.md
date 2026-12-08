@@ -57,3 +57,18 @@ Datum: 08.12.2026 · Status: angenommen · ergänzt 0030, 0037 und 0053
 - **Zugang:** API Key und Secret als `Authorization: token <Key>:<Secret>`. Erlaubte Adressen: ein öffentlicher Hostname über `https`, etwa bei Frappe Cloud, oder genau `http://mocks:8100/erpnext`.
 - **Mock:** Das Mock spricht die Frappe-REST-API und liefert die Daten von Mock-ERP und Mock-CRM, ohne eigenes Schema. Lieferanten heißen dort wie in ERPNext üblich nach ihrem Namen, die Prüfung verknüpft sie also nur über die USt-IdNr.
 - **Ungeprüft gegen ein echtes ERPNext:** die Antwort auf ein unbekanntes Dokument (das Mock antwortet mit 404), `currency` am Item Price und der Filter `selling`.
+
+**Nachtrag HubSpot (PR 3, 08.12.2026):**
+- **Vorlage:** `pipelines/hubspot/templates/hubspot-read.json`, nur lesend, API-Version 2026-09.
+  - `contact.get` liest eine Firma per ID.
+  - `contact.search` sucht genau nach der USt-IdNr. oder nach einem Teil des Namens (zwei Filtergruppen, ODER). Die Suche ist ein lesender POST; die Vorlagenregeln erlauben ihn nur für genau diese Adresse.
+  - Eine Suche nach der Nummer gibt es nicht, weil das Filtern nach der ID nicht dokumentiert ist.
+- **Eigene Felder in HubSpot:** `ust_idnr` und `aufwandskonto`. Lieferant ist eine Firma mit Typ `VENDOR`.
+- **Zugang:** Service Key als Bearer, nur an `https://api.hubapi.com` (oder genau an das Mock).
+- **Mock:** Es liefert die Firmen des Mock-CRM; ihre ID ist die Nummer des Kontakts.
+- **Ungeprüft gegen ein echtes HubSpot:**
+  - die internen Namen `address`, `zip`, `country` und `type`, der Wert `VENDOR`;
+  - die Antwort auf eine unbekannte ID;
+  - ob Service Keys im kostenlosen Konto gehen.
+
+  Ist `type` anders benannt, findet die Prüfung keinen Lieferanten, und ein Mensch übernimmt.

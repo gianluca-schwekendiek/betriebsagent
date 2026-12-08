@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "contact", "op": "search", "params": { "query": "a", "limit": 1000 } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}
