@@ -203,10 +203,11 @@ async def test_wrong_values_and_jira_from_env_are_refused_before_anything_is_sen
         await service.connect("jira", SITE, {"email": "a@beispiel.test"}, None)
     configured = migrated.model_copy(update={"jira_site_url": SITE})
     in_env = _service(database, configured, connect, FakeProbe())
-    # Only Jira comes from .env; Zammad stays on offer.
+    # Only Jira comes from .env; Zammad and ERPNext (decision 0055) stay on offer.
     assert [(t.system, t.unavailable) for t in in_env.catalog()] == [
         ("jira", "configured_in_env"),
         ("zammad", None),
+        ("erpnext", None),
     ]
     with pytest.raises(ConnectionNotOfferedError):
         await in_env.connect("jira", SITE, VALUES, None)
@@ -252,6 +253,7 @@ async def test_only_admins_connect_and_management_sees(
             assert [(t["system"], t["may_connect"]) for t in templates] == [
                 ("jira", False),
                 ("zammad", False),
+                ("erpnext", False),
             ]
             assert [f["secret"] for f in templates[0]["fields"]] == [False, True]
             body = {"system": "jira", "site": SITE, "values": VALUES}

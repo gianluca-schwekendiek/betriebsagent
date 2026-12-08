@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 08.12.2026 · Phase 1 · Branch `system-kinds`
+Stand: 08.12.2026 · Phase 1 · Branch `erpnext`
 
 ## Meilensteine
 
@@ -937,8 +937,36 @@ Abweichungen von der Stufe A:
 - Keine neuen Variablen in `.env`: Die Systeme werden nur auf der Seite Einstellungen gewählt, mit Prüfung des Anschlusses.
 - `CREDENTIAL_TYPES` in `n8n-connect` bleibt unverändert: Die drei neuen Systeme mit Header-Zugang nutzen `httpHeaderAuth`, das es dort schon gibt. Erst Gmail braucht einen neuen Typ.
 
+**PR #46** gemergt als `0fe2a19` nach grünem Push-Lauf 48011725028; der Lauf auf `main` (48015862847) war grün. Deployt am 08.12.2026 um 08:07 UTC. Lesende Prüfungen auf dem Server:
+- Migration unverändert `0027_ticket_source_names`; alle Dienste gesund.
+- `/api/health/ready` 200; `/api/models`, `/api/conversations` und `/api/config` ohne Anmeldung 401; keine Fehler im Log von `api`.
+- `n8n-import` hat die geänderten Mock-Pipelines neu veröffentlicht, ohne Neustart von n8n.
+- Über den Connector gelesen: Belege aus Mock-Buchhaltung und Mock-ERP haben `partner_vat_id`; `contact.search` der Mock-Buchhaltung findet L-2001.
+
 Offen für PR 4:
 - `DocumentDraft` erlaubt für `partner_id` höchstens 20 und für `account` höchstens 10 Zeichen. Annahme: Lexware-IDs und Kategorie-IDs sind länger (UUIDs). Ungeprüft; das klärt PR 4 mit der API-Doku.
+
+## Nachweis ERPNext (Entscheidung 0055, PR 2 `erpnext`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Importverträge, Typprüfung | `docker compose run --rm dev lint` · `… dev typecheck` | ohne Befund, 13 Verträge eingehalten; mypy ohne Befund in 281 Dateien |
+| Unit-Tests und Integration | `pytest backend/tests/unit` sowie Anschlüsse und Mock-Systeme im Dev-Container | 855 passed. Neu: Vorlagenregeln je Programm (Platzhalter, Zugangsdaten, ID-Prüfung, höchstens ein Ausdruck je URL); Zugang `token Key:Secret` nur an den Host; falsche Adressen abgelehnt; der Mock verlangt seinen Header und liefert Bestellungen mit benannten Lieferanten, Preise und Bestände nach Filtern |
+| E2E mit echtem n8n | `pytest` für ERPNext, Zammad, Anschließen, Pipelines und Rechnungen nach `docker compose up -d --wait --build` | 44 passed, 1 übersprungen (Jira lokal über `JIRA_SITE_URL`). Siehe Liste unter der Tabelle |
+
+Der neue E2E-Test für ERPNext prüft:
+- Ein Admin schließt ERPNext an: Mit falschem Secret meldet die App `test_failed`, mit dem richtigen `connected`.
+- Die Testdaten laufen durch n8n.
+- Danach wird das ERP auf ERPNext umgestellt. Eine Rechnung zu PO-4007 wird gegen die ERPNext-Bestellung geprüft, vorgeschlagen und gebucht. Die Bestellung nennt den Lieferanten „Verpackung Testsee KG“, das CRM L-2003; nur die USt-IdNr. verknüpft sie.
+- Zurücksetzen und Trennen nehmen die Pipeline offline.
+
+Angepasst, nicht abgeschwächt:
+- Der Katalog in den Tests der Anschlüsse nennt ERPNext.
+- Die Vorlagenregeln gelten je Programm; für Zammad bleiben dieselben Prüfungen.
+
+Neustart- und Wiederherstellungs-Test nicht erneut: Der PR ändert weder Vorgänge noch Freigaben.
+
+Ungeprüft: ein echtes ERPNext (Testkonto bei Frappe Cloud, 14 Tage).
 
 ## Offene Punkte
 

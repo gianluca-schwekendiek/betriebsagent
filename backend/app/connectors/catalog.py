@@ -204,4 +204,32 @@ TEMPLATES: Final[dict[str, Template]] = {
         # Zammad's access token (api/intro).
         header_value="Token token={api_token}",
     ),
+    "erpnext": _template(
+        system="erpnext",
+        label="ERPNext",
+        site_label="Adresse",
+        site_hint="https://<host> ohne Pfad und ohne Schrägstrich am Ende, etwa die Adresse bei "
+        "Frappe Cloud; für das Mock genau http://mocks:8100/erpnext",
+        # A public host name (no IP address, no port, no path) or exactly the mock (decision 0055).
+        site_pattern=re.compile(
+            r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+            r"|http://mocks:8100/erpnext"
+        ),
+        fields=(
+            TemplateField(name="api_key", label="API Key"),
+            TemplateField(name="api_secret", label="API Secret", secret=True),
+        ),
+        credential_type="httpHeaderAuth",
+        credential_id="ConnErpnextCred1",
+        credential_name="erpnext (angeschlossen)",
+        repo_credential_id="ErpnextTemplate1",
+        workflows=(("erpnext-read.json", "ConnErpnextRead1"),),
+        placeholder="https://erpnext-site.invalid",
+        # A purchase order that does not exist: "not found" proves that ERPNext answered.
+        test_id="PO-0",
+        folder="templates",
+        kind="erp",
+        # Frappe's token authentication (framework/user/en/api/rest).
+        header_value="token {api_key}:{api_secret}",
+    ),
 }

@@ -48,3 +48,12 @@ Datum: 08.12.2026 · Status: angenommen · ergänzt 0030, 0037 und 0053
   - ob Lexware einen Kontakt nur mit der Rolle Lieferant für Einkaufsbelege annimmt (die Doku nennt Customer);
   - ob HubSpot-Service-Keys im kostenlosen Konto gehen;
   - der Import von `oauthTokenData` in n8n.
+
+**Nachtrag ERPNext (PR 2, 08.12.2026):**
+- **Vorlage:** `pipelines/erpnext/templates/erpnext-read.json`, nur lesend.
+  - `article.get` liest Item, Verkaufspreis (Item Price mit `selling` = 1) und Bestand (Summe der Bins).
+  - `document.get` liest die Purchase Order und danach den Supplier für dessen `tax_id`.
+- **Status:** ERPNext-Status werden auf die kanonischen abgebildet, etwa To Receive and Bill → `open`, To Bill → `received`.
+- **Zugang:** API Key und Secret als `Authorization: token <Key>:<Secret>`. Erlaubte Adressen: ein öffentlicher Hostname über `https`, etwa bei Frappe Cloud, oder genau `http://mocks:8100/erpnext`.
+- **Mock:** Das Mock spricht die Frappe-REST-API und liefert die Daten von Mock-ERP und Mock-CRM, ohne eigenes Schema. Lieferanten heißen dort wie in ERPNext üblich nach ihrem Namen, die Prüfung verknüpft sie also nur über die USt-IdNr.
+- **Ungeprüft gegen ein echtes ERPNext:** die Antwort auf ein unbekanntes Dokument (das Mock antwortet mit 404), `currency` am Item Price und der Filter `selling`.

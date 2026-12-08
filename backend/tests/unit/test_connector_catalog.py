@@ -14,6 +14,7 @@ from app.connectors.errors import NotFoundError
 PIPELINES = Path(__file__).resolve().parents[3] / "pipelines"
 JIRA = TEMPLATES["jira"]
 ZAMMAD = TEMPLATES["zammad"]
+ERPNEXT = TEMPLATES["erpnext"]
 MOCK_ZAMMAD = "http://mocks:8100/zammad"
 SITE = "https://beispiel.atlassian.net"
 OWN = re.compile(r"^Conn[A-Za-z0-9]{12}$")
@@ -164,7 +165,50 @@ def test_every_template_names_its_kind_and_the_ticket_systems_read_a_ticket() ->
     assert {system: t.kind for system, t in TEMPLATES.items()} == {
         "jira": "ticket",
         "zammad": "ticket",
+        "erpnext": "erp",
     }
+
+
+def test_the_erpnext_credential_sends_key_and_secret_only_to_the_site_host() -> None:
+    """Frappe's token authentication (decision 0055); empty when disconnecting."""
+    values = ERPNEXT.check_values({"api_key": " schluessel ", "api_secret": "geheim"})
+    credential = ERPNEXT.credential("https://firma.frappe.cloud", values)
+    assert credential["type"] == "httpHeaderAuth"
+    assert credential["data"] == {
+        "name": "Authorization",
+        "value": "token schluessel:geheim",
+        "allowedHttpRequestDomains": "domains",
+        "allowedDomains": "firma.frappe.cloud",
+    }
+    assert ERPNEXT.cleared_credential()["data"]["value"] == ""
+    with pytest.raises(InvalidConnectionError, match="API Secret"):
+        ERPNEXT.check_values({"api_key": "schluessel", "api_secret": ""})
+
+
+@pytest.mark.parametrize(
+    "site",
+    [
+        "http://firma.frappe.cloud",
+        "https://firma.frappe.cloud/",
+        "https://firma.frappe.cloud/app",
+        "https://10.0.0.5",
+        "http://mocks:8100/erp",
+        "http://mocks:8100/zammad",
+    ],
+)
+def test_other_erpnext_sites_are_refused(site: str) -> None:
+    with pytest.raises(InvalidConnectionError, match="Adresse"):
+        ERPNEXT.check_site(site)
+
+
+def test_the_erpnext_workflow_gets_the_site_and_its_own_ids() -> None:
+    (workflow,) = ERPNEXT.render("http://mocks:8100/erpnext", PIPELINES)
+    assert workflow["id"] == "ConnErpnextRead1"
+    text = json.dumps(workflow)
+    assert "erpnext-site.invalid" not in text
+    assert "ErpnextTemplate1" not in text
+    assert "http://mocks:8100/erpnext/api/resource/" in text
+    assert ERPNEXT.check_site("https://firma.frappe.cloud") == "https://firma.frappe.cloud"
 
 
 class _Reader:
