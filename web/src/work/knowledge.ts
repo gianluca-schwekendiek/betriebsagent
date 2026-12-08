@@ -6,8 +6,8 @@ export const SOURCE_LABEL: Record<string, string> = {
   articles: 'Artikel',
   files: 'Dateien',
   tickets: 'Tickets',
-  'tickets-jira': 'Tickets (Jira)',
-  'tickets-zammad': 'Tickets (Zammad)',
+  tickets_jira: 'Tickets (Jira)',
+  tickets_zammad: 'Tickets (Zammad)',
 }
 export const ROLE_LABEL: Record<string, string> = {
   employee: 'Mitarbeiter',

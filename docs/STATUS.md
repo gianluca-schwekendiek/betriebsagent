@@ -869,7 +869,7 @@ Angepasst, nicht abgeschwächt: Tests, die eine Jira-Liste in `ticket_assignees`
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
-| Backend | `ruff`, `lint-imports`, `mypy`; `pytest` für Pipelines, Wissensquelle Tickets, Katalog, Agent (Wissen), Mock-Systeme, Anschlüsse, Wissen, Dashboard | ohne Befund, 13 Verträge; 230 und 30 passed. Neu: je Ticketsystem eine Quelle (`tickets-jira`, `tickets-zammad`, Titel „Jira-Ticket …“, „Zammad-Ticket …“); ein nicht mehr eingerichtetes System fragt keine Pipeline und gibt seine Tickets zum Löschen frei; ist der Stand der Anschlüsse unbekannt, bricht der Lauf ab und löscht nichts; der Zammad-Mock listet ab einer ID aufsteigend und seitenweise und lehnt andere Anfragen ab. Der neue Mock-Test fand dabei einen Fehler (ID über dem Integer-Bereich), behoben |
+| Backend | `ruff`, `lint-imports`, `mypy`; `pytest` für Pipelines, Wissensquelle Tickets, Katalog, Agent (Wissen), Mock-Systeme, Anschlüsse, Wissen, Dashboard | ohne Befund, 13 Verträge; 230 und 30 passed. Neu: je Ticketsystem eine Quelle (`tickets_jira`, `tickets_zammad`, Titel „Jira-Ticket …“, „Zammad-Ticket …“); ein nicht mehr eingerichtetes System fragt keine Pipeline und gibt seine Tickets zum Löschen frei; ist der Stand der Anschlüsse unbekannt, bricht der Lauf ab und löscht nichts; der Zammad-Mock listet ab einer ID aufsteigend und seitenweise und lehnt andere Anfragen ab. Der neue Mock-Test fand dabei einen Fehler (ID über dem Integer-Bereich), behoben |
 | Web | `npm run lint`, `npm run typecheck`, `npx vitest run` | ohne Befund; 154 passed; die Seite Wissen nennt die neuen Quellen |
 | E2E mit echtem n8n | `pytest` für Zammad, Anschließen und Pipelines nach `docker compose up -d --wait --build` | 33 passed, 1 übersprungen (Jira hier über `JIRA_SITE_URL`). Die Zammad-Liste läuft durch n8n mit „Split Out“: Seite mit zwei Tickets samt Artikeln, leere Seite, ungültiges `limit` |
 | Jira-Liste lokal, ein lesender Aufruf | `jira/read` mit `ticket.list` | 200 mit leerer Liste; auch `ticket.get SCRUM-1` meldet lokal `not_found`: Hier fehlt ein gültiger Jira-Token. Ein Lauf mit echten Vorgängen steht aus |
@@ -884,6 +884,18 @@ Behoben auf dem Branch `ticket-knowledge-fix`:
 - Danach alle Unit-Tests (822 passed), die Mock-Tests und die E2E-Tests für Zammad und Pipelines (32 passed).
 
 Ungeprüft: Jira-Liste mit echten Vorgängen und die Zammad-Suche nach `id` gegen ein echtes Zammad. Auf dem Server müssen Zammad und Jira nach dem Deploy einmal neu angeschlossen werden, damit n8n die Vorlagen mit der Liste bekommt; bis dahin scheitert der Wissens-Sync dieser Quellen und löscht nichts.
+
+**PR #44** (ersetzt #43; GitHub markiert #43 als gemergt) gemergt als `f32428d` nach grünem Push-Lauf 47967810587; der Lauf auf `main` (47971380361) war grün. Deployt am 08.12.2026 um 02:57 UTC; PR #41 (C) um 01:19 UTC und PR #42 (D) um 01:48 UTC, je mit lesenden Prüfungen ohne Befund (Migration 0026: die Liste des Servers steht bei Zammad).
+
+**Fehler nach dem Deploy von PR E:** Nachdem du Zammad und Jira neu angeschlossen hattest (03:50 und 03:52 UTC, beide Vorlagen jetzt mit Liste), scheiterte der erste Abgleich von Zammad mit `IntegrityError`.
+- Ursache: Die Quellen hießen `tickets-jira` und `tickets-zammad`; die Tabelle der Dokumente erlaubt nur Kleinbuchstaben und Unterstriche.
+- Gespeichert oder gelöscht wurde nichts.
+- Meine Tests hatten die Quelle nur gegen eine Attrappe geprüft, nicht gegen die Datenbank.
+
+Behoben auf dem Branch `ticket-sources-fix`:
+- Die Quellen heißen jetzt `tickets_jira` und `tickets_zammad`.
+- Ein Integrationstest speichert ein Ticket je System in der echten Datenbank.
+- Migration 0027 entfernt die verwaisten Zustände mit Bindestrich.
 
 ## Offene Punkte
 

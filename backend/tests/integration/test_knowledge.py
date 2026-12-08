@@ -5,17 +5,21 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import func, select, text
 
+from app.connectors.interface import SourceSystem, Ticket
 from app.core.db import Database
 from app.core.settings import Settings
 from app.knowledge.interface import (
     ACCESS_FILE,
+    TICKET_SOURCES,
     AccessTags,
     Changes,
     EmbedKind,
@@ -24,6 +28,7 @@ from app.knowledge.interface import (
     KnowledgeService,
     Reader,
     SourceDocument,
+    TicketSource,
 )
 from app.knowledge.models import Chunk, ChunkEmbedding, Document, SyncState
 from app.knowledge.service import _lock_key
@@ -149,6 +154,59 @@ async def test_sync_follows_changes_deletions_and_revoked_rights(
     async with database.transaction() as s:
         state = await s.get_one(SyncState, "files")
         assert (state.code, state.last_success_at is not None) == (None, True)
+
+
+class OneTicket:
+    """A reader of a ticket system with exactly one ticket."""
+
+    def __init__(self, ticket: Ticket) -> None:
+        self.ticket = ticket
+
+    async def list_tickets(
+        self, system: str, after: str | None = None, limit: int = 50
+    ) -> list[Ticket]:
+        del system, limit
+        return [] if after else [self.ticket]
+
+    async def get_ticket(self, system: str, external_id: str) -> Ticket:
+        del system, external_id
+        return self.ticket
+
+
+def _one_ticket(system: str) -> Any:
+    ticket = Ticket(
+        source_system=cast("SourceSystem", system),
+        external_id="SCRUM-1" if system == "jira" else "2",
+        synced_at=datetime.now(UTC),
+        subject="Drucker defekt",
+        description="Der Drucker druckt nicht.",
+        category=None,
+        urgency="normal",
+        status="open",
+        contact_id=None,
+        assignee=None,
+        comments=(),
+    )
+
+    @asynccontextmanager
+    async def reader() -> AsyncIterator[OneTicket]:
+        yield OneTicket(ticket)
+
+    return reader
+
+
+async def test_the_tickets_of_every_ticket_system_are_stored_in_the_index(
+    database: Database, migrated: Settings
+) -> None:
+    """08.12.2026: each ticket source has a name the index accepts (`source_format`). With a
+    hyphen the first run on the server failed with an IntegrityError."""
+    for system in TICKET_SOURCES:
+        source = TicketSource(_one_ticket(system), system)
+        report = await _service(database, migrated, WordEmbedder()).sync(source)
+        assert (report.code, report.updated) == (None, 1), system
+    async with database.transaction() as s:
+        stored = set(await s.scalars(select(Document.source)))
+    assert set(TICKET_SOURCES.values()) <= stored
 
 
 async def test_removing_the_entry_removes_the_document_and_its_chunks(

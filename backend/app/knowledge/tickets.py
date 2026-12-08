@@ -23,11 +23,12 @@ from app.knowledge.types import AccessTags, Changes, KnowledgeError, SourceDocum
 
 TICKET_SYSTEM: Final = "mock-tickets"
 TICKET_SOURCE: Final = "tickets"
-# The source of each ticket system in the index (08.12.2026).
+# The source of each ticket system in the index (08.12.2026). Source names are lower-case letters
+# and underscores (check `source_format` of knowledge.documents).
 TICKET_SOURCES: Final[Mapping[str, str]] = {
     "mock-tickets": TICKET_SOURCE,
-    "jira": "tickets-jira",
-    "zammad": "tickets-zammad",
+    "jira": "tickets_jira",
+    "zammad": "tickets_zammad",
 }
 _TITLE_PREFIX: Final[Mapping[str, str]] = {
     "mock-tickets": "Ticket",
