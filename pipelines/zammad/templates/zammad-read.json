@@ -349,7 +349,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://zammad-site.invalid/api/v1/tickets/search?query={{ encodeURIComponent('id:[' + (Number($json.body.params.after ?? '0') + 1) + ' TO *]') }}&sort_by=id&order_by=asc&per_page={{ $json.body.params.limit ?? 50 }}&expand=true",
+        "url": "=https://zammad-site.invalid/api/v1/tickets/search?sort_by=id&order_by=asc&expand=true&{{ 'per_page=' + ($json.body.params.limit ?? 50) + '&query=' + encodeURIComponent('id:[' + (Number($json.body.params.after ?? '0') + 1) + ' TO *]') }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {

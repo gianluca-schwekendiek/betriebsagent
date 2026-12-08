@@ -106,7 +106,7 @@
       "id": "jira-read-12", "name": "HTTP Search Issues", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5,
       "position": [480, 320], "onError": "continueRegularOutput",
       "parameters": {
-        "method": "GET", "url": "=https://jira-site.invalid/rest/api/2/search/jql?jql={{ encodeURIComponent('project = SCRUM' + ($json.body.params.after ? ' AND key > ' + $json.body.params.after : '') + ' ORDER BY key ASC') }}&fields=summary,description,labels,priority,status,assignee&maxResults={{ $json.body.params.limit ?? 50 }}",
+        "method": "GET", "url": "=https://jira-site.invalid/rest/api/2/search/jql?fields=summary,description,labels,priority,status,assignee&{{ 'maxResults=' + ($json.body.params.limit ?? 50) + '&jql=' + encodeURIComponent('project = SCRUM' + ($json.body.params.after ? ' AND key > ' + $json.body.params.after : '') + ' ORDER BY key ASC') }}",
         "authentication": "predefinedCredentialType", "nodeCredentialType": "jiraSoftwareCloudApi",
         "options": { "redirect": { "redirect": { "followRedirects": false } }, "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }, "timeout": 5000 }
       },
