@@ -348,6 +348,24 @@ async def test_zammad_reads_a_ticket_with_its_articles(zammad: httpx2.AsyncClien
     assert (await zammad.get("/zammad/api/v1/ticket_articles/by_ticket/999")).status_code == 404
 
 
+async def test_zammad_lists_tickets_from_an_id_on(zammad: httpx2.AsyncClient) -> None:
+    """The one search the template sends (08.12.2026): by ID ascending, page by page."""
+    search = "/zammad/api/v1/tickets/search"
+    params = {"query": "id:[2 TO *]", "sort_by": "id", "order_by": "asc", "per_page": "2"}
+    first = (await zammad.get(search, params={**params, "expand": "true"})).json()
+    assert [(t["id"], t["state"], t["priority"]) for t in first] == [
+        (2, "new", "2 normal"),
+        (3, "closed", "2 normal"),
+    ]
+    second = (await zammad.get(search, params={**params, "page": "2"})).json()
+    # Tickets created by other tests may follow.
+    assert second[0]["id"] == 4
+    after = {**params, "query": "id:[10000000000 TO *]"}
+    assert (await zammad.get(search, params=after)).json() == []
+    for wrong in ({"query": "title:Drucker"}, {"per_page": "500"}, {"sort_by": "title"}):
+        assert (await zammad.get(search, params={**params, **wrong})).status_code == 422
+
+
 async def test_zammad_creates_notes_and_updates(zammad: httpx2.AsyncClient) -> None:
     body = {"title": "Neu", "priority": "1 low", "article": {"body": "Text", "type": "note"}}
     created = await zammad.post("/zammad/api/v1/tickets", json=body)

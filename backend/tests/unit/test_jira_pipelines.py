@@ -257,7 +257,8 @@ def _conjuncts(expression: str) -> list[str]:
 
 def test_key_checks_cannot_be_bypassed() -> None:
     read, write, meta = _load(READ), _load(WRITE), _load(META)
-    requested = [*_rules(read, "Route"), *_rules(write, "Route")[1:], _rules(meta, "Route")[0]]
+    read_get, read_list = _rules(read, "Route")
+    requested = [read_get, *_rules(write, "Route")[1:], _rules(meta, "Route")[0]]
     returned = [
         *_rules(read, "Result"),
         *_rules(write, "Checked"),
@@ -269,6 +270,16 @@ def test_key_checks_cannot_be_bypassed() -> None:
     for rule in returned:
         assert f"{KEY_CHECK}$json.body.key)" in _conjuncts(rule)
         assert "$json.statusCode === 200" in _conjuncts(rule)
+    # The list (08.12.2026): the key it continues after is checked just as strictly, and so is
+    # every key that comes back.
+    after = "$json.body.params.after"
+    assert (
+        f"({after} === undefined || (typeof {after} === 'string' && {KEY_CHECK}{after})))"
+        in _conjuncts(read_list)
+    )
+    _, listed = _rules(read, "List Result")
+    assert f"$json.body.issues.every(i => {KEY_CHECK}i.key))" in _conjuncts(listed)
+    assert "$json.statusCode === 200" in _conjuncts(listed)
     with pytest.raises(AssertionError):
         _conjuncts("={{ true || " + KEY_CHECK + "$json.body.key) }}")
 

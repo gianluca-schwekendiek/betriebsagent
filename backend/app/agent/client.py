@@ -77,6 +77,7 @@ from app.core.settings import CurrentSettings, Settings
 from app.knowledge.interface import (
     ARTICLE_SOURCE,
     TICKET_SOURCE,
+    TICKET_SOURCES,
     Embedder,
     KnowledgeError,
     Reader,
@@ -116,9 +117,12 @@ class _DailyLimitReachedError(Exception):
 _SOURCE_MARK: Final = re.compile(r"\[(Q\d+)\]")
 _KNOWLEDGE_TEXT_MAX: Final = 2_000
 # Who can write a knowledge chunk: the model sees it next to the text (decision 0048).
+_TICKET_ORIGIN: Final = "Ticket, Beschreibung und Kommentare können von außen stammen"
 _ORIGIN: Final = {
     ARTICLE_SOURCE: "Wissensartikel, von Personen im Bereich bearbeitbar",
-    TICKET_SOURCE: "Ticket, Beschreibung und Kommentare können von außen stammen",
+    TICKET_SOURCE: _TICKET_ORIGIN,
+    # The tickets of Jira and Zammad (08.12.2026) come from outside just as well.
+    **dict.fromkeys(TICKET_SOURCES.values(), _TICKET_ORIGIN),
 }
 _FILE_ORIGIN: Final = "Datei aus dem Wissensordner"
 # Characters without a visible shape: control (except line breaks and tabs), format (zero-width,

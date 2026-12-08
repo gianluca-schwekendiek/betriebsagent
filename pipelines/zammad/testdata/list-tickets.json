@@ -1,0 +1,18 @@
+{
+  "pipeline": "read",
+  "request": { "object": "ticket", "op": "list", "params": { "after": "1", "limit": 2 } },
+  "status": 200,
+  "response": { "items": [
+    {
+      "source_system": "zammad", "external_id": "2", "subject": "Rückfrage zur Rechnung RE-2004-1101",
+      "description": "Die Rechnung RE-2004-1101 enthält einen Betrag doppelt.", "category": null,
+      "urgency": "normal", "status": "open", "contact_id": null, "assignee": null, "comments": []
+    },
+    {
+      "source_system": "zammad", "external_id": "3", "subject": "Lieferung Kopierpapier unvollständig",
+      "description": "Von 20 Packungen kamen nur 18 an.", "category": null,
+      "urgency": "normal", "status": "closed", "contact_id": null, "assignee": "4",
+      "comments": [{ "author": "4", "text": "Zwei Packungen nachgeliefert.", "created_at": "2026-10-22T12:00:00Z" }]
+    }
+  ] }
+}

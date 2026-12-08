@@ -53,6 +53,7 @@ from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import CurrentSettings, SecretNotFoundError, Settings, get_settings
 from app.knowledge.interface import (
+    TICKET_SOURCES,
     ArticleRecords,
     KnowledgeRuntime,
     KnowledgeService,
@@ -201,10 +202,9 @@ def create_app(
 
         auth, audit = AuthService(db, cfg), AuditService(db)
         # Approvals keep their own ticket system while it is set up (decisions 0030, 0053); the
-        # connections are only read here.
-        approvals = ApprovalService(
-            db, cfg, current_settings, usable=ConnectionService(db, cfg).available_systems
-        )
+        # tickets of every set-up system are in the knowledge. The connections are only read here.
+        available = ConnectionService(db, cfg).available_systems
+        approvals = ApprovalService(db, cfg, current_settings, usable=available)
         embedder = create_embedder(cfg)
         knowledge_service = KnowledgeService(db, cfg, embedder)
         articles = article_source(db)
@@ -212,7 +212,10 @@ def create_app(
             knowledge_service,
             [
                 (file_source(cfg), cfg.knowledge_sync_minutes_files),
-                (ticket_source(cfg), cfg.knowledge_sync_minutes_tickets),
+                *(
+                    (ticket_source(cfg, system, available), cfg.knowledge_sync_minutes_tickets)
+                    for system in TICKET_SOURCES
+                ),
                 (articles, cfg.knowledge_sync_minutes_articles),
             ]
             if cfg.knowledge_sync_enabled

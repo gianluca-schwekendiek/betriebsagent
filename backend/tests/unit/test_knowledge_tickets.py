@@ -31,15 +31,18 @@ def _ticket(number: int, **changes: Any) -> Ticket:
 
 
 class FakeReader:
-    def __init__(self, tickets: list[Ticket], error: Exception | None = None) -> None:
+    def __init__(
+        self, tickets: list[Ticket], error: Exception | None = None, system: str = "mock-tickets"
+    ) -> None:
         self.tickets = tickets
         self.error = error
+        self.system = system
         self.pages: list[tuple[str | None, int]] = []
 
     async def list_tickets(
         self, system: str, after: str | None = None, limit: int = 50
     ) -> list[Ticket]:
-        assert system == "mock-tickets"
+        assert system == self.system
         self.pages.append((after, limit))
         if self.error is not None:
             raise self.error
@@ -47,7 +50,7 @@ class FakeReader:
         return rest[:limit]
 
     async def get_ticket(self, system: str, external_id: str) -> Ticket:
-        assert system == "mock-tickets"
+        assert system == self.system
         if self.error is not None:
             raise self.error
         for ticket in self.tickets:
@@ -56,12 +59,47 @@ class FakeReader:
         raise NotFoundError(external_id)
 
 
-def _source(reader: FakeReader) -> TicketSource:
+def _source(
+    reader: FakeReader, system: str = "mock-tickets", available: Any = None
+) -> TicketSource:
     @asynccontextmanager
     async def open_reader() -> AsyncIterator[Any]:
         yield reader
 
-    return TicketSource(open_reader)
+    return TicketSource(open_reader, system, available)
+
+
+async def test_each_ticket_system_has_its_own_source() -> None:
+    """08.12.2026: the tickets of Zammad are in the knowledge as a source of their own."""
+    reader = FakeReader([_ticket(2, source_system="zammad", external_id="2")], system="zammad")
+    source = _source(reader, "zammad")
+    assert source.name == "tickets-zammad"
+    assert (await source.changes_since(None, {})).external_ids == ("2",)
+    document = await source.fetch("2")
+    assert document is not None
+    assert document.title == "Zammad-Ticket 2"
+    assert _source(FakeReader([], system="jira"), "jira").name == "tickets-jira"
+
+
+async def test_the_tickets_of_a_system_that_is_no_longer_set_up_leave_the_index() -> None:
+    async def only_the_mock() -> set[str]:
+        return {"mock-tickets"}
+
+    reader = FakeReader([_ticket(2, source_system="zammad", external_id="2")], system="zammad")
+    source = _source(reader, "zammad", only_the_mock)
+    assert (await source.changes_since(None, {"2": "old"})).external_ids == ()
+    assert await source.deletions_since(None, {"2": "old"}) == ["2"]
+    # Nothing was asked from the pipeline of a system that is not set up.
+    assert reader.pages == []
+
+
+async def test_unknown_connections_stop_the_run_and_delete_nothing() -> None:
+    async def broken() -> set[str]:
+        raise RuntimeError("database gone")
+
+    source = _source(FakeReader([], system="zammad"), "zammad", broken)
+    with pytest.raises(KnowledgeError):
+        await source.deletions_since(None, {"2": "old"})
 
 
 async def test_all_pages_are_read() -> None:

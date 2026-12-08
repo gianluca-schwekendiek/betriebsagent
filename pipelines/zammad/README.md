@@ -5,11 +5,14 @@ Zammad über seine REST-API (`/api/v1`). Die Workflows liegen in `templates/`, n
 | Pipeline | Objekt und Operation | Parameter |
 | --- | --- | --- |
 | `zammad/read` | `ticket.get` | `id` (Ticket-ID aus der API, nicht die angezeigte Nummer) |
+| `zammad/read` | `ticket.list` | optional `after` (die letzte Ticket-ID der vorigen Seite), `limit` (1–100, Standard 50); Tickets nach ID aufsteigend, je mit ihren Artikeln, für den Wissens-Sync |
 | `zammad/write` | `ticket.create` | `subject`, optional `description`, `urgency`; `category` und `contact_id` werden geprüft, aber nicht übertragen |
 | `zammad/write` | `ticket.comment` | `id`, `text` (als interne Notiz) |
 | `zammad/write` | `ticket.update` | `id` und **entweder** `status` (`open`, `in_progress`, `closed`) **oder** `assignee` (Zammad-Nutzer-ID, `null` hebt die Zuweisung auf) |
 
 - Nach jedem Schreiben liest die Pipeline das Ticket mit allen Artikeln neu und gibt es kanonisch zurück. Scheitert dieses Lesen, kommt `upstream_error`: Dann in Zammad nachsehen, nicht wiederholen.
+- Die Liste fragt die Ticketsuche (`/api/v1/tickets/search?query=id:[<after+1> TO *]&sort_by=id&order_by=asc&per_page=<limit>&expand=true`) und lädt dann je Ticket die Artikel (Knoten „Split Out“, Entscheidung 0018). Scheitert eines dieser Lesen, kommt für die ganze Seite `upstream_error`. Ungeprüft gegen ein echtes Zammad: ob die Suche das Feld `id` so annimmt; die Zammad-Doku zeigt Bereiche mit `[N TO *]`, nennt `id` aber nicht ausdrücklich.
+- Wer Zammad vor dem 08.12.2026 angeschlossen hat, schließt es einmal neu an: Erst dann bekommt n8n die Vorlage mit der Liste.
 - Neue Tickets landen in der Gruppe `Users` (Standardgruppe von Zammad).
 - Die Zuständigen für Zammad stehen in einer eigenen Liste (`TICKET_ASSIGNEES_ZAMMAD`, auch auf der Seite Einstellungen), mit den Nummern der Konten ab 2, zum Beispiel `Team Support=3`.
 - Die Anfragen in `testdata/` laufen im E2E-Test gegen das Mock, solange es angeschlossen ist.
