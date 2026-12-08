@@ -993,6 +993,10 @@ Angepasst, nicht abgeschwächt:
 
 Ungeprüft: ein echtes HubSpot (Developer-Testkonto, siehe `pipelines/hubspot/README.md`).
 
+**PR #48** (erster Versuch): Der Push-Lauf 48047673671 wurde nach 30 Minuten abgebrochen. Gescheitert ist kein Test: Alle Prüfungen bis zum Wiederherstellungs-Test waren grün, nur der letzte Schritt (Serverkonfiguration auf localhost) lief in die Zeitgrenze des Jobs. Die Läufe davor dauerten 27:54 und 26:26 Minuten; mit den E2E-Tests für ERPNext und HubSpot braucht E2E gut 10 Minuten.
+
+Auf deine Wahl behoben auf dem Branch `hubspot-ci`: Die Zeitgrenze des Haupt-Jobs in `ci.yml` steht jetzt auf 45 Minuten; sonst gleich.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
