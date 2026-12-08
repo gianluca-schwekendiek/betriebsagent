@@ -14,6 +14,7 @@
 | `type` | fest `purchase_order` |
 | `status` | `order_state` |
 | `partner_id` | `supplier_no` |
+| `partner_vat_id` | `null` (das Mock-ERP führt keine USt-IdNr.; die Prüfung vergleicht dann die Nummern, Entscheidung 0055) |
 | `date`, `currency` | `order_date`, `currency` |
 | `lines[].position`, `.article_number` | `line_no`, `sku` |
 | `lines[].quantity`, `.unit_price` | `quantity` als String, `purchase_price` |

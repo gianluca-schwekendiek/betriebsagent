@@ -72,7 +72,8 @@ async def _approved_file(
     return FileUpload(name=args.file_name, media_type=stored.media_type, content=stored.content)
 
 
-def _booking(args: BookInvoiceAction, file: FileUpload) -> DocumentDraft:
+def _booking(args: BookInvoiceAction, file: FileUpload, account: str) -> DocumentDraft:
+    """`account`: what the system books the approved account on (decision 0055)."""
     return DocumentDraft.model_validate(
         {
             "number": args.invoice_number,
@@ -84,7 +85,7 @@ def _booking(args: BookInvoiceAction, file: FileUpload) -> DocumentDraft:
             "net_total": args.net_total,
             "tax_total": args.tax_total,
             "gross_total": args.gross_total,
-            "account": args.account,
+            "account": account,
             "lines": [line.model_dump() for line in args.lines],
             "file": file,
         }
@@ -125,7 +126,7 @@ async def _send(
         case BookInvoiceAction() as args:
             file = await _approved_file(args, action.case_id, load)
             try:
-                booking = _booking(args, file)
+                booking = _booking(args, file, action.account_ref or args.account)
             except ValidationError, ValueError:
                 # Checked before anything is sent: nothing was written.
                 raise _FileNotSentError("invalid_booking") from None

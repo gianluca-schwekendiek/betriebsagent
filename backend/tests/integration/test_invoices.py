@@ -19,7 +19,14 @@ from sqlalchemy import select, text
 
 from app.agent.interface import AgentStep, ExtractionResult, RecordStep
 from app.agent.invoice import InvoiceOutput, scripted_fields, to_extracted
-from app.approvals.interface import ApprovalInfo, ApprovalService, Decider, Decision
+from app.approvals.interface import (
+    ApprovalInfo,
+    ApprovalService,
+    Decider,
+    Decision,
+    InvalidActionError,
+    NewApproval,
+)
 from app.connectors.interface import (
     Address,
     Attachment,
@@ -32,7 +39,7 @@ from app.connectors.interface import (
     NotFoundError,
 )
 from app.core.db import Database
-from app.core.settings import Settings
+from app.core.settings import CurrentSettings, Settings
 from app.sandbox.interface import SandboxResult
 from app.workflows.cases import CaseService
 from app.workflows.execution import ActionExecutor
@@ -89,7 +96,9 @@ def _contact(number: str, vat_id: str, account: str) -> Contact:
     )
 
 
-def _order(number: str, supplier: str, lines: list[tuple[int, str]]) -> Document:
+def _order(
+    number: str, supplier: str, lines: list[tuple[int, str]], vat_id: str | None = None
+) -> Document:
     return Document(
         source_system="mock-erp",
         external_id=number,
@@ -98,6 +107,7 @@ def _order(number: str, supplier: str, lines: list[tuple[int, str]]) -> Document
         number=number,
         status="open",
         partner_id=supplier,
+        partner_vat_id=vat_id,
         reference=None,
         date=NOW.date(),
         due_date=None,
@@ -148,13 +158,19 @@ class Systems:
     bookings: list[DocumentDraft] = field(default_factory=list)
     drafts: list[MessageDraft] = field(default_factory=list)
     inbox: list[Message] = field(default_factory=list)
+    # The accounting system and, if it has IDs of its own, its partners by VAT ID (decision 0055).
+    accounting: str = "mock-accounting"
+    partners: dict[str, Contact] | None = None
 
     @asynccontextmanager
     async def open(self, _settings: Settings) -> AsyncIterator[Any]:
         yield self
 
-    async def search_contacts(self, _system: str, query: str, limit: int = 10) -> list[Contact]:
-        return [self.contacts[query]][:limit] if query in self.contacts else []
+    async def search_contacts(self, system: str, query: str, limit: int = 10) -> list[Contact]:
+        known = self.contacts
+        if system == self.accounting and self.partners is not None:
+            known = self.partners
+        return [known[query]][:limit] if query in known else []
 
     async def get_document(self, system: str, external_id: str) -> Document:
         assert system == "mock-erp"
@@ -163,7 +179,7 @@ class Systems:
         return self.orders[external_id]
 
     async def search_documents(self, system: str, number: str) -> list[Document]:
-        assert system == "mock-accounting"
+        assert system == self.accounting
         return [
             _order(number, supplier, []).model_copy(update={"source_system": "mock-accounting"})
             for booked, supplier in self.booked
@@ -183,7 +199,7 @@ class Systems:
         return True
 
     async def create_document(self, system: str, draft: DocumentDraft) -> Document:
-        assert system == "mock-accounting"
+        assert system == self.accounting
         self.bookings.append(draft)
         self.booked.append((draft.number, draft.partner_id))
         return _order(f"D-{7000 + len(self.bookings)}", draft.partner_id, []).model_copy(
@@ -274,13 +290,17 @@ class Stack:
             await self.cases.settle(seen)
 
 
-@pytest.fixture
-async def stack(migrated: Settings, database: Database) -> Stack:
-    settings = migrated
-    approvals = ApprovalService(database, settings)
+def _stack(
+    database: Database,
+    settings: Settings,
+    systems: Systems | None = None,
+    current: CurrentSettings | None = None,
+) -> Stack:
+    """`current`: the values an admin changed, for approvals and invoices alike."""
+    approvals = ApprovalService(database, settings, current)
     model = InvoiceModel()
     cases = CaseService(database, approvals, model)
-    systems, sandbox = Systems(), ParserSandbox()
+    systems, sandbox = systems or Systems(), ParserSandbox()
     invoices = InvoiceService(
         database,
         settings,
@@ -289,9 +309,27 @@ async def stack(migrated: Settings, database: Database) -> Stack:
         model_client=model,
         sandbox=sandbox,
         reader=systems.open,
+        current=current,
     )
     cases.after_settle = invoices.after_settle
     return Stack(database, settings, approvals, cases, invoices, systems, sandbox, model)
+
+
+@pytest.fixture
+async def stack(migrated: Settings, database: Database) -> Stack:
+    return _stack(database, migrated)
+
+
+# Lexware Office (decision 0055): partners with IDs of their own, categories instead of accounts.
+LEXWARE: dict[str, object] = {
+    "accounting_system": "lexware",
+    "invoice_accounts_lexware": "6800=cat-porto,6815=cat-buero",
+}
+
+
+def _lexware_partners(*numbers: tuple[str, str]) -> dict[str, Contact]:
+    """Found by the VAT ID without spaces; the contact keeps the way the system writes it."""
+    return {"".join(vat_id.split()): _contact(number, vat_id, "6815") for number, vat_id in numbers}
 
 
 async def test_xml_invoice_is_proposed_booked_and_filed(stack: Stack) -> None:
@@ -664,3 +702,165 @@ async def test_mailbox_cases_are_created_by_the_system(stack: Stack) -> None:
             )
         ).one()
     assert (row.actor, row.actor_user_id) == ("system", None)
+
+
+async def test_booking_goes_to_the_configured_accounting_system(
+    migrated: Settings, database: Database
+) -> None:
+    """Decision 0055: the partner is the accounting system's own one, found by the VAT ID, and
+    the account is sent as the system's category; the approval still shows the number."""
+    systems = Systems(accounting="lexware", partners=_lexware_partners(("LX-77", "DE 000002003")))
+    stack = _stack(database, migrated.model_copy(update=LEXWARE), systems)
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    assert await stack.intake(case_id) == ["structured", "skipped", "ok", "waiting"]
+    info = await stack.approval(case_id)
+    assert (info.action, info.system) == ("book_invoice", "lexware")
+    args = info.proposed_args
+    assert (args["supplier_id"], args["account"], args["account_name"]) == (
+        "LX-77",
+        "6800",
+        "Porto und Versand",
+    )
+    supplier = (await stack.invoice(case_id)).supplier or {}
+    assert (supplier["id"], supplier["booking_id"], supplier["booking_system"]) == (
+        "L-2003",
+        "LX-77",
+        "lexware",
+    )
+
+    await stack.decide(case_id, "approve")
+    assert await stack.execute_and_settle(case_id) == "executed"
+    (booking,) = stack.systems.bookings
+    assert (booking.partner_id, booking.account) == ("LX-77", "cat-porto")
+
+
+async def test_a_supplier_unknown_to_the_accounting_system_goes_to_a_person(
+    migrated: Settings, database: Database
+) -> None:
+    systems = Systems(accounting="lexware", partners={})
+    stack = _stack(database, migrated.model_copy(update=LEXWARE), systems)
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    assert await stack.intake(case_id) == ["structured", "skipped", "ok", "needs_human"]
+    case = await stack.case(case_id)
+    assert (case.status, case.code) == ("needs_human", "supplier_not_in_accounting")
+    assert await stack.approvals.list_for_case(case_id, ACCOUNTANT) == []
+    assert (await stack.invoice(case_id)).booking_key is None
+
+
+async def test_an_account_without_category_goes_to_a_person(
+    migrated: Settings, database: Database
+) -> None:
+    systems = Systems(accounting="lexware", partners=_lexware_partners(("LX-77", "DE000002003")))
+    settings = migrated.model_copy(update=LEXWARE | {"invoice_accounts_lexware": ""})
+    stack = _stack(database, settings, systems)
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    assert (await stack.intake(case_id))[-1] == "needs_human"
+    assert (await stack.case(case_id)).code == "account_not_mapped"
+    assert await stack.approvals.list_for_case(case_id, ACCOUNTANT) == []
+
+
+async def test_the_order_is_matched_by_the_vat_id_of_its_supplier(
+    migrated: Settings, database: Database
+) -> None:
+    """An order system with IDs of its own names the supplier's VAT ID (decision 0055)."""
+    systems = Systems()
+    systems.orders["PO-4007"] = _order(
+        "PO-4007", "Verpackung Testsee", [(400, "1.05"), (40, "8.00")], vat_id="de 000002003"
+    )
+    systems.orders["PO-4008"] = _order("PO-4008", "L-2002", [(10, "52.00")], vat_id="DE000002001")
+    stack = _stack(database, migrated, systems)
+    same = await stack.upload(samples.ubl(samples.PO_4007))
+    assert await stack.intake(same) == ["structured", "skipped", "ok", "waiting"]
+    other = await stack.upload(samples.ubl(samples.PO_4008))
+    await stack.intake(other)
+    assert "order_other_supplier" in ((await stack.invoice(other)).issues or [])
+
+
+async def test_a_changed_accounting_system_after_the_check_goes_to_a_person(
+    migrated: Settings, database: Database
+) -> None:
+    """The partner was looked up in the system of the check; a booking never goes elsewhere."""
+    now = {"settings": migrated}
+
+    async def current() -> Settings:
+        return now["settings"]
+
+    systems = Systems(partners=None)
+    stack = _stack(database, migrated, systems, current)
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    for step in (stack.invoices.read, stack.invoices.extract, stack.invoices.check):
+        await step(case_id)
+    now["settings"] = migrated.model_copy(update=LEXWARE)
+    assert await stack.invoices.propose(case_id) == "needs_human"
+    assert (await stack.case(case_id)).code == "accounting_system_changed"
+
+
+async def test_each_mailbox_has_its_own_position_and_request_ids(
+    migrated: Settings, database: Database
+) -> None:
+    """Decision 0055: the same message number in two mailboxes makes two cases."""
+    invoice = samples.ubl(samples.PO_4007)
+    first = _stack(database, migrated)
+    first.systems.inbox = [_message("M-1", [("rechnung.xml", invoice)])]
+    assert await first.invoices.read_mailbox() == 1
+    other = _stack(database, migrated.model_copy(update={"mail_system": "gmail"}))
+    other.systems.inbox = [
+        _message("M-1", [("rechnung.xml", invoice)]).model_copy(update={"source_system": "gmail"})
+    ]
+    assert await other.invoices.read_mailbox() == 1
+    assert await other.invoices.read_mailbox() == 0
+    async with database.transaction() as s:
+        positions = await s.execute(
+            text("SELECT system, last_message_id FROM workflows.mailbox_state")
+        )
+        assert sorted(positions.all()) == [("gmail", "M-1"), ("mock-mail", "M-1")]
+        cases = set((await s.scalars(select(Case.id))).all())
+
+    def case_of(key: str) -> uuid.UUID:
+        return uuid.uuid5(MAILBOX_USER, str(uuid.uuid5(MAILBOX_USER, key)))
+
+    # The mock keeps the request IDs it had before (decision 0055).
+    assert cases == {case_of("M-1:1"), case_of("gmail:M-1:1")}
+
+
+async def test_a_draft_keeps_its_mailbox_while_that_one_is_set_up(
+    migrated: Settings, database: Database
+) -> None:
+    """Decision 0055, as for tickets (0030): after the switch to Gmail an open draft of the mock
+    mailbox is decided and written there; new drafts go to Gmail only."""
+
+    async def usable() -> frozenset[str]:
+        return frozenset({"mock-mail", "gmail"})
+
+    before = ApprovalService(database, migrated, usable=usable)
+    new = NewApproval(
+        case_id=uuid.uuid4(),
+        run_no=1,
+        area="finance",
+        action="draft_query",
+        system="mock-mail",
+        args={
+            "invoice_id": str(uuid.uuid4()),
+            "recipient": "l2003@lieferanten.beispiel.test",
+            "subject": "Rückfrage",
+            "text": "Bitte prüfen.",
+        },
+        reason="x",
+        requested_by=uuid.uuid4(),
+    )
+    async with database.transaction() as s:
+        approval_id = await before.create(s, new)
+    pending = await before.get(approval_id, ACCOUNTANT)
+    after = ApprovalService(
+        database, migrated.model_copy(update={"mail_system": "gmail"}), usable=usable
+    )
+    decision = Decision(kind="approve", fingerprint=pending.fingerprint)
+    assert (await after.decide(approval_id, ACCOUNTANT, decision)).status == "approved"
+    systems = Systems()
+    executor = ActionExecutor(migrated, systems.open)
+    assert await after.execute_once(approval_id, executor.perform) == "executed"
+    assert [draft.subject for draft in systems.drafts] == ["Rückfrage"]
+    assert (await after.current_policy()).system_for("draft_query") == "gmail"
+    with pytest.raises(InvalidActionError, match="system"):
+        async with database.transaction() as s:
+            await after.create(s, replace(new, case_id=uuid.uuid4()))

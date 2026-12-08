@@ -88,6 +88,31 @@
                   }
                 ]
               }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "contact.search",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ $json.body.object === 'contact' && $json.body.op === 'search' && typeof $json.body.params?.query === 'string' && $json.body.params.query.length > 0 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
             }
           ]
         },
@@ -239,7 +264,119 @@
         "mode": "raw",
         "includeOtherFields": false,
         "options": {},
-        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(d => ({ source_system: 'mock-accounting', external_id: d.doc_id, synced_at: $now.toUTC().toISO(), type: d.doc_type, number: d.doc_number, status: d.posting_state, partner_id: d.partner_no, reference: d.po_number, date: d.doc_date, due_date: d.due_date, currency: d.currency, net_total: d.net_total, tax_total: d.tax_total, gross_total: d.gross_total, account: d.account, file: d.file ? d.file.file_name : null, lines: d.lines.map(l => ({ position: l.line_no, article_number: null, description: l.line_text, quantity: String(l.quantity), unit_price: l.unit_price, tax_rate: l.tax_rate })) })) } }}"
+        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(d => ({ source_system: 'mock-accounting', external_id: d.doc_id, synced_at: $now.toUTC().toISO(), type: d.doc_type, number: d.doc_number, status: d.posting_state, partner_id: d.partner_no, partner_vat_id: null, reference: d.po_number, date: d.doc_date, due_date: d.due_date, currency: d.currency, net_total: d.net_total, tax_total: d.tax_total, gross_total: d.gross_total, account: d.account, file: d.file ? d.file.file_name : null, lines: d.lines.map(l => ({ position: l.line_no, article_number: null, description: l.line_text, quantity: String(l.quantity), unit_price: l.unit_price, tax_rate: l.tax_rate })) })) } }}"
+      }
+    },
+    {
+      "id": "mock-accounting-read-12",
+      "name": "HTTP Search Contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "http://mocks:8100/accounting/contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.body.params.query }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $json.body.params.limit ?? 10 }}"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MockToken0000001",
+          "name": "mock-token"
+        }
+      }
+    },
+    {
+      "id": "mock-accounting-read-13",
+      "name": "Result Contacts",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        -400
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.statusCode === 200 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "mock-accounting-read-14",
+      "name": "Map Contact",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        -400
+      ],
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(c => ({ source_system: 'mock-accounting', external_id: c.contact_no, synced_at: $now.toUTC().toISO(), name: c.company_name, type: c.record_type, address: { street: c.street, postal_code: c.postal_code, city: c.city, country: c.country_code }, vat_id: c.tax_id, default_account: c.default_account })) } }}"
       }
     },
     {
@@ -324,6 +461,13 @@
         ],
         [
           {
+            "node": "HTTP Search Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Respond Invalid",
             "type": "main",
             "index": 0
@@ -372,6 +516,46 @@
       ]
     },
     "Map": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Search Contacts": {
+      "main": [
+        [
+          {
+            "node": "Result Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result Contacts": {
+      "main": [
+        [
+          {
+            "node": "Map Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Contact": {
       "main": [
         [
           {

@@ -33,6 +33,7 @@ from app.audit.interface import NewEvent, append_event, event_id
 from app.connectors.interface import (
     MAX_FILE_BYTES,
     ConnectorError,
+    Contact,
     InvalidRequestError,
     Message,
     NotFoundError,
@@ -41,7 +42,7 @@ from app.connectors.interface import (
     open_reader,
 )
 from app.core.db import Database
-from app.core.settings import Settings
+from app.core.settings import CurrentSettings, Settings
 from app.sandbox.interface import (
     RejectedResult,
     SandboxError,
@@ -61,10 +62,10 @@ INVOICE_AREA: Final = "finance"
 INVOICE_TASK: Final = "invoice"
 # Cases from the mailbox belong to no person: this fixed ID has no account and cannot sign in.
 MAILBOX_USER: Final = uuid.UUID("5e0b7a1e-0000-4000-8000-00000000ba11")
-MAIL_SYSTEM: Final[SourceSystem] = "mock-mail"
-CONTACT_SYSTEM: Final[SourceSystem] = "mock-crm"
-ORDER_SYSTEM: Final[SourceSystem] = "mock-erp"
-ACCOUNTING: Final[SourceSystem] = "mock-accounting"
+# The mock mailbox keeps the request IDs it had before other mailboxes existed (decision 0055).
+_FIRST_MAILBOX: Final[SourceSystem] = "mock-mail"
+# Before decision 0055 the supplier's ID in the CRM was its ID in the accounting mock as well.
+_FIRST_ACCOUNTING: Final[SourceSystem] = "mock-accounting"
 _RUN_NO: Final = 1
 _READ_ATTEMPTS: Final = 3
 _SANDBOX_ATTEMPTS: Final = 3
@@ -200,15 +201,22 @@ class InvoiceService:
         model_client: ModelClient,
         sandbox: SandboxRunner,
         reader: OpenReader = open_reader,
+        current: CurrentSettings | None = None,
     ) -> None:
+        """`current` gives the values an admin changed, among them the systems of each kind
+        (decision 0055); without it, the start values apply."""
         self._db = db
         self._settings = settings
+        self._current = current
         self._cases = cases
         self._approvals = approvals
         self._model_client = model_client
         self._sandbox = sandbox
         self._open_reader = reader
         self._tolerance = settings.invoice_po_tolerance_percent
+
+    async def _now(self) -> Settings:
+        return self._settings if self._current is None else await self._current()
 
     # ----- intake ---------------------------------------------------------------------
 
@@ -265,7 +273,11 @@ class InvoiceService:
             content = attachment.content
             if content is None or media_type(content) is None:
                 continue
-            request_id = uuid.uuid5(MAILBOX_USER, f"{message.external_id}:{position}")
+            key = f"{message.external_id}:{position}"
+            if message.source_system != _FIRST_MAILBOX:
+                # The numbers of two mailboxes may be the same (decision 0055).
+                key = f"{message.source_system}:{key}"
+            request_id = uuid.uuid5(MAILBOX_USER, key)
             try:
                 await self.create(
                     user_id=MAILBOX_USER,
@@ -286,18 +298,20 @@ class InvoiceService:
     async def read_mailbox(self) -> int:
         """Take new messages from the agent's mailbox; the read position moves only after a
         message's cases exist, so a crash takes a message again (creating is idempotent)."""
+        # The configured mailbox; each one keeps its own read position (decision 0055).
+        system: SourceSystem = (await self._now()).mail_system
         async with self._db.transaction() as s:
-            state = await s.get(MailboxState, MAIL_SYSTEM)
+            state = await s.get(MailboxState, system)
             after = state.last_message_id if state is not None else None
         taken = 0
         async with self._open_reader(self._settings) as reader:
-            for listed in await reader.list_messages(MAIL_SYSTEM, after, _MAILBOX_PAGE):
-                message = await reader.get_message(MAIL_SYSTEM, listed.external_id)
+            for listed in await reader.list_messages(system, after, _MAILBOX_PAGE):
+                message = await reader.get_message(system, listed.external_id)
                 taken += await self.take_mail(message)
                 async with self._db.transaction() as s:
-                    row = await s.get(MailboxState, MAIL_SYSTEM, with_for_update=True)
+                    row = await s.get(MailboxState, system, with_for_update=True)
                     if row is None:
-                        s.add(MailboxState(system=MAIL_SYSTEM, last_message_id=message.external_id))
+                        s.add(MailboxState(system=system, last_message_id=message.external_id))
                     else:
                         row.last_message_id = message.external_id
         return taken
@@ -383,26 +397,44 @@ class InvoiceService:
                 await asyncio.sleep(_READ_PAUSE_SECONDS)
         raise AssertionError  # pragma: no cover
 
-    async def _supplier(self, reader: SystemReader, vat_id: str | None) -> checks.Supplier | None:
-        if not vat_id:
-            return None
+    async def _unique_supplier(
+        self, reader: SystemReader, system: SourceSystem, vat_id: str
+    ) -> Contact | None:
+        """The one supplier with this VAT ID in the system, or None."""
         try:
-            found = await reader.search_contacts(CONTACT_SYSTEM, vat_id, limit=5)
+            found = await reader.search_contacts(system, vat_id, limit=5)
         except InvalidRequestError:
             return None
-        matches = [c for c in found if c.vat_id == vat_id and c.type == "supplier"]
-        if len(matches) != 1:
+        key = checks.vat_key(vat_id)
+        matches = [
+            c
+            for c in found
+            if c.vat_id and checks.vat_key(c.vat_id) == key and c.type == "supplier"
+        ]
+        return matches[0] if len(matches) == 1 else None
+
+    async def _supplier(
+        self, reader: SystemReader, system: SourceSystem, vat_id: str | None
+    ) -> checks.Supplier | None:
+        if not vat_id:
             return None
-        (contact,) = matches
+        contact = await self._unique_supplier(reader, system, vat_id)
+        if contact is None:
+            return None
         return checks.Supplier(
-            id=contact.external_id, name=contact.name, default_account=contact.default_account
+            id=contact.external_id,
+            name=contact.name,
+            default_account=contact.default_account,
+            vat_id=contact.vat_id,
         )
 
-    async def _order(self, reader: SystemReader, number: str | None) -> checks.Order | None:
+    async def _order(
+        self, reader: SystemReader, system: SourceSystem, number: str | None
+    ) -> checks.Order | None:
         if not number:
             return None
         try:
-            order = await reader.get_document(ORDER_SYSTEM, number)
+            order = await reader.get_document(system, number)
         except NotFoundError, InvalidRequestError:
             # Unknown, or a value no order number can have.
             return None
@@ -412,20 +444,30 @@ class InvoiceService:
         return checks.Order(
             id=order.external_id,
             supplier_id=order.partner_id,
+            supplier_vat_id=order.partner_vat_id,
             status=order.status,
             total=total if order.lines else None,
         )
 
+    async def _booking_partner(
+        self, reader: SystemReader, system: SourceSystem, supplier: checks.Supplier | None
+    ) -> str | None:
+        """The supplier's ID in the accounting system, found by its VAT ID (decision 0055)."""
+        if supplier is None or not supplier.vat_id:
+            return None
+        contact = await self._unique_supplier(reader, system, supplier.vat_id)
+        return None if contact is None else contact.external_id
+
     async def _booked(
-        self, reader: SystemReader, number: str | None, supplier: checks.Supplier | None
+        self, reader: SystemReader, system: SourceSystem, number: str | None, partner: str | None
     ) -> bool:
-        if not number or supplier is None or len(number) > _MAX_NUMBER:
+        if not number or partner is None or len(number) > _MAX_NUMBER:
             return False
         try:
-            found = await reader.search_documents(ACCOUNTING, number)
+            found = await reader.search_documents(system, number)
         except InvalidRequestError:
             return False
-        return any(document.partner_id == supplier.id for document in found)
+        return any(document.partner_id == partner for document in found)
 
     async def check(self, case_id: uuid.UUID) -> str:
         """Step 3: the checks of the backend, with reads through the pipelines."""
@@ -441,16 +483,20 @@ class InvoiceService:
         if checks.gate(fields) is not None:
             return "skipped"
         seller = fields.get("seller") or {}
+        # The systems configured now (decision 0055); the booking keeps the accounting system.
+        now = await self._now()
+        accounting: SourceSystem = now.accounting_system
 
         async def read(
             reader: SystemReader,
-        ) -> tuple[checks.Supplier | None, checks.Order | None, bool]:
-            supplier = await self._supplier(reader, seller.get("vat_id"))
-            order = await self._order(reader, fields.get("order_reference"))
-            booked = await self._booked(reader, fields.get("number"), supplier)
-            return supplier, order, booked
+        ) -> tuple[checks.Supplier | None, checks.Order | None, str | None, bool]:
+            supplier = await self._supplier(reader, now.crm_system, seller.get("vat_id"))
+            order = await self._order(reader, now.erp_system, fields.get("order_reference"))
+            partner = await self._booking_partner(reader, accounting, supplier)
+            booked = await self._booked(reader, accounting, fields.get("number"), partner)
+            return supplier, order, partner, booked
 
-        supplier, order, booked = await self._with_reader(read)
+        supplier, order, partner, booked = await self._with_reader(read)
         issues = checks.required_fields(fields) + checks.arithmetic(fields)
         if len(str(fields.get("number") or "")) > _MAX_NUMBER:
             issues.append("invalid_number")
@@ -479,6 +525,10 @@ class InvoiceService:
                     "id": supplier.id,
                     "name": supplier.name,
                     "default_account": supplier.default_account,
+                    "vat_id": supplier.vat_id,
+                    # The supplier in the accounting system the booking goes to (decision 0055).
+                    "booking_id": partner,
+                    "booking_system": accounting,
                 }
             )
             invoice.order_total = None if order is None or order.total is None else str(order.total)
@@ -531,14 +581,29 @@ class InvoiceService:
     async def _propose_booking(self, session: AsyncSession, case: Case, invoice: Invoice) -> str:
         fields = invoice.fields or {}
         supplier = invoice.supplier or {}
-        accounts = (await self._approvals.current_policy()).invoice_accounts
+        policy = await self._approvals.current_policy()
+        # Checked before decision 0055: the CRM's ID, and the mock accounting system.
+        partner = supplier.get("booking_id", supplier.get("id"))
+        if supplier.get("booking_system", _FIRST_ACCOUNTING) != policy.accounting_system:
+            # The supplier was looked up in another accounting system; a person takes over.
+            return "accounting_system_changed"
+        if partner is None:
+            return "supplier_not_in_accounting"
+        # Only accounts the accounting system can book on (decision 0055).
+        accounts = {
+            number: name
+            for number, name in policy.invoice_accounts.items()
+            if policy.account_ref(policy.accounting_system, number) is not None
+        }
+        if not accounts:
+            return "account_not_mapped"
         account = str(supplier.get("default_account"))
         if account not in accounts:
             account = next(iter(accounts))
         due = checks.due_date(fields, self._settings.invoice_payment_days)
         args = {
             "invoice_id": str(invoice.case_id),
-            "supplier_id": supplier.get("id"),
+            "supplier_id": partner,
             "supplier_name": str(supplier.get("name") or "")[:200],
             "invoice_number": fields.get("number"),
             "invoice_date": fields.get("issue_date"),

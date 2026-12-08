@@ -85,7 +85,6 @@ from app.knowledge.interface import (
 )
 
 # The systems are fixed in the code and the configuration; the model cannot choose them.
-CONTACT_SYSTEM: Final = "mock-crm"
 CREATE_TICKET: Final = "create_ticket"
 COMMENT_TICKET: Final = "comment_ticket"
 SET_TICKET_STATUS: Final = "set_ticket_status"
@@ -164,6 +163,8 @@ class _Deps:
     record: RecordStep
     search: Callable[[str], Awaitable[list[SearchHit]]] | None = None
     ticket_system: SourceSystem = "mock-tickets"
+    # The configured CRM (decision 0055).
+    contact_system: SourceSystem = "mock-crm"
     # Knowledge found in this run by label (Q1, Q2, ...). Answers may cite only these.
     sources: dict[str, SearchHit] = field(default_factory=dict)
 
@@ -316,7 +317,8 @@ async def get_contact(ctx: RunContext[_Deps], contact_id: str) -> dict[str, Any]
     Args:
         contact_id: Contact number, for example K-1001.
     """
-    return await _read(ctx, "get_contact", lambda r: r.get_contact(CONTACT_SYSTEM, contact_id))
+    system = ctx.deps.contact_system
+    return await _read(ctx, "get_contact", lambda r: r.get_contact(system, contact_id))
 
 
 async def search_contacts(ctx: RunContext[_Deps], query: str) -> dict[str, Any]:
@@ -325,10 +327,11 @@ async def search_contacts(ctx: RunContext[_Deps], query: str) -> dict[str, Any]:
     Args:
         query: Part of the name.
     """
+    system = ctx.deps.contact_system
     return await _read(
         ctx,
         "search_contacts",
-        lambda r: r.search_contacts(CONTACT_SYSTEM, query, _CONTACT_LIMIT),
+        lambda r: r.search_contacts(system, query, _CONTACT_LIMIT),
     )
 
 
@@ -662,14 +665,15 @@ class PydanticModelClient:
         )
         recording = _RecordingModel(built, record, self._check_daily_limit)
         agent = build_agent(recording, self._settings, task, await self._assignee_names())
-        ticket_system = (await self._now()).ticket_system
+        now = await self._now()
         earlier, prompt = message_history(history, request)
         async with self._open_reader(self._settings) as reader:
             deps = _Deps(
                 reader,
                 record,
                 self._search(access, record),
-                ticket_system=ticket_system,
+                ticket_system=now.ticket_system,
+                contact_system=now.crm_system,
             )
             try:
                 # Earlier messages as text only: a run is never resumed.

@@ -10,6 +10,7 @@ from app.approvals.actions import (
     ActionPolicy,
     InvalidAccountsError,
     InvalidActionError,
+    parse_account_refs,
     parse_accounts,
     validate_action,
 )
@@ -226,3 +227,68 @@ def test_accounts_from_the_settings() -> None:
     for value in ("4930", "x=Name", "4930=Bürobedarf,4930=Porto", "4930=<b>"):
         with pytest.raises(InvalidAccountsError):
             parse_accounts(value)
+
+
+# ----- systems of each kind (decision 0055) -------------------------------------------
+
+LEXWARE = ActionPolicy.from_settings(
+    Settings(accounting_system="lexware", invoice_accounts_lexware="6800=cat-porto")
+)
+
+
+def test_the_order_supplier_is_compared_by_its_vat_id_where_the_system_names_it() -> None:
+    supplier = checks.Supplier(id="L-2003", name="x", default_account=None, vat_id="DE000002003")
+    by_vat = checks.Order(
+        id="PO-1",
+        supplier_id="Verpackung",
+        status="open",
+        total=None,
+        supplier_vat_id="de 0000 02003",
+    )
+    assert checks.same_supplier(by_vat, supplier)
+    other = checks.Order(
+        id="PO-1", supplier_id="L-2003", status="open", total=None, supplier_vat_id="DE000002001"
+    )
+    assert not checks.same_supplier(other, supplier)
+    # A supplier without VAT ID never matches an order that names one.
+    without = checks.Supplier(id="L-2003", name="x", default_account=None)
+    assert not checks.same_supplier(by_vat, without)
+    # Without a VAT ID on the order, the IDs count, as with the mocks.
+    assert checks.same_supplier(ORDER, SUPPLIER)
+
+
+def test_bookings_and_drafts_go_to_the_configured_systems() -> None:
+    assert LEXWARE.system_for("book_invoice") == "lexware"
+    assert LEXWARE.system_for("draft_query") == "mock-mail"
+    gmail = ActionPolicy.from_settings(Settings(mail_system="gmail"))
+    assert gmail.system_for("draft_query") == "gmail"
+    # A new proposal only to the configured system.
+    with pytest.raises(InvalidActionError, match="system"):
+        validate_action("book_invoice", 1, "mock-accounting", "finance", BOOKING, policy=LEXWARE)
+    with pytest.raises(InvalidActionError, match="system"):
+        _book(BOOKING, system="lexware")
+
+
+def test_lexware_books_only_accounts_with_a_category() -> None:
+    validate_action("book_invoice", 1, "lexware", "finance", BOOKING, policy=LEXWARE)
+    assert LEXWARE.account_ref("lexware", "6800") == "cat-porto"
+    assert LEXWARE.account_ref("lexware", "6815") is None
+    # The mock books on the number itself.
+    assert LEXWARE.account_ref("mock-accounting", "6815") == "6815"
+    unmapped = BOOKING | {"account": "6815", "account_name": "Bürobedarf"}
+    with pytest.raises(InvalidActionError, match="account"):
+        validate_action("book_invoice", 1, "lexware", "finance", unmapped, policy=LEXWARE)
+
+
+def test_categories_from_the_settings() -> None:
+    assert parse_account_refs(" 6815 = 3a7c-b2 , 6800=cat_2", "lexware") == {
+        "6815": "3a7c-b2",
+        "6800": "cat_2",
+    }
+    assert parse_account_refs("", "lexware") == {}
+    for value in ("6815", "x=cat", "6815=a,6815=b", "6815=<b>", "6815=" + "a" * 65):
+        with pytest.raises(InvalidAccountsError, match="INVOICE_ACCOUNTS_LEXWARE"):
+            parse_account_refs(value, "lexware")
+    # A wrong list stops the start of the API, as for the other lists.
+    with pytest.raises(InvalidAccountsError):
+        ActionPolicy.from_settings(Settings(invoice_accounts_lexware="6815"))

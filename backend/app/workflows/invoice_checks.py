@@ -59,6 +59,11 @@ def day(value: Any) -> date | None:
         return None
 
 
+def vat_key(value: str) -> str:
+    """A VAT ID for comparing: without spaces, in capitals."""
+    return "".join(value.split()).upper()
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Supplier:
     """A supplier found by the VAT ID of the invoice."""
@@ -66,6 +71,7 @@ class Supplier:
     id: str
     name: str
     default_account: str | None
+    vat_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -74,6 +80,18 @@ class Order:
     supplier_id: str
     status: str
     total: Decimal | None
+    # The supplier's VAT ID, if the order system names it (decision 0055).
+    supplier_vat_id: str | None = None
+
+
+def same_supplier(order: Order, supplier: Supplier) -> bool:
+    """By the VAT ID where the order system names one: the systems have IDs of their own
+    (decision 0055). Otherwise by the ID, as the mocks share their IDs."""
+    if order.supplier_vat_id is not None:
+        return supplier.vat_id is not None and vat_key(order.supplier_vat_id) == vat_key(
+            supplier.vat_id
+        )
+    return order.supplier_id == supplier.id
 
 
 def money(value: Any) -> str | None:
@@ -153,7 +171,7 @@ def order_issues(
     if order is None:
         return ["unknown_order"]
     issues = []
-    if supplier is not None and order.supplier_id != supplier.id:
+    if supplier is not None and not same_supplier(order, supplier):
         issues.append("order_other_supplier")
     if order.status not in ORDER_STATES:
         issues.append("order_closed")

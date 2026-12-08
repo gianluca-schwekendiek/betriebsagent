@@ -12,4 +12,6 @@
 | `lines[].quantity`, `.unit_price`, `.tax_rate` | `quantity` als String, `unit_price`, `tax_rate` |
 | `lines[].article_number` | `null` (nicht vorhanden) |
 
+`partner_vat_id` ist immer `null`: Die Buchhaltung nennt die USt-IdNr. am Beleg nicht. Partner (`contact.search`) wie in `pipelines/mock-crm/mapping.md`, mit `source_system` `mock-accounting` (Entscheidung 0055).
+
 Beim Buchen (`document.create`): `number`, `partner_id`, `reference`, `date` werden zu `doc_number`, `partner_no`, `po_number`, `doc_date`; `lines[].description` zu `line_text`; `file.name` zu `file.file_name`. Die Menge muss eine ganze Zahl sein, sonst lehnt die Buchhaltung ab (400).
