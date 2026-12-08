@@ -88,6 +88,8 @@ class ApprovedAction:
     action: str
     system: str
     args: Action
+    # A booking: what the system books the approved account on (decision 0055); None otherwise.
+    account_ref: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

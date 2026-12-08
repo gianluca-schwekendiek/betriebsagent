@@ -20,10 +20,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.approvals.actions import (
+    ACCOUNTING_SYSTEMS,
     ACTION_RULES,
+    MAIL_SYSTEMS,
     TICKET_SYSTEMS,
     ActionPolicy,
     InvalidActionError,
+    SystemKind,
     UnknownActionVersionError,
     fingerprint,
     validate_action,
@@ -63,6 +66,7 @@ _MAX_SAVE_PAUSE_SECONDS: Final = 5.0
 _LIST_LIMIT: Final = 200
 _MAX_REASON_LENGTH: Final = 2_000
 _EXTERNAL_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+_WRITE_KINDS: Final[tuple[SystemKind, ...]] = ("ticket", "accounting", "mail")
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,12 +213,21 @@ class ApprovalService:
             return frozenset({(await self.current_policy()).ticket_system})
         return frozenset(await self._usable()) & TICKET_SYSTEMS
 
+    async def usable_systems(self) -> frozenset[str]:
+        """Every system that is set up now, of all kinds (decision 0055); without that knowledge,
+        the configured ones."""
+        if self._usable is None:
+            policy = await self.current_policy()
+            return frozenset(policy.configured(kind) for kind in _WRITE_KINDS)
+        return frozenset(await self._usable())
+
     async def _existing_policy(self) -> ActionPolicy:
-        """The policy for approvals that exist: their own ticket system while it is set up."""
+        """The policy for approvals that exist: their own system while it is set up."""
         policy = await self.current_policy()
         if self._usable is None:
             return policy
-        return replace(policy, usable_systems=await self.usable_ticket_systems())
+        writable = TICKET_SYSTEMS | ACCOUNTING_SYSTEMS | MAIL_SYSTEMS
+        return replace(policy, usable_systems=await self.usable_systems() & writable)
 
     # ----- proposals ------------------------------------------------------------------
 
@@ -449,12 +462,14 @@ class ApprovalService:
         current = _fingerprint(row, row.approved_args)
         if not hmac.compare_digest(current, row.approved_fingerprint or ""):
             return "fingerprint_mismatch"
+        account = getattr(args, "account", None)
         return ApprovedAction(
             approval_id=row.id,
             case_id=row.case_id,
             action=row.action,
             system=row.system,
             args=args,
+            account_ref=None if account is None else policy.account_ref(row.system, account),
         )
 
     async def _claim(self, approval_id: uuid.UUID) -> _Claim | None:

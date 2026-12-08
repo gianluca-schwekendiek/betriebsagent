@@ -523,10 +523,13 @@ class ConfigInfoResponse(BaseModel):
 class ConfigResponse(BaseModel):
     entries: list[ConfigEntryResponse]
     info: ConfigInfoResponse
-    # Pending and approved, not yet executed approvals per ticket system (decision 0030).
+    # Pending and approved, not yet executed approvals per system they write to (decisions 0030,
+    # 0055): ticket systems, accounting systems and mailboxes.
     open_approvals: dict[str, int]
     # The ticket systems that are set up now and may be chosen (decisions 0030, 0053).
     usable_ticket_systems: list[str]
+    # Every system that is set up now, of all kinds (decision 0055).
+    usable_systems: list[str]
 
 
 class ConfigChangeRequest(_Strict):

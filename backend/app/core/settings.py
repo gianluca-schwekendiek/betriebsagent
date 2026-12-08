@@ -13,6 +13,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # A phone number in E.164 without "+", as sipgate's transfer expects it.
 _PHONE_NUMBER = re.compile(r"[0-9]{6,15}")
 
+# The systems of each kind besides tickets (decision 0055): the mock, or a system connected on the
+# page Pipelines. The modules take their lists from these types.
+CrmSystem = Literal["mock-crm", "hubspot"]
+ErpSystem = Literal["mock-erp", "erpnext"]
+AccountingSystem = Literal["mock-accounting", "lexware"]
+MailSystem = Literal["mock-mail", "gmail"]
+
 
 class SecretNotFoundError(RuntimeError):
     """An expected secret file is missing or empty."""
@@ -80,6 +87,14 @@ class Settings(BaseSettings):
     # of the test company. Tolerance against the purchase order, and the payment term used when an
     # invoice names no due date.
     invoice_accounts: str = ""
+    # Lexware Office books on posting categories, not on account numbers (decision 0055):
+    # comma-separated `number=category ID` pairs; only mapped accounts can be booked there.
+    invoice_accounts_lexware: str = ""
+    # The system of each other kind (decision 0055); an admin may pick one that is set up.
+    crm_system: CrmSystem = "mock-crm"
+    erp_system: ErpSystem = "mock-erp"
+    accounting_system: AccountingSystem = "mock-accounting"
+    mail_system: MailSystem = "mock-mail"
     invoice_po_tolerance_percent: Decimal = Decimal(2)
     invoice_payment_days: int = 30
     # How often the API reads the agent's mailbox.

@@ -3,7 +3,7 @@
 Changes take effect without a restart: the modules read the values through `current_settings`.
 """
 
-from typing import Annotated, Final
+from typing import Annotated, Final, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -19,7 +19,7 @@ from app.api.schemas import (
 )
 from app.api.security import StateDep, WritingUser, require_roles
 from app.api.state import AppState
-from app.approvals.interface import TICKET_SYSTEMS
+from app.approvals.interface import ACCOUNTING_SYSTEMS, MAIL_SYSTEMS, TICKET_SYSTEMS
 from app.auth.interface import ROLE_ADMIN, UserInfo
 from app.config.interface import (
     ARTICLE_RETENTION_KEY,
@@ -31,6 +31,7 @@ from app.config.interface import (
     InvalidConfigValueError,
     start_text,
 )
+from app.core.settings import AccountingSystem, CrmSystem, ErpSystem, MailSystem
 from app.privacy.interface import ARTICLES, CASES, SETTINGS_HISTORY, RetentionType
 
 router = APIRouter(tags=["config"])
@@ -42,6 +43,18 @@ _UNKNOWN: Final = "Diese Einstellung gibt es nicht."
 _NOT_CONNECTED: Final = (
     "Dieses Ticketsystem ist nicht angeschlossen. Bitte zuerst auf der Seite Pipelines anschließen."
 )
+_SYSTEM_NOT_CONNECTED: Final = (
+    "Dieses System ist nicht angeschlossen. Bitte zuerst auf der Seite Pipelines anschließen."
+)
+# The systems approvals write to, with their open approvals on the page (decisions 0030, 0055).
+_WRITE_SYSTEMS: Final = TICKET_SYSTEMS | ACCOUNTING_SYSTEMS | MAIL_SYSTEMS
+# The known systems of each other kind (decision 0055).
+_KIND_SYSTEMS: Final[dict[str, frozenset[str]]] = {
+    "crm_system": frozenset(get_args(CrmSystem)),
+    "erp_system": frozenset(get_args(ErpSystem)),
+    "accounting_system": frozenset(get_args(AccountingSystem)),
+    "mail_system": frozenset(get_args(MailSystem)),
+}
 _RETENTION_RULE: Final = "Löschfrist: Tage ab 1; leer schaltet die automatische Löschung ab."
 _NO_START_VALUE: Final = "Die Löschfrist hat keinen Startwert; ein leerer Wert schaltet sie ab."
 _HISTORY_LENGTH: Final = 50
@@ -112,8 +125,9 @@ async def _response(state: AppState) -> ConfigResponse:
             region=cfg.bedrock_region,
             models={task: model_id_for(cfg, task) for task in AGENT_TASKS},
         ),
-        open_approvals={system: open_approvals.get(system, 0) for system in sorted(TICKET_SYSTEMS)},
+        open_approvals={system: open_approvals.get(system, 0) for system in sorted(_WRITE_SYSTEMS)},
         usable_ticket_systems=sorted(await state.approvals.usable_ticket_systems()),
+        usable_systems=sorted(await state.approvals.usable_systems()),
     )
 
 
@@ -159,6 +173,13 @@ async def set_value(
     ):
         # Only a system that is set up can take the actions (decisions 0030, 0053).
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _NOT_CONNECTED)
+    if (
+        config_key in _KIND_SYSTEMS
+        and body.value in _KIND_SYSTEMS[config_key]
+        and body.value not in await state.approvals.usable_systems()
+    ):
+        # The same for the other kinds (decision 0055).
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _SYSTEM_NOT_CONNECTED)
     try:
         await state.config.set(
             config_key,

@@ -10,11 +10,11 @@ import re
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, get_args
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
-from app.core.settings import Settings
+from app.core.settings import AccountingSystem, MailSystem, Settings
 
 ActionName = Literal[
     "create_ticket",
@@ -30,9 +30,15 @@ SET_TICKET_STATUS: Final = "set_ticket_status"
 ASSIGN_TICKET: Final = "assign_ticket"
 BOOK_INVOICE: Final = "book_invoice"
 DRAFT_QUERY: Final = "draft_query"
-# Incoming invoices (milestone 6): one fixed system per action, area finance.
+# Incoming invoices (milestone 6), area finance: the mocks, the start value of the settings.
 ACCOUNTING_SYSTEM: Final = "mock-accounting"
 MAIL_SYSTEM: Final = "mock-mail"
+# Since decision 0055 a booking goes to the configured accounting system, a draft to the configured
+# mailbox, as ticket actions go to the configured ticket system.
+ACCOUNTING_SYSTEMS: Final = frozenset(get_args(AccountingSystem))
+MAIL_SYSTEMS: Final = frozenset(get_args(MailSystem))
+# The kind of system an action writes to; each kind has one configured system.
+SystemKind = Literal["ticket", "accounting", "mail"]
 
 # The ticket systems an action may write to; `ActionPolicy.ticket_system` picks one of them.
 TicketSystem = Literal["mock-tickets", "jira", "zammad"]
@@ -66,6 +72,10 @@ ASSIGNEE_VARIABLES: Final[Mapping[str, str]] = {
 _MOCK_ACCOUNTS: Final[Mapping[str, str]] = {"6815": "Bürobedarf", "6800": "Porto und Versand"}
 _ACCOUNT_NUMBER: Final = re.compile(r"[0-9]{4,8}")
 _ACCOUNT_NAME: Final = re.compile(r"[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß ._&/-]{0,59}")
+# What an accounting system books on instead of the account number (decision 0055): Lexware
+# Office's posting categories. Systems without an entry book on the number itself.
+ACCOUNT_REF_SETTINGS: Final[Mapping[str, str]] = {"lexware": "invoice_accounts_lexware"}
+_ACCOUNT_REF: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
 class InvalidActionError(Exception):
@@ -143,6 +153,26 @@ def parse_accounts(value: str) -> dict[str, str]:
     return result
 
 
+def parse_account_refs(value: str, system: str) -> dict[str, str]:
+    """Parse comma-separated `number=reference` pairs: what an accounting system books an
+    account number on. Numbers must be unique."""
+    result: dict[str, str] = {}
+    if not value.strip():
+        return result
+    variable = ACCOUNT_REF_SETTINGS.get(system, "INVOICE_ACCOUNTS").upper()
+    for position, pair in enumerate(value.split(","), start=1):
+        number, sep, reference = (part.strip() for part in pair.partition("="))
+        valid = _ACCOUNT_NUMBER.fullmatch(number) and _ACCOUNT_REF.fullmatch(reference)
+        if not sep or not valid:
+            msg = f"{variable}: entry {position} is not a valid number=reference pair"
+            raise InvalidAccountsError(msg)
+        if number in result:
+            msg = f"{variable}: entry {position} repeats a number"
+            raise InvalidAccountsError(msg)
+        result[number] = reference
+    return result
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ActionPolicy:
     """What the configuration allows: the one ticket system, the people to assign to and the
@@ -154,6 +184,9 @@ class ActionPolicy:
 
     `assignees` are the people of the configured system; `assignees_by_system` holds one list per
     ticket system (08.12.2026), so an approval of another system is checked against its own.
+
+    `accounting_system` and `mail_system` are the configured systems of bookings and drafts
+    (decision 0055); `account_refs_by_system` what an accounting system books an account on.
     """
 
     ticket_system: TicketSystem
@@ -161,13 +194,33 @@ class ActionPolicy:
     invoice_accounts: Mapping[str, str] = field(default_factory=lambda: dict(_MOCK_ACCOUNTS))
     usable_systems: frozenset[str] | None = None
     assignees_by_system: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    accounting_system: AccountingSystem = "mock-accounting"
+    mail_system: MailSystem = "mock-mail"
+    account_refs_by_system: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
-    def allows(self, system: str, *, existing: bool) -> bool:
+    def configured(self, kind: SystemKind) -> str:
+        """The system an action of this kind writes to now."""
+        match kind:
+            case "ticket":
+                return self.ticket_system
+            case "accounting":
+                return self.accounting_system
+            case "mail":
+                return self.mail_system
+
+    def allows(self, system: str, *, existing: bool, kind: SystemKind = "ticket") -> bool:
         """A new proposal writes to the configured system; an existing approval to its own one
         while it is usable."""
         if not existing or self.usable_systems is None:
-            return system == self.ticket_system
+            return system == self.configured(kind)
         return system in self.usable_systems
+
+    def account_ref(self, system: str, account: str) -> str | None:
+        """What a booking on this account is sent as: the number itself, or the system's own
+        reference for it (decision 0055); None if the system has no reference for the account."""
+        if system not in ACCOUNT_REF_SETTINGS:
+            return account
+        return self.account_refs_by_system.get(system, {}).get(account)
 
     def assignees_for(self, system: str) -> Mapping[str, str]:
         """The people a ticket of this system may be assigned to."""
@@ -186,11 +239,18 @@ class ActionPolicy:
         # Without a list, the mock team of the seed data; nobody for Jira and Zammad.
         by_system["mock-tickets"] = by_system["mock-tickets"] or dict(_MOCK_ASSIGNEES)
         accounts = parse_accounts(settings.invoice_accounts) or dict(_MOCK_ACCOUNTS)
+        refs = {
+            system: parse_account_refs(getattr(settings, key), system)
+            for system, key in ACCOUNT_REF_SETTINGS.items()
+        }
         return cls(
             ticket_system=settings.ticket_system,
             assignees=by_system[settings.ticket_system],
             assignees_by_system=by_system,
             invoice_accounts=accounts,
+            accounting_system=settings.accounting_system,
+            mail_system=settings.mail_system,
+            account_refs_by_system=refs,
         )
 
     def system_for(self, action: str) -> str:
@@ -199,10 +259,7 @@ class ActionPolicy:
         rule = ACTION_RULES.get(action)
         if rule is None:
             raise InvalidActionError("action")
-        if rule.follows_ticket_system:
-            return self.ticket_system
-        (system,) = rule.systems
-        return system
+        return self.configured(rule.kind)
 
 
 _TicketId = Annotated[str, Field(min_length=1, max_length=64), AfterValidator(_single_line)]
@@ -314,10 +371,15 @@ class ActionRule:
     systems: frozenset[str]
     area: str
     roles: frozenset[str]
-    # Ticket actions write only to the one ticket system of the configuration.
-    follows_ticket_system: bool = False
+    # Ticket actions write only to the one ticket system of the configuration; since decision
+    # 0055 bookings and drafts likewise to the configured accounting system and mailbox.
+    kind: SystemKind = "ticket"
     # The fields a person may change when deciding; None: every field.
     changeable: frozenset[str] | None = None
+
+    @property
+    def follows_ticket_system(self) -> bool:
+        return self.kind == "ticket"
 
 
 def _ticket_rule(model: type[TicketAction]) -> ActionRule:
@@ -327,17 +389,20 @@ def _ticket_rule(model: type[TicketAction]) -> ActionRule:
         systems=TICKET_SYSTEMS,
         area="support",
         roles=frozenset({"employee", "management"}),
-        follows_ticket_system=True,
+        kind="ticket",
     )
 
 
-def _invoice_rule(model: type[InvoiceAction], system: str, changeable: set[str]) -> ActionRule:
+def _invoice_rule(
+    model: type[InvoiceAction], kind: SystemKind, systems: frozenset[str], changeable: set[str]
+) -> ActionRule:
     return ActionRule(
         model=model,
         version=1,
-        systems=frozenset({system}),
+        systems=systems,
         area="finance",
         roles=frozenset({"accounting", "management"}),
+        kind=kind,
         changeable=frozenset(changeable),
     )
 
@@ -350,15 +415,17 @@ ACTION_RULES: Final[Mapping[str, ActionRule]] = {
     SET_TICKET_STATUS: _ticket_rule(SetTicketStatusAction),
     ASSIGN_TICKET: _ticket_rule(AssignTicketAction),
     # The checks of the workflow stand behind every other value of a booking (decision 0037).
-    BOOK_INVOICE: _invoice_rule(BookInvoiceAction, ACCOUNTING_SYSTEM, {"account", "account_name"}),
-    DRAFT_QUERY: _invoice_rule(DraftQueryAction, MAIL_SYSTEM, {"subject", "text"}),
+    BOOK_INVOICE: _invoice_rule(
+        BookInvoiceAction, "accounting", ACCOUNTING_SYSTEMS, {"account", "account_name"}
+    ),
+    DRAFT_QUERY: _invoice_rule(DraftQueryAction, "mail", MAIL_SYSTEMS, {"subject", "text"}),
 }
 
 
 def _check_policy(action: Action, system: str, policy: ActionPolicy) -> None:
-    if (
-        isinstance(action, BookInvoiceAction)
-        and policy.invoice_accounts.get(action.account) != action.account_name
+    if isinstance(action, BookInvoiceAction) and (
+        policy.invoice_accounts.get(action.account) != action.account_name
+        or policy.account_ref(system, action.account) is None
     ):
         raise InvalidActionError("account", "account_name")
     ticket_id = getattr(action, "ticket_id", None)
@@ -388,9 +455,7 @@ def validate_action(
         raise InvalidActionError("action")
     if version != rule.version:
         raise UnknownActionVersionError(f"{action} {version}")
-    if system not in rule.systems or (
-        rule.follows_ticket_system and not policy.allows(system, existing=existing)
-    ):
+    if system not in rule.systems or not policy.allows(system, existing=existing, kind=rule.kind):
         raise InvalidActionError("system")
     if area != rule.area:
         raise InvalidActionError("area")
