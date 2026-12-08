@@ -60,14 +60,16 @@ class FakeProbe:
         self.read_error = read_error
         self.checks = 0
         self.tests: list[tuple[str, str]] = []
+        self.kinds: list[str] = []
 
     async def is_registered(self, system: str) -> bool:
         del system
         self.checks += 1
         return self.checks > self.ready_after
 
-    async def read_test(self, system: str, ticket: str) -> None:
-        self.tests.append((system, ticket))
+    async def read_test(self, system: str, kind: str, test_id: str) -> None:
+        self.tests.append((system, test_id))
+        self.kinds.append(kind)
         if self.read_error is not None:
             raise self.read_error
 
