@@ -13,6 +13,11 @@ const LABEL: Record<string, string> = {
   ticket_assignees: 'Zuständige für Tickets (mock-tickets)',
   ticket_assignees_jira: 'Zuständige für Tickets (Jira)',
   ticket_assignees_zammad: 'Zuständige für Tickets (Zammad)',
+  crm_system: 'CRM',
+  erp_system: 'ERP',
+  accounting_system: 'Buchhaltung',
+  mail_system: 'Postfach des Agenten',
+  invoice_accounts_lexware: 'Konten für Lexware Office',
   agent_daily_cost_limit_usd: 'Tagesgrenze der Modellkosten (USD)',
   chat_history_messages: 'Chat-Verlauf: Anzahl Nachrichten',
   chat_history_chars: 'Chat-Verlauf: Zeichen',
@@ -26,6 +31,12 @@ const HELP: Record<string, string> = {
   ticket_assignees_jira: 'Jede Person als Name=ID mit der Account-ID aus Jira, durch Kommas getrennt. Leer: niemand.',
   ticket_assignees_zammad:
     'Jede Person als Name=ID mit der Nummer des Kontos in Zammad (ab 2), durch Kommas getrennt. Leer: niemand.',
+  crm_system: 'Lieferanten und Kunden für Rechnungsprüfung und Chat. Wählbar sind angeschlossene Systeme (Seite Pipelines).',
+  erp_system: 'Bestellungen für die Rechnungsprüfung. Wählbar sind angeschlossene Systeme (Seite Pipelines).',
+  accounting_system: 'Hierhin gehen neue Buchungen. Wählbar sind angeschlossene Systeme (Seite Pipelines).',
+  mail_system: 'Eingang der Rechnungen und Entwürfe der Rückfragen. Wählbar sind angeschlossene Systeme (Seite Pipelines).',
+  invoice_accounts_lexware:
+    'Jedes Konto als Kontonummer=Kategorie-ID aus Lexware, durch Kommas getrennt. In Lexware lassen sich nur zugeordnete Konten buchen.',
   agent_daily_cost_limit_usd: 'Mit echten Modellen ein Betrag über 0. Gilt sofort, auch für laufende Vorgänge.',
   chat_history_messages: '0 schaltet den Verlauf ab. Gilt für neue Nachrichten.',
   chat_history_chars: 'Gilt für neue Nachrichten.',
@@ -35,7 +46,17 @@ const HELP: Record<string, string> = {
   retention_days_settings_history: 'Einträge im Verlauf unten, älter als die Frist, gehen. Leer: aus.',
 }
 
-const TICKET_SYSTEMS = ['mock-tickets', 'jira', 'zammad']
+// The systems of each kind (decisions 0030, 0053, 0055).
+const SYSTEMS: Record<string, string[]> = {
+  ticket_system: ['mock-tickets', 'jira', 'zammad'],
+  crm_system: ['mock-crm', 'hubspot'],
+  erp_system: ['mock-erp', 'erpnext'],
+  accounting_system: ['mock-accounting', 'lexware'],
+  mail_system: ['mock-mail', 'gmail'],
+}
+// Kinds that approvals write to: a switch leaves their open approvals at the old system.
+const WRITTEN_TO = new Set(['ticket_system', 'accounting_system', 'mail_system'])
+const TEXT_KEYS = new Set(['ticket_assignees', 'ticket_assignees_jira', 'ticket_assignees_zammad', 'invoice_accounts_lexware'])
 const TASK: Record<string, string> = {
   support: 'Testanfragen',
   triage: 'Ticket-Triage',
@@ -67,7 +88,8 @@ function Setting({
   const save = useMutation({ mutationFn: () => api.setConfig(entry.key, value, entry.value), onSettled: reload })
   const reset = useMutation({ mutationFn: () => api.resetConfig(entry.key, entry.value), onSettled: reload })
   const id = `setting-${entry.key}`
-  const switching = entry.key === 'ticket_system' && value !== entry.value
+  const systems = SYSTEMS[entry.key]
+  const switching = WRITTEN_TO.has(entry.key) && value !== entry.value
   const blocked = openApprovals[entry.value] ?? 0
   const error = save.error ?? reset.error
   return (
@@ -82,15 +104,15 @@ function Setting({
         <label htmlFor={id} className="block font-medium text-ink">
           {labelOf(entry.key)}
         </label>
-        {entry.key === 'ticket_system' ? (
+        {systems !== undefined ? (
           <select
             id={id}
             className={FIELD}
             value={value}
             onChange={(event) => setValue(event.target.value)}
           >
-            {/* Only a system that is set up can be chosen; the server checks it again (decisions 0030, 0053). */}
-            {TICKET_SYSTEMS.map((system) => (
+            {/* Only a system that is set up can be chosen; the server checks it again (decisions 0030, 0053, 0055). */}
+            {systems.map((system) => (
               <option key={system} value={system} disabled={system !== entry.value && !usable.includes(system)}>
                 {usable.includes(system) ? system : `${system} (nicht angeschlossen)`}
               </option>
@@ -102,7 +124,7 @@ function Setting({
             className={FIELD}
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            inputMode={entry.key.startsWith('ticket_assignees') ? 'text' : 'decimal'}
+            inputMode={TEXT_KEYS.has(entry.key) ? 'text' : 'decimal'}
           />
         )}
         {HELP[entry.key] !== undefined && <InfoTip>{HELP[entry.key]}</InfoTip>}
@@ -183,7 +205,7 @@ export function SettingsPage() {
               key={`${entry.key}:${entry.value}`}
               entry={entry}
               openApprovals={config.data.open_approvals}
-              usable={config.data.usable_ticket_systems}
+              usable={entry.key === 'ticket_system' ? config.data.usable_ticket_systems : config.data.usable_systems}
             />
           ))}
         </ul>
