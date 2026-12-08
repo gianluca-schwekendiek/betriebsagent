@@ -38,7 +38,7 @@ type SeedData = list[tuple[type[Base], Rows]]
 ALLOWED_DATABASES: Final = frozenset({"mocks", "mocks_test"})
 # Reset to the seed data on every start. The mailbox has no seed data and keeps its messages:
 # their numbers must never repeat, because the agent remembers how far it has read (0037).
-RESET_SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "zammad")
+RESET_SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "zammad", "lexware")
 KEPT_SCHEMAS: Final = ("mail",)
 
 # Parents before children.

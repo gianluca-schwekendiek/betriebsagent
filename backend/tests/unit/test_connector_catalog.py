@@ -16,6 +16,7 @@ JIRA = TEMPLATES["jira"]
 ZAMMAD = TEMPLATES["zammad"]
 ERPNEXT = TEMPLATES["erpnext"]
 HUBSPOT = TEMPLATES["hubspot"]
+LEXWARE = TEMPLATES["lexware"]
 MOCK_ZAMMAD = "http://mocks:8100/zammad"
 SITE = "https://beispiel.atlassian.net"
 OWN = re.compile(r"^Conn[A-Za-z0-9]{12}$")
@@ -168,7 +169,24 @@ def test_every_template_names_its_kind_and_the_ticket_systems_read_a_ticket() ->
         "zammad": "ticket",
         "erpnext": "erp",
         "hubspot": "crm",
+        "lexware": "accounting",
     }
+
+
+def test_the_lexware_key_goes_only_to_lexware_and_both_pipelines_are_rendered() -> None:
+    """Decision 0055: one host, the key as bearer; reading and booking."""
+    values = LEXWARE.check_values({"api_key": "geheim"})
+    credential = LEXWARE.credential(LEXWARE.check_site("https://api.lexware.io"), values)
+    assert (credential["data"]["value"], credential["data"]["allowedDomains"]) == (
+        "Bearer geheim",
+        "api.lexware.io",
+    )
+    for site in ("https://app.lexware.de", "https://api.lexware.io/v1", "http://api.lexware.io"):
+        with pytest.raises(InvalidConnectionError, match="Adresse"):
+            LEXWARE.check_site(site)
+    workflows = LEXWARE.render("http://mocks:8100/lexware", PIPELINES)
+    assert [w["id"] for w in workflows] == ["ConnLexwareRead1", "ConnLexwareWrit1"]
+    assert "lexware-site.invalid" not in json.dumps(workflows)
 
 
 def test_the_hubspot_service_key_goes_only_to_hubspot_as_a_bearer_token() -> None:

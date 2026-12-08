@@ -1,0 +1,6 @@
+{
+  "pipeline": "read",
+  "request": { "object": "document", "op": "get", "params": { "id": "../contacts" } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}

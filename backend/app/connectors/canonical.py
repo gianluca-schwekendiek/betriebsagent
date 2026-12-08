@@ -254,7 +254,8 @@ class DocumentDraft(_Model):
 
     type: Literal["incoming_invoice"] = "incoming_invoice"
     number: str = Field(min_length=1, max_length=50)
-    partner_id: str = Field(min_length=1, max_length=20)
+    # Up to 64 characters: Lexware Office's contacts and categories are UUIDs (decision 0055).
+    partner_id: str = Field(min_length=1, max_length=64)
     reference: str | None = Field(max_length=20)
     date: dt.date
     due_date: dt.date
@@ -262,7 +263,7 @@ class DocumentDraft(_Model):
     net_total: DecimalString
     tax_total: DecimalString
     gross_total: DecimalString
-    account: str = Field(min_length=1, max_length=10)
+    account: str = Field(min_length=1, max_length=64)
     lines: tuple[BookingLine, ...] = Field(max_length=500)
     file: FileUpload
 

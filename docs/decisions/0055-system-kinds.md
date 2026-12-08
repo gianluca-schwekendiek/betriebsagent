@@ -72,3 +72,23 @@ Datum: 08.12.2026 · Status: angenommen · ergänzt 0030, 0037 und 0053
   - ob Service Keys im kostenlosen Konto gehen.
 
   Ist `type` anders benannt, findet die Prüfung keinen Lieferanten, und ein Mensch übernimmt.
+
+**Nachtrag Lexware Office (PR 4, 08.12.2026):**
+- **Vorlagen:** `pipelines/lexware/templates`, lesen und schreiben.
+  - Lesen: Beleg, Belegliste nach Nummer (für Dubletten) und Lieferanten. Lexware filtert Kontakte nicht nach USt-IdNr.; die Pipeline liest die ersten 250 Lieferanten und gibt die passenden weiter, den genauen Abgleich macht die App.
+  - Buchen: Beleg anlegen (`purchaseinvoice`, netto), dann das Original hochladen, dann den Beleg lesen.
+- **Nur was sich genau so buchen lässt, wie es freigegeben ist:** eine Position mit Netto, Steuer, Steuersatz und Kategorie. Rechnungen mit mehreren Steuersätzen oder in anderer Währung als EUR lehnt die Pipeline ab, bevor sie etwas sendet.
+- **Ausgang:**
+
+  | Lexware antwortet | Ausgang |
+  | --- | --- |
+  | 400 oder 406 | sicher nicht ausgeführt |
+  | 429, 500, 504 | unklar (Lexware meldet mit 500 auch eine überschrittene Grenze) |
+  | Fehler beim Upload, nachdem der Beleg angelegt ist | unklar; die Antwort nennt die Beleg-ID, ein Mensch prüft |
+
+- **Längere IDs:** Kontakte und Kategorien sind UUIDs. Lieferanten-ID und Konto im Buchungsentwurf erlauben deshalb 64 statt 20 bzw. 10 Zeichen, die Lieferanten-ID der Buchungsaktion ebenso. Gespeicherte Aktionen bleiben gültig, eine neue Version der Aktion ist nicht nötig.
+- **Neuer n8n-Node** `convertToFile` (Base64 → Datei), in `NODES_INCLUDE` und in den Tests erlaubt; deine Freigabe in der Stufe A.
+- **Mock:** Lexware-API mit eigenem Schema `lexware`, angelegt wie bei Zammad auch auf dem Server.
+  - Es prüft die Summen je Steuersatz und erkennt Dubletten von Dateien an der Prüfsumme.
+  - Multipart zerlegt es mit der Standardbibliothek, ohne neue Abhängigkeit.
+- **Ungeprüft gegen ein echtes Lexware:** die Statuscodes von Anlegen und Upload und ob ein Kontakt nur mit der Rolle Lieferant angenommen wird.

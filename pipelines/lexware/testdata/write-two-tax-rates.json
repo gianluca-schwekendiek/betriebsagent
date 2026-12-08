@@ -1,0 +1,16 @@
+{
+  "pipeline": "write",
+  "request": { "object": "document", "op": "create", "params": {
+    "number": "RE-1", "partner_id": "00000000-0000-4000-8000-000000000001", "reference": null,
+    "date": "2026-12-01", "due_date": "2026-12-31", "currency": "EUR",
+    "net_total": "20.00", "tax_total": "2.60", "gross_total": "22.60",
+    "account": "a5f3c3a0-6815-4c6e-9d1e-000000006815",
+    "lines": [
+      { "description": "a", "quantity": "1", "unit_price": "10.00", "tax_rate": "19.00" },
+      { "description": "b", "quantity": "1", "unit_price": "10.00", "tax_rate": "7.00" }
+    ],
+    "file": { "name": "r.xml", "media_type": "application/xml", "content": "PHgvPg==" }
+  } },
+  "status": 400,
+  "response": { "error": "invalid_request" }
+}

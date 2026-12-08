@@ -24,12 +24,17 @@ ALLOWED_NODES = {
         "switch",
         "if",
         "splitOut",
+        # Only Base64 to a file, for the original of a booking (decision 0055).
+        "convertToFile",
     )
 }
 ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id)"
 ZAMMAD_ID_CHECK = "/^[1-9][0-9]{0,9}$/.test($json.body.params.id)"
 ERPNEXT_ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test($json.body.params.id)"
 HUBSPOT_ID_CHECK = "/^[1-9][0-9]{0,19}$/.test($json.body.params.id)"
+LEXWARE_ID_CHECK = (
+    "/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test($json.body.params.id)"
+)
 HUBSPOT_API = "=https://hubspot-site.invalid/crm/objects/2026-09/companies"
 # Per program of a template: the placeholder site with the API path, the template's credential,
 # the check of an ID before it reaches a URL and the only URLs a read pipeline may POST to: a
@@ -53,6 +58,12 @@ TEMPLATE_RULES: dict[str, tuple[str, str, str, frozenset[str]]] = {
         HUBSPOT_ID_CHECK,
         frozenset({HUBSPOT_API + "/search"}),
     ),
+    "lexware": (
+        "=https://lexware-site.invalid/v1/",
+        "LexwareTemplate1",
+        LEXWARE_ID_CHECK,
+        frozenset(),
+    ),
 }
 # The only object each write pipeline accepts.
 WRITE_OBJECTS = {
@@ -60,6 +71,7 @@ WRITE_OBJECTS = {
     "mock-tickets-write": "ticket",
     "mock-accounting-write": "document",
     "mock-mail-write": "message",
+    "lexware-write": "document",
     "zammad-write": "ticket",
 }
 
@@ -89,6 +101,8 @@ def test_all_mock_pipelines_exist() -> None:
 def test_write_pipelines_are_known() -> None:
     assert [path.stem for path in WRITE_WORKFLOWS] == [
         "jira-write",
+        # Bookings in Lexware Office (decision 0055).
+        "lexware-write",
         "mock-accounting-write",
         "mock-mail-write",
         "mock-tickets-write",

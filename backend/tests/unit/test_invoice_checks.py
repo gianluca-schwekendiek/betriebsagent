@@ -271,6 +271,9 @@ def test_bookings_and_drafts_go_to_the_configured_systems() -> None:
 
 def test_lexware_books_only_accounts_with_a_category() -> None:
     validate_action("book_invoice", 1, "lexware", "finance", BOOKING, policy=LEXWARE)
+    # Its contacts are UUIDs (decision 0055).
+    lexware = BOOKING | {"supplier_id": "3637de31-7561-5fe2-998a-b9b279309108"}
+    validate_action("book_invoice", 1, "lexware", "finance", lexware, policy=LEXWARE)
     assert LEXWARE.account_ref("lexware", "6800") == "cat-porto"
     assert LEXWARE.account_ref("lexware", "6815") is None
     # The mock books on the number itself.
