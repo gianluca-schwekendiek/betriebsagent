@@ -9,7 +9,7 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 (S1) · ergänzt 0
   - Ein neues Backend-Modul besitzt zwei Tabellen: `config.entries` für die geänderten Werte und `config.changes` für den Verlauf. In den Verlauf wird nur angefügt.
   - Der Name ist `config` und nicht `settings`, damit er sich nicht mit `core/settings.py` verwechseln lässt.
 - **Werte:**
-  - Änderbar sind `TICKET_SYSTEM`, `TICKET_ASSIGNEES`, `AGENT_DAILY_COST_LIMIT_USD`, `CHAT_HISTORY_MESSAGES`, `CHAT_HISTORY_CHARS` und die Löschfrist.
+  - Änderbar sind `TICKET_SYSTEM`, `TICKET_ASSIGNEES`, `AGENT_DAILY_COST_LIMIT_USD`, `CHAT_HISTORY_MESSAGES`, `CHAT_HISTORY_CHARS` und die Löschfrist. Seit dem 08.12.2026 dazu `TICKET_ASSIGNEES_JIRA` und `TICKET_ASSIGNEES_ZAMMAD` (eine Liste je Ticketsystem, Nachtrag in 0030).
   - Die Löschfrist bleibt in `privacy.retention_rules`; ihr Verlauf steht ebenfalls in `config.changes`.
   - Nur angezeigt werden der Modellmodus, die Region und das Modell je Aufgabe.
 - **Prüfung:** Ein Wert wird nach denselben Regeln geprüft wie beim Start. Das Modul `config` nutzt dafür die Prüfungen der Module, denen der Wert gehört (`approvals`, `agent`), über deren Interface.

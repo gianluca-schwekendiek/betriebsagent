@@ -139,7 +139,10 @@ export type Approval = ApprovalCommon & ApprovalAction
 
 export interface TicketOptions {
   ticket_system: string
+  /** The people of the configured system. */
   assignees: { name: string; id: string }[]
+  /** One list per ticket system, for approvals that keep another one (08.12.2026). */
+  assignees_by_system: Record<string, { name: string; id: string }[]>
 }
 
 export interface InvoiceOptions {

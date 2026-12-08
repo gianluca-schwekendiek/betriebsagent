@@ -33,6 +33,8 @@ function page(changes: Partial<ConfigPage> = {}): ConfigPage {
         changed_at: '2026-12-06T10:00:00Z',
         changed_by_name: 'Testnutzer Leitung',
       }),
+      entry('ticket_assignees_jira', ''),
+      entry('ticket_assignees_zammad', 'Team Support=3'),
       entry('agent_daily_cost_limit_usd', '2'),
       entry('chat_history_messages', '10'),
       entry('chat_history_chars', '8000'),
@@ -136,6 +138,13 @@ it('asks for a confirmation before switching the ticket system', async () => {
   expect(sent).toContainEqual({ path: '/api/config/ticket_system', body: { value: 'jira', expected: 'mock-tickets' } })
 })
 
+it('has one list of people per ticket system', async () => {
+  renderApp('/einstellungen', answers({}), ADMIN)
+  expect(await screen.findByLabelText('Zuständige für Tickets (mock-tickets)')).toHaveValue('Anna=a-1')
+  expect(screen.getByLabelText('Zuständige für Tickets (Jira)')).toHaveValue('')
+  expect(screen.getByLabelText('Zuständige für Tickets (Zammad)')).toHaveValue('Team Support=3')
+})
+
 it('offers only ticket systems that are set up', async () => {
   renderApp('/einstellungen', answers({}), ADMIN)
   await screen.findByLabelText('Ticketsystem')
@@ -155,8 +164,8 @@ it('resets a changed value and shows a conflict', async () => {
     }),
     ADMIN,
   )
-  await screen.findByLabelText('Zuständige für Tickets')
-  const row = within(setting('Zuständige für Tickets'))
+  await screen.findByLabelText('Zuständige für Tickets (mock-tickets)')
+  const row = within(setting('Zuständige für Tickets (mock-tickets)'))
   expect(row.getByText(/von Testnutzer Leitung/)).toBeInTheDocument()
   await userEvent.click(row.getByRole('button', { name: 'Zurücksetzen auf leer' }))
   expect(sent).toContainEqual({ path: '/api/config/ticket_assignees/reset', body: { expected: 'Anna=a-1' } })

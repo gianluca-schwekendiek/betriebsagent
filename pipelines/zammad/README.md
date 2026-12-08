@@ -11,7 +11,7 @@ Zammad über seine REST-API (`/api/v1`). Die Workflows liegen in `templates/`, n
 
 - Nach jedem Schreiben liest die Pipeline das Ticket mit allen Artikeln neu und gibt es kanonisch zurück. Scheitert dieses Lesen, kommt `upstream_error`: Dann in Zammad nachsehen, nicht wiederholen.
 - Neue Tickets landen in der Gruppe `Users` (Standardgruppe von Zammad).
-- `TICKET_ASSIGNEES` braucht für Zammad Nutzer-IDs (Zahlen), zum Beispiel `Team Support=3`.
+- Die Zuständigen für Zammad stehen in einer eigenen Liste (`TICKET_ASSIGNEES_ZAMMAD`, auch auf der Seite Einstellungen), mit den Nummern der Konten ab 2, zum Beispiel `Team Support=3`.
 - Die Anfragen in `testdata/` laufen im E2E-Test gegen das Mock, solange es angeschlossen ist.
 
 ## Anschließen

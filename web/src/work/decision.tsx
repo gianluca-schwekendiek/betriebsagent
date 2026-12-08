@@ -222,6 +222,7 @@ type ChangeArgs = CommentArgs | StatusArgs | AssignArgs
 /** Change form for comments, status changes and assignments. */
 function ChangeForm(props: {
   initial: ChangeArgs
+  system: string
   disabled: boolean
   onSubmit: (args: ChangeArgs) => void
   onCancel: () => void
@@ -229,7 +230,8 @@ function ChangeForm(props: {
 }) {
   const [args, setArgs] = useState<ChangeArgs>(props.initial)
   const options = useTicketOptions()
-  const assignees = options.data?.assignees ?? []
+  // The people of the approval's own ticket system, which may differ from the configured one.
+  const assignees = options.data?.assignees_by_system[props.system] ?? []
 
   return (
     <form
@@ -414,6 +416,7 @@ export function DecisionControls({
       ) : (
         <ChangeForm
           initial={editing.proposed_args}
+          system={editing.system}
           disabled={disabled}
           small={small}
           onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}

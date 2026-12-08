@@ -380,7 +380,9 @@ it('sends a changed comment from the chat', async () => {
   })
   const sent = renderChat(() => comment, {
     [DECIDE]: () => ({ body: comment }),
-    'GET /api/ticket-options': () => ({ body: { ticket_system: 'mock-tickets', assignees: [] } }),
+    'GET /api/ticket-options': () => ({
+      body: { ticket_system: 'mock-tickets', assignees: [], assignees_by_system: { 'mock-tickets': [] } },
+    }),
   })
   await userEvent.click(await screen.findByRole('button', { name: 'Ändern' }))
   const text = screen.getByLabelText('Kommentar')

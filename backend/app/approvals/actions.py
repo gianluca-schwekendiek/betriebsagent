@@ -50,6 +50,17 @@ _MOCK_ASSIGNEES: Final[Mapping[str, str]] = {"support-1": "support-1", "support-
 _ASSIGNEE_NAME: Final = re.compile(r"[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß ._-]{0,49}")
 # Jira account IDs and the mock's free text; at most 100 characters like TicketUpdate.assignee.
 _ASSIGNEE_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,99}")
+# Zammad: the ID of a user, a number from 2 (1 is the system user "-", no owner).
+_ZAMMAD_ID: Final = re.compile(r"[2-9]|[1-9][0-9]{1,9}")
+# One list of people per ticket system (08.12.2026): the setting and its variable in `.env`.
+ASSIGNEE_SETTINGS: Final[Mapping[str, str]] = {
+    "mock-tickets": "ticket_assignees",
+    "jira": "ticket_assignees_jira",
+    "zammad": "ticket_assignees_zammad",
+}
+ASSIGNEE_VARIABLES: Final[Mapping[str, str]] = {
+    system: key.upper() for system, key in ASSIGNEE_SETTINGS.items()
+}
 # The expense accounts of the test company (data/knowledge/finanzen/kontenrahmen-auszug.pdf); used
 # when INVOICE_ACCOUNTS is empty.
 _MOCK_ACCOUNTS: Final[Mapping[str, str]] = {"6815": "Bürobedarf", "6800": "Porto und Versand"}
@@ -95,18 +106,21 @@ def _multi_line(value: str) -> str:
     return value
 
 
-def parse_assignees(value: str) -> dict[str, str]:
-    """Parse comma-separated `name=id` pairs. Names and IDs must be unique."""
+def parse_assignees(value: str, system: str = "mock-tickets") -> dict[str, str]:
+    """Parse comma-separated `name=id` pairs. Names and IDs must be unique. Zammad knows its
+    people by number (decision 0053), so its IDs are digits."""
     result: dict[str, str] = {}
     if not value.strip():
         return result
+    variable = ASSIGNEE_VARIABLES.get(system, "TICKET_ASSIGNEES")
     for position, pair in enumerate(value.split(","), start=1):
         name, sep, assignee_id = (part.strip() for part in pair.partition("="))
-        if not sep or not _ASSIGNEE_NAME.fullmatch(name) or not _ASSIGNEE_ID.fullmatch(assignee_id):
-            msg = f"TICKET_ASSIGNEES: entry {position} is not a valid name=id pair"
+        valid_id = (_ZAMMAD_ID if system == "zammad" else _ASSIGNEE_ID).fullmatch(assignee_id)
+        if not sep or not _ASSIGNEE_NAME.fullmatch(name) or not valid_id:
+            msg = f"{variable}: entry {position} is not a valid name=id pair"
             raise InvalidAssigneesError(msg)
         if name in result or assignee_id in result.values():
-            msg = f"TICKET_ASSIGNEES: entry {position} repeats a name or an id"
+            msg = f"{variable}: entry {position} repeats a name or an id"
             raise InvalidAssigneesError(msg)
         result[name] = assignee_id
     return result
@@ -137,12 +151,16 @@ class ActionPolicy:
     `usable_systems`: the ticket systems that are set up now (decisions 0030, 0053). An approval
     that already exists keeps its own system and may be decided and executed while that system
     is usable; None means only the configured one, as before.
+
+    `assignees` are the people of the configured system; `assignees_by_system` holds one list per
+    ticket system (08.12.2026), so an approval of another system is checked against its own.
     """
 
     ticket_system: TicketSystem
     assignees: Mapping[str, str] = field(default_factory=dict)
     invoice_accounts: Mapping[str, str] = field(default_factory=lambda: dict(_MOCK_ACCOUNTS))
     usable_systems: frozenset[str] | None = None
+    assignees_by_system: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
     def allows(self, system: str, *, existing: bool) -> bool:
         """A new proposal writes to the configured system; an existing approval to its own one
@@ -151,16 +169,28 @@ class ActionPolicy:
             return system == self.ticket_system
         return system in self.usable_systems
 
+    def assignees_for(self, system: str) -> Mapping[str, str]:
+        """The people a ticket of this system may be assigned to."""
+        if system in self.assignees_by_system:
+            return self.assignees_by_system[system]
+        return self.assignees if system == self.ticket_system else {}
+
     @classmethod
     def from_settings(cls, settings: Settings) -> ActionPolicy:
         """Raises InvalidAssigneesError or InvalidAccountsError, so a wrong list stops the start
         of the API."""
-        assignees = parse_assignees(settings.ticket_assignees)
-        if not assignees and settings.ticket_system == "mock-tickets":
-            assignees = dict(_MOCK_ASSIGNEES)
+        by_system = {
+            system: parse_assignees(getattr(settings, key), system)
+            for system, key in ASSIGNEE_SETTINGS.items()
+        }
+        # Without a list, the mock team of the seed data; nobody for Jira and Zammad.
+        by_system["mock-tickets"] = by_system["mock-tickets"] or dict(_MOCK_ASSIGNEES)
         accounts = parse_accounts(settings.invoice_accounts) or dict(_MOCK_ACCOUNTS)
         return cls(
-            ticket_system=settings.ticket_system, assignees=assignees, invoice_accounts=accounts
+            ticket_system=settings.ticket_system,
+            assignees=by_system[settings.ticket_system],
+            assignees_by_system=by_system,
+            invoice_accounts=accounts,
         )
 
     def system_for(self, action: str) -> str:
@@ -336,7 +366,7 @@ def _check_policy(action: Action, system: str, policy: ActionPolicy) -> None:
         raise InvalidActionError("ticket_id")
     if (
         isinstance(action, AssignTicketAction)
-        and policy.assignees.get(action.assignee_name) != action.assignee_id
+        and policy.assignees_for(system).get(action.assignee_name) != action.assignee_id
     ):
         raise InvalidActionError("assignee_name", "assignee_id")
 

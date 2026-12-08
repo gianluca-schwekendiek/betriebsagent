@@ -10,7 +10,9 @@ import { FIELD } from '../work/styles'
 
 const LABEL: Record<string, string> = {
   ticket_system: 'Ticketsystem',
-  ticket_assignees: 'Zuständige für Tickets',
+  ticket_assignees: 'Zuständige für Tickets (mock-tickets)',
+  ticket_assignees_jira: 'Zuständige für Tickets (Jira)',
+  ticket_assignees_zammad: 'Zuständige für Tickets (Zammad)',
   agent_daily_cost_limit_usd: 'Tagesgrenze der Modellkosten (USD)',
   chat_history_messages: 'Chat-Verlauf: Anzahl Nachrichten',
   chat_history_chars: 'Chat-Verlauf: Zeichen',
@@ -21,6 +23,9 @@ const LABEL: Record<string, string> = {
 
 const HELP: Record<string, string> = {
   ticket_assignees: 'Jede Person als Name=ID, durch Kommas getrennt. Leer: das Team des Testsystems.',
+  ticket_assignees_jira: 'Jede Person als Name=ID mit der Account-ID aus Jira, durch Kommas getrennt. Leer: niemand.',
+  ticket_assignees_zammad:
+    'Jede Person als Name=ID mit der Nummer des Kontos in Zammad (ab 2), durch Kommas getrennt. Leer: niemand.',
   agent_daily_cost_limit_usd: 'Mit echten Modellen ein Betrag über 0. Gilt sofort, auch für laufende Vorgänge.',
   chat_history_messages: '0 schaltet den Verlauf ab. Gilt für neue Nachrichten.',
   chat_history_chars: 'Gilt für neue Nachrichten.',
@@ -97,7 +102,7 @@ function Setting({
             className={FIELD}
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            inputMode={entry.key === 'ticket_assignees' ? 'text' : 'decimal'}
+            inputMode={entry.key.startsWith('ticket_assignees') ? 'text' : 'decimal'}
           />
         )}
         {HELP[entry.key] !== undefined && <InfoTip>{HELP[entry.key]}</InfoTip>}

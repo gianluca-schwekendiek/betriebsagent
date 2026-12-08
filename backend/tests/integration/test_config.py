@@ -132,10 +132,11 @@ async def test_the_approvals_follow_the_changed_ticket_system(
     await config.set(
         "ticket_system", "jira", expected="mock-tickets", base=migrated, changed_by=None
     )
+    # One list per ticket system (08.12.2026): Jira has its own.
     await config.set(
-        "ticket_assignees",
+        "ticket_assignees_jira",
         "Team Support=acc-1",
-        expected=migrated.ticket_assignees,
+        expected=migrated.ticket_assignees_jira,
         base=migrated,
         changed_by=None,
     )
@@ -215,6 +216,8 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
     assert keys == [
         "ticket_system",
         "ticket_assignees",
+        "ticket_assignees_jira",
+        "ticket_assignees_zammad",
         "agent_daily_cost_limit_usd",
         "chat_history_messages",
         "chat_history_chars",
@@ -363,12 +366,16 @@ async def test_a_person_of_the_assignees_is_exported_and_erased(
     exported = await config.export_assignee("Ben", migrated)
     assert exported == {
         "name": "Ben",
-        "current_id": None,
-        "in_start_value": False,
-        "history": [
-            {"changed_at": ANY, "action": "set", "id_before": None, "id_after": "b-2"},
-            {"changed_at": ANY, "action": "set", "id_before": "b-2", "id_after": None},
-        ],
+        "lists": {
+            "ticket_assignees": {
+                "current_id": None,
+                "in_start_value": False,
+                "history": [
+                    {"changed_at": ANY, "action": "set", "id_before": None, "id_after": "b-2"},
+                    {"changed_at": ANY, "action": "set", "id_before": "b-2", "id_after": None},
+                ],
+            }
+        },
     }
     # Only this person: the other people of a value are not part of the export.
     assert "Anna" not in str(exported)
@@ -387,6 +394,33 @@ async def test_a_person_of_the_assignees_is_exported_and_erased(
     assert values[0] == ("[gelöscht]", "")
     assert ("[gelöscht],Ben=b-2", "[gelöscht]") in values
     assert await config.export_assignee("Anna", migrated) is None
+
+
+async def test_a_person_is_exported_and_erased_in_every_list_of_people(
+    database: Database, migrated: Settings
+) -> None:
+    """One list per ticket system (08.12.2026): export and erasure look into all of them."""
+    config = ConfigService(database)
+    await config.set(
+        "ticket_assignees_zammad",
+        "Anna=3, Ben=4",
+        expected=migrated.ticket_assignees_zammad,
+        base=migrated,
+        changed_by=None,
+    )
+    base = migrated.model_copy(update={"ticket_assignees_jira": "Anna=acc-1"})
+    exported = await config.export_assignee("Anna", base)
+    assert exported is not None
+    assert {key: entry["current_id"] for key, entry in exported["lists"].items()} == {
+        "ticket_assignees_jira": "acc-1",
+        "ticket_assignees_zammad": "3",
+    }
+    erased = await config.erase_assignee("Anna", base)
+    assert (erased.removed_from_current, erased.in_start_value) == (True, True)
+    current = await config.current(base)
+    assert (current.ticket_assignees_jira, current.ticket_assignees_zammad) == ("", "Ben=4")
+    values = [(c.old_value, c.new_value) for c in await config.history()]
+    assert all("Anna" not in old + new for old, new in values)
 
 
 async def test_a_person_only_in_the_start_value_is_removed_by_an_entry(

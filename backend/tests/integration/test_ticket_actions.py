@@ -27,7 +27,8 @@ from tests.integration.fakes import FakeWriter
 pytestmark = pytest.mark.anyio
 
 ACCOUNT = "5b10a2844c20165700ede21g"
-JIRA = {"ticket_system": "jira", "ticket_assignees": f"Team Support={ACCOUNT}"}
+# Jira has its own list of people (08.12.2026).
+JIRA = {"ticket_system": "jira", "ticket_assignees_jira": f"Team Support={ACCOUNT}"}
 DECIDER = Decider(user_id=uuid.uuid4(), roles=frozenset({"employee"}), areas=frozenset({"support"}))
 
 
@@ -209,6 +210,46 @@ async def test_an_approval_of_a_system_that_is_not_set_up_is_refused_and_blocked
     assert await disconnected.execute_once(approved.id, executor.perform) == "not_executed"
     assert writer.changes == []
     assert await _last_event(database, approved) == ("execution.blocked", "invalid_action")
+
+
+async def test_an_assignment_keeps_the_people_of_its_own_system(
+    database: Database, migrated: Settings
+) -> None:
+    """08.12.2026: after a switch back to the mock, an assignment in Zammad is checked against
+    the Zammad list and written with its Zammad ID."""
+    lists = {"ticket_assignees_zammad": "Team Support=3", "ticket_assignees": "Team Support=t-1"}
+    usable = _usable("mock-tickets", "zammad")
+    zammad = ApprovalService(
+        database,
+        migrated.model_copy(update={"ticket_system": "zammad", **lists}),
+        usable=usable,
+    )
+    new = NewApproval(
+        case_id=uuid.uuid4(),
+        run_no=1,
+        area="support",
+        action=ASSIGN_TICKET,
+        system="zammad",
+        args={"ticket_id": "2", "assignee_name": "Team Support", "assignee_id": "3"},
+        reason="x",
+        requested_by=uuid.uuid4(),
+    )
+    async with database.transaction() as session:
+        approval_id = await zammad.create(session, new)
+    pending = await zammad.get(approval_id, DECIDER)
+    mock = ApprovalService(
+        database,
+        migrated.model_copy(update={"ticket_system": "mock-tickets", **lists}),
+        usable=usable,
+    )
+    approved = await mock.decide(
+        approval_id, DECIDER, Decision(kind="approve", fingerprint=pending.fingerprint)
+    )
+    writer = FakeWriter()
+    assert await mock.execute_once(approved.id, ActionExecutor(migrated, writer.open).perform) == (
+        "executed"
+    )
+    assert writer.changes == [("zammad", "2", TicketUpdate(assignee="3"))]
 
 
 async def test_a_switch_also_refuses_new_approvals_for_the_old_system(
