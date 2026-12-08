@@ -35,3 +35,8 @@ Datum: 02.12.2026 · Status: angenommen (Stufe A von M5) · Meilenstein 5 · erg
 - Woher das Wissen kommt: `connectors` (`ConnectionService.available_systems`), an `approvals` als Funktion übergeben, wie die aktuellen Einstellungen (0046).
 - Die Folge oben („nach einem Wechsel … blockiert“) gilt damit nur noch für Systeme, die nicht mehr eingerichtet sind.
 - Grenze bis PR D: Die Zuständigen sind noch eine Liste für alle Systeme. Eine Zuweisung an das vorige System scheitert deshalb nach einem Wechsel, wenn die Liste dort nicht passt.
+
+**Nachtrag (08.12.2026, PR D `assignees-per-system`):** Zuständige gibt es je Ticketsystem.
+- **Listen:** `TICKET_ASSIGNEES` (mock-tickets, leer: das Mock-Team), `TICKET_ASSIGNEES_JIRA` (Account-IDs) und `TICKET_ASSIGNEES_ZAMMAD` (Nummern der Konten, ab 2; 1 ist „kein Besitzer“). Jede lässt sich auf der Seite Einstellungen ändern.
+- **Prüfung:** Ein Vorschlag nimmt die Liste des eingestellten Systems. Eine Freigabe wird gegen die Liste ihres eigenen Systems geprüft, auch nach einem Wechsel. Die Ändern-Formulare im Web und in Slack bieten die Personen dieses Systems an (`/api/ticket-options` liefert alle Listen).
+- **Umzug:** Migration 0026 verschiebt eine gespeicherte Liste zum gespeicherten Ticketsystem, mit Eintrag im Verlauf. Auf dem Server wird so aus `support-1=3,support-2=4` die Liste von Zammad. Ein Ticketsystem, das nur in `.env` steht, sieht die Migration nicht; dann bleibt die Liste, wo sie ist.

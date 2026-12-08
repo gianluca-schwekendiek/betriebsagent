@@ -843,6 +843,8 @@ Ungeprüft: das Aussehen im Browser (Höhe, Einklappen, Scrollen unter dem Mausz
 
 Ungeprüft: das Aussehen im Browser und welche Browser `base-select` schon können. Annahme: Chrome und Edge ja; wo es fehlt, zeigt der Browser seine eigene Liste.
 
+**PR #40** gemergt als `f650f7a` nach grünem Push-Lauf 47952200326; der Lauf auf `main` (47956376903) war grün. Deployt am 08.12.2026 um 00:46 UTC. Lesende Prüfungen auf dem Server: alle Dienste gesund, `/api/health/ready` 200, `/api/models` und `/api/conversations` ohne Anmeldung 401, keine Fehler im Log von `api`.
+
 ## Nachweis Ticketsysteme frei wechseln, Teil 1 (Nachtrag 0030, PR C `ticket-switch`)
 
 | Prüfung | Befehl | Ergebnis |
@@ -853,16 +855,26 @@ Ungeprüft: das Aussehen im Browser und welche Browser `base-select` schon könn
 
 Weggefallen: die Hinweise „Für Jira braucht n8n die Zugangsdaten …“ und „Zammad muss auf der Seite Pipelines angeschlossen sein …“ beim Wechsel; ein nicht angeschlossenes System lässt sich nicht mehr wählen.
 
+## Nachweis Zuständige je Ticketsystem (Nachtrag 0030, PR D `assignees-per-system`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Backend | `ruff`, `lint-imports`, `mypy`; `pytest` für Ticket-Aktionen (Unit und Integration), Einstellungen (Unit und Integration), Migrationen, Slack (Unit und Integration), Triage-Agent, Vorgänge-API, Datenschutz, DB-Rollen, Benchmark-Läufe | ohne Befund, 13 Verträge; 255 passed. Neu geprüft: je System eine Liste, das Mock-Team bleibt Standard des Mocks; Zammad nimmt nur Nummern ab 2; eine Zuweisung in Zammad wird nach dem Wechsel zurück zum Mock mit der Zammad-Liste entschieden und mit der Zammad-ID geschrieben; Export und Löschung einer Person finden sie in allen Listen und entfernen sie auch aus dem Verlauf; die Migration verschiebt wie auf dem Server `support-1=3,support-2=4` von `ticket_assignees` zu `ticket_assignees_zammad`, mit zwei Einträgen im Verlauf |
+| Web | `npm run lint`, `npm run typecheck`, `npx vitest run` | ohne Befund; 154 passed. Die Einstellungen zeigen drei Listen; das Ändern-Formular bietet die Personen des Systems der Freigabe an |
+| E2E über Caddy | `pytest` für Einstellungen, Freigaben und Chat nach `docker compose up -d --wait --build` (mit Migration 0026) | 15 passed |
+
+Angepasst, nicht abgeschwächt: Tests, die eine Jira-Liste in `ticket_assignees` setzten, setzen sie jetzt in `ticket_assignees_jira`; der Export einer Person hat das Format `lists` je Liste, mit denselben Prüfungen.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
   1. ~~Offene Freigaben für das vorige System werden nach dem Wechsel blockiert~~: erledigt mit PR C, sie behalten ihr System, solange es angeschlossen ist.
-  2. `TICKET_ASSIGNEES` ist eine Liste für alle Systeme, die IDs sind aber je System verschieden.
+  2. ~~`TICKET_ASSIGNEES` ist eine Liste für alle Systeme~~: erledigt mit PR D, eine Liste je System.
   3. ~~Die Seite Einstellungen bietet auch nicht angeschlossene Ticketsysteme an~~: erledigt mit PR C.
   4. Der Wissens-Sync liest Tickets nur aus `mock-tickets` (`knowledge/tickets.py`); Jira und Zammad können nicht auflisten.
   5. Nur für Ticketsysteme gibt es Vorlagen; CRM, ERP, Buchhaltung und Postfach hängen fest an den Mocks.
 
-  Punkte 2 und 4 sind als PRs D und E geplant (Stufe A vom 07.12.2026), Punkt 5 braucht deine Wahl echter Zielsysteme.
+  Punkt 4 ist als PR E geplant (Stufe A vom 07.12.2026), Punkt 5 braucht deine Wahl echter Zielsysteme.
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).
