@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 08.12.2026 · Phase 1 · Branch `chat-polish`
+Stand: 08.12.2026 · Phase 1 · Branch `system-kinds`
 
 ## Meilensteine
 
@@ -897,6 +897,13 @@ Behoben auf dem Branch `ticket-sources-fix`:
 - Ein Integrationstest speichert ein Ticket je System in der echten Datenbank.
 - Migration 0027 entfernt die verwaisten Zustände mit Bindestrich.
 
+**PR #45** gemergt als `3252565` nach grünem Push-Lauf 47989241553; der Lauf auf `main` (47992586102) war grün. Deployt am 08.12.2026 um 05:24 UTC. Lesende Prüfungen auf dem Server:
+- Migration `0027_ticket_source_names`.
+- `api`, `caddy`, `mocks`, `n8n`, `n8n-connect` und `postgres` gesund, `sandbox` läuft.
+- `/api/health/ready` 200; `/api/models` und `/api/conversations` ohne Anmeldung 401.
+- Zammad und Jira angeschlossen, Ticketsystem `zammad`.
+- Im Wissen: `tickets` 15 Dokumente, `tickets_jira` 6 (SCRUM-1 bis -4, -6, -7; damit ist die Jira-Liste mit echten Vorgängen belegt), `tickets_zammad` 5. Alle drei Abgleiche liefen ohne Fehler.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
@@ -906,7 +913,13 @@ Behoben auf dem Branch `ticket-sources-fix`:
   4. ~~Der Wissens-Sync liest Tickets nur aus `mock-tickets`~~: erledigt mit PR E, je eingerichtetes System eine Quelle.
   5. Nur für Ticketsysteme gibt es Vorlagen; CRM, ERP, Buchhaltung und Postfach hängen fest an den Mocks.
 
-  Punkt 5 braucht deine Wahl echter Zielsysteme.
+  Für Punkt 5 hast du am 08.12.2026 die Zielsysteme gewählt:
+  - CRM: HubSpot
+  - ERP: ERPNext
+  - Buchhaltung: Lexware Office
+  - Postfach: Gmail mit Google Workspace
+
+  Lieferanten werden über die USt-IdNr. verknüpft. Die Umsetzung kommt in fünf PRs, beginnend mit dem Branch `system-kinds`.
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).
