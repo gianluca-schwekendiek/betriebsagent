@@ -1,0 +1,15 @@
+{
+  "pipeline": "read",
+  "request": { "object": "document", "op": "get", "params": { "id": "PO-4007" } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "erpnext", "external_id": "PO-4007", "type": "purchase_order", "number": "PO-4007",
+    "status": "open", "partner_id": "Verpackung Testsee KG", "partner_vat_id": "DE000002003", "reference": null,
+    "date": "2026-11-05", "due_date": null, "currency": "EUR", "net_total": null, "tax_total": null,
+    "gross_total": null, "account": null, "file": null,
+    "lines": [
+      { "position": 1, "article_number": "A-3007", "description": "Versandkarton L", "quantity": "400", "unit_price": "1.05", "tax_rate": null },
+      { "position": 2, "article_number": "A-3008", "description": "Luftpolsterfolie 50 m", "quantity": "40", "unit_price": "8", "tax_rate": null }
+    ]
+  }] }
+}

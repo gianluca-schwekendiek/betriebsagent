@@ -28,6 +28,17 @@ ALLOWED_NODES = {
 }
 ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test($json.body.params.id)"
 ZAMMAD_ID_CHECK = "/^[1-9][0-9]{0,9}$/.test($json.body.params.id)"
+ERPNEXT_ID_CHECK = "/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test($json.body.params.id)"
+# Per program of a template: the placeholder site with the API path, the template's credential
+# and the check of an ID before it reaches a URL (decisions 0053, 0055).
+TEMPLATE_RULES = {
+    "zammad": ("=https://zammad-site.invalid/api/v1/", "ZammadTemplate01", ZAMMAD_ID_CHECK),
+    "erpnext": (
+        "=https://erpnext-site.invalid/api/resource/",
+        "ErpnextTemplate1",
+        ERPNEXT_ID_CHECK,
+    ),
+}
 # The only object each write pipeline accepts.
 WRITE_OBJECTS = {
     "jira-write": "ticket",
@@ -157,18 +168,22 @@ def test_each_program_is_documented(program: str) -> None:
 
 @pytest.mark.parametrize("path", TEMPLATES, ids=lambda path: path.stem)
 def test_template_requests(path: Path) -> None:
-    """Zammad: only the placeholder site, no redirects, the template credential, checked IDs."""
+    """Only the placeholder site, no redirects, the template credential, checked IDs."""
     workflow = _load(path)
+    program = path.parts[-3]
+    site, credential, id_check = TEMPLATE_RULES[program]
     (webhook,) = _nodes(workflow, "webhook")
-    direction = path.stem.removeprefix("zammad-")
-    assert webhook["parameters"]["path"] == f"zammad/{direction}"
+    direction = path.stem.removeprefix(f"{program}-")
+    assert webhook["parameters"]["path"] == f"{program}/{direction}"
     for node in _nodes(workflow, "httpRequest"):
         parameters = node["parameters"]
-        assert parameters["url"].startswith("=https://zammad-site.invalid/api/v1/")
+        assert parameters["url"].startswith(site)
+        # One expression at most, at the end: host and path stay fixed text (as for Jira).
+        assert parameters["url"].count("{{") <= 1
         assert direction == "write" or parameters["method"] == "GET"
         assert parameters["options"]["redirect"]["redirect"]["followRedirects"] is False
         assert not node.get("retryOnFail", False)
-        assert node["credentials"]["httpHeaderAuth"]["id"] == "ZammadTemplate01"
+        assert node["credentials"]["httpHeaderAuth"]["id"] == credential
     (route,) = [node for node in workflow["nodes"] if node["name"] == "Route"]
     outputs = workflow["connections"]["Route"]["main"]
     http = {node["name"]: node for node in _nodes(workflow, "httpRequest")}
@@ -178,11 +193,12 @@ def test_template_requests(path: Path) -> None:
             http[target["node"]]["parameters"].get("jsonBody", "")
         ):
             (condition,) = rule["conditions"]["conditions"]
-            assert ZAMMAD_ID_CHECK in condition["leftValue"]
+            assert id_check in condition["leftValue"]
 
 
-def test_the_templates_are_documented() -> None:
-    folder = PIPELINES / "zammad"
+@pytest.mark.parametrize("program", sorted(TEMPLATE_RULES))
+def test_the_templates_are_documented(program: str) -> None:
+    folder = PIPELINES / program
     assert (folder / "README.md").is_file()
     assert (folder / "mapping.md").is_file()
     assert list((folder / "testdata").glob("*.json"))

@@ -1,0 +1,9 @@
+{
+  "pipeline": "read",
+  "request": { "object": "article", "op": "get", "params": { "id": "A-3008" } },
+  "status": 200,
+  "response": { "items": [{
+    "source_system": "erpnext", "external_id": "A-3008", "number": "A-3008", "name": "Luftpolsterfolie 50 m",
+    "unit": "ROL", "price": "12.5", "currency": "EUR", "stock": "140"
+  }] }
+}
