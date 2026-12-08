@@ -232,6 +232,42 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
     assert no_token.status_code == 403
 
 
+async def test_only_ticket_systems_that_are_set_up_can_be_chosen(
+    api: Api, database: Database
+) -> None:
+    """Decisions 0030, 0053: without a connection Zammad cannot be chosen; the mock always can."""
+    admin = await api.user(ROLE_ADMIN)
+    page = (await admin.get("/config")).json()
+    assert "mock-tickets" in page["usable_ticket_systems"]
+    assert "zammad" not in page["usable_ticket_systems"]
+    start = next(entry["value"] for entry in page["entries"] if entry["key"] == "ticket_system")
+    refused = await admin.http.post(
+        "/api/config/ticket_system",
+        json={"value": "zammad", "expected": start},
+        headers=admin.csrf,
+    )
+    assert (refused.status_code, refused.json()["detail"]) == (
+        422,
+        "Dieses Ticketsystem ist nicht angeschlossen. Bitte zuerst auf der Seite Pipelines "
+        "anschließen.",
+    )
+    # Connected on the page Pipelines, it can be chosen.
+    async with database.transaction() as s:
+        await s.execute(
+            text(
+                "INSERT INTO connectors.connections (system, site, status)"
+                " VALUES ('zammad', 'http://mocks:8100/zammad', 'connected')"
+            )
+        )
+    assert "zammad" in (await admin.get("/config")).json()["usable_ticket_systems"]
+    chosen = await admin.http.post(
+        "/api/config/ticket_system",
+        json={"value": "zammad", "expected": start},
+        headers=admin.csrf,
+    )
+    assert chosen.status_code == 200
+
+
 async def test_admins_change_values_that_apply_at_once(api: Api) -> None:
     admin = await api.user(ROLE_ADMIN)
 

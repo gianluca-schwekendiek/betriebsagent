@@ -42,6 +42,7 @@ function page(changes: Partial<ConfigPage> = {}): ConfigPage {
     ],
     info: { model_mode: 'bedrock', region: 'eu-central-1', models: { triage: 'eu.anthropic.claude-haiku' } },
     open_approvals: { jira: 0, 'mock-tickets': 2 },
+    usable_ticket_systems: ['jira', 'mock-tickets'],
     ...changes,
   }
 }
@@ -126,12 +127,21 @@ it('asks for a confirmation before switching the ticket system', async () => {
   await userEvent.selectOptions(await screen.findByLabelText('Ticketsystem'), 'jira')
   const row = within(setting('Ticketsystem'))
   expect(row.getByText(/Offene Freigaben für mock-tickets: 2/)).toBeInTheDocument()
-  expect(row.getByText(/Zugangsdaten/)).toBeInTheDocument()
+  // They keep their system while it is set up (decisions 0030, 0053).
+  expect(row.getByText(/solange mock-tickets angeschlossen ist\. Neue Vorschläge gehen an jira/)).toBeInTheDocument()
   const save = row.getByRole('button', { name: 'Speichern' })
   expect(save).toBeDisabled()
   await userEvent.click(row.getByLabelText('Wechsel bestätigen'))
   await userEvent.click(save)
   expect(sent).toContainEqual({ path: '/api/config/ticket_system', body: { value: 'jira', expected: 'mock-tickets' } })
+})
+
+it('offers only ticket systems that are set up', async () => {
+  renderApp('/einstellungen', answers({}), ADMIN)
+  await screen.findByLabelText('Ticketsystem')
+  expect(screen.getByRole('option', { name: 'zammad (nicht angeschlossen)' })).toBeDisabled()
+  expect(screen.getByRole('option', { name: 'jira' })).toBeEnabled()
+  expect(screen.getByRole('option', { name: 'mock-tickets' })).toBeEnabled()
 })
 
 it('resets a changed value and shows a conflict', async () => {

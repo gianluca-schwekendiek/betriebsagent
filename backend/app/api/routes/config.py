@@ -39,6 +39,9 @@ Admin = Annotated[UserInfo, Depends(require_roles(ROLE_ADMIN))]
 
 _CONFLICT: Final = "Der Wert wurde inzwischen geändert. Bitte die Seite neu laden."
 _UNKNOWN: Final = "Diese Einstellung gibt es nicht."
+_NOT_CONNECTED: Final = (
+    "Dieses Ticketsystem ist nicht angeschlossen. Bitte zuerst auf der Seite Pipelines anschließen."
+)
 _RETENTION_RULE: Final = "Löschfrist: Tage ab 1; leer schaltet die automatische Löschung ab."
 _NO_START_VALUE: Final = "Die Löschfrist hat keinen Startwert; ein leerer Wert schaltet sie ab."
 _HISTORY_LENGTH: Final = 50
@@ -110,6 +113,7 @@ async def _response(state: AppState) -> ConfigResponse:
             models={task: model_id_for(cfg, task) for task in AGENT_TASKS},
         ),
         open_approvals={system: open_approvals.get(system, 0) for system in sorted(TICKET_SYSTEMS)},
+        usable_ticket_systems=sorted(await state.approvals.usable_ticket_systems()),
     )
 
 
@@ -148,6 +152,13 @@ async def set_value(
     config_key = _config_key(key)
     if config_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _UNKNOWN)
+    if (
+        config_key == "ticket_system"
+        and body.value in TICKET_SYSTEMS
+        and body.value not in await state.approvals.usable_ticket_systems()
+    ):
+        # Only a system that is set up can take the actions (decisions 0030, 0053).
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _NOT_CONNECTED)
     try:
         await state.config.set(
             config_key,
