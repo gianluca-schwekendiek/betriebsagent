@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 07.12.2026 · Phase 1 · Branch `model-choice`
+Stand: 08.12.2026 · Phase 1 · Branch `chat-polish`
 
 ## Meilensteine
 
@@ -822,11 +822,15 @@ Stufe A vom 07.12.2026 mit fünf PRs (A Modellwahl, B Chat- und Vorgangsseiten, 
 
 Auf dem Server wählbar wären nach dem Deploy Claude Haiku 4.5 und gpt-oss-120b (`BEDROCK_ALLOWED_MODELS`, am 07.12.2026 lesend geprüft).
 
+**PR #38** gemergt als `7feb511` nach grünem Push-Lauf 47932505926; der Lauf auf `main` (47937415769) war grün. Deployt zusammen mit PR #39 (siehe unten).
+
 ## Nachweis Chat- und Vorgangsseiten (Entscheidung 0051, Nachtrag 0035, PR B `chat-pages`)
 
 | Prüfung | Befehl | Ergebnis |
 | --- | --- | --- |
 | Web | `npm run lint`, `npm run typecheck`, `npx vitest run` im Dev-Container | ohne Befund; 150 passed. Neu geprüft: Liste ein- und ausklappen und im Browser merken, „+ Chat“ bleibt eingeklappt erreichbar; Enter sendet, Shift+Enter macht eine neue Zeile; die Box startet mit dem Modell des Chats, sendet die Wahl und „Standard“ als `null`; ohne Auswahl kein Modellfeld; jede Antwort nennt ihr Modell; Kopieren liefert den Text genau, mit unsichtbaren Zeichen; Vorgänge zeigt die Liste neben der Testanfrage, sendet das gewählte Modell und markiert den geöffneten Vorgang. Bestehende Tests: nur die Testdaten um das Feld `model` ergänzt, keine Prüfung geändert |
+
+**PR #39** gemergt als `c33c3ac` nach grünem Push-Lauf 47937698068; der Lauf auf `main` (47942591015) war grün. PR #38 und #39 deployt als `c33c3ac` am 07.12.2026 um 23:18 UTC. Lesende Prüfungen auf dem Server: Migration `0025_model_choice` mit den drei Spalten, alle Dienste gesund, `/api/health/ready` 200, `/api/models` und `/api/conversations` ohne Anmeldung 401, keine Fehler im Log von `api`; Zammad und Jira weiter angeschlossen, Ticketsystem `zammad`.
 
 Ungeprüft: das Aussehen im Browser (Höhe, Einklappen, Scrollen unter dem Mauszeiger, Breite 1/5 zu 4/5). Beobachtung, nicht behoben: Auf den Seiten Benchmark, Pipelines, Wissen und Einstellungen steht ein Info-Symbol (`<details>`) in einem Absatz; React warnt in den Tests davor.
 
