@@ -834,6 +834,15 @@ Auf dem Server wählbar wären nach dem Deploy Claude Haiku 4.5 und gpt-oss-120b
 
 Ungeprüft: das Aussehen im Browser (Höhe, Einklappen, Scrollen unter dem Mauszeiger, Breite 1/5 zu 4/5). Beobachtung, nicht behoben: Auf den Seiten Benchmark, Pipelines, Wissen und Einstellungen steht ein Info-Symbol (`<details>`) in einem Absatz; React warnt in den Tests davor.
 
+## Nachweis Feinschliff Chat, Felder und Dropdowns (Entscheidung 0051, PR `chat-polish`)
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web | `npm run lint`, `npm run typecheck`, `npx vitest run` im Dev-Container | ohne Befund; 151 passed. Neu geprüft: „→ Freigabe“ steht in der Gruppe der Entscheidung, nach der Entscheidung neben dem Status und nur einmal; unter „Erledigt“ ein schlichter Knopf ohne Unterstrich. Bestehende Tests: nur der Name „Zur Freigabe“ wurde zu „Freigabe“ |
+| Build | `vite build` im Dev-Container | gebaut; das CSS enthält die Regeln für `base-select`, `::picker(select)` und den Pfeil |
+
+Ungeprüft: das Aussehen im Browser und welche Browser `base-select` schon können. Annahme: Chrome und Edge ja; wo es fehlt, zeigt der Browser seine eigene Liste.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:

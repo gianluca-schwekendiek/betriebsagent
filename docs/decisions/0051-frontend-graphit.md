@@ -37,6 +37,22 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
 - **Kopieren:** Unter jeder Nachricht ein Kopier-Icon; es erscheint bei Hover oder Fokus, auf Touch-Geräten immer (Nachtrag zu 0035).
 - **Vorgänge:** Rechts steht ohne geöffneten Vorgang die Testanfrage als Eingabebox mit Modellwahl, weiter mit der Aufgabe `support`. Ein geöffneter Vorgang sieht aus wie bisher, mit der Liste daneben.
 
+**Feinschliff Chat, Felder und Dropdowns (08.12.2026, deine Liste und Dialog, PR `chat-polish`):**
+- **Eingabebox:**
+  - Sie reicht bis direkt über die Fußzeile mit dem KI-Hinweis; die Fußzeile bleibt.
+  - Ihr Rahmen ist kaum sichtbar (Farbe `line`). Mit Tastaturfokus wird er etwas heller.
+  - Der Senden-Knopf ist ein Viereck mit abgerundeten Ecken.
+- **Eingabefelder überall, auch Einstellungen und Anmeldung:** wie das Suchfeld der Seite Wissen, eine dunkle Fläche ohne Rahmen. Nur der Tastaturfokus zeigt einen schwachen Ring. Damit gilt die Regel oben („Eingabefelder behalten 3:1 mit `--field`“) auf deine Entscheidung nicht mehr. Erkennbar bleiben die Felder an der dunkleren Fläche, dem Platzhalter und der Beschriftung. Gemeinsame Stile: `FIELD_LOOK`, `FIELD`, `INPUT` in `web/src/work/styles.ts`.
+- **Dropdowns:**
+  - Zugeklappt sehen sie aus wie „Alle Quellen“ auf der Seite Wissen. Die Modellwahl im Chat bleibt klein und schlicht, abgerundet.
+  - Aufgeklappt sind sie eine abgerundete dunkle Liste mit Abstand, Hover-Fläche, fett markierter Auswahl und einem Pfeil, der sich dreht.
+  - Technik: `appearance: base-select` (gestaltbare Auswahlliste, nur CSS). Browser ohne diese Technik zeigen weiter ihre eigene Liste; Tastatur und Screenreader bleiben die des Browsers.
+  - Verworfen: eine eigene Dropdown-Komponente (in allen Browsern gleich, aber mehr Code und eigene Tastaturbedienung).
+- **Freigabe im Chat:**
+  - Der unterstrichene Link „Zur Freigabe“ wird der Knopf „→ Freigabe“ (`arrow-right`) in der Gruppe Freigeben, Ändern, Ablehnen, im selben Aussehen.
+  - Nach der Entscheidung steht er rechts neben „Freigegeben von …, Datum“ (ebenso neben „Mit deiner Rolle kannst du hier nicht entscheiden.“); darunter steht keiner mehr.
+  - In den übrigen Nachrichten mit Freigabe, etwa „Erledigt“, ist er ein schlichter Knopf wie ein Eintrag in „Deine Chats“: ohne Unterstrich, ohne Rahmen, Hover-Fläche.
+
 **Alternativen (Dialog):** hell oder umschaltbar; eine Akzentfarbe; obere Leiste statt Seitenleiste; eigene SVG-Icons; gridstack oder Eigenbau für das Grid; Speichern der Anordnung nur im Browser; komplette Umbenennung mit Migration der Volumes und Datenbanken.
 
 **Folgen:**
