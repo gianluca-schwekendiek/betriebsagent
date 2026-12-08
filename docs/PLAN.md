@@ -103,6 +103,8 @@ Ein kanonisches Datenmodell entkoppelt den Agenten von den Fremdprogrammen: Jede
 
 Jedes Objekt trägt `source_system`, `external_id` und `synced_at`. So lassen sich Änderungen zurückverfolgen und Dubletten erkennen.
 
+Nachtrag vom 08.12.2026 (Entscheidung 0055): Ein Beleg nennt zusätzlich `partner_vat_id`, die USt-IdNr. des Partners, sofern das System sie kennt. Damit verknüpft das Backend einen Lieferanten über Systeme mit eigenen IDs hinweg.
+
 | Tabellen des Agenten | Inhalt |
 | --- | --- |
 | `users`, `roles`, `areas` | Nutzer, Rollen und Bereiche für die Rechte |
@@ -525,7 +527,7 @@ Die zwei größten Unbekannten sind der Preis von sipgate Flow und die Verfügba
 - [ ] Zieldatum für Phase 1
 - [x] Domain für die Web-UI (am 04.12.2026 festgelegt, steht nur in der `.env` des Servers); das Postfach des Agenten ist noch offen
 - [x] Hosting: Hetzner CAX21 in Falkenstein (04.12.2026, Entscheidung 0042)
-- [ ] Programme aus dem Katalog für Phase 2
+- [x] Programme aus dem Katalog: am 08.12.2026 gewählt und vorgezogen, nur mit Testkonten (Entscheidung 0055). CRM HubSpot, ERP ERPNext, Buchhaltung Lexware Office, Postfach Gmail mit Google Workspace
 
 ## Nächster Schritt
 
