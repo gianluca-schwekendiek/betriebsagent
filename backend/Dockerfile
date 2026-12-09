@@ -15,7 +15,7 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PYTHON_DOWNLOADS=0 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH=/opt/venv/bin:$PATH \
-    PYTHONPATH=/srv/backend:/srv/mocks:/srv/sandbox
+    PYTHONPATH=/srv/backend:/srv/mocks:/srv/sandbox:/srv/mailbridge
 COPY --from=uv /uv /uvx /bin/
 WORKDIR /srv
 
@@ -61,6 +61,18 @@ COPY data/seed ./data/seed
 USER app
 EXPOSE 8100
 CMD ["uvicorn", "--factory", "mock_systems.main:create_app", "--host", "0.0.0.0", "--port", "8100", "--loop", "asyncio"]
+
+# Mail adapter (decision 0061): IMAP and SMTP for n8n with the standard library and FastAPI from
+# the lockfile. No app code, no secrets, nothing stored; no access log (it would hold the paths).
+FROM base AS mail-bridge
+RUN groupadd --system --gid 10001 bridge \
+ && useradd --system --uid 10001 --gid bridge --no-create-home --shell /usr/sbin/nologin bridge
+COPY --from=deps /opt/venv /opt/venv
+# Owned by root, like the API's code.
+COPY mailbridge ./mailbridge
+USER bridge
+EXPOSE 8300
+CMD ["uvicorn", "--factory", "mail_bridge.main:create_app", "--host", "0.0.0.0", "--port", "8300", "--loop", "asyncio", "--no-access-log"]
 
 # Embedding benchmark with a local model (docs/decisions/0029): runtime packages plus the benchmark
 # group. Not for operation; the Bedrock key is never mounted here.

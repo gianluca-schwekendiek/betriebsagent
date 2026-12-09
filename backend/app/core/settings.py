@@ -18,7 +18,7 @@ _PHONE_NUMBER = re.compile(r"[0-9]{6,15}")
 CrmSystem = Literal["mock-crm", "hubspot"]
 ErpSystem = Literal["mock-erp", "erpnext"]
 AccountingSystem = Literal["mock-accounting", "lexware"]
-MailSystem = Literal["mock-mail", "gmail"]
+MailSystem = Literal["mock-mail", "gmail", "imap"]
 
 
 class SecretNotFoundError(RuntimeError):
@@ -99,7 +99,8 @@ class Settings(BaseSettings):
     invoice_payment_days: int = 30
     # How often the API reads the agent's mailbox.
     mailbox_poll_seconds: float = 60.0
-    # Decision 0060: from a mailbox with labels (Gmail), invoices only from mails with this one.
+    # Decision 0060: from a mailbox with labels (Gmail), invoices only from mails with this one;
+    # over IMAP, the folder of this name (decision 0061).
     mailbox_invoice_label: str = "Rechnungen"
     approval_valid_days: int = 7
     approval_execute_minutes: int = 60

@@ -19,7 +19,8 @@ const OWN_ID = /^Conn[A-Za-z0-9]{12}$/;
 // Workflows may also use the fixed webhook credential that n8n-import keeps up to date.
 const SHARED_CREDENTIALS = new Set(["PipelineToken001"]);
 // gmailOAuth2 only without secret values (disconnecting); with a token only through /oauth/google.
-const CREDENTIAL_TYPES = new Set(["jiraSoftwareCloudApi", "httpHeaderAuth", "gmailOAuth2"]);
+// httpBasicAuth: address and password of a mailbox for mail-bridge (decision 0061).
+const CREDENTIAL_TYPES = new Set(["jiraSoftwareCloudApi", "httpHeaderAuth", "gmailOAuth2", "httpBasicAuth"]);
 const SECRET_FIELDS = ["clientId", "clientSecret", "oauthTokenData"];
 
 // Gmail (decision 0060): the OAuth client of google-key, read only here. The app sends the code of

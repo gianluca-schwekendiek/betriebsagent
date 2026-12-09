@@ -9,6 +9,7 @@ import pytest
 
 from app.connectors.catalog import (
     CONNECTED_AFTER,
+    INVOICE_FOLDER,
     PIPELINE_TOKEN_ID,
     TEMPLATES,
     InvalidConnectionError,
@@ -23,6 +24,7 @@ ERPNEXT = TEMPLATES["erpnext"]
 HUBSPOT = TEMPLATES["hubspot"]
 LEXWARE = TEMPLATES["lexware"]
 GMAIL = TEMPLATES["gmail"]
+IMAP = TEMPLATES["imap"]
 MOCK_ZAMMAD = "http://mocks:8100/zammad"
 SITE = "https://beispiel.atlassian.net"
 OWN = re.compile(r"^Conn[A-Za-z0-9]{12}$")
@@ -177,6 +179,7 @@ def test_every_template_names_its_kind_and_the_ticket_systems_read_a_ticket() ->
         "hubspot": "crm",
         "lexware": "accounting",
         "gmail": "mail",
+        "imap": "mail",
     }
 
 
@@ -317,3 +320,74 @@ async def test_the_connection_test_reads_an_object_of_the_kind(kind: Any, read: 
     reader = _Reader()
     await _N8nProbe(reader).read_test("hubspot", kind, "X-1")  # type: ignore[arg-type]
     assert reader.calls == [(read, "hubspot", "X-1")]
+
+
+@pytest.mark.parametrize(
+    "site",
+    [
+        "http://mail-bridge:8300/gmail",
+        "http://mail-bridge:8300/gmx/",
+        "http://mail-bridge:8300",
+        "https://imap.gmx.net",
+        "http://mocks:8100/gmx",
+    ],
+)
+def test_imap_is_only_one_of_the_providers_at_mail_bridge(site: str) -> None:
+    """Decision 0061: the provider is chosen, never a host; GreenMail only for the tests."""
+    for key in ("gmx", "webde", "ionos", "strato", "greenmail"):
+        assert IMAP.check_site(f"http://mail-bridge:8300/{key}") == f"http://mail-bridge:8300/{key}"
+    with pytest.raises(InvalidConnectionError, match="Anbieter"):
+        IMAP.check_site(site)
+
+
+def test_imap_offers_the_four_providers_by_name() -> None:
+    assert IMAP.site_options == (
+        ("http://mail-bridge:8300/gmx", "GMX"),
+        ("http://mail-bridge:8300/webde", "WEB.DE"),
+        ("http://mail-bridge:8300/ionos", "IONOS"),
+        ("http://mail-bridge:8300/strato", "STRATO"),
+    )
+
+
+def test_the_mailbox_password_goes_only_to_mail_bridge() -> None:
+    values = IMAP.check_values({"user": " agent@gmx.de ", "password": " geheim "})
+    assert values == {"user": "agent@gmx.de", "password": " geheim "}
+    credential = IMAP.credential("http://mail-bridge:8300/gmx", values)
+    assert (credential["id"], credential["type"]) == ("ConnImapCred0001", "httpBasicAuth")
+    assert credential["data"] == {
+        "user": "agent@gmx.de",
+        "password": " geheim ",
+        "allowedHttpRequestDomains": "domains",
+        "allowedDomains": "mail-bridge",
+    }
+    cleared = IMAP.cleared_credential()["data"]
+    assert (cleared["user"], cleared["password"], cleared["allowedDomains"]) == (
+        "",
+        "",
+        "imap-site.invalid",
+    )
+
+
+def test_imap_gets_the_provider_the_time_of_connecting_and_the_folder_of_invoices() -> None:
+    workflows = IMAP.render(
+        "http://mail-bridge:8300/webde",
+        PIPELINES,
+        {CONNECTED_AFTER: "1765000000", INVOICE_FOLDER: "Belege \\u00e4"},
+    )
+    assert [w["id"] for w in workflows] == ["ConnImapRead0001", "ConnImapWrite001"]
+    text = json.dumps(workflows)
+    assert "imap-site.invalid" not in text
+    assert CONNECTED_AFTER not in text
+    assert INVOICE_FOLDER not in text
+    nodes = {node["name"]: node for w in workflows for node in w["nodes"]}
+    query = {
+        q["name"]: q["value"]
+        for q in nodes["HTTP List"]["parameters"]["queryParameters"]["parameters"]
+    }
+    assert query["since"] == "1765000000"
+    # The folder comes as the content of a JSON string (ConnectionService._mail_extra).
+    assert query["folder"] == "Belege ä"
+    assert nodes["HTTP Send"]["parameters"]["url"] == "=http://mail-bridge:8300/webde/send"
+    assert nodes["HTTP Send"]["credentials"] == {
+        "httpBasicAuth": {"id": "ConnImapCred0001", "name": "imap (angeschlossen)"}
+    }

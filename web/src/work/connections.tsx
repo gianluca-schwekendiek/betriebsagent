@@ -136,8 +136,11 @@ function ConnectForm({ templates }: { templates: ConnectionTemplate[] }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const reload = useReloadWork()
   const template = offered.find((t) => t.system === system)
+  // With options (IMAP), the first one until the admin picks another.
+  const firstSite = template?.site_options[0]?.site
+  const chosenSite = site === '' && firstSite !== undefined ? firstSite : site
   const connect = useMutation({
-    mutationFn: () => api.connect(system, site, values),
+    mutationFn: () => api.connect(system, chosenSite, values),
     onSettled: async () => {
       setValues({})
       await reload()
@@ -161,6 +164,7 @@ function ConnectForm({ templates }: { templates: ConnectionTemplate[] }) {
           value={system}
           onChange={(event) => {
             setSystem(event.target.value)
+            setSite('')
             setValues({})
           }}
         >
@@ -172,7 +176,19 @@ function ConnectForm({ templates }: { templates: ConnectionTemplate[] }) {
         </select>
       </label>
       {template.oauth && <GoogleSignIn />}
-      {!template.oauth && (
+      {!template.oauth && template.site_options.length > 0 && (
+        <label className={LABEL}>
+          {template.site_label}
+          <select className={INPUT} value={chosenSite} onChange={(event) => setSite(event.target.value)}>
+            {template.site_options.map((option) => (
+              <option key={option.site} value={option.site}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!template.oauth && template.site_options.length === 0 && (
         <label className={LABEL}>
           {template.site_label}
           <input
@@ -219,6 +235,11 @@ export function ConnectedSystems() {
   const connections = useConnections()
   const admin = useSession().data?.user?.roles.includes('admin') ?? false
   const label = (system: string) => templates.data?.find((t) => t.system === system)?.label ?? system
+  // A chosen site by its name, such as the provider of a mailbox (decision 0061).
+  const site = (connection: Connection) =>
+    templates.data
+      ?.find((t) => t.system === connection.system)
+      ?.site_options.find((option) => option.site === connection.site)?.label ?? connection.site
   return (
     <Panel title="Angeschlossene Systeme">
       <p className="mb-3 text-sm text-muted">
@@ -241,7 +262,7 @@ export function ConnectedSystems() {
               {admin && connection.status !== 'disconnected' && <Disconnect system={connection.system} />}
             </div>
             <p className="mt-1 text-sm text-muted">
-              {connection.site}
+              {site(connection)}
               {connection.code !== null && ` · ${CODE[connection.code] ?? connection.code}`}
             </p>
           </ListCard>

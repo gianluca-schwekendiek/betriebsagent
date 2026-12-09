@@ -29,6 +29,7 @@ flowchart TB
     PG[("postgres")]
     N8N["n8n"]
     MOCKS["mocks"]
+    BRIDGE["mail-bridge<br/>IMAP und SMTP, Netz mail"]
     SBX["sandbox<br/>runtime runsc, ohne Netz"]
   end
   USER -->|"HTTPS mit HSTS"| FW
@@ -73,7 +74,7 @@ sequenceDiagram
   GH->>GH: Lint, Typprüfung, Tests, E2E, Neustart-, Wissens- und Wiederherstellungs-Test, Sandbox mit gVisor
   O->>GH: Merge nach main, erst nach grünem Push-Lauf
   GH->>GH: Testjob entfällt, wenn derselbe Stand auf dem Branch grün war
-  GH->>REG: Images api, mocks, sandbox, caddy für arm64, Tag ist der Commit
+  GH->>REG: Images api, mocks, sandbox, caddy, mail-bridge für arm64, Tag ist der Commit
   O->>S: ssh deploy@server ./deploy Commit
   S->>S: nur Commits auf main
   S->>REG: Images ziehen, fehlt eines, ändert sich nichts
@@ -105,6 +106,7 @@ flowchart LR
     A["api<br/>Sitzung, zweiter Faktor, CSRF,<br/>Rollen und Bereichsfilter"]
     N["n8n<br/>Zugangsdaten zu Fremdsystemen,<br/>SSRF-Schutz"]
     M["mocks"]
+    B["mail-bridge<br/>nur feste Mailserver,<br/>speichert nichts"]
     P[("postgres<br/>eine Rolle je Datenbank")]
   end
   subgraph Z3["ohne Netz"]
@@ -132,7 +134,7 @@ flowchart LR
 - **Anmeldung:** Passwort (Argon2id) und TOTP, Sitzung serverseitig, im Cookie nur ein Token, in der Datenbank nur dessen Hash. Sperre nach 5 Fehlversuchen je Konto, dazu ein Limit je Adresse mit wachsender Wartezeit bis 15 Minuten (Entscheidungen 0009, 0044).
 - **Rechte:** Rollen und Bereiche werden bei jeder schreibenden Anfrage neu gelesen; der Bereichsfilter ist Teil jeder Abfrage. Die Seite Einstellungen sieht nur die Rolle `admin`.
 - **Rand:** Caddy setzt Sicherheits-Header und CSP, begrenzt Uploads (Rechnungen 6 MB, Telefon 64 KB) und filtert Client-Adresse, Header und Query-String aus seinen eigenen Logs.
-- **Container:** `api`, `mocks`, `n8n` und `caddy` laufen nur lesbar, ohne Capabilities und mit `no-new-privileges`. n8n erlaubt keinen Code-Node und keine KI-Nodes, löscht Ausführungen nach 7 Tagen und erreicht private Adressen nur beim Host `mocks`.
+- **Container:** `api`, `mocks`, `n8n` und `caddy` laufen nur lesbar, ohne Capabilities und mit `no-new-privileges`. n8n erlaubt keinen Code-Node und keine KI-Nodes, löscht Ausführungen nach 7 Tagen und erreicht private Adressen nur bei den Hosts `mocks` und `mail-bridge`. `mail-bridge` läuft ebenso gehärtet und verbindet sich nur mit den festen IMAP- und SMTP-Servern der vier Anbieter (Entscheidung 0061).
 
 ## 4. Geheimnisse
 

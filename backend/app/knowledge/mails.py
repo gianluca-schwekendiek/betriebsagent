@@ -26,7 +26,11 @@ from app.knowledge.tickets import AvailableSystems, OpenReader
 from app.knowledge.types import AccessTags, Changes, KnowledgeError, SourceDocument
 
 # Source names are lower-case letters and underscores (check `source_format`).
-MAIL_SOURCES: Final[Mapping[str, str]] = {"mock-mail": "mails", "gmail": "mails_gmail"}
+MAIL_SOURCES: Final[Mapping[str, str]] = {
+    "mock-mail": "mails",
+    "gmail": "mails_gmail",
+    "imap": "mails_imap",
+}
 MAIL_ACCESS: Final = AccessTags(
     public=False,
     roles=("employee", "accounting", "management"),

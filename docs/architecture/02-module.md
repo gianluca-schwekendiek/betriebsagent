@@ -112,7 +112,7 @@ flowchart TB
 | `dashboard` | Anordnung der Startseite je Person, Standard je Rolle | `auth` |
 | `benchmark` | Testsätze, Läufe, Ergebnisse je Modell | `agent`, `approvals`, `knowledge` |
 
-Außerhalb von `app` liegen zwei getrennte Pakete: `mock_systems` (Dienst `mocks`) und `sandbox_runner` (Dienst `sandbox`). Sie importieren `app` nicht und umgekehrt.
+Außerhalb von `app` liegen drei getrennte Pakete: `mock_systems` (Dienst `mocks`), `sandbox_runner` (Dienst `sandbox`) und `mail_bridge` (Dienst `mail-bridge`, Entscheidung 0061). Sie importieren `app` nicht und umgekehrt.
 
 ## 4. Import-Verträge
 
@@ -122,7 +122,7 @@ Die Verträge stehen in `pyproject.toml` und laufen mit `docker compose run --rm
 | --- | --- |
 | `module-interfaces` | Importe über Modulgrenzen nur über `app.<modul>.interface` |
 | `core-independent` | `app.core` importiert kein Fachmodul |
-| `mocks-independent` | `app`, `mock_systems` und `sandbox_runner` importieren einander nicht |
+| `mocks-independent` | `app`, `mock_systems`, `sandbox_runner` und `mail_bridge` importieren einander nicht |
 | `untrusted-files-in-sandbox` | `lxml` nur im Runner, `pypdf` nur im Runner und in `knowledge` (eigene Dateien) |
 | `sandbox-importers` | `app.sandbox` nur aus `api` und `workflows` |
 | `dbos-engine-only` | `dbos` nur in `app.workflows.dbos_engine` |

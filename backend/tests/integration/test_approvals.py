@@ -158,7 +158,7 @@ def test_rules_use_the_codes_of_the_auth_module() -> None:
             assert rule.area == AREA_SUPPORT
             assert rule.roles == {ROLE_MANAGEMENT}
             assert rule.kind == "mail"
-            assert rule.systems == {"mock-mail", "gmail"}
+            assert rule.systems == {"mock-mail", "gmail", "imap"}
             assert rule.changeable == frozenset({"recipients", "cc", "subject", "text"})
         else:
             # Incoming invoices (milestone 6), decided by accounting. Since decision 0055 to the
@@ -167,7 +167,7 @@ def test_rules_use_the_codes_of_the_auth_module() -> None:
             assert rule.roles == {ROLE_ACCOUNTING, ROLE_MANAGEMENT}
             kind, systems = {
                 "book_invoice": ("accounting", {"mock-accounting", "lexware"}),
-                "draft_query": ("mail", {"mock-mail", "gmail"}),
+                "draft_query": ("mail", {"mock-mail", "gmail", "imap"}),
             }[name]
             assert rule.kind == kind
             assert rule.systems == systems

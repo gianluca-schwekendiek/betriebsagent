@@ -15,4 +15,6 @@ SourceSystem = Literal[
     "erpnext",
     "lexware",
     "gmail",
+    # A mailbox at GMX, WEB.DE, IONOS or STRATO through mail-bridge (decision 0061).
+    "imap",
 ]

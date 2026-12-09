@@ -53,7 +53,7 @@ const SYSTEMS: Record<string, string[]> = {
   crm_system: ['mock-crm', 'hubspot'],
   erp_system: ['mock-erp', 'erpnext'],
   accounting_system: ['mock-accounting', 'lexware'],
-  mail_system: ['mock-mail', 'gmail'],
+  mail_system: ['mock-mail', 'gmail', 'imap'],
 }
 // Kinds that approvals write to: a switch leaves their open approvals at the old system.
 const WRITTEN_TO = new Set(['ticket_system', 'accounting_system', 'mail_system'])

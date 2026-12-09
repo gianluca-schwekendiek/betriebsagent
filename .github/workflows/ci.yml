@@ -229,6 +229,8 @@ jobs:
           # No test users in production; the runner refuses to work without gVisor.
           docker compose exec -T api python -m app.auth.cli test-logins && exit 1 || test $? -eq 2
           docker compose config --services | grep -qx seed-test-users && exit 1
+          # No test mail server either (decision 0061).
+          docker compose config --services | grep -qx greenmail && exit 1
           docker compose exec -T sandbox python -m sandbox_runner.selfcheck
       - name: Logs on failure
         if: failure()
@@ -264,18 +266,19 @@ jobs:
           prefix="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/business-agent"
           echo "IMAGE_PREFIX=$prefix" >> "$GITHUB_ENV"
           echo "IMAGE_TAG=$GITHUB_SHA" >> "$GITHUB_ENV"
-          IMAGE_PREFIX="$prefix" IMAGE_TAG="$GITHUB_SHA" docker compose build api mocks sandbox caddy
+          IMAGE_PREFIX="$prefix" IMAGE_TAG="$GITHUB_SHA" docker compose build api mocks sandbox caddy mail-bridge
       - name: Smoke test on arm64 (the images start their programs)
         run: |
           docker run --rm --entrypoint aws_signing_helper "$IMAGE_PREFIX/api:$IMAGE_TAG" version
           docker run --rm --entrypoint python "$IMAGE_PREFIX/api:$IMAGE_TAG" -c "import app.api.interface"
           docker run --rm --entrypoint python "$IMAGE_PREFIX/mocks:$IMAGE_TAG" -c "import mock_systems.main"
           docker run --rm --entrypoint python "$IMAGE_PREFIX/sandbox:$IMAGE_TAG" -c "import sandbox_runner.main"
+          docker run --rm --entrypoint python "$IMAGE_PREFIX/mail-bridge:$IMAGE_TAG" -c "import mail_bridge.main"
           docker run --rm "$IMAGE_PREFIX/caddy:$IMAGE_TAG" caddy validate --config /etc/caddy/Caddyfile
       - name: Push to GHCR
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker compose push api mocks sandbox caddy
+          docker compose push api mocks sandbox caddy mail-bridge
           docker logout ghcr.io

@@ -154,6 +154,45 @@ async def test_the_systems_that_are_set_up_follow_the_connections(
     assert "jira" in await from_env.available_systems()
 
 
+async def test_a_mailbox_over_imap_is_connected_from_now_on(
+    database: Database, migrated: Settings
+) -> None:
+    """Decision 0061: the password goes to n8n as Basic Auth for mail-bridge, never into the
+    database; the workflows get the time of connecting and the folder of invoices."""
+    connect, probe = FakeConnect(), FakeProbe()
+    settings = migrated.model_copy(update={"mailbox_invoice_label": 'Belege "Ä"'})
+    service = _service(database, settings, connect, probe)
+    before = int(time.time())
+    info = await service.connect(
+        "imap", "http://mail-bridge:8300/gmx", {"user": "agent@gmx.test", "password": TOKEN}, None
+    )
+    assert (info.system, info.site, info.status) == (
+        "imap",
+        "http://mail-bridge:8300/gmx",
+        "connected",
+    )
+    (_, (credentials, workflows)), publish = connect.calls
+    assert credentials[0]["type"] == "httpBasicAuth"
+    assert credentials[0]["data"]["password"] == TOKEN
+    assert credentials[0]["data"]["allowedDomains"] == "mail-bridge"
+    assert publish == ("publish", ["ConnImapRead0001", "ConnImapWrite001"])
+    query = {
+        q["name"]: q["value"]
+        for node in workflows[0]["nodes"]
+        if node["name"] == "HTTP List"
+        for q in node["parameters"]["queryParameters"]["parameters"]
+    }
+    assert before <= int(query["since"]) <= int(time.time())
+    assert query["folder"] == 'Belege "Ä"'
+    assert probe.tests == [("imap", "0-i-0-0")]
+    assert probe.kinds == ["mail"]
+    stored = await _all_text(database)
+    assert TOKEN not in stored
+    assert "agent@gmx.test" not in stored
+    assert "imap" in await service.available_systems()
+    await service.disconnect("imap", None)
+
+
 async def test_a_system_is_connected_tested_and_disconnected(
     database: Database, migrated: Settings
 ) -> None:
@@ -231,6 +270,7 @@ async def test_wrong_values_and_jira_from_env_are_refused_before_anything_is_sen
         ("hubspot", None),
         ("lexware", None),
         ("gmail", None),
+        ("imap", None),
     ]
     with pytest.raises(ConnectionNotOfferedError):
         await in_env.connect("jira", SITE, VALUES, None)
@@ -326,8 +366,9 @@ async def test_only_admins_connect_and_management_sees(
                 ("hubspot", False),
                 ("lexware", False),
                 ("gmail", False),
+                ("imap", False),
             ]
-            assert [t["oauth"] for t in templates] == [False] * 5 + [True]
+            assert [t["oauth"] for t in templates] == [False] * 5 + [True, False]
             assert [f["secret"] for f in templates[0]["fields"]] == [False, True]
             body = {"system": "jira", "site": SITE, "values": VALUES}
             denied = await management.http.post(

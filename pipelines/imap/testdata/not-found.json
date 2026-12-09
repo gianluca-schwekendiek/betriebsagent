@@ -1,0 +1,14 @@
+{
+  "pipeline": "read",
+  "request": {
+    "object": "message",
+    "op": "get",
+    "params": {
+      "id": "1-i-1-1"
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": "not_found"
+  }
+}

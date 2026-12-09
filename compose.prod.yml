@@ -74,6 +74,28 @@ services:
   mocks:
     logging: *logging
 
+  # Only the four providers on the server: no test server (decision 0061).
+  mail-bridge:
+    environment:
+      MAIL_BRIDGE_TEST_SERVER: ""
+    logging: *logging
+
+  # The test mail server never runs on the server: only in this profile, never started there.
+  greenmail:
+    profiles: ["test-mail"]
+
+  # The e2e container (only for the check of this configuration in the CI) without GreenMail.
+  e2e:
+    depends_on: !override
+      caddy:
+        condition: service_healthy
+      n8n:
+        condition: service_healthy
+      mocks:
+        condition: service_healthy
+      mail-bridge:
+        condition: service_healthy
+
   n8n-import:
     logging: *logging
 

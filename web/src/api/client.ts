@@ -404,6 +404,8 @@ export interface ConnectionTemplate {
   may_connect: boolean
   /** Connected through the provider's sign-in instead of the form (Gmail, decision 0060). */
   oauth: boolean
+  /** The sites to choose from instead of typing one (IMAP, decision 0061). */
+  site_options: { site: string; label: string }[]
 }
 
 export interface Connection {
