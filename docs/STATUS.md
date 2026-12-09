@@ -1271,9 +1271,37 @@ Nicht lokal wiederholt, weil Freigaben und Volumes gleich blieben: Neustart- und
 
 Der erste Push-Lauf 48366986190 war rot, erst im letzten Schritt „Server configuration“ mit `compose.prod.yml`. Compose brach ab, weil `e2e` von `greenmail` abhing, das es dort nicht gibt. E2E-, Neustart-, Wissens- und Wiederherstellungs-Test davor waren grün. Lokal hatte ich `config` nur ohne das Profil `tools` geprüft. Korrigiert in `compose.prod.yml` und lokal mit `docker compose -f docker-compose.yml -f compose.prod.yml --profile ops --profile tools config` nachgestellt. Der zweite Push-Lauf 48378868230 war grün: `checks` 0:07, `unit` 8:59, `stack` 21:54 Minuten.
 
+**PR #58** gemergt als `80a56b5` nach grünem Push-Lauf 48383796001 (`checks` 0:09, `unit` 6:53, `stack` 15:29 Minuten). Der Lauf auf `main` (48387311269) war grün, mit übersprungenen Tests („tested-on-branch“); die Images samt `mail-bridge` bauten in 1:07.
+
+**Deploy von M5** am 09.12.2026 gegen 20:32 UTC nach deinem Ja, Stand `80a56b5`. Das neue Image `mail-bridge` ließ sich von GHCR ziehen. Lesende Prüfungen auf dem Server:
+- Alle Dienste gesund, `greenmail` gibt es dort nicht.
+- `mail-bridge` hängt nur am Netz `mail`; `n8n` hängt an `default` und `mail`, `api` nur an `default`. Der SSRF-Schutz von n8n erlaubt `mocks,mail-bridge`.
+- `mail-bridge` lehnt den Test-Server und unbekannte Anbieter ab (400 `unknown_provider`); sein Log enthält keine Adresse.
+- `/api/health/ready` 200, die Vorlagen ohne Anmeldung 401.
+- Beim Start, um 20:32:52, also 20 Sekunden nach dem Neustart, schlug einmal der Abruf des Postfachs fehl („reading the mailbox failed error=PipelineError“). Dazu kamen vier Wissens-Abgleiche (`tickets`, `tickets_zammad`, `tickets_jira`, `mails`): n8n war noch nicht bereit, und `api` wartet absichtlich nicht darauf.
+- Beim nächsten Takt um 20:37:52 liefen alle 8 Wissensquellen ohne Fehler, auch `mails_imap`. Seit 20:33:30 stand bis zur letzten Prüfung um 20:40:30 kein Fehler und keine Warnung mehr im Log von `api`.
+
 Offen:
 - Ein echter Test bei einem der vier Anbieter braucht ein Testkonto von dir.
 - Ungeprüft bis dahin: ob die Anbieter `\Sent` und `\Drafts` melden, und ob sie häufige Anmeldungen bremsen.
+
+## Nachweis Nacharbeiten zu M5: keine Eingaben in 422, Schutz der Tests vor echtem Postfach
+
+Zwei Funde aus M5, Stufe A per Dialog am 09.12.2026 (Varianten „ein Handler für alle“ und G1):
+- **Antwort 422 ohne Eingaben:**
+  - Bisher gab FastAPI bei einer fehlerhaften Anfrage jeden Eingabewert zurück (`input`, `ctx`), etwa beim Anschließen das ganze `values` samt Passwort oder beim Login ein überlanges Passwort.
+  - Ein Handler in `api` nennt jetzt je Fehler nur `type`, `loc` und `msg`. Der Status bleibt 422, die Web-UI zeigt wie bisher „Fehler 422“.
+- **Schutz der E2E- und Neustart-Tests:**
+  - `/api/ticket-options` nennt auch `mail_system`; diese bestehende Antwort zu erweitern hast du im Dialog freigegeben.
+  - `TestUser.sign_in` bricht ab, wenn das Postfach nicht `mock-mail` ist, wie schon beim Ticketsystem.
+  - Der Satz in CLAUDE.md sagt das jetzt; den Modell-Modus prüfen die Tests weiter nicht.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Vollständige Prüfung, Stack aus wie in der CI | `docker compose run --rm dev check` | 1485 passed, Web 169 passed; ruff, 13 Import-Verträge, mypy ohne Befund |
+| Der neue Test ohne den Handler | `test_connections.py` mit der alten `errors.py` | rot: Das Token stand in der Antwort 422. Mit dem Handler: 11 passed |
+| E2E | `test_login_e2e.py`, `test_imap_e2e.py` | 4 passed; der IMAP-Test schaltet das Postfach erst nach der Anmeldung um |
+| Schutz von Hand | einmaliges Skript (nicht im Repo): Postfach `imap` gegen GreenMail, dann Anmeldung | „the mailbox is imap; the tests need mock-mail“; danach zurück auf `mock-mail` und `imap` getrennt |
 
 ## Offene Punkte
 

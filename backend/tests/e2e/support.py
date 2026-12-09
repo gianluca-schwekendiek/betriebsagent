@@ -21,8 +21,9 @@ from mock_systems.models import SupportTicket, TicketComment
 BASE_URL = os.environ.get("E2E_BASE_URL", "https://localhost:8443")
 CA_FILE = os.environ.get("E2E_CA_FILE", "")
 STATUS_TIMEOUT_SECONDS = 60
-# The only ticket system the tests may write to.
+# The only ticket system and the only mailbox the tests may write to.
 MOCK_TICKETS = "mock-tickets"
+MOCK_MAIL = "mock-mail"
 
 
 def run_cli(module: str, *args: str, stdin: str | None = None) -> str:
@@ -127,17 +128,23 @@ class TestUser:
     def sign_in(self, password: str, setup_code: str) -> None:
         """Sign in for the first time, which sets up the second factor.
 
-        Stops before any request if the API writes to another ticket system than the mock: an
-        admin may have changed it in the interface, and the tests would create real tickets
-        (decision 0046).
+        Stops before any request if the API writes to another ticket system or mailbox than the
+        mock: an admin may have changed it in the interface, and the tests would create real
+        tickets (decision 0046) or send real mails (decision 0060). The Gmail and IMAP tests
+        switch the mailbox only after their users signed in, and back at the end.
         """
         credentials = {"email": self.email, "password": password}
         self.http.post("/api/auth/login", json=credentials).raise_for_status()
         setup = self.post("/api/auth/totp/setup", {"setup_code": setup_code})
         self.post("/api/auth/totp/confirm", {"code": pyotp.TOTP(setup["secret"]).now()})
-        system = self.get("/api/ticket-options")["ticket_system"]
+        options = self.get("/api/ticket-options")
+        system = options["ticket_system"]
         if system != MOCK_TICKETS:
             msg = f"the API writes to {system}; the tests need {MOCK_TICKETS} (settings page)"
+            raise RuntimeError(msg)
+        mailbox = options["mail_system"]
+        if mailbox != MOCK_MAIL:
+            msg = f"the mailbox is {mailbox}; the tests need {MOCK_MAIL} (settings page)"
             raise RuntimeError(msg)
 
     def get(self, path: str) -> Any:

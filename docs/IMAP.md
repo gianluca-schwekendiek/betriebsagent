@@ -4,7 +4,7 @@ Stand: 09.12.2026. „Du“ meint den Projektinhaber. Grundlage sind die Hilfese
 
 - **Nur ein Testkonto in Phase 1:** Die Ausnahme „echte Daten“ gilt nur für das Gmail-Postfach des Agenten (Entscheidung 0060). Ein Postfach über IMAP ist ein Testkonto mit Testmails (Entscheidung 0055).
 - **Wo das Passwort liegt:** Adresse und Passwort gibst du nur auf der Seite Pipelines ein, nie in den Chat, ins Repo oder in `.env`. Gespeichert werden sie nur verschlüsselt in n8n. Der Mail-Adapter `mail-bridge` bekommt sie mit jeder Anfrage und speichert nichts (Entscheidung 0061).
-- **Keine Tests mit echtem Postfach:** Solange in den Einstellungen das Postfach `imap` gewählt ist, laufen lokal keine E2E- und Neustart-Tests. Sie würden Mails senden.
+- **Keine Tests mit echtem Postfach:** Solange in den Einstellungen das Postfach `imap` gewählt ist, laufen lokal keine E2E- und Neustart-Tests. Sie würden Mails senden. Die Tests prüfen das selbst und brechen vor der ersten Anfrage ab.
 - **Ungeprüft:** die genauen Beschriftungen in den Oberflächen der Anbieter.
 
 ## 1. Postfach vorbereiten

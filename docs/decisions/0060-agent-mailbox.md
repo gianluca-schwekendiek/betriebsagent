@@ -82,3 +82,7 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
 - **Rechnungen:** Statt des Labels gilt der Ordner mit dem Namen aus `MAILBOX_INVOICE_LABEL`, gefüllt durch eine Filterregel beim Anbieter.
 - **Tests:** mit GreenMail, nur lokal und in der CI.
 - Die Ausnahme „echte Daten“ bleibt beim Gmail-Postfach; ein Postfach über IMAP ist in Phase 1 ein Testkonto.
+
+**Nachtrag nach M5 (09.12.2026, per Dialog):**
+- Die E2E- und Neustart-Tests prüfen das Postfach selbst. `/api/ticket-options` nennt dafür auch `mail_system`. Ist es nicht `mock-mail`, brechen sie vor der ersten Anfrage ab.
+- Eine fehlerhafte Anfrage an `/api` gibt ihre Eingaben nicht mehr zurück, auch keine Passwörter eines Anschlusses. Die Antwort 422 nennt je Fehler nur Ort, Art und Meldung.

@@ -109,6 +109,8 @@ class TicketOptionsResponse(BaseModel):
     ticket_system: str
     assignees: list[AssigneeResponse]
     assignees_by_system: dict[str, list[AssigneeResponse]]
+    # The configured mailbox (decision 0060): the e2e tests refuse to run with a real one.
+    mail_system: str
 
 
 class ExecutionResponse(BaseModel):
