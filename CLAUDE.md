@@ -71,6 +71,7 @@ Diese Regeln gelten ohne Ausnahme; eine Abweichung braucht meine Entscheidung:
 ## Daten, Sicherheit, Recht
 
 - Phase 1 verarbeitet nur Testdaten und Mock-Systeme. Keine echten Kunden- oder Mitarbeiterdaten in Code, Tests, Seeds oder Logs.
+- Einzige Ausnahme: das Gmail-Postfach des Agenten (Entscheidung 0060). Seine Mails gelangen nie in Code, Tests, Seeds, Logs oder die CI.
 - Secrets stehen nie im Repo. `.env` ist ignoriert und wird nicht gelesen; `.env.example` enthält nur Schlüsselnamen.
 - Abhängigkeiten sind im Lockfile mit Hashes fixiert. Eine neue Abhängigkeit ist Teil des Vorschlags: Zweck, Lizenz, Alternative.
 - Jeder Kanal sagt spätestens bei der ersten Interaktion, dass eine KI antwortet.
@@ -153,7 +154,7 @@ docker compose exec api python -m app.knowledge.cli sync --folder /knowledge-tes
 docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e knowledge-verify
 ```
 
-Neustart-Test (Abnahme von Meilenstein 3, läuft auch in der CI). Nach jedem Befehl muss `$LASTEXITCODE` 0 sein. `--no-deps` ist Pflicht, sonst setzt Compose die Mock-Daten zurück. E2E- und Neustart-Tests nur mit `AGENT_MODEL_MODE=scripted` (Standard) starten: Sie prüfen den Modus nicht, bevor sie Anfragen senden.
+Neustart-Test (Abnahme von Meilenstein 3, läuft auch in der CI). Nach jedem Befehl muss `$LASTEXITCODE` 0 sein. `--no-deps` ist Pflicht, sonst setzt Compose die Mock-Daten zurück. E2E- und Neustart-Tests nur mit `AGENT_MODEL_MODE=scripted` (Standard) und dem Mock-Postfach (`mail_system=mock-mail`, Standard) starten: Sie prüfen beides nicht, bevor sie Anfragen senden, und mit Gmail gingen echte Mails hinaus (Entscheidung 0060).
 
 ```powershell
 $run = [guid]::NewGuid().ToString('N')

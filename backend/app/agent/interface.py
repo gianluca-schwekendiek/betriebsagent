@@ -24,6 +24,7 @@ from app.agent.embeddings import (
     create_embedder,
 )
 from app.agent.local_embeddings import LOCAL_MODEL, LOCAL_REVISION, LocalEmbedder
+from app.agent.mail import mail_request
 from app.agent.providers import (
     SCRIPTED_MODEL_NAME,
     check_cost_limit,
@@ -122,6 +123,7 @@ __all__ = [
     "create_model_client",
     "day_estimate",
     "estimate_usd",
+    "mail_request",
     "model_id_for",
     "model_label",
     "model_name",

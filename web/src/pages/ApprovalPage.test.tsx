@@ -207,6 +207,53 @@ it('shows a comment with its title and sends a changed text', async () => {
   )
 })
 
+it('shows a mail of the agent and sends changed recipients, cc and text', async () => {
+  const mail = changeApproval(
+    {
+      action: 'send_mail',
+      proposed_args: {
+        recipients: ['kunde@beispiel.test'],
+        cc: [],
+        subject: 'Re: Frage zur Lieferung',
+        text: 'Die Ware kommt morgen.',
+        in_reply_to: 'M-8001',
+      },
+      approved_args: null,
+    },
+    { system: 'mock-mail' },
+  )
+  const sent = renderApproval(mail, { [DECIDE]: () => ({ body: mail }) })
+  expect(await screen.findByRole('heading', { name: 'Mail senden' })).toBeInTheDocument()
+  const main = screen.getByRole('main')
+  for (const text of ['kunde@beispiel.test', '(keine)', 'M-8001', 'Die Ware kommt morgen.']) {
+    expect(within(main).getByText(text)).toBeInTheDocument()
+  }
+  await userEvent.click(await button('Ändern'))
+  const recipients = screen.getByLabelText(/^An/)
+  await userEvent.type(recipients, ', einkauf@beispiel.test')
+  await userEvent.type(screen.getByLabelText('CC'), 'kollegin@beispiel.test')
+  const text = screen.getByLabelText('Text')
+  await userEvent.clear(text)
+  await userEvent.type(text, 'Die Ware kommt heute.')
+  const preview = screen.getByText('Genau diese Werte werden freigegeben').parentElement as HTMLElement
+  expect(within(preview).getByText('An (geändert)')).toBeInTheDocument()
+  expect(within(preview).getByText('kunde@beispiel.test, einkauf@beispiel.test')).toBeInTheDocument()
+  await userEvent.click(await button('Geänderte Werte freigeben'))
+  await waitFor(() =>
+    expect(sent[0]?.body).toEqual({
+      kind: 'change',
+      fingerprint: 'f'.repeat(64),
+      args: {
+        recipients: ['kunde@beispiel.test', 'einkauf@beispiel.test'],
+        cc: ['kollegin@beispiel.test'],
+        subject: 'Re: Frage zur Lieferung',
+        text: 'Die Ware kommt heute.',
+        in_reply_to: 'M-8001',
+      },
+    }),
+  )
+})
+
 it('offers only listed people and sends name and id together', async () => {
   const assign = changeApproval({
     action: 'assign_ticket',

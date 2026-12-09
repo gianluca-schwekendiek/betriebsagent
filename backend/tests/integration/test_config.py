@@ -232,7 +232,7 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
         "retention_days_settings_history",
     ]
     assert page["info"]["model_mode"] == migrated.agent_model_mode
-    assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone"}
+    assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone", "mail"}
     # Every system approvals write to (decisions 0030, 0055).
     written_to = (
         "gmail",

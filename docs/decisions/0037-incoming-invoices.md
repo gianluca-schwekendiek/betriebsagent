@@ -33,3 +33,5 @@ Datum: 03.12.2026 · Status: angenommen (Stufe A von M6) · Meilenstein 6 · erg
 - Der Rückbau der Migration 0012 löscht alle Rechnungsvorgänge.
 - Das Mock-Postfach übersteht das Zurücksetzen der Mocks (`seed-mocks` setzt nur die vier Schemas aus 0015 zurück): `api` merkt sich, bis zu welcher Nummer es gelesen hat, und Nummern dürfen sich deshalb nie wiederholen. Gefunden im E2E-Test am 03.12.2026. Leer wird es nur mit `docker compose --profile tools down -v`.
 - Ein echtes Postfach braucht eine Domain und eine IMAP-/SMTP-Pipeline in n8n (Phase 2 oder später).
+
+**Nachtrag (09.12.2026):** Das echte Postfach kommt mit 0060 als Gmail-Postfach des Agenten, ohne eigene Domain; IMAP/SMTP folgt später. Aus Gmail liest der Rechnungseingang nur Mails mit dem Label „Rechnungen“.

@@ -62,6 +62,7 @@ const TASK: Record<string, string> = {
   triage: 'Ticket-Triage',
   invoice: 'Eingangsrechnungen',
   phone: 'Telefon',
+  mail: 'Mail-Antworten',
 }
 
 function shown(value: string): string {

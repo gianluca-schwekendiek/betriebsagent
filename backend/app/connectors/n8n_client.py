@@ -277,6 +277,10 @@ class N8nWriter(_N8nClient):
         """Create a draft in the mailbox; it is not sent."""
         return await self._write(Message, system, "create", None, draft.model_dump(mode="json"))
 
+    async def send_message(self, system: SourceSystem, draft: MessageDraft) -> Message:
+        """Send the mail; the pipeline returns it as filed in the sent folder."""
+        return await self._write(Message, system, "send", None, draft.model_dump(mode="json"))
+
     async def _write[T: CanonicalBase](
         self,
         model: type[T],

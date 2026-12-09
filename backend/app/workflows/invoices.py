@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.interface import AgentStep, ExtractedInvoice, ModelClient
+from app.agent.interface import AgentStep, ExtractedInvoice, ModelClient, mail_request
 from app.approvals.interface import (
     ACCOUNTING_SYSTEM,
     BOOK_INVOICE,
@@ -52,6 +52,7 @@ from app.sandbox.interface import (
 )
 from app.workflows import invoice_checks as checks
 from app.workflows.cases import CaseInfo, CaseService, CaseStatus
+from app.workflows.mail import MAIL_AREA, MAIL_TASK, reply_skip
 from app.workflows.models import Case, Invoice, MailboxState
 
 log = logging.getLogger("app.workflows")
@@ -295,6 +296,22 @@ class InvoiceService:
             created += 1
         return created
 
+    async def suggest_reply(self, message: Message) -> bool:
+        """A new mail gets one case of the task `mail`: the agent proposes an answer or none
+        (decision 0060). The same mail never gets a second case."""
+        if reply_skip(message) is not None:
+            return False
+        key = f"reply:{message.source_system}:{message.external_id}"
+        await self._cases.create(
+            user_id=MAILBOX_USER,
+            request_id=uuid.uuid5(MAILBOX_USER, key),
+            area=MAIL_AREA,
+            text=mail_request(message),
+            task=MAIL_TASK,
+            actor="system",
+        )
+        return True
+
     async def read_mailbox(self) -> int:
         """Take new messages from the agent's mailbox; the read position moves only after a
         message's cases exist, so a crash takes a message again (creating is idempotent)."""
@@ -307,7 +324,10 @@ class InvoiceService:
         async with self._open_reader(self._settings) as reader:
             for listed in await reader.list_messages(system, after, _MAILBOX_PAGE):
                 message = await reader.get_message(system, listed.external_id)
-                taken += await self.take_mail(message)
+                invoices = await self.take_mail(message)
+                # A mail with an invoice is the invoice's case; any other may need an answer.
+                replies = 0 if invoices else int(await self.suggest_reply(message))
+                taken += invoices + replies
                 async with self._db.transaction() as s:
                     row = await s.get(MailboxState, system, with_for_update=True)
                     if row is None:

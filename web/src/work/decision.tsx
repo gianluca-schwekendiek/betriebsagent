@@ -10,6 +10,7 @@ import {
   type CommentArgs,
   type Decision,
   type DraftQueryArgs,
+  type SendMailArgs,
   type StatusArgs,
   type TicketArgs,
   type TicketStatus,
@@ -161,6 +162,82 @@ function BookingForm(props: {
         </select>
       </label>
       {options.error !== null && <Alert>{options.error.message}</Alert>}
+      <div className="rounded-md border border-line p-3">
+        <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
+        <ActionValues args={args} before={props.initial} />
+      </div>
+      <FormButtons small={props.small} disabled={props.disabled} onCancel={props.onCancel} />
+    </form>
+  )
+}
+
+/** Addresses typed with commas, semicolons or spaces between them. */
+function addresses(text: string): string[] {
+  return text.split(/[\s,;]+/).filter((item) => item !== '')
+}
+
+/** A mail of the agent (decision 0060): recipients, cc, subject and text may change; the
+ * conversation it answers stays. It goes out only with this approval. */
+function MailForm(props: {
+  initial: SendMailArgs
+  disabled: boolean
+  onSubmit: (args: SendMailArgs) => void
+  onCancel: () => void
+  small: boolean
+}) {
+  const [recipients, setRecipients] = useState(props.initial.recipients.join(', '))
+  const [cc, setCc] = useState(props.initial.cc.join(', '))
+  const [subject, setSubject] = useState(props.initial.subject)
+  const [text, setText] = useState(props.initial.text)
+  const args: SendMailArgs = {
+    ...props.initial,
+    recipients: addresses(recipients),
+    cc: addresses(cc),
+    subject,
+    text,
+  }
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit(args)
+      }}
+    >
+      <label className={LABEL}>
+        An (mehrere durch Komma getrennt)
+        <input
+          className={INPUT}
+          value={recipients}
+          required
+          onChange={(event) => setRecipients(event.target.value)}
+        />
+      </label>
+      <label className={LABEL}>
+        CC
+        <input className={INPUT} value={cc} onChange={(event) => setCc(event.target.value)} />
+      </label>
+      <label className={LABEL}>
+        Betreff
+        <input
+          className={INPUT}
+          value={subject}
+          maxLength={300}
+          required
+          onChange={(event) => setSubject(event.target.value)}
+        />
+      </label>
+      <label className={LABEL}>
+        Text
+        <textarea
+          className={INPUT}
+          rows={10}
+          value={text}
+          maxLength={20000}
+          required
+          onChange={(event) => setText(event.target.value)}
+        />
+      </label>
       <div className="rounded-md border border-line p-3">
         <h3 className="text-sm font-semibold">Genau diese Werte werden freigegeben</h3>
         <ActionValues args={args} before={props.initial} />
@@ -407,6 +484,14 @@ export function DecisionControls({
         />
       ) : editing.action === 'draft_query' ? (
         <QueryForm
+          initial={editing.proposed_args}
+          disabled={disabled}
+          small={small}
+          onSubmit={(args) => decide.mutate({ kind: 'change', fingerprint: editing.fingerprint, args })}
+          onCancel={() => setEditing(null)}
+        />
+      ) : editing.action === 'send_mail' ? (
+        <MailForm
           initial={editing.proposed_args}
           disabled={disabled}
           small={small}

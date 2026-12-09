@@ -56,10 +56,11 @@ def test_checks_the_model_of_the_task_and_its_agreement() -> None:
         bedrock_model_triage=HAIKU_45,
         bedrock_model_invoice=HAIKU_45,
         bedrock_model_phone=HAIKU_45,
+        bedrock_model_mail=HAIKU_45,
     )
     code, output = _run(settings, client)
     assert code == 0
-    assert f"profile: {HAIKU_45} (tasks: support, triage, invoice, phone)\n" in output
+    assert f"profile: {HAIKU_45} (tasks: support, triage, invoice, phone, mail)\n" in output
     assert "agreement: AVAILABLE\n" in output
     assert output.endswith("result: all destinations are in the EU\n")
     assert client.availability_calls == ["anthropic.claude-haiku-4-5-20251001-v1:0"]
@@ -92,7 +93,7 @@ def test_an_openai_model_runs_in_the_region_of_the_call() -> None:
     client = FakeBedrock({})
     code, output = _run(Settings(bedrock_model=gpt_oss), client)
     assert code == 0
-    assert f"model: {gpt_oss} (tasks: support, triage, invoice, phone)\n" in output
+    assert f"model: {gpt_oss} (tasks: support, triage, invoice, phone, mail)\n" in output
     assert "destinations: eu-central-1 (in-region)\nagreement: AVAILABLE\n" in output
     assert client.availability_calls == [gpt_oss]
     code, output = _run(Settings(bedrock_model=gpt_oss, bedrock_region="eu-west-2"), client)

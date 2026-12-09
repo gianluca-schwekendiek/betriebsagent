@@ -43,7 +43,7 @@ class Case(WorkflowsBase):
         CheckConstraint(
             "(status IN ('completed', 'needs_human')) = (closed_at IS NOT NULL)", name="closed"
         ),
-        CheckConstraint("task IN ('support', 'triage', 'invoice', 'phone')", name="task"),
+        CheckConstraint("task IN ('support', 'triage', 'invoice', 'phone', 'mail')", name="task"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)

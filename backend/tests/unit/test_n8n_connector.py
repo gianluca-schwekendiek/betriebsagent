@@ -164,10 +164,14 @@ MESSAGE: dict[str, Any] = {
     "synced_at": "2026-12-03T10:00:00Z",
     "status": "draft",
     "sender": "postfach@agent.beispiel.test",
-    "recipient": "a@b.test",
+    "recipients": ["a@b.test"],
+    "cc": [],
     "subject": "Frage",
     "text": SECRET_TEXT,
     "created_at": "2026-12-03T10:00:00Z",
+    "thread_id": "M-8001",
+    "in_reply_to": None,
+    "bulk": False,
     "attachments": [],
 }
 
@@ -209,12 +213,41 @@ async def test_booking_and_draft_requests() -> None:
     assert "type" not in recorder.body["params"]
 
     recorder = _respond(200, {"items": [MESSAGE]})
-    message = MessageDraft(recipient="a@b.test", subject="Frage", text=SECRET_TEXT)
+    message = MessageDraft(recipients=("a@b.test",), subject="Frage", text=SECRET_TEXT)
     await _writer(recorder).create_message("mock-mail", message)
+    params = {
+        "recipients": ["a@b.test"],
+        "cc": [],
+        "subject": "Frage",
+        "text": SECRET_TEXT,
+        "in_reply_to": None,
+    }
+    assert recorder.body == {"object": "message", "op": "create", "params": params}
+
+
+async def test_send_request() -> None:
+    """Sending uses its own operation; the answer is the mail as filed in `sent`."""
+    recorder = _respond(200, {"items": [MESSAGE | {"status": "sent"}]})
+    message = MessageDraft(
+        recipients=("a@b.test", "c@d.test"),
+        cc=("e@f.test",),
+        subject="Re: Frage",
+        text=SECRET_TEXT,
+        in_reply_to="M-8001",
+    )
+    sent = await _writer(recorder).send_message("mock-mail", message)
+    assert sent.status == "sent"
+    assert recorder.requests[-1].url.path == "/webhook/mock-mail/write"
     assert recorder.body == {
         "object": "message",
-        "op": "create",
-        "params": {"recipient": "a@b.test", "subject": "Frage", "text": SECRET_TEXT},
+        "op": "send",
+        "params": {
+            "recipients": ["a@b.test", "c@d.test"],
+            "cc": ["e@f.test"],
+            "subject": "Re: Frage",
+            "text": SECRET_TEXT,
+            "in_reply_to": "M-8001",
+        },
     }
 
 

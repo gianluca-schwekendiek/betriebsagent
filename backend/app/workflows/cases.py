@@ -20,6 +20,8 @@ from app.agent.interface import (
     ModelClient,
 )
 from app.approvals.interface import (
+    ACTION_RULES,
+    SEND_MAIL,
     ApprovalService,
     DeletionBlockedError,
     InvalidActionError,
@@ -459,13 +461,20 @@ class CaseService:
                 args["assignee_id"] = policy.assignees.get(str(args.get("assignee_name")))
             if row.task == PHONE_TASK:
                 args["description"] = _with_origin(args.get("description"), row.id)
+            action = result.proposal.action
+            try:
+                # From the configuration: the model cannot choose another system.
+                system = policy.system_for(action)
+            except InvalidActionError:
+                return "needs_human", "invalid_proposal"
+            # A mail of the agent belongs to the area of its rule, whoever asked (decision 0060).
+            area = ACTION_RULES[action].area if action == SEND_MAIL else row.area
             new = NewApproval(
                 case_id=row.id,
                 run_no=_RUN_NO,
-                area=row.area,
-                action=result.proposal.action,
-                # From the configuration: the model cannot choose another system.
-                system=policy.ticket_system,
+                area=area,
+                action=action,
+                system=system,
                 args=args,
                 reason=_storable(result.proposal.reason, _MAX_REASON_LENGTH),
                 requested_by=row.requested_by,

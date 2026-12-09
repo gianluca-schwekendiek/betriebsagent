@@ -3,10 +3,11 @@
 | Kanonisch (`message`) | Mock-Postfach |
 | --- | --- |
 | `external_id` | `message_no` |
-| `status` | `received` im Ordner `inbox`, `draft` im Ordner `drafts` |
-| `sender`, `recipient`, `subject` | gleiche Namen |
+| `status` | `received` im Ordner `inbox`, `draft` im Ordner `drafts`, `sent` im Ordner `sent` |
+| `sender`, `recipients`, `cc`, `subject`, `in_reply_to`, `bulk` | gleiche Namen |
+| `thread_id` | `thread_no` (Nummer der ersten Nachricht des Verlaufs) |
 | `text`, `created_at` | `body`, `created_at` |
 | `attachments[].name`, `.media_type`, `.size`, `.sha256` | `file_name`, `media_type`, `size`, `sha256` |
 | `attachments[].content` | `content` (Base64), in Listen `null` |
 
-Beim Anlegen: `recipient`, `subject`, `text` werden zu `recipient`, `subject`, `body`.
+Beim Anlegen und Senden: `recipients`, `cc`, `subject`, `text`, `in_reply_to` werden zu `recipients`, `cc`, `subject`, `body`, `in_reply_to`; `create` schreibt nach `/mail/drafts`, `send` nach `/mail/sent`.

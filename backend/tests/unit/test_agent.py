@@ -316,7 +316,9 @@ async def test_bedrock_request_has_limits_and_no_thinking(
         "get_contact",
         "search_contacts",
         "search_knowledge",
+        "get_mail",
         "create_ticket",
+        "send_mail",
     ]
     assert (run.steps[0].input_tokens, run.steps[0].output_tokens) == (10, 2)
 
@@ -419,7 +421,7 @@ async def test_every_write_tool_requires_approval() -> None:
     await Run().with_model(FunctionModel(function))
     kinds = {tool.name: tool.kind for tool in seen[0].function_tools}
     read_tools = dict.fromkeys((tool.__name__ for tool in READ_TOOLS), "function")
-    assert kinds == read_tools | {"create_ticket": "unapproved"}
+    assert kinds == read_tools | {"create_ticket": "unapproved", "send_mail": "unapproved"}
 
 
 async def test_write_tool_body_never_writes() -> None:
@@ -697,4 +699,5 @@ def test_agent_has_exactly_the_planned_tools() -> None:
         "get_contact",
         "search_contacts",
         "search_knowledge",
+        "get_mail",
     ]

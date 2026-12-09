@@ -225,6 +225,7 @@ Jede Aufgabe des Agenten kann ein eigenes Modell nutzen (Entscheidung 0028). Es 
 | `BEDROCK_MODEL_TRIAGE` | Modell nur für die Aufgabe `triage` | `BEDROCK_MODEL` |
 | `BEDROCK_MODEL_INVOICE` | Modell nur für die Aufgabe `invoice` | `BEDROCK_MODEL` |
 | `BEDROCK_MODEL_PHONE` | Modell nur für die Aufgabe `phone` (Anrufe, Entscheidung 0038) | `BEDROCK_MODEL` |
+| `BEDROCK_MODEL_MAIL` | Modell nur für die Aufgabe `mail` (Antworten auf neue Mails, Entscheidung 0060) | `BEDROCK_MODEL` |
 | `AGENT_DAILY_COST_LIMIT_USD` | Tagesgrenze der geschätzten Kosten in USD, im Modus `bedrock` Pflicht | keine Grenze; `api` startet im Modus `bedrock` nicht |
 | `BEDROCK_ALLOWED_MODELS` | erlaubte Modelle, durch Kommas getrennt | getestete Liste im Code: Haiku 5.5 und Haiku 4.5 |
 

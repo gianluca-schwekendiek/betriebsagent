@@ -1,6 +1,6 @@
 {
   "pipeline": "write",
-  "request": { "object": "message", "op": "create", "params": { "recipient": "l2003@lieferanten.beispiel.test", "subject": "Frage" } },
+  "request": { "object": "message", "op": "create", "params": { "recipients": ["l2003@lieferanten.beispiel.test"], "subject": "Frage" } },
   "status": 400,
   "response": { "error": "invalid_request" }
 }

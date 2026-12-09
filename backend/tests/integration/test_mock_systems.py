@@ -20,6 +20,7 @@ from mock_systems.seed import (
     reset_and_seed,
     seed_if_empty,
     seed_new_schemas,
+    upgrade_mailbox,
 )
 
 pytestmark = pytest.mark.anyio
@@ -174,10 +175,19 @@ def _number(message_no: str) -> int:
     return int(message_no.removeprefix("M-"))
 
 
+async def _last_in_inbox(http: httpx2.AsyncClient) -> str | None:
+    """The mailbox keeps its messages across a reset, so earlier tests and runs may have left
+    more than one page of them."""
+    last = None
+    while page := (
+        await http.get("/mail/messages", params={"after": last or "", "limit": 100})
+    ).json()["items"]:
+        last = page[-1]["message_no"]
+    return last
+
+
 async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> None:
-    # The mailbox keeps its messages across a reset, so earlier tests may have left some.
-    before = (await http.get("/mail/messages", params={"limit": 100})).json()["items"]
-    last = before[-1]["message_no"] if before else None
+    last = await _last_in_inbox(http)
     pdf = b"%PDF-1.7 test"
     delivered = await http.post(
         "/mail/inbox",
@@ -201,15 +211,17 @@ async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> No
     assert [item["message_no"] for item in listed] == [number]
     assert "content" not in listed[0]["attachments"][0]
     assert (await http.get("/mail/messages", params={"after": number})).json() == {"items": []}
-    # Numbers in numeric order, not as text: M-8001 comes after M-999.
-    after_short = await http.get("/mail/messages", params={"after": "M-999", "limit": 100})
-    assert number in [item["message_no"] for item in after_short.json()["items"]]
+    # Numbers in numeric order, not as text: M-8001 comes after M-999, so the page after M-999
+    # starts with the first message of all (as text, "M-999" would sort after every "M-8…").
+    first = (await http.get("/mail/messages", params={"limit": 1})).json()["items"]
+    after_short = await http.get("/mail/messages", params={"after": "M-999", "limit": 1})
+    assert after_short.json()["items"] == first
     message = (await http.get(f"/mail/messages/{number}")).json()
     (attachment,) = message["attachments"]
     assert base64.b64decode(attachment["content"]) == pdf
     assert attachment["sha256"] == hashlib.sha256(pdf).hexdigest()
 
-    draft = {"recipient": "l2003@lieferanten.beispiel.test", "subject": "Frage", "body": "Text"}
+    draft = {"recipients": ["l2003@lieferanten.beispiel.test"], "subject": "Frage", "body": "Text"}
     drafted = (await http.post("/mail/drafts", json=draft)).json()["message_no"]
     assert _number(drafted) == _number(number) + 1
     drafts = (await http.get("/mail/messages", params={"folder": "drafts", "limit": 100})).json()
@@ -217,6 +229,79 @@ async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> No
     assert (await http.get("/mail/messages", params={"after": number})).json() == {"items": []}
     assert (await http.post("/mail/drafts", json=draft | {"cc": "x"})).status_code == 422
     assert (await http.get("/mail/messages/M-1")).status_code == 404
+
+
+async def test_mailbox_sends_answers_in_the_conversation(http: httpx2.AsyncClient) -> None:
+    """Decision 0060: a sent mail lands in `sent`; an answer joins the conversation."""
+    incoming = {
+        "sender": "kunde@beispiel.test",
+        "cc": ["kollegin@beispiel.test"],
+        "subject": "Frage zur Lieferung",
+        "body": "Wann kommt die Ware?",
+    }
+    first = (await http.post("/mail/inbox", json=incoming)).json()
+    assert first["thread_no"] == first["message_no"]
+    assert (first["recipients"], first["cc"], first["bulk"]) == (
+        ["postfach@agent.beispiel.test"],
+        ["kollegin@beispiel.test"],
+        False,
+    )
+    reply = {
+        "recipients": ["kunde@beispiel.test"],
+        "cc": ["kollegin@beispiel.test"],
+        "subject": "Re: Frage zur Lieferung",
+        "body": "Morgen.",
+        "in_reply_to": first["message_no"],
+    }
+    sent = await http.post("/mail/sent", json=reply)
+    assert sent.status_code == 201
+    assert (sent.json()["folder"], sent.json()["thread_no"]) == ("sent", first["message_no"])
+    assert sent.json()["in_reply_to"] == first["message_no"]
+    listed = (await http.get("/mail/messages", params={"folder": "sent", "limit": 100})).json()
+    assert sent.json()["message_no"] in [item["message_no"] for item in listed["items"]]
+    # Sent mails are not part of the inbox the agent reads.
+    inbox = (await http.get("/mail/messages", params={"after": first["message_no"]})).json()
+    assert inbox == {"items": []}
+    answer = incoming | {"in_reply_to": sent.json()["message_no"], "bulk": True}
+    again = (await http.post("/mail/inbox", json=answer)).json()
+    assert (again["thread_no"], again["bulk"]) == (first["message_no"], True)
+    unknown = await http.post("/mail/sent", json=reply | {"in_reply_to": "M-1"})
+    assert unknown.status_code == 404
+    assert (await http.post("/mail/sent", json=reply | {"recipients": []})).status_code == 422
+
+
+async def test_a_mailbox_from_before_decision_0060_is_upgraded_in_place() -> None:
+    """The kept schema had one `recipient`; the seed changes it in place, messages stay."""
+    engine = create_async_engine(SETTINGS.database_url())
+    try:
+        async with engine.connect() as connection:
+            transaction = await connection.begin()
+            await connection.execute(text("DROP TABLE mail.attachments, mail.messages"))
+            await connection.execute(
+                text(
+                    "CREATE TABLE mail.messages (message_no varchar(20) PRIMARY KEY,"
+                    " folder varchar(10) NOT NULL, sender varchar(254) NOT NULL,"
+                    " recipient varchar(254) NOT NULL, subject varchar(300) NOT NULL,"
+                    " body text NOT NULL, created_at timestamptz NOT NULL)"
+                )
+            )
+            await connection.execute(
+                text(
+                    "INSERT INTO mail.messages VALUES ('M-8001', 'drafts',"
+                    " 'postfach@agent.beispiel.test', 'a@b.test', 'Frage', 'Text', now())"
+                )
+            )
+            assert await upgrade_mailbox(connection)
+            row = (
+                await connection.execute(
+                    text("SELECT recipients, cc, thread_no, in_reply_to, bulk FROM mail.messages")
+                )
+            ).one()
+            assert tuple(row) == (["a@b.test"], [], "M-8001", None, False)
+            assert not await upgrade_mailbox(connection)
+            await transaction.rollback()
+    finally:
+        await engine.dispose()
 
 
 async def test_a_reset_keeps_the_mailbox(http: httpx2.AsyncClient) -> None:

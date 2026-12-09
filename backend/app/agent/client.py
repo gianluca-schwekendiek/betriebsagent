@@ -38,6 +38,7 @@ from app.agent.invoice import InvoiceOutput, prompt, to_extracted
 from app.agent.phone import PhoneWriteToolCalledError
 from app.agent.prompts import (
     INVOICE_INSTRUCTIONS,
+    MAIL_INSTRUCTIONS,
     PHONE_INSTRUCTIONS,
     SUPPORT_INSTRUCTIONS,
     triage_instructions,
@@ -68,6 +69,7 @@ from app.connectors.interface import (
     CanonicalBase,
     ConnectorError,
     InvalidRequestError,
+    Message,
     NotFoundError,
     SourceSystem,
     SystemReader,
@@ -165,6 +167,8 @@ class _Deps:
     ticket_system: SourceSystem = "mock-tickets"
     # The configured CRM (decision 0055).
     contact_system: SourceSystem = "mock-crm"
+    # The configured mailbox of the agent (decision 0060).
+    mail_system: SourceSystem = "mock-mail"
     # Knowledge found in this run by label (Q1, Q2, ...). Answers may cite only these.
     sources: dict[str, SearchHit] = field(default_factory=dict)
 
@@ -335,6 +339,23 @@ async def search_contacts(ctx: RunContext[_Deps], query: str) -> dict[str, Any]:
     )
 
 
+async def get_mail(ctx: RunContext[_Deps], message_id: str) -> dict[str, Any]:
+    """Read one mail of the agent's mailbox: sender, recipients, subject and text. Attachments
+    only by name; their contents are never shown.
+
+    Args:
+        message_id: Number of the mail, for example M-8001.
+    """
+    system = ctx.deps.mail_system
+
+    async def read(reader: SystemReader) -> Message:
+        message = await reader.get_message(system, message_id)
+        names = tuple(a.model_copy(update={"content": None}) for a in message.attachments)
+        return message.model_copy(update={"attachments": names})
+
+    return await _read(ctx, "get_mail", read)
+
+
 async def search_knowledge(ctx: RunContext[_Deps], query: str) -> dict[str, Any]:
     """Search the company knowledge base. Cite a source in the answer with its label, e.g. [Q1].
 
@@ -460,13 +481,37 @@ async def assign_ticket(*, ticket_id: str, assignee_name: str, reason: str) -> s
     raise WriteToolCalledError
 
 
-READ_TOOLS: Final = (get_ticket, get_contact, search_contacts, search_knowledge)
+async def send_mail(
+    *,
+    recipients: list[str],  # noqa: ARG001
+    cc: list[str],  # noqa: ARG001
+    subject: str,  # noqa: ARG001
+    text: str,  # noqa: ARG001
+    in_reply_to: str | None,  # noqa: ARG001
+    reason: str,  # noqa: ARG001
+) -> str:
+    """Propose one mail from the agent's mailbox. A person decides; this tool sends nothing.
+
+    Args:
+        recipients: One to twenty plain mail addresses, without names.
+        cc: Plain mail addresses in copy, often none.
+        subject: Subject in one line, at most 300 characters.
+        text: The text of the mail, without a signature of the AI.
+        in_reply_to: Number of the mail it answers, for example M-8001, or null for a new mail.
+        reason: Why this mail is needed, in one or two sentences.
+    """
+    raise WriteToolCalledError
+
+
+READ_TOOLS: Final = (get_ticket, get_contact, search_contacts, search_knowledge, get_mail)
 _READ_TOOL_NAMES: Final = frozenset(tool.__name__ for tool in READ_TOOLS)
 _WRITE_TOOLS: Final[dict[AgentTask, tuple[Callable[..., Awaitable[str]], ...]]] = {
-    "support": (create_ticket,),
+    "support": (create_ticket, send_mail),
     "triage": (create_ticket, comment_ticket, set_ticket_status, assign_ticket),
     # Callers are external (CLAUDE.md): no ticket or contact is read, only a new ticket proposed.
     "phone": (phone.create_ticket,),
+    # A new mail of the mailbox gets one answer proposed, or none (decision 0060).
+    "mail": (send_mail,),
 }
 # Tools of the phone task: knowledge (public only, set by the caller's rights) and a handover.
 _PHONE_TOOLS: Final = (search_knowledge, hand_over)
@@ -491,6 +536,8 @@ def build_agent(
     elif task == "phone":
         tools = [Tool(tool, takes_ctx=True) for tool in _PHONE_TOOLS]
         instructions = PHONE_INSTRUCTIONS
+    elif task == "mail":
+        instructions = MAIL_INSTRUCTIONS
     # With requires_approval, the run stops before the body is called.
     tools.extend(Tool(tool, takes_ctx=False, requires_approval=True) for tool in _WRITE_TOOLS[task])
     return Agent(
@@ -674,6 +721,7 @@ class PydanticModelClient:
                 self._search(access, record),
                 ticket_system=now.ticket_system,
                 contact_system=now.crm_system,
+                mail_system=now.mail_system,
             )
             try:
                 # Earlier messages as text only: a run is never resumed.

@@ -41,7 +41,7 @@
           "values": [
             {
               "renameOutput": true,
-              "outputKey": "message.create",
+              "outputKey": "message.write",
               "conditions": {
                 "options": {
                   "caseSensitive": true,
@@ -53,7 +53,7 @@
                 "conditions": [
                   {
                     "id": "c1",
-                    "leftValue": "={{ $json.body.object === 'message' && $json.body.op === 'create' && typeof $json.body.params?.recipient === 'string' && typeof $json.body.params?.subject === 'string' && typeof $json.body.params?.text === 'string' }}",
+                    "leftValue": "={{ $json.body.object === 'message' && ['create', 'send'].includes($json.body.op) && (a => Array.isArray(a) && a.every(x => typeof x === 'string' && x.length >= 3 && x.length <= 254))($json.body.params?.recipients) && $json.body.params.recipients.length >= 1 && ($json.body.params.cc === undefined || (a => Array.isArray(a) && a.every(x => typeof x === 'string' && x.length >= 3 && x.length <= 254))($json.body.params.cc)) && typeof $json.body.params.subject === 'string' && typeof $json.body.params.text === 'string' && ($json.body.params.in_reply_to == null || (typeof $json.body.params.in_reply_to === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test($json.body.params.in_reply_to))) }}",
                     "rightValue": "",
                     "operator": {
                       "type": "boolean",
@@ -73,7 +73,7 @@
     },
     {
       "id": "mock-mail-write-10",
-      "name": "HTTP Create Draft",
+      "name": "HTTP Write Message",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
@@ -83,13 +83,13 @@
       "onError": "continueRegularOutput",
       "parameters": {
         "method": "POST",
-        "url": "http://mocks:8100/mail/drafts",
+        "url": "=http://mocks:8100/mail/{{ $json.body.op === 'send' ? 'sent' : 'drafts' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ recipient: $json.body.params.recipient, subject: $json.body.params.subject, body: $json.body.params.text }) }}",
+        "jsonBody": "={{ JSON.stringify({ recipients: $json.body.params.recipients, cc: $json.body.params.cc ?? [], subject: $json.body.params.subject, body: $json.body.params.text, in_reply_to: $json.body.params.in_reply_to ?? null }) }}",
         "options": {
           "redirect": {
             "redirect": {
@@ -171,7 +171,7 @@
         "mode": "raw",
         "includeOtherFields": false,
         "options": {},
-        "jsonOutput": "={{ { items: [$json.body].map(m => ({ source_system: 'mock-mail', external_id: m.message_no, synced_at: $now.toUTC().toISO(), status: m.folder === 'drafts' ? 'draft' : 'received', sender: m.sender, recipient: m.recipient, subject: m.subject, text: m.body, created_at: m.created_at, attachments: m.attachments.map(a => ({ name: a.file_name, media_type: a.media_type, size: a.size, sha256: a.sha256, content: a.content ?? null })) })) } }}"
+        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(m => ({ source_system: 'mock-mail', external_id: m.message_no, synced_at: $now.toUTC().toISO(), status: m.folder === 'drafts' ? 'draft' : m.folder === 'sent' ? 'sent' : 'received', sender: m.sender, recipients: m.recipients, cc: m.cc, subject: m.subject, text: m.body, created_at: m.created_at, thread_id: m.thread_no, in_reply_to: m.in_reply_to, bulk: m.bulk, attachments: m.attachments.map(a => ({ name: a.file_name, media_type: a.media_type, size: a.size, sha256: a.sha256, content: a.content ?? null })) })) } }}"
       }
     },
     {
@@ -242,7 +242,7 @@
       "main": [
         [
           {
-            "node": "HTTP Create Draft",
+            "node": "HTTP Write Message",
             "type": "main",
             "index": 0
           }
@@ -250,17 +250,6 @@
         [
           {
             "node": "Respond Invalid",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP Create Draft": {
-      "main": [
-        [
-          {
-            "node": "Result",
             "type": "main",
             "index": 0
           }
@@ -290,6 +279,17 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Write Message": {
+      "main": [
+        [
+          {
+            "node": "Result",
             "type": "main",
             "index": 0
           }

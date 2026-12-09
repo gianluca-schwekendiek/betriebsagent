@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from sqlalchemy import insert, text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from mock_systems.config import MockSettings
@@ -54,6 +54,21 @@ SEED_FILES: Final[tuple[tuple[str, type[Base]], ...]] = (
     ("zammad_articles.csv", ZammadArticle),
 )
 
+# A mailbox from before decision 0060 had one `recipient` and no conversations. The kept schema is
+# never dropped, so the columns change in place; all in the transaction of the seed.
+MAILBOX_UPGRADE: Final = (
+    "ALTER TABLE mail.messages ADD COLUMN recipients json",
+    "UPDATE mail.messages SET recipients = json_build_array(recipient)",
+    "ALTER TABLE mail.messages ALTER COLUMN recipients SET NOT NULL",
+    "ALTER TABLE mail.messages DROP COLUMN recipient",
+    "ALTER TABLE mail.messages ADD COLUMN cc json NOT NULL DEFAULT '[]'",
+    "ALTER TABLE mail.messages ADD COLUMN thread_no varchar(20)",
+    "UPDATE mail.messages SET thread_no = message_no",
+    "ALTER TABLE mail.messages ALTER COLUMN thread_no SET NOT NULL",
+    "ALTER TABLE mail.messages ADD COLUMN in_reply_to varchar(20)",
+    "ALTER TABLE mail.messages ADD COLUMN bulk boolean NOT NULL DEFAULT false",
+)
+
 _CONVERTERS: Final[dict[type, Callable[[str], object]]] = {
     Decimal: Decimal,
     int: int,
@@ -79,6 +94,21 @@ def load_seed(seed_dir: Path) -> SeedData:
     return [(model, _load_rows(seed_dir / name, model)) for name, model in SEED_FILES]
 
 
+async def upgrade_mailbox(connection: AsyncConnection) -> bool:
+    """Brings a mailbox from before decision 0060 to the current columns; True if it did."""
+    legacy = await connection.scalar(
+        text(
+            "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'mail'"
+            " AND table_name = 'messages' AND column_name = 'recipient'"
+        )
+    )
+    if not legacy:
+        return False
+    for statement in MAILBOX_UPGRADE:
+        await connection.execute(text(statement))
+    return True
+
+
 async def reset_and_seed(engine: AsyncEngine, data: SeedData) -> None:
     """Runs in one transaction: readers see either the old or the new state."""
     if engine.url.database not in ALLOWED_DATABASES:
@@ -92,6 +122,7 @@ async def reset_and_seed(engine: AsyncEngine, data: SeedData) -> None:
             await connection.execute(CreateSchema(schema, if_not_exists=True))
         # Creates only what is missing, so the mailbox stays as it is.
         await connection.run_sync(Base.metadata.create_all)
+        await upgrade_mailbox(connection)
         for model, rows in data:
             await connection.execute(insert(model), rows)
 
@@ -143,6 +174,9 @@ async def _run(settings: MockSettings, data: SeedData, *, keep_existing: bool) -
                 return True
             for schema in await seed_new_schemas(engine, data):
                 sys.stdout.write(f"seeded new system {schema}\n")
+            async with engine.begin() as connection:
+                if await upgrade_mailbox(connection):
+                    sys.stdout.write("upgraded mailbox to decision 0060\n")
             return False
         await reset_and_seed(engine, data)
         return True
