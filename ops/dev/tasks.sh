@@ -39,6 +39,14 @@ tests() {
   (cd web && npm test)
 }
 
+# Known vulnerabilities in the locked packages (decision 0057); needs the network. Any finding fails.
+audit() {
+  # uv audit asks OSV about every package in uv.lock, all groups; in uv 0.13 a preview feature.
+  uv audit --locked --preview-features audit-command
+  # npm audit asks the npm registry about every package in package-lock.json, dev packages too.
+  (cd web && npm audit --package-lock-only)
+}
+
 task=${1:-help}
 [ "$#" -gt 0 ] && shift
 case "$task" in
@@ -49,6 +57,7 @@ case "$task" in
   # Only the tests of the web UI, for example after a change in web/ alone.
   web-test) web_sync; (cd web && npm test) ;;
   check) lint; typecheck; tests ;;
+  audit) audit ;;
   migrate) py_sync; alembic -c pyproject.toml upgrade head; python -m app.workflows.cli migrate ;;
   revision) py_sync; alembic -c pyproject.toml revision --autogenerate -m "$*" ;;
   e2e) py_sync; pytest backend/tests/e2e ;;
@@ -66,7 +75,7 @@ case "$task" in
   test-logins) py_sync; python -m app.auth.cli test-logins ;;
   shell) exec sh ;;
   help)
-    echo "tasks: lint | format | typecheck | test | web-test | check | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | knowledge-prepare | knowledge-change | knowledge-verify | backup-prepare | backup-approve | backup-verify | lock | knowledge-files | invoice-files | test-logins | shell"
+    echo "tasks: lint | format | typecheck | test | web-test | check | audit | migrate | revision <title> | e2e | restart-prepare | restart-pending | restart-approve | restart-verify | knowledge-prepare | knowledge-change | knowledge-verify | backup-prepare | backup-approve | backup-verify | lock | knowledge-files | invoice-files | test-logins | shell"
     ;;
   *)
     echo "unknown task: $task" >&2
