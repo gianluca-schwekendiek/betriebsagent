@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 08.12.2026 · Phase 1 · Branch `lexware`
+Stand: 09.12.2026 · Phase 1 · Branch `ci-split-audit`
 
 ## Meilensteine
 
@@ -1026,6 +1026,13 @@ Angepasst, nicht abgeschwächt:
 - Der Integrationstest der Lexware-Buchung aus PR 1 nutzt UUIDs statt kurzer IDs.
 
 Ungeprüft: ein echtes Lexware Office (Testzugang mit allen Funktionen von XL, 30 Tage).
+
+**PR #50** gemergt als `9535c17` nach grünem Push-Lauf 48159939260; der Haupt-Job brauchte 33:13 Minuten. Der Lauf auf `main` (48166353408) war grün, mit übersprungenem Testjob. Deployt am 08.12.2026 um 21:45 UTC. Lesende Prüfungen auf dem Server:
+- Das Schema `lexware` ist angelegt (`seed-mocks`: „seeded new system lexware“).
+- `NODES_INCLUDE` von n8n enthält `convertToFile`.
+- Das Lexware-Mock antwortet mit dem richtigen Key 200, mit falschem 401.
+
+Beobachtung: Der Wissensabgleich meldete um 21:45:33 UTC 3 Fehler („ticket system not available“), weil `api` vor n8n startete; n8n startete beim Deploy wegen der geänderten Umgebung neu. Der nächste Lauf um 21:50:34 UTC ging ohne Fehler durch, gelöscht wurde nichts.
 
 ## Offene Punkte
 
