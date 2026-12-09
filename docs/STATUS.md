@@ -1285,6 +1285,24 @@ Offen:
 - Ein echter Test bei einem der vier Anbieter braucht ein Testkonto von dir.
 - Ungeprüft bis dahin: ob die Anbieter `\Sent` und `\Drafts` melden, und ob sie häufige Anmeldungen bremsen.
 
+## Nachweis Nacharbeiten zu M5: keine Eingaben in 422, Schutz der Tests vor echtem Postfach
+
+Zwei Funde aus M5, Stufe A per Dialog am 09.12.2026 (Varianten „ein Handler für alle“ und G1):
+- **Antwort 422 ohne Eingaben:**
+  - Bisher gab FastAPI bei einer fehlerhaften Anfrage jeden Eingabewert zurück (`input`, `ctx`), etwa beim Anschließen das ganze `values` samt Passwort oder beim Login ein überlanges Passwort.
+  - Ein Handler in `api` nennt jetzt je Fehler nur `type`, `loc` und `msg`. Der Status bleibt 422, die Web-UI zeigt wie bisher „Fehler 422“.
+- **Schutz der E2E- und Neustart-Tests:**
+  - `/api/ticket-options` nennt auch `mail_system`; diese bestehende Antwort zu erweitern hast du im Dialog freigegeben.
+  - `TestUser.sign_in` bricht ab, wenn das Postfach nicht `mock-mail` ist, wie schon beim Ticketsystem.
+  - Der Satz in CLAUDE.md sagt das jetzt; den Modell-Modus prüfen die Tests weiter nicht.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Vollständige Prüfung, Stack aus wie in der CI | `docker compose run --rm dev check` | 1485 passed, Web 169 passed; ruff, 13 Import-Verträge, mypy ohne Befund |
+| Der neue Test ohne den Handler | `test_connections.py` mit der alten `errors.py` | rot: Das Token stand in der Antwort 422. Mit dem Handler: 11 passed |
+| E2E | `test_login_e2e.py`, `test_imap_e2e.py` | 4 passed; der IMAP-Test schaltet das Postfach erst nach der Anmeldung um |
+| Schutz von Hand | einmaliges Skript (nicht im Repo): Postfach `imap` gegen GreenMail, dann Anmeldung | „the mailbox is imap; the tests need mock-mail“; danach zurück auf `mock-mail` und `imap` getrennt |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
