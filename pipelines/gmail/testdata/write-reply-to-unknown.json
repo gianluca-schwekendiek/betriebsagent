@@ -1,0 +1,20 @@
+{
+  "pipeline": "write",
+  "request": {
+    "object": "message",
+    "op": "send",
+    "params": {
+      "recipients": [
+        "kunde@beispiel.test"
+      ],
+      "cc": [],
+      "subject": "Re: Anfrage",
+      "text": "Text",
+      "in_reply_to": "ffffffffffffffff"
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": "not_found"
+  }
+}
