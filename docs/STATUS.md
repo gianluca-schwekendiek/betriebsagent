@@ -1094,6 +1094,33 @@ Ungeprüft bis zum Push-Lauf: ob gVisor und der ganze Stack auf dem arm64-Runner
 
 Der Lauf auf `main` (48255960518) war grün: `checks` meldete „tests skipped: true (tested-on-branch)“, beide Testjobs waren übersprungen, die Server-Images bauten in 0:57. Damit hat ein Lauf auf `main` 2 Jobs statt 3. Kein Deploy nötig.
 
+## Nachweis Postfach M1: Senden nach Freigabe und Antwortvorschläge (Entscheidung 0060)
+
+Stufe A am 09.12.2026 per Dialog: Gmail-Postfach des Agenten als einzige Ausnahme von „nur Testdaten“, fünf PRs (M1 Unterbau, M2 Wissen, M3 Seite „Mail“, M4 Gmail, M5 IMAP/SMTP). M1 arbeitet nur mit Mocks.
+
+- **Datenmodell `message`:** Liste `recipients`, `cc`, Verlauf `thread_id`, Antwortbezug `in_reply_to`, Massenmail `bulk`, Status `sent`.
+- **Mock-Postfach:** Ordner `sent` und `POST /mail/sent`, Antworten im selben Verlauf. Die Pipeline `mock-mail/write` kennt `message.send`. Ein Postfach von vor 0060 baut `seed-mocks` an Ort und Stelle um, die Nachrichten bleiben (auf dem Server mit der Meldung „upgraded mailbox to decision 0060“).
+- **Freigabe `send_mail`:** Bereich support, entscheiden darf nur `management`. Empfänger, CC, Betreff und Text sind änderbar, der Verlauf nicht. Ausgeführt wird sie über `send_message`. Die Web-UI zeigt und ändert sie.
+- **Agent:** neue Aufgabe `mail` mit eigenem Prompt und `BEDROCK_MODEL_MAIL`. Werkzeuge `get_mail` (Anhänge nur mit Namen) und `send_mail` (freigabepflichtig, auch in der Aufgabe `support`).
+- **Postfach-Abruf:** Jede neue Mail ohne Rechnung bekommt genau einen Vorgang der Aufgabe `mail` (Titel „Neue Mail: Betreff“, Migration 0028). Ausgenommen sind Massenmails, `no-reply`-Absender und Mails des eigenen Postfachs.
+
+Abweichungen von der Stufe A:
+- `draft_query` behält in der Freigabe einen Empfänger; nur der Aufruf ans Postfach nutzt die Liste. So bleiben gespeicherte Freigaben gültig.
+- Mails mit Rechnungsanhang bekommen keinen Antwortvorschlag; sie sind Vorgänge des Rechnungseingangs.
+- Datenschutz (Export und Löschung je Absender, Löschfrist `mails`) kommt mit M2, vor Gmail (dein Ja vom 09.12.2026).
+- Der Mock-Test des Postfachs prüft jetzt unabhängig davon, wie viele Nachrichten frühere Läufe hinterlassen haben; lokal waren es über 100.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Format, Import-Verträge | `ruff check`, `ruff format --check`, `lint-imports` im Dev-Container | ohne Befund, 13 Verträge eingehalten |
+| Typprüfung | `mypy` | ohne Befund in 289 Dateien |
+| Unit-Tests | `pytest backend/tests/unit` | 873 passed |
+| Integrationstests | `pytest backend/tests/integration` | 510 passed, 3 failed; nach den Korrekturen (Liste der Aufgaben, Rückbau der Migration 0028, Postfach-Test) die drei Dateien erneut: 111 passed |
+| Web-UI | `npm run typecheck`, `npm run lint`, `vitest run` | ohne Befund, 157 passed |
+| E2E | `pytest` mit `test_mail_e2e.py`, `test_pipelines_e2e.py`, `test_invoice_e2e.py` gegen den lokalen Stack | 45 passed; die Frage per Mail wird nach Freigabe als Antwort im selben Verlauf in `sent` abgelegt |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen passed, `T-5102` genau einmal |
+| Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
@@ -1139,6 +1166,7 @@ Der Lauf auf `main` (48255960518) war grün: `checks` meldete „tests skipped: 
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).
 - Prüfung auf bekannte Lücken in Abhängigkeiten: eingerichtet für `uv.lock` und `web/package-lock.json` (Entscheidung 0057). Nicht geprüft werden die Basis-Images und ihre Systempakete.
+- Postfach (Entscheidung 0060): Export und Löschung je Mail-Absender sowie die Löschfrist `mails` fehlen noch; sie kommen mit M2, bevor in M4 echte Mails aus Gmail fließen.
 - Jira: Seit M5 schreiben Aktionen nach Jira, wenn `TICKET_SYSTEM=jira` gesetzt ist (Entscheidung 0030). Kommentar, Zuweisung und Statuswechsel sind am 02.12.2026 mit dem echten Jira getestet (Nachweis Meilenstein 5). Für Zuweisungen braucht `TICKET_ASSIGNEES` die Account-IDs. Solange `TICKET_SYSTEM=jira` gilt, keine E2E- und Neustart-Tests starten: Sie würden Tickets in Jira anlegen. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
 - Slack: Nachrichten, die schon in Slack stehen, löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidung 0033).
 - Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.
