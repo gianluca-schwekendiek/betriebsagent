@@ -137,7 +137,8 @@ function ConnectForm({ templates }: { templates: ConnectionTemplate[] }) {
   const reload = useReloadWork()
   const template = offered.find((t) => t.system === system)
   // With options (IMAP), the first one until the admin picks another.
-  const chosenSite = template?.site_options.length && site === '' ? template.site_options[0].site : site
+  const firstSite = template?.site_options[0]?.site
+  const chosenSite = site === '' && firstSite !== undefined ? firstSite : site
   const connect = useMutation({
     mutationFn: () => api.connect(system, chosenSite, values),
     onSettled: async () => {
