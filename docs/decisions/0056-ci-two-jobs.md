@@ -18,3 +18,5 @@ Datum: 09.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0001 u
 - Jeder Job baut seine Images selbst; scheitert einer, läuft der andere zu Ende, gebaut wird dann nichts.
 - Das Merge-Skript wartet weiter auf den ganzen Push-Lauf; `tested` prüft weiter den Lauf, nicht einzelne Jobs.
 - Am längsten dauern danach `test_crash_recovery.py` (4:14) und das Anschließen von Systemen in den E2E-Tests, weil `n8n-connect` je Schritt die n8n-CLI startet. Beides wäre eine eigene Entscheidung.
+
+**Nachtrag (09.12.2026):** Beide Jobs laufen seit 0058 auf arm64. Seit 0059 hängen sie am Job `checks` statt an `tested`.

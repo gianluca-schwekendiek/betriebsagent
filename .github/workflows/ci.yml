@@ -13,16 +13,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  attribution:
-    name: No AI attribution
+  # One job for the commit checks and for the choice whether the tests run (decision 0059);
+  # a separate job would cost a whole minute for a few seconds of work.
+  checks:
+    name: No AI attribution, test selection
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip_tests: ${{ steps.select.outputs.skip_tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # All history of all branches: for the commit range and for origin/main.
           fetch-depth: 0
           persist-credentials: false
-      - name: Self-test of the message check
-        run: sh ops/git/test-check-commit-message.sh
+      - name: Self-tests of the message check and the docs rule
+        run: sh ops/git/test-check-commit-message.sh && sh ops/git/test-docs-only.sh
       - name: Check commits
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -48,47 +56,48 @@ jobs:
             echo "secret file tracked" >&2
             exit 1
           fi
-
-  # A merge into main whose files are exactly those of a branch commit that passed all checks
-  # on its push needs no second run of them (decision 0049); the images still build.
-  tested:
-    name: Already tested on the branch
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      tested: ${{ steps.check.outputs.tested }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Same files as a branch commit with green checks
-        id: check
+      - name: Test selection
+        id: select
+        if: github.event_name == 'push'
+        # bash with pipefail: a failing git diff must not look like a docs-only change.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tested=false
-          if branch=$(git rev-parse --verify -q 'HEAD^2'); then
-            if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$branch^{tree}")" ]; then
-              runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$branch&event=push&status=success" \
-                --jq '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml")] | length')
-              [ "$runs" -gt 0 ] && tested=true
+          green() { # Has this commit a successful push run of ci.yml?
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$1&event=push&status=success" \
+              --jq '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml")] | length')
+            [ "$runs" -gt 0 ]
+          }
+          reason=changes
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            # A merge whose files are exactly those of a branch commit with a green run (0050).
+            if branch=$(git rev-parse --verify -q 'HEAD^2') \
+              && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$branch^{tree}")" ] \
+              && green "$branch"; then
+              reason=tested-on-branch
+            # Only documentation changed against a main commit with a green run (0059).
+            elif git diff --no-renames --name-only 'HEAD^1' HEAD | sh ops/git/docs-only.sh \
+              && green "$(git rev-parse 'HEAD^1')"; then
+              reason=docs-only
             fi
+          # On a branch, all commits since main count, not only those of this push (0059).
+          elif git diff --no-renames --name-only "$(git merge-base origin/main HEAD)" HEAD \
+            | sh ops/git/docs-only.sh; then
+            reason=docs-only
           fi
-          echo "tested=$tested" >> "$GITHUB_OUTPUT"
-          echo "already tested on the branch: $tested"
+          if [ "$reason" = changes ]; then skip=false; else skip=true; fi
+          echo "skip_tests=$skip" >> "$GITHUB_OUTPUT"
+          echo "tests skipped: $skip ($reason)"
 
   # The tests run in two jobs side by side (decision 0056): `unit` needs only Postgres, `stack`
-  # the whole stack. Both must pass before the images build.
+  # the whole stack. Both must pass before the images build. Both run on arm64 like the server,
+  # where a minute costs less (decision 0058).
   unit:
     name: Lint, type check, unit and integration tests
-    needs: tested
-    # On a branch the job `tested` is skipped; `!cancelled()` keeps this job running then.
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
-    runs-on: ubuntu-26.04
+    needs: checks
+    if: github.event_name == 'push' && needs.checks.outputs.skip_tests != 'true'
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,9 +120,9 @@ jobs:
 
   stack:
     name: Stack, end-to-end and acceptance tests
-    needs: tested
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
-    runs-on: ubuntu-26.04
+    needs: checks
+    if: github.event_name == 'push' && needs.checks.outputs.skip_tests != 'true'
+    runs-on: ubuntu-26.04-arm
     # 30 minutes were too few after the E2E tests of ERPNext and HubSpot (08.12.2026, PR #48).
     timeout-minutes: 45
     env:
@@ -126,8 +135,8 @@ jobs:
           persist-credentials: false
       - name: Install gVisor as Docker runtime (release-20261123.2, checked with SHA-512)
         run: |
-          url=https://github.com/google/gvisor/releases/download/release-20261123.2/gvisor-x86_64.tar.bz2
-          sha512=bd0c27a0ad9489d5df82bce740512311db01755e2bc5be66564bbdf8febddf8eec46881a1d02fc79f7b2d167b6a320dc7596259df4d20f2e8dcf36db2273e967
+          url=https://github.com/google/gvisor/releases/download/release-20261123.2/gvisor-aarch64.tar.bz2
+          sha512=d2dc0e7456f80d47e52fdc6f84b820fb50f3c44c137e9e48b37ed692680b6dddc3335e8cbf65b5bc5851aa75e9da410b7b1cd21a5be402714456a23d070bd757
           curl -fsSL --retry 3 -o /tmp/gvisor.tar.bz2 "$url"
           echo "$sha512  /tmp/gvisor.tar.bz2" | sha512sum -c -
           sudo tar -xjf /tmp/gvisor.tar.bz2 -C /usr/local/bin
@@ -228,16 +237,17 @@ jobs:
         if: always()
         run: docker compose --profile ops --profile tools down -v
 
-  # Images for the server (decision 0042): only on main and only after all checks (here or on the
-  # branch with the same files), for arm64 on a native runner, tagged with the commit. Deploying
-  # stays a person's step (ops/server/deploy.sh).
+  # Images for the server (decision 0042): only on main and only after all checks (here, on the
+  # branch with the same files, or before a change of documentation only), for arm64 on a native
+  # runner, tagged with the commit. Deploying stays a person's step (ops/server/deploy.sh).
   images:
     name: Server images (arm64)
-    needs: [tested, unit, stack]
+    needs: [checks, unit, stack]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.checks.result == 'success' &&
       ((needs.unit.result == 'success' && needs.stack.result == 'success') ||
-      (needs.tested.result == 'success' && needs.tested.outputs.tested == 'true')) }}
+      needs.checks.outputs.skip_tests == 'true') }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     permissions:

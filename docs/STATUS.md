@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `ci-split-audit`
+Stand: 09.12.2026 · Phase 1 · Branch `ci-arm-docs`
 
 ## Meilensteine
 
@@ -1048,6 +1048,44 @@ Stufe A am 09.12.2026 per Dialog: zwei parallele Jobs mit vorgezogenem Pull, `uv
 | Unit-Tests | `pytest backend/tests/unit` im Dev-Container | 832 passed |
 
 Dauer und Minuten der zwei Jobs zeigt erst der Push-Lauf. Die Dependabot-Alerts sind noch aus (API 404); eingeschaltet werden sie nach deinem Ja. Ungeprüft: ob sie für per SHA fixierte Actions greifen.
+
+**PR #51** gemergt als `9ecd274` nach grünem Push-Lauf 48212349427:
+- `stack` brauchte 22:28 Minuten, `unit` 10:13 Minuten (davon die Prüfung der Abhängigkeiten 3 Sekunden); vorher brauchte ein Job 33:13.
+- Bauen und Pull liefen gleichzeitig in 3:23 Minuten; der Start des Stacks dauerte danach 1:50 statt 3:49.
+- Der Lauf auf `main` (48215444270) war grün: `tested` griff, beide Testjobs waren übersprungen, die Server-Images bauten in 0:59.
+- Kein Deploy nötig, die App ist unverändert.
+
+Danach am 09.12.2026:
+- Dependabot-Alerts per API eingeschaltet (204), Sicherheits-PRs bleiben aus; 0 offene Alerts.
+- Erster Lauf von `audit.yml` per Knopfdruck (48244487592): grün in 1:00 Minute, davon Bau 48 Sekunden, Prüfung 5 Sekunden.
+
+Korrektur: Die Dependabot-Alerts gelten auch für `uv.lock`, nicht nur für npm und Actions. Die SBOM enthält 106 Pakete aus PyPI; Nachtrag in Entscheidung 0057.
+
+## Nachweis CI auf arm64 und ohne Tests bei reiner Doku (Entscheidungen 0058, 0059)
+
+Abrechnung für Dezember, gelesen am 09.12.2026 über die API (Plan free, ganzes Konto):
+- Linux 1.988 Minuten, arm64 58 Minuten, Windows 46 Minuten aus anderen Repos: zusammen 12,68 USD brutto, alles als Rabatt verrechnet, netto 0 USD. Actions lief weiter.
+- Davon dieses Repo: 1.653 Linux- und 58 arm64-Minuten, 10,21 USD.
+- GitHub rechnet je Job auf volle Minuten auf: Die Minuten je Tag gleichen der Summe der aufgerundeten Jobzeiten. Ohne Aufrunden wären es rund 1.459 Linux-Minuten.
+- Ein PR kostete zuletzt etwa 39 Minuten: Push-Lauf 35, PR-Lauf 1, Lauf auf `main` 3.
+- Du hast ein Budget für Actions von 5 USD mit „Stop usage when budget limit is reached“ eingerichtet. Die übrigen Produkte stehen bei 0 USD und sind gesperrt.
+
+Stufe A am 09.12.2026 per Dialog: B1 (`unit` und `stack` auf arm64) und D2 (ein Prüfjob, keine Tests bei reiner Doku); die langsamen Tests bekommen eine eigene Stufe A.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Wheels für arm64 | `uv.lock` mit einem Skript durchsucht | alle 105 Pakete mit Wheel für Linux aarch64 oder reines Python |
+| npm für arm64 | `web/package-lock.json` | rolldown, oxlint und tailwind oxide auch als `linux-arm64` |
+| gVisor für arm64 | `SHA512SUMS` aus `release-20261123.2` | gleich dem Wert in `ci.yml` und `ops/server/setup.sh` |
+| Doku-Regel, Selbsttest | `sh ops/git/test-docs-only.sh` (auch in `dev lint`) | alle Fälle bestanden; zwei absichtlich falsche Regeln fallen durch |
+| Doku-Regel auf alle Merges von `main` | Skript über `git rev-list --merges --first-parent origin/main` | genau #26, #33 und #37 ohne Tests, die übrigen 45 mit Tests |
+| Schritt „Test selection“ | aus `ci.yml` gelesen, in einem Klon gegen echte und gebaute Commits | 8 von 8 wie erwartet: Merges von #51, #37 und #50 bereits getestet; Code-Branch testet; reiner Doku-Branch nicht; Doku-Merge mit anderem Tree nicht; Code-Merge mit anderem Tree testet; Doku-Merge nach ungetestetem Commit testet |
+| Workflows | Einlesen von `ci.yml` und `audit.yml` mit PyYAML | Jobs `checks`, `unit`, `stack`, `images` und `audit`; `unit` und `stack` auf `ubuntu-26.04-arm` |
+| Lint | `docker compose run --rm --no-deps dev lint` | Exit 0, beide Selbsttests bestanden |
+| Syntax der Skripte | `sh -n`, `bash -n` im Dev-Container | ohne Befund |
+| Unit-Tests | `pytest backend/tests/unit` im Dev-Container | 832 passed |
+
+Ungeprüft bis zum Push-Lauf: ob gVisor und der ganze Stack auf dem arm64-Runner laufen und wie lange die Jobs dort brauchen. D greift erst nach dem Merge; belegen lässt es sich mit dem ersten STATUS-Commit des nächsten Branches, wenn er allein gepusht wird.
 
 ## Offene Punkte
 
