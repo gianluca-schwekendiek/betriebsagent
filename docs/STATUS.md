@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `ci-split-audit`
+Stand: 09.12.2026 · Phase 1 · Branch `ci-arm-docs`
 
 ## Meilensteine
 
@@ -1048,6 +1048,16 @@ Stufe A am 09.12.2026 per Dialog: zwei parallele Jobs mit vorgezogenem Pull, `uv
 | Unit-Tests | `pytest backend/tests/unit` im Dev-Container | 832 passed |
 
 Dauer und Minuten der zwei Jobs zeigt erst der Push-Lauf. Die Dependabot-Alerts sind noch aus (API 404); eingeschaltet werden sie nach deinem Ja. Ungeprüft: ob sie für per SHA fixierte Actions greifen.
+
+**PR #51** gemergt als `9ecd274` nach grünem Push-Lauf 48212349427:
+- `stack` brauchte 22:28 Minuten, `unit` 10:13 Minuten (davon die Prüfung der Abhängigkeiten 3 Sekunden); vorher brauchte ein Job 33:13.
+- Bauen und Pull liefen gleichzeitig in 3:23 Minuten; der Start des Stacks dauerte danach 1:50 statt 3:49.
+- Der Lauf auf `main` (48215444270) war grün: `tested` griff, beide Testjobs waren übersprungen, die Server-Images bauten in 0:59.
+- Kein Deploy nötig, die App ist unverändert.
+
+Danach am 09.12.2026:
+- Dependabot-Alerts per API eingeschaltet (204), Sicherheits-PRs bleiben aus; 0 offene Alerts.
+- Erster Lauf von `audit.yml` per Knopfdruck (48244487592): grün in 1:00 Minute, davon Bau 48 Sekunden, Prüfung 5 Sekunden.
 
 ## Offene Punkte
 
