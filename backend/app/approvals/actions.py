@@ -23,6 +23,7 @@ ActionName = Literal[
     "assign_ticket",
     "book_invoice",
     "draft_query",
+    "send_mail",
 ]
 CREATE_TICKET: Final = "create_ticket"
 COMMENT_TICKET: Final = "comment_ticket"
@@ -30,6 +31,7 @@ SET_TICKET_STATUS: Final = "set_ticket_status"
 ASSIGN_TICKET: Final = "assign_ticket"
 BOOK_INVOICE: Final = "book_invoice"
 DRAFT_QUERY: Final = "draft_query"
+SEND_MAIL: Final = "send_mail"
 # Incoming invoices (milestone 6), area finance: the mocks, the start value of the settings.
 ACCOUNTING_SYSTEM: Final = "mock-accounting"
 MAIL_SYSTEM: Final = "mock-mail"
@@ -359,8 +361,27 @@ class DraftQueryAction(BaseModel):
     text: Annotated[str, Field(min_length=1, max_length=20_000), AfterValidator(_multi_line)]
 
 
+# One plain address: no name, space, line break or separator could add recipients or headers.
+_Address = Annotated[str, Field(pattern=r"^[^@\s,;<>]{1,64}@[^@\s,;<>]{1,189}$")]
+
+
+class SendMailAction(BaseModel):
+    """Send a mail from the agent's mailbox (decision 0060); with `in_reply_to` as an answer in
+    the conversation of that message of the mailbox. Until it is approved, the draft exists only
+    in the approval, not in the mailbox."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    recipients: list[_Address] = Field(min_length=1, max_length=20)
+    cc: list[_Address] = Field(max_length=20)
+    subject: Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_single_line)]
+    text: Annotated[str, Field(min_length=1, max_length=20_000), AfterValidator(_multi_line)]
+    in_reply_to: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$")] | None
+
+
 InvoiceAction = BookInvoiceAction | DraftQueryAction
-Action = TicketAction | InvoiceAction
+MailAction = SendMailAction
+Action = TicketAction | InvoiceAction | MailAction
 
 
 @dataclass(frozen=True, slots=True)
@@ -420,6 +441,17 @@ ACTION_RULES: Final[Mapping[str, ActionRule]] = {
         BookInvoiceAction, "accounting", ACCOUNTING_SYSTEMS, {"account", "account_name"}
     ),
     DRAFT_QUERY: _invoice_rule(DraftQueryAction, "mail", MAIL_SYSTEMS, {"subject", "text"}),
+    # Mails of the agent go out only after management approved them (decision 0060); the
+    # conversation it answers stays as proposed.
+    SEND_MAIL: ActionRule(
+        model=SendMailAction,
+        version=1,
+        systems=MAIL_SYSTEMS,
+        area="support",
+        roles=frozenset({"management"}),
+        kind="mail",
+        changeable=frozenset({"recipients", "cc", "subject", "text"}),
+    ),
 }
 
 

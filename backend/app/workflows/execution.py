@@ -22,6 +22,7 @@ from app.approvals.interface import (
     CreateTicketAction,
     DraftQueryAction,
     PerformResult,
+    SendMailAction,
     SetTicketStatusAction,
 )
 from app.connectors.interface import (
@@ -131,11 +132,28 @@ async def _send(
                 # Checked before anything is sent: nothing was written.
                 raise _FileNotSentError("invalid_booking") from None
             return await writer.create_document(system, booking)
-        case DraftQueryAction() as args:
-            message = MessageDraft(recipients=(args.recipient,), subject=args.subject, text=args.text)
-            return await writer.create_message(system, message)
+        case DraftQueryAction() | SendMailAction() as args:
+            return await _write_mail(writer, system, args)
         case _:
             assert_never(action.args)
+
+
+async def _write_mail(
+    writer: SystemWriter, system: SourceSystem, args: DraftQueryAction | SendMailAction
+) -> CanonicalBase:
+    """A query becomes a draft in the mailbox; a mail of the agent goes out only now, after its
+    approval (decision 0060)."""
+    if isinstance(args, DraftQueryAction):
+        query = MessageDraft(recipients=(args.recipient,), subject=args.subject, text=args.text)
+        return await writer.create_message(system, query)
+    mail = MessageDraft(
+        recipients=tuple(args.recipients),
+        cc=tuple(args.cc),
+        subject=args.subject,
+        text=args.text,
+        in_reply_to=args.in_reply_to,
+    )
+    return await writer.send_message(system, mail)
 
 
 class ActionExecutor:

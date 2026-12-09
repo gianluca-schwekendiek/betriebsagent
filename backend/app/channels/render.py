@@ -69,6 +69,9 @@ def describe(action: str, args: dict[str, Any]) -> str:
             return f"den Status von Ticket {ticket} auf „{status}“ setzen"
         case "assign_ticket":
             return f"Ticket {ticket} an {args.get('assignee_name')} zuweisen"
+        case "send_mail":
+            recipients = ", ".join(str(item) for item in args.get("recipients") or [])
+            return f"eine Mail an {recipients} senden: „{_short(str(args.get('subject', '')))}“"
     return _INVOICE_ACTIONS.get(action, action).format_map(_Missing(args))
 
 
