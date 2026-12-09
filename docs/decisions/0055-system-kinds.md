@@ -92,3 +92,5 @@ Datum: 08.12.2026 · Status: angenommen · ergänzt 0030, 0037 und 0053
   - Es prüft die Summen je Steuersatz und erkennt Dubletten von Dateien an der Prüfsumme.
   - Multipart zerlegt es mit der Standardbibliothek, ohne neue Abhängigkeit.
 - **Ungeprüft gegen ein echtes Lexware:** die Statuscodes von Anlegen und Upload und ob ein Kontakt nur mit der Rolle Lieferant angenommen wird.
+
+**Nachtrag (09.12.2026):** Für das Postfach gilt seit 0060 eine Ausnahme von „nur Testkonten“: das echte Gmail-Postfach des Agenten. Gmail nutzt den Gmail-Node mit `gmailOAuth2` statt eigener Aufrufe; Senden kommt als eigene Freigabe `send_mail` dazu.
