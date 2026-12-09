@@ -1123,6 +1123,26 @@ Abweichungen von der Stufe A:
 
 **PR #53** gemergt als `832e8e3` nach grünem Push-Lauf 48263195440: `unit` 8:53 Minuten, `stack` 13:32 Minuten auf arm64. Der Lauf auf `main` (48265533209) war grün: die Tests übersprungen (schon auf dem Branch getestet), die Server-Images bauten in 1:04. Nicht deployt: ein Deploy folgt gesammelt nach M3 (deine Wahl vom 09.12.2026); auf dem Server läuft weiter `9535c17`.
 
+## Nachweis Postfach M2: Mails im Wissen (Entscheidung 0060)
+
+- **Quelle `mails`:** je eingerichtetem Postfach (`mails` für das Mock-Postfach, `mails_gmail` für Gmail), abgeglichen alle `KNOWLEDGE_SYNC_MINUTES_MAILS` Minuten (Standard 5) und mit `knowledge.cli sync --source mails`.
+- **Inhalt:** Betreff, Absender, Empfänger, Datum und Text, Anhänge nur mit Namen. Entwürfe und gesendete Mails kommen nicht ins Wissen.
+- **Abgleich:** Mails ändern sich nicht. Jeder Lauf listet das Postfach, nimmt neue Mails auf und entfernt Mails, die das Postfach verlassen haben. Ein Fehler der Pipeline löscht nichts.
+- **Rechte:** sichtbar für alle Mitarbeitenden (Rollen employee, accounting, management; Bereiche support, finance), nie für Anrufer. Die Agent-Werkzeuge kennzeichnen Abschnitte aus Mails als „stammt von außen“.
+- **Nachweis der Doku-Regel (0059):** Der erste Commit dieses Branches (nur STATUS) lief allein; der Push-Lauf 48267868636 meldete „tests skipped: true (docs-only)“, nur der Prüfjob lief, 12 Sekunden.
+
+Deine Wahl am 09.12.2026: Der Datenschutz für Mails kommt als eigener PR direkt nach M2.
+- Export und Löschung je Absender: Vorgänge aus dem Postfach samt Freigaben und die Mails im Wissen. Damit sie nicht zurückkommen, schließt das Wissen den Absender aus; gespeichert wird nur ein HMAC.
+- In Gmail selbst löschst du.
+- Die Löschfrist `mails` gilt für erledigte Mail-Vorgänge.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Lint, Format, Import-Verträge, Typprüfung | `ruff`, `lint-imports`, `mypy` im Dev-Container | ohne Befund, 13 Verträge, 292 Dateien |
+| Unit-Tests | `pytest backend/tests/unit` | 879 passed (neu: Quelle `mails` mit Seiten, Versionen, Text ohne Anhangsinhalt, Löschung, nicht eingerichtetem Postfach, Fehler) |
+| Integration Wissen, gegen die echte Datenbank | `pytest backend/tests/integration/test_knowledge.py` | 13 passed; Mails für Mitarbeiter, Buchhaltung und Leitung auffindbar, für Anrufer nicht; eine entfernte Mail verschwindet |
+| Web-UI | `vitest run` | 157 passed |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
