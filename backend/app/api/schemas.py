@@ -429,6 +429,22 @@ class TemplateResponse(BaseModel):
     fields: list[TemplateFieldResponse]
     unavailable: str | None
     may_connect: bool
+    # Connected through the provider's sign-in instead of the form (Gmail, decision 0060).
+    oauth: bool = False
+
+
+class GoogleStartRequest(BaseModel):
+    """Gmail's sign-in (decision 0060); `site` only for the tests' mock."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    site: str | None = Field(default=None, max_length=200)
+
+
+class GoogleLinkResponse(BaseModel):
+    """Where the browser goes for Google's sign-in (decision 0060)."""
+
+    url: str
 
 
 class ConnectionRequest(_Strict):

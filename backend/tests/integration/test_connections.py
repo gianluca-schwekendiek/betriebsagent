@@ -3,6 +3,9 @@
 The real helper service and n8n run in the E2E test (test_connect_e2e.py).
 """
 
+import json
+import re
+import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -15,6 +18,7 @@ from sqlalchemy.exc import DBAPIError
 from app.api.interface import create_app
 from app.auth.interface import ROLE_ADMIN
 from app.auth.service import AuthService
+from app.connectors.catalog import GMAIL_MOCK_SITE, GMAIL_SITE
 from app.connectors.connect_client import ConnectServiceError
 from app.connectors.interface import PipelineError
 from app.core.db import Database
@@ -31,6 +35,7 @@ from tests.integration.test_dashboard_api import Api
 pytestmark = pytest.mark.anyio
 
 SITE = "https://beispiel.atlassian.net"
+CALLBACK = "https://localhost:8443/api/pipelines/oauth/google/callback"
 TOKEN = "geheimes-token-" + uuid.uuid4().hex
 VALUES = {"email": "admin@beispiel.test", "api_token": TOKEN}
 
@@ -52,6 +57,19 @@ class FakeConnect:
 
     async def unpublish(self, ids: Sequence[str]) -> None:
         self.calls.append(("unpublish", list(ids)))
+
+    async def google_link(self, state: str, redirect_uri: str, *, mock: bool) -> str:
+        self.calls.append(("google_link", (state, redirect_uri, mock)))
+        if self.fail:
+            raise ConnectServiceError(self.fail)
+        return f"https://accounts.google.test/auth?state={state}"
+
+    async def google_connect(
+        self, code: str, redirect_uri: str, credential: dict[str, str], *, mock: bool
+    ) -> None:
+        self.calls.append(("google_connect", (code, redirect_uri, credential, mock)))
+        if self.fail:
+            raise ConnectServiceError(self.fail)
 
 
 class FakeProbe:
@@ -210,10 +228,57 @@ async def test_wrong_values_and_jira_from_env_are_refused_before_anything_is_sen
         ("erpnext", None),
         ("hubspot", None),
         ("lexware", None),
+        ("gmail", None),
     ]
     with pytest.raises(ConnectionNotOfferedError):
         await in_env.connect("jira", SITE, VALUES, None)
+    # Gmail only through Google's sign-in (decision 0060).
+    with pytest.raises(ConnectionNotOfferedError, match="oauth_only"):
+        await service.connect("gmail", GMAIL_SITE, {}, None)
+    with pytest.raises(InvalidConnectionError, match="Adresse"):
+        await service.gmail_link("s" * 32, CALLBACK, "https://evil.example")
     assert connect.calls == []
+
+
+async def test_gmail_is_connected_through_the_sign_in_from_now_on(
+    database: Database, migrated: Settings
+) -> None:
+    connect, probe = FakeConnect(), FakeProbe()
+    service = _service(database, migrated, connect, probe)
+    admin = uuid.uuid4()
+    url = await service.gmail_link("s" * 32, CALLBACK, service.gmail_site(None))
+    assert url.startswith("https://accounts.google.test/")
+    before = int(time.time())
+    info = await service.connect_gmail("code-1", CALLBACK, GMAIL_SITE, admin)
+    assert (info.system, info.site, info.status) == ("gmail", GMAIL_SITE, "connected")
+    link, google, (kind, (credentials, workflows)), publish = connect.calls
+    assert link == ("google_link", ("s" * 32, CALLBACK, False))
+    credential = {"id": "ConnGmailCred001", "name": "gmail (angeschlossen)"}
+    assert google == ("google_connect", ("code-1", CALLBACK, credential, False))
+    # The token went into n8n with the sign-in; the import adds only the workflows.
+    assert (kind, credentials) == ("import", [])
+    assert [w["id"] for w in workflows] == ["ConnGmailRead001", "ConnGmailWrit001"]
+    text_of = json.dumps(workflows)
+    assert "gmail-site.invalid" not in text_of
+    assert "__CONNECTED_AFTER__" not in text_of
+    (after,) = {int(found) for found in re.findall(r"(\d{10}) \* 1000", text_of)}
+    assert before <= after <= int(time.time())
+    assert publish == ("publish", ["ConnGmailRead001", "ConnGmailWrit001"])
+    assert (probe.tests, probe.kinds) == ([("gmail", "0000000000000000")], ["mail"])
+
+    # The mock's Gmail signs in at the mock, with its test client.
+    connect.calls.clear()
+    await service.gmail_link("t" * 32, CALLBACK, service.gmail_site(GMAIL_MOCK_SITE))
+    mocked = await service.connect_gmail("mock-code", CALLBACK, GMAIL_MOCK_SITE, admin)
+    assert mocked.site == GMAIL_MOCK_SITE
+    assert [call[1][-1] for call in connect.calls[:2]] == [True, True]
+
+    # Before google-key, or when Google refuses the code.
+    refused = _service(database, migrated, FakeConnect(fail="google_not_set_up"), FakeProbe())
+    with pytest.raises(ConnectionNotOfferedError, match="google_not_set_up"):
+        await refused.gmail_link("u" * 32, CALLBACK, GMAIL_SITE)
+    failed = await refused.connect_gmail("code-2", CALLBACK, GMAIL_SITE, admin)
+    assert (failed.status, failed.code) == ("failed", "google_not_set_up")
 
 
 async def test_the_history_is_append_only_for_the_api(
@@ -258,7 +323,9 @@ async def test_only_admins_connect_and_management_sees(
                 ("erpnext", False),
                 ("hubspot", False),
                 ("lexware", False),
+                ("gmail", False),
             ]
+            assert [t["oauth"] for t in templates] == [False] * 5 + [True]
             assert [f["secret"] for f in templates[0]["fields"]] == [False, True]
             body = {"system": "jira", "site": SITE, "values": VALUES}
             denied = await management.http.post(
@@ -287,6 +354,71 @@ async def test_only_admins_connect_and_management_sees(
             assert gone.json()["status"] == "disconnected"
             unknown = await admin.http.delete("/api/pipelines/connections/nix", headers=admin.csrf)
             assert unknown.status_code == 404
+        finally:
+            for client in api.clients:
+                await client.aclose()
+
+
+async def test_only_the_admin_who_started_the_sign_in_finishes_it(
+    migrated: Settings, database: Database, service: AuthService
+) -> None:
+    """Gmail (decision 0060): Google sends the browser back with the code and the random state."""
+    app = create_app(
+        settings=migrated,
+        database=database,
+        engine=lambda _settings: FakeEngine(),
+        model_client=lambda _settings: FakeModel(),
+    )
+    connect = FakeConnect()
+    async with app.router.lifespan_context(app):
+        app.state.services.workflows.connections = _service(
+            database, migrated, connect, FakeProbe()
+        )
+        api = Api(app, service)
+        try:
+            management = await api.user("management", ("support", "finance"))
+            admin = await api.user(ROLE_ADMIN)
+            other = await api.user(ROLE_ADMIN)
+            start = "/api/pipelines/oauth/google/start"
+            denied = await management.http.post(start, headers=management.csrf)
+            assert denied.status_code == 403
+            assert (await admin.http.post(start)).status_code == 403
+            wrong = await admin.http.post(
+                start, json={"site": "https://evil.example"}, headers=admin.csrf
+            )
+            assert wrong.status_code == 422
+
+            async def started(user: Any, site: str | None = None) -> str:
+                body = {"site": site} if site else None
+                answer = await user.http.post(start, json=body, headers=user.csrf)
+                assert answer.status_code == 200
+                (state, callback, _mock) = connect.calls[-1][1]
+                assert callback.endswith("/api/pipelines/oauth/google/callback")
+                assert answer.json()["url"].endswith(state)
+                return str(state)
+
+            async def back(user: Any, **query: str) -> str:
+                answer = await user.http.get("/api/pipelines/oauth/google/callback", params=query)
+                assert answer.status_code == 303
+                return str(answer.headers["location"])
+
+            # Another admin, an unknown state, a used state: nothing reaches n8n-connect.
+            state = await started(admin)
+            assert await back(other, code="c", state=state) == "/pipelines?gmail=invalid"
+            assert await back(admin, code="c", state=state) == "/pipelines?gmail=invalid"
+            assert await back(admin, code="c", state="x" * 43) == "/pipelines?gmail=invalid"
+            state = await started(admin)
+            denied_back = await back(admin, error="access_denied", state=state)
+            assert denied_back == "/pipelines?gmail=denied"
+            assert [call[0] for call in connect.calls] == ["google_link", "google_link"]
+
+            state = await started(admin, GMAIL_MOCK_SITE)
+            assert await back(admin, code="mock-code", state=state) == "/pipelines?gmail=connected"
+            assert connect.calls[-3][0] == "google_connect"
+            assert connect.calls[-3][1][0] == "mock-code"
+            assert connect.calls[-3][1][3] is True
+            listed = (await management.get("/pipelines/connections")).json()
+            assert [(c["system"], c["site"]) for c in listed] == [("gmail", GMAIL_MOCK_SITE)]
         finally:
             for client in api.clients:
                 await client.aclose()

@@ -18,7 +18,15 @@ from typing import Any, Final, Literal, Protocol, cast, get_args
 
 from sqlalchemy import select
 
-from app.connectors.catalog import TEMPLATES, InvalidConnectionError, Template, TemplateKind
+from app.connectors.catalog import (
+    CONNECTED_AFTER,
+    GMAIL_MOCK_SITE,
+    GMAIL_SITE,
+    TEMPLATES,
+    InvalidConnectionError,
+    Template,
+    TemplateKind,
+)
 from app.connectors.connect_client import (
     ConnectService,
     ConnectServiceError,
@@ -63,6 +71,8 @@ class TemplateInfo:
     fields: tuple[FieldInfo, ...]
     # Why the template is not offered now, as a code; None if it is.
     unavailable: str | None
+    # Connected through the provider's sign-in, not a form (Gmail, decision 0060).
+    oauth: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -161,6 +171,7 @@ class ConnectionService:
                     FieldInfo(name=f.name, label=f.label, secret=f.secret) for f in template.fields
                 ),
                 unavailable=self._unavailable(template),
+                oauth=template.oauth,
             )
             for template in TEMPLATES.values()
         ]
@@ -193,7 +204,7 @@ class ConnectionService:
     ) -> ConnectionInfo:
         """Raises InvalidConnectionError or ConnectionNotOfferedError before anything is sent."""
         template = self._template(system)
-        refused = self._unavailable(template)
+        refused = self._unavailable(template) or ("oauth_only" if template.oauth else None)
         if refused is not None:
             raise ConnectionNotOfferedError(refused)
         site = template.check_site(site)
@@ -209,6 +220,45 @@ class ConnectionService:
         except ConnectServiceError as exc:
             status, code = "failed", exc.code
         return await self._save(template, site, "connect", status=status, code=code, actor=actor)
+
+    def gmail_site(self, site: str | None) -> str:
+        """The Gmail API to connect: Google's, or the mock's for the tests. Raises
+        InvalidConnectionError for any other."""
+        return self._template("gmail").check_site(site or GMAIL_SITE)
+
+    async def gmail_link(self, state: str, redirect_uri: str, site: str) -> str:
+        """Google's sign-in for Gmail (decision 0060). Raises ConnectionNotOfferedError, for
+        example `google_not_set_up` before google-key."""
+        try:
+            async with self._open_connect() as connect:
+                return await connect.google_link(
+                    state, redirect_uri, mock=self.gmail_site(site) == GMAIL_MOCK_SITE
+                )
+        except ConnectServiceError as exc:
+            raise ConnectionNotOfferedError(exc.code) from None
+
+    async def connect_gmail(
+        self, code: str, redirect_uri: str, site: str, actor: uuid.UUID | None
+    ) -> ConnectionInfo:
+        """After the sign-in: n8n-connect exchanges the code and creates the credential; then the
+        workflows follow as for any template. Only mails from now on are read."""
+        template = self._template("gmail")
+        site = self.gmail_site(site)
+        after = str(int(time.time()))
+        workflows = template.render(site, self._settings.pipelines_dir, {CONNECTED_AFTER: after})
+        credential = {"id": template.credential_id, "name": template.credential_name}
+        status: ConnectionStatus
+        try:
+            async with self._open_connect() as connect:
+                await connect.google_connect(
+                    code, redirect_uri, credential, mock=site == GMAIL_MOCK_SITE
+                )
+                await connect.import_items([], workflows)
+                await connect.publish(template.workflow_ids())
+            status, code_ = await self._test(template)
+        except ConnectServiceError as exc:
+            status, code_ = "failed", exc.code
+        return await self._save(template, site, "connect", status=status, code=code_, actor=actor)
 
     async def _test(self, template: Template) -> tuple[ConnectionStatus, str | None]:
         """Waits until n8n serves the new workflows, then reads the test ticket."""

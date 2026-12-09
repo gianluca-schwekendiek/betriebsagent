@@ -9,6 +9,7 @@ the credential and the workflows get IDs that start with `Conn`. The import at e
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Literal
@@ -26,6 +27,12 @@ _FIRST_PRINTABLE: Final = 32
 
 # The kind of system a template connects (decision 0055); it decides what the connection test reads.
 TemplateKind = Literal["ticket", "crm", "erp", "accounting", "mail"]
+# In the Gmail workflows: the time of connecting in seconds; older mails are never read (0060).
+CONNECTED_AFTER: Final = "__CONNECTED_AFTER__"
+# Google's Gmail API, and the mock's for the tests: n8n-connect then signs in at the mock with a
+# fixed test client instead of the one from google-key (decision 0060).
+GMAIL_SITE: Final = "https://gmail.googleapis.com"
+GMAIL_MOCK_SITE: Final = "http://mocks:8100/gmail"
 
 
 class InvalidConnectionError(ValueError):
@@ -63,6 +70,9 @@ class Template:
     kind: TemplateKind = "ticket"
     # For `httpHeaderAuth`: the value of the Authorization header, with the fields in braces.
     header_value: str = ""
+    # Signed in through the provider instead of a form (Gmail, decision 0060): n8n-connect
+    # creates the credential with the token; the app sends only the code of the sign-in.
+    oauth: bool = False
 
     def workflow_ids(self) -> list[str]:
         return [own for _, own in self.workflows]
@@ -101,6 +111,9 @@ class Template:
                 # The header as the system's documentation names it; empty when disconnecting.
                 value = self.header_value.format_map(values) if all(values.values()) else ""
                 data = {"name": "Authorization", "value": value}
+            case "gmailOAuth2":
+                # Without client and token, for disconnecting; n8n-connect makes the real one.
+                data = {}
             case _:
                 msg = f"unknown credential type {self.credential_type}"
                 raise ValueError(msg)
@@ -117,13 +130,18 @@ class Template:
         """The same credential without its secret values and pointing nowhere, for disconnecting."""
         return self.credential(self.placeholder, {field.name: "" for field in self.fields})
 
-    def render(self, site: str, pipelines_dir: Path) -> list[dict[str, Any]]:
-        """The repo's workflows with the site, the own IDs and the own credential."""
+    def render(
+        self, site: str, pipelines_dir: Path, extra: Mapping[str, str] | None = None
+    ) -> list[dict[str, Any]]:
+        """The repo's workflows with the site, the own IDs and the own credential. `extra`
+        replaces further placeholders, such as the time of a Gmail connection."""
         folder = pipelines_dir / self.system / self.folder
         rendered = []
         for file, own_id in self.workflows:
-            text = (folder / file).read_text(encoding="utf-8")
-            workflow = json.loads(text.replace(self.placeholder, site))
+            text = (folder / file).read_text(encoding="utf-8").replace(self.placeholder, site)
+            for placeholder, value in (extra or {}).items():
+                text = text.replace(placeholder, value)
+            workflow = json.loads(text)
             workflow["id"] = own_id
             workflow["name"] = f"{workflow['name']} (angeschlossen)"
             workflow["active"] = False
@@ -275,5 +293,29 @@ TEMPLATES: Final[dict[str, Template]] = {
         folder="templates",
         kind="accounting",
         header_value="Bearer {api_key}",
+    ),
+    # Gmail with Google Workspace (decision 0060): signed in through Google, no form fields. The
+    # site is the API's address from GMAIL_API_URL; the mails start at the time of connecting.
+    "gmail": _template(
+        system="gmail",
+        label="Gmail",
+        site_label="Adresse",
+        site_hint=f"genau {GMAIL_SITE}; für das Mock genau {GMAIL_MOCK_SITE}",
+        site_pattern=re.compile(f"{re.escape(GMAIL_SITE)}|{re.escape(GMAIL_MOCK_SITE)}"),
+        fields=(),
+        credential_type="gmailOAuth2",
+        credential_id="ConnGmailCred001",
+        credential_name="gmail (angeschlossen)",
+        repo_credential_id="GmailTemplate001",
+        workflows=(
+            ("gmail-read.json", "ConnGmailRead001"),
+            ("gmail-write.json", "ConnGmailWrit001"),
+        ),
+        placeholder="https://gmail-site.invalid",
+        # A message that does not exist: "not found" proves that Gmail answered.
+        test_id="0000000000000000",
+        folder="templates",
+        kind="mail",
+        oauth=True,
     ),
 }
