@@ -1232,6 +1232,47 @@ Offen bis zu deinem Workspace-Konto: Client eingeben, verbinden, eine Mail an da
 - `mail_system` steht auf dem Startwert; Jira und Zammad bleiben verbunden.
 - Einzige Warnung: einmal „reading the mailbox failed error=PipelineError“ um 15:01:37, 21 Sekunden nach dem Neustart der Mocks. Danach liefen alle Abrufe ohne Fehler.
 
+## Nachweis Postfach M5: IMAP und SMTP über den Mail-Adapter (Entscheidungen 0060, 0061)
+
+Deine Wahl per Dialog vom 09.12.2026: Mail-Adapter `mail-bridge`, GreenMail für die Tests, der Ordner als Label für Rechnungen, vier feste Anbieter. Der Grund für den Adapter steht im Quellcode von n8n 2.49.8: Der SMTP-Node kann `In-Reply-To` und `References` nicht setzen, und IMAP gibt es nur als Trigger.
+
+- **`mail-bridge`:**
+  - Ein Dienst mit der Standardbibliothek und FastAPI aus dem Lockfile, ohne neue Abhängigkeit.
+  - Netz `mail` nur mit n8n und, in Tests, GreenMail; eigenes Image, gebaut im CI-Job `images`.
+  - Er speichert nichts und loggt nur Operation, Anbieter, Status, Zahl der Mails und Dauer.
+- **Lesen:**
+  - INBOX und der Ordner `Rechnungen`, nur ab dem Anschluss, ohne den Gelesen-Status zu ändern.
+  - IDs nach Ankunftszeit, also ohne die Mail des Lesezeigers. Volle Seiten, solange Mails folgen.
+- **Senden:** Antwort im Verlauf mit `In-Reply-To` und `References`, Kopie in „Gesendet“. Entwürfe (`draft_query`) kommen in „Entwürfe“.
+- **Anschluss:**
+  - Vorlage „Postfach über IMAP/SMTP“ auf der Seite Pipelines, mit Anbieterauswahl, Adresse und Passwort.
+  - Neue Zugangsart `httpBasicAuth` in `n8n-connect`; kein neuer n8n-Node.
+  - Der Verbindungstest meldet sich bei IMAP und SMTP an.
+- **App:** System `imap`, Wissensquelle `mails_imap`, `imap` bei den Postfächern mit Labels.
+- **Doku:**
+  - Entscheidung 0061, Nachtrag M5 in 0060, Ausnahme in CLAUDE.md.
+  - `docs/IMAP.md`, `pipelines/imap/README.md` und `mapping.md`, `mailbridge/README.md`, Architektur.
+
+Abweichungen von der Stufe A:
+- **Fehlender Rechnungsordner:** Der Verbindungstest kann keinen Hinweis in die App geben. Stattdessen steht im Log von `mail-bridge` „no folder for invoices yet“, und die Verbindung gilt.
+- **Zusätzlich gefunden und behoben:** Eine Antwort prüft jetzt die ganze ID der beantworteten Mail samt Ankunftszeit. Eine erfundene ID mit bekannter UID trifft damit keine fremde Mail.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Vollständige Prüfung, Stack aus wie in der CI | `docker compose run --rm dev check` | ruff, Format, 13 Import-Verträge, mypy (311 Dateien), Web-Lint und -Typen ohne Befund; 1483 passed, 2 failed (zwei Listen der Postfächer in `test_approvals.py` und `test_config.py` ohne `imap`); nach der Korrektur beide Dateien erneut: 76 passed |
+| Erster Lauf von `dev check` | wie oben | brach im Lint-Schritt ab: zwei Befunde im neuen E2E-Test (unnötiges `noqa`, zu lange Zeile); korrigiert |
+| Unit-Tests des Adapters | `pytest backend/tests/unit/test_mail_bridge.py` | 43 passed: IDs, UTF-7, Zeichensätze, HTML zu Text, Größengrenzen, Reihenfolge, volle Seiten, Kopien, Antwort im Verlauf, Entwurf, keine Servertexte im Log |
+| Integration gegen die echte Datenbank | `test_connections.py` | 11 passed; Passwort und Adresse stehen nicht in der Datenbank, die Workflows bekommen Anschlusszeit und Rechnungsordner |
+| E2E gegen GreenMail | `test_imap_e2e.py` | passed (62 s): falsches Passwort ergibt `test_failed`; die Frage wird nach Freigabe im Verlauf beantwortet, mit Kopie in `Sent`; die Mail bleibt ungelesen; eine Mail von vor dem Anschluss wird nie gelesen; nur die Rechnung im Ordner wird ein Vorgang; der Entwurf liegt in `Drafts`; das Passwort steht in keiner Ausführung von n8n |
+| Betroffene E2E-Tests | Mail, Gmail, Pipelines, Anschluss, Rechnungen, Einstellungen, n8n | 54 passed, 1 skipped (Jira-Teil des Anschluss-Tests, weil Jira lokal über `JIRA_SITE_URL` läuft; wie bisher) |
+| Logs | `docker compose logs` nach dem E2E-Test durchsucht | das Testpasswort nirgends; die Adresse des Postfachs nur im Log von GreenMail |
+
+Nicht lokal wiederholt, weil Freigaben und Volumes gleich blieben: Neustart- und Wiederherstellungs-Test; beide laufen in der CI.
+
+Offen:
+- Ein echter Test bei einem der vier Anbieter braucht ein Testkonto von dir.
+- Ungeprüft bis dahin: ob die Anbieter `\Sent` und `\Drafts` melden, und ob sie häufige Anmeldungen bremsen.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
