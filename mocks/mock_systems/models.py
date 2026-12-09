@@ -6,6 +6,7 @@ from typing import Final
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -286,3 +287,41 @@ class LexwareVoucherFile(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     content: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+# A small Gmail (decision 0060): messages with labels, threads and attachments, starting empty.
+# IDs are 16 hex digits like Gmail's; the test helper delivers mails from outside.
+gmail_id_seq = Sequence("message_id_seq", start=1, schema="gmail", metadata=Base.metadata)
+
+
+class GmailMessage(Base):
+    __tablename__ = "messages"
+    __table_args__ = {"schema": "gmail"}  # noqa: RUF012
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    thread_id: Mapped[str] = mapped_column(String(16), index=True)
+    label_ids: Mapped[list[str]] = mapped_column(JSON)
+    # Milliseconds since the epoch, as Gmail's `internalDate`.
+    internal_date: Mapped[int] = mapped_column(BigInteger)
+    sender: Mapped[str] = mapped_column(String(320))
+    recipients: Mapped[list[str]] = mapped_column(JSON)
+    cc: Mapped[list[str]] = mapped_column(JSON)
+    subject: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text)
+    message_id_header: Mapped[str] = mapped_column(String(300))
+    in_reply_to_header: Mapped[str | None] = mapped_column(String(300))
+    references_header: Mapped[str | None] = mapped_column(Text)
+    list_unsubscribe: Mapped[bool] = mapped_column(Boolean, default=False)
+    attachments: Mapped[list[GmailAttachment]] = relationship(order_by="GmailAttachment.position")
+
+
+class GmailAttachment(Base):
+    __tablename__ = "attachments"
+    __table_args__ = {"schema": "gmail"}  # noqa: RUF012
+
+    message_id: Mapped[str] = mapped_column(ForeignKey("gmail.messages.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    attachment_id: Mapped[str] = mapped_column(String(64), unique=True)
+    filename: Mapped[str] = mapped_column(String(200))
+    mime_type: Mapped[str] = mapped_column(String(100))
+    content: Mapped[bytes] = mapped_column(LargeBinary)

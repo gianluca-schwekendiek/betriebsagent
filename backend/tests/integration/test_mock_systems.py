@@ -3,9 +3,11 @@
 import base64
 import hashlib
 import os
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx2
 import pytest
@@ -754,3 +756,119 @@ async def test_lexware_lists_vendors_and_files_only_known_types(
         files={"file": ("x.txt", b"text", "text/plain")},
     )
     assert text.status_code == 406
+
+
+# ----- Gmail (decision 0060) --------------------------------------------------------------
+
+
+async def test_gmail_sign_in_hands_out_a_code_and_a_token(http: httpx2.AsyncClient) -> None:
+    back = await http.get(
+        "/gmail/authorize",
+        params={
+            "redirect_uri": "https://localhost:8443/cb",
+            "state": "s1",
+            "response_type": "code",
+        },
+        follow_redirects=False,
+    )
+    assert back.status_code == 302
+    assert back.headers["location"] == "https://localhost:8443/cb?code=mock-code&state=s1"
+    form = {"code": "mock-code", "client_id": "c", "client_secret": "s"}
+    token = await http.post(
+        "/gmail/token",
+        content=urlencode(form | {"grant_type": "authorization_code"}),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    assert token.status_code == 200
+    assert token.json()["refresh_token"] == "mock-refresh-token"
+    wrong = await http.post(
+        "/gmail/token",
+        content=urlencode(form | {"grant_type": "authorization_code", "code": "x"}),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    assert (wrong.status_code, wrong.json()) == (400, {"error": "invalid_grant"})
+
+
+async def test_gmail_lists_reads_and_sends_like_the_api(http: httpx2.AsyncClient) -> None:
+    bearer = {"Authorization": f"Bearer {SETTINGS.read_secret('mocks_api_token')}"}
+    api = "/gmail/gmail/v1/users/me"
+    assert (await http.get(f"{api}/profile")).status_code == 401
+    start = int(time.time()) - 1
+    pdf = b"%PDF-1.7 test"
+    delivered = await http.post(
+        "/gmail/test/deliver",
+        json={
+            "sender": "Kunde <kunde@beispiel.test>",
+            "subject": "Größenfrage",
+            "body": "Wann kommt die Ware? Grüße",
+            "labels": ["INBOX", "Label_1"],
+            "attachments": [
+                {
+                    "filename": "rechnung.pdf",
+                    "mime_type": "application/pdf",
+                    "content": base64.b64encode(pdf).decode(),
+                }
+            ],
+        },
+    )
+    assert delivered.status_code == 201
+    number = delivered.json()["id"]
+    listed = (
+        await http.get(f"{api}/messages", params={"q": f"in:inbox after:{start}"}, headers=bearer)
+    ).json()
+    assert [m["id"] for m in listed["messages"]] == [number]
+    future = (
+        await http.get(f"{api}/messages", params={"q": "after:9999999999"}, headers=bearer)
+    ).json()
+    assert future == {"resultSizeEstimate": 0}
+    full = (await http.get(f"{api}/messages/{number}", headers=bearer)).json()
+    assert full["labelIds"] == ["INBOX", "Label_1"]
+    headers = {h["name"]: h["value"] for h in full["payload"]["headers"]}
+    assert headers["Subject"] == "Größenfrage"
+    text, attachment = full["payload"]["parts"]
+    data = text["body"]["data"]
+    assert (
+        base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode()
+        == "Wann kommt die Ware? Grüße"
+    )
+    content = (
+        await http.get(
+            f"{api}/messages/{number}/attachments/{attachment['body']['attachmentId']}",
+            headers=bearer,
+        )
+    ).json()["data"]
+    assert base64.urlsafe_b64decode(content + "=" * (-len(content) % 4)) == pdf
+    labels = (await http.get(f"{api}/labels", headers=bearer)).json()["labels"]
+    assert {"id": "Label_1", "name": "Rechnungen", "type": "user"} in labels
+    assert (await http.get(f"{api}/messages/0000000000000000", headers=bearer)).status_code == 404
+
+    mime = (
+        "To: kunde@beispiel.test\r\nCc: kollegin@beispiel.test\r\n"
+        "Subject: =?UTF-8?B?" + base64.b64encode("Re: Größenfrage".encode()).decode() + "?=\r\n"
+        f"In-Reply-To: {headers['Message-ID']}\r\nMIME-Version: 1.0\r\n"
+        "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+        + base64.b64encode("Morgen. Grüße".encode()).decode()
+    )
+    raw = base64.urlsafe_b64encode(mime.encode()).decode().rstrip("=")
+    sent = (
+        await http.post(
+            f"{api}/messages/send", json={"raw": raw, "threadId": full["threadId"]}, headers=bearer
+        )
+    ).json()
+    assert (sent["threadId"], sent["labelIds"]) == (full["threadId"], ["SENT"])
+    stored = (await http.get(f"{api}/messages/{sent['id']}", headers=bearer)).json()
+    stored_headers = {h["name"]: h["value"] for h in stored["payload"]["headers"]}
+    assert (stored_headers["Subject"], stored_headers["Cc"]) == (
+        "Re: Größenfrage",
+        "kollegin@beispiel.test",
+    )
+    body = stored["payload"]["parts"][0]["body"]["data"]
+    assert (
+        base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode().strip() == "Morgen. Grüße"
+    )
+    draft = await http.post(f"{api}/drafts", json={"message": {"raw": raw}}, headers=bearer)
+    assert draft.json()["message"]["labelIds"] == ["DRAFT"]
+    unknown = await http.post(
+        f"{api}/messages/send", json={"raw": raw, "threadId": "ffffffffffffffff"}, headers=bearer
+    )
+    assert unknown.status_code == 404
