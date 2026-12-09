@@ -1,7 +1,7 @@
 import { Info, type LucideIcon } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import type { ActionArgs, TicketArgs } from '../api/client'
-import { changeRows } from './actions'
+import { changeRows, isTicket } from './actions'
 import { revealHidden } from './hidden'
 import { FIELD, URGENCY } from './labels'
 import { GROUP_ACTION } from './styles'
@@ -63,12 +63,11 @@ export function TicketValues({ args, before }: { args: TicketArgs; before?: Tick
 
 /** All values of an action. With `before`, changed values also show the proposed value. */
 export function ActionValues({ args, before }: { args: ActionArgs; before?: ActionArgs | undefined }) {
-  if ('subject' in args && !('invoice_id' in args)) {
-    const ticket = before !== undefined && 'subject' in before && !('invoice_id' in before) ? before : undefined
+  if (isTicket(args)) {
+    const ticket = before !== undefined && isTicket(before) ? before : undefined
     return <TicketValues args={args} before={ticket} />
   }
-  const previous =
-    before !== undefined && (!('subject' in before) || 'invoice_id' in before) ? new Map(changeRows(before)) : undefined
+  const previous = before !== undefined && !isTicket(before) ? new Map(changeRows(before)) : undefined
   return (
     <dl>
       {changeRows(args).map(([label, shown]) => {

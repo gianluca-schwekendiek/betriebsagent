@@ -101,6 +101,16 @@ export interface DraftQueryArgs {
   text: string
 }
 
+/** A mail of the agent (decision 0060); it goes out only with the approval. */
+export interface SendMailArgs {
+  recipients: string[]
+  cc: string[]
+  subject: string
+  text: string
+  /** The message of the mailbox it answers; that conversation stays as proposed. */
+  in_reply_to: string | null
+}
+
 interface ActionOf<A extends string, T> {
   action: A
   proposed_args: T
@@ -114,6 +124,7 @@ export type ApprovalAction =
   | ActionOf<'assign_ticket', AssignArgs>
   | ActionOf<'book_invoice', BookInvoiceArgs>
   | ActionOf<'draft_query', DraftQueryArgs>
+  | ActionOf<'send_mail', SendMailArgs>
 export type ActionName = ApprovalAction['action']
 export type ActionArgs = ApprovalAction['proposed_args']
 

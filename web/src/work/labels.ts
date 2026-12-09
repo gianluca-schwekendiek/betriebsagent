@@ -88,6 +88,7 @@ export const ACTION_TITLE: Record<ActionName, string> = {
   assign_ticket: 'Ticket zuweisen',
   book_invoice: 'Rechnung buchen',
   draft_query: 'Rückfrage als Entwurf anlegen',
+  send_mail: 'Mail senden',
 }
 
 export const TICKET_STATUS: Record<TicketStatus, string> = {
@@ -128,6 +129,11 @@ export const ACTION_DONE: Record<ActionName, { check: string; done: string; notD
     done: 'Der Entwurf wurde angelegt',
     notDone: 'Der Entwurf wurde nicht angelegt',
   },
+  send_mail: {
+    check: 'ob die Mail im Ordner „Gesendet“ des Postfachs liegt',
+    done: 'Die Mail wurde gesendet',
+    notDone: 'Die Mail wurde nicht gesendet',
+  },
 }
 
 /** What the external ID of an executed action is called. */
@@ -138,6 +144,7 @@ export const EXTERNAL_ID: Record<ActionName, string> = {
   assign_ticket: 'Ticketnummer',
   book_invoice: 'Belegnummer in der Buchhaltung',
   draft_query: 'Nummer des Entwurfs im Postfach',
+  send_mail: 'Nummer der Mail im Postfach',
 }
 
 /** Where the values of an invoice come from; a model's values are unchecked. */

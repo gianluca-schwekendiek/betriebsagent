@@ -1,4 +1,11 @@
-import type { ActionArgs, ApprovalAction, BookInvoiceArgs, DraftQueryArgs, TicketArgs } from '../api/client'
+import type {
+  ActionArgs,
+  ApprovalAction,
+  BookInvoiceArgs,
+  DraftQueryArgs,
+  SendMailArgs,
+  TicketArgs,
+} from '../api/client'
 import { TICKET_STATUS } from './labels'
 
 function bookingRows(args: BookInvoiceArgs): [string, string][] {
@@ -28,8 +35,24 @@ function queryRows(args: DraftQueryArgs): [string, string][] {
   ]
 }
 
+function mailRows(args: SendMailArgs): [string, string][] {
+  return [
+    ['An', args.recipients.join(', ')],
+    ['CC', args.cc.length > 0 ? args.cc.join(', ') : '(keine)'],
+    ['Antwort auf', args.in_reply_to ?? '(neue Mail)'],
+    ['Betreff', args.subject],
+    ['Text', args.text],
+  ]
+}
+
+/** A new ticket: the only action with a subject that is neither about an invoice nor a mail. */
+export function isTicket(args: ActionArgs): args is TicketArgs {
+  return 'subject' in args && !('invoice_id' in args) && !('recipients' in args)
+}
+
 /** Label and shown value of every field of an action other than creating a ticket. */
 export function changeRows(args: Exclude<ActionArgs, TicketArgs>): [string, string][] {
+  if ('recipients' in args) return mailRows(args)
   if ('invoice_id' in args) return 'account' in args ? bookingRows(args) : queryRows(args)
   if ('text' in args) {
     return [
