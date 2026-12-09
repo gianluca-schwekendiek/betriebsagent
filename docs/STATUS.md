@@ -1166,6 +1166,8 @@ Eigener PR nach M2, vor M3 und Gmail (deine Wahl vom 09.12.2026).
 | Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen passed |
 | Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
 
+Der erste Push-Lauf 48287686652 war rot: `test_command_line` brach ab, weil der Export die Mails eines Absenders über das Postfach (n8n) suchte; im Job `unit` läuft kein n8n, lokal lief der Stack mit. Korrigiert: Der Export liest die Mails aus der Datenbank des Wissens, also genau das, was die App gespeichert hat. Danach `dev check` mit angehaltenem Stack, nur mit Postgres wie in der CI: 1397 passed, Web 157 passed, ohne Befund.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
