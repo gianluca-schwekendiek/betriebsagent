@@ -7,7 +7,8 @@ import subprocess
 import sys
 import uuid
 from collections.abc import AsyncIterator
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import text
@@ -22,7 +23,7 @@ from app.approvals.interface import (
 )
 from app.audit.interface import AuditService
 from app.auth.service import AuthService
-from app.connectors.interface import WriteOutcomeUnknownError
+from app.connectors.interface import Message, WriteOutcomeUnknownError
 from app.core.db import Database
 from app.core.settings import Settings
 from app.dashboard.interface import DashboardService, Tile
@@ -30,6 +31,7 @@ from app.privacy.interface import (
     ACCOUNT_NOT_ACTIVE,
     ARTICLES,
     BLOCKED_BY_EXECUTION,
+    MAILS,
     RETENTION_TYPES,
     SETTINGS_HISTORY,
     AccountNotAvailableError,
@@ -113,6 +115,10 @@ class Privacy(World):
         current = await self.service.get_job(job.id)
         assert current is not None
         return current
+
+    async def rows(self, statement: str, **values: Any) -> list[tuple[Any, ...]]:
+        async with self.database.transaction() as session:
+            return [tuple(row) for row in await session.execute(text(statement), values)]
 
     async def count(self, table: str) -> int:
         async with self.database.transaction() as session:
@@ -824,8 +830,13 @@ async def test_command_line(world: Privacy, migrated: Settings) -> None:
         "closed cases: no automatic deletion\n"
         "articles: no automatic deletion\n"
         "history of the settings: no automatic deletion\n"
+        "closed mail cases: no automatic deletion\n"
     )
     assert (await run("show-retention")) == (0, off)
+    mails = await run("set-retention", "--type", "mails", "--days", "60")
+    assert "closed mail cases: deleted 60 days after closing" in mails[1]
+    assert await world.service.get_retention_days(MAILS) == 60
+    await run("set-retention", "--type", "mails", "--none")
     articles = await run("set-retention", "--type", "articles", "--days", "90")
     assert "articles: versions deleted after 90 days" in articles[1]
     assert await world.service.get_retention_days(ARTICLES) == 90
@@ -867,3 +878,110 @@ async def test_invoices_are_exported_and_deleted_with_the_person(world: Privacy)
             text("SELECT count(*) FROM workflows.invoices WHERE case_id = :id"), {"id": invoice.id}
         )
     assert left == 0
+
+
+# ----- senders of mails (decision 0060) ---------------------------------------------------
+
+
+class FakeMailIndex:
+    """The mails of senders in the index; `forget` removes them, as the next sync would."""
+
+    def __init__(self) -> None:
+        self.mails: dict[str, list[dict[str, str]]] = {}
+        self.forgotten: list[str] = []
+
+    async def export(self, address: str) -> list[dict[str, str]]:
+        return self.mails.get(address.strip().lower(), [])
+
+    async def forget(self, address: str) -> None:
+        self.forgotten.append(address.strip().lower())
+        self.mails.pop(address.strip().lower(), None)
+
+
+def _mail(number: str, sender: str) -> Message:
+    return Message(
+        source_system="mock-mail",
+        external_id=number,
+        synced_at=datetime.now(UTC),
+        status="received",
+        sender=sender,
+        recipients=("postfach@agent.beispiel.test",),
+        cc=(),
+        subject=f"Frage {MARKER}",
+        text="Wann kommt die Ware?",
+        created_at=datetime.now(UTC),
+        thread_id=number,
+        in_reply_to=None,
+        bulk=False,
+        attachments=(),
+    )
+
+
+def _with_index(world: Privacy) -> FakeMailIndex:
+    index = FakeMailIndex()
+    world.service = PrivacyService(world.database, world.auth, world.audit, world.approvals, index)
+    return index
+
+
+async def _mail_case(world: Privacy, sender: str) -> uuid.UUID:
+    number = f"M-{uuid.uuid4().hex[:12]}"
+    assert await world.runtime.invoices.suggest_reply(_mail(number, sender))
+    rows = await world.rows(
+        "SELECT case_id FROM workflows.mail_cases WHERE message_id = :number", number=number
+    )
+    ((case_id,),) = rows
+    return uuid.UUID(str(case_id))
+
+
+async def test_a_sender_of_mails_is_exported_and_erased_without_an_account(
+    world: Privacy,
+) -> None:
+    index = _with_index(world)
+    sender = f"{uuid.uuid4().hex}@kunde.beispiel.test"
+    other = f"{uuid.uuid4().hex}@kunde.beispiel.test"
+    case_id = await _mail_case(world, sender.upper())
+    kept = await _mail_case(world, other)
+    index.mails[sender] = [{"source": "mails", "external_id": "M-1", "text": "Wann?"}]
+
+    exported = await world.service.export_person(sender)
+    assert exported is not None
+    assert set(exported) == {"mailbox"}
+    mailbox = cast("dict[str, Any]", exported["mailbox"])
+    assert [case["id"] for case in mailbox["cases"]] == [case_id]
+    assert mailbox["knowledge_mails"] == index.mails[sender]
+
+    job = await world.service.request_mail_erasure(sender)
+    assert job is not None
+    again = await world.service.request_mail_erasure(f"  {sender.upper()} ")
+    assert again is not None
+    assert again.id == job.id
+    done = await world.process(job)
+    assert (done.status, done.code) == ("done", None)
+    assert await world.rows("SELECT 1 FROM workflows.cases WHERE id = :id", id=case_id) == []
+    assert await world.rows("SELECT 1 FROM workflows.cases WHERE id = :id", id=kept) != []
+    assert index.forgotten == [sender]
+    rows = await world.rows(
+        "SELECT mail_sender FROM privacy.erasure_jobs WHERE id = :id", id=job.id
+    )
+    assert rows == [(None,)]
+    assert await world.service.export_person(sender) is None
+    assert await world.service.request_mail_erasure(sender) is None
+
+
+async def test_closed_mail_cases_follow_their_own_period(world: Privacy) -> None:
+    _with_index(world)
+    mail = await _mail_case(world, f"{uuid.uuid4().hex}@kunde.beispiel.test")
+    person = await world.person()
+    other = await world.executed(person)
+    for case_id in (mail, other.id):
+        await world.sql(
+            "UPDATE workflows.cases SET status = 'completed', code = 'answered',"
+            " closed_at = now() - interval '40 days' WHERE id = :id",
+            id=case_id,
+        )
+    await world.service.set_retention_days(30, data_type=MAILS)
+
+    assert await world.service.run_retention_if_due(world.runtime.delete_case) is True
+    assert await world.rows("SELECT 1 FROM workflows.cases WHERE id = :id", id=mail) == []
+    # The period of the other cases is off: they stay.
+    assert (await world.case(other)).status == "completed"

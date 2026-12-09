@@ -10,6 +10,7 @@ import pytest
 
 from app.connectors.interface import Attachment, Message, NotFoundError, PipelineError
 from app.knowledge.interface import MAIL_ACCESS, KnowledgeError, MailSource
+from app.knowledge.mails import sender_hmac
 
 pytestmark = pytest.mark.anyio
 
@@ -148,3 +149,39 @@ async def test_an_error_of_the_pipeline_stops_the_run_and_deletes_nothing() -> N
         await source.deletions_since(None, {"M-8001": "v"})
     with pytest.raises(KnowledgeError):
         await source.fetch("M-8001")
+
+
+KEY = b"pseudonym-key"
+
+
+def test_the_pseudonym_of_a_sender_ignores_case_and_spaces() -> None:
+    assert sender_hmac(KEY, " Kunde@Beispiel.TEST ") == sender_hmac(KEY, "kunde@beispiel.test")
+    assert sender_hmac(KEY, "kunde@beispiel.test") != sender_hmac(KEY, "andere@beispiel.test")
+    assert "kunde" not in sender_hmac(KEY, "kunde@beispiel.test")
+
+
+async def test_the_mails_of_an_erased_sender_stay_out_and_leave_the_index() -> None:
+    """Decision 0060: after an erasure only the HMAC of the address is kept; the next run drops
+    the sender's mails and never takes them again, while they are still in the mailbox."""
+    reader = FakeReader([_mail(8001), _mail(8002, sender="andere@beispiel.test")])
+
+    @asynccontextmanager
+    async def open_reader() -> AsyncIterator[Any]:
+        yield reader
+
+    async def excluded() -> Collection[str]:
+        return {sender_hmac(KEY, "KUNDE@beispiel.test")}
+
+    source = MailSource(
+        open_reader,
+        "mock-mail",
+        excluded=excluded,
+        pseudonym=lambda address: sender_hmac(KEY, address),
+    )
+    assert (await source.changes_since(None, {})).external_ids == ("M-8002",)
+    assert await source.deletions_since(None, {"M-8001": "v", "M-8002": "v"}) == ["M-8001"]
+    assert await source.fetch("M-8001") is None
+    assert await source.fetch("M-8002") is not None
+    assert await source.mails_from("kunde@beispiel.test") == []
+    exported = await source.mails_from("ANDERE@beispiel.test")
+    assert [mail["external_id"] for mail in exported] == ["M-8002"]

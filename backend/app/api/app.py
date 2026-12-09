@@ -58,6 +58,7 @@ from app.knowledge.interface import (
     ArticleRecords,
     KnowledgeRuntime,
     KnowledgeService,
+    SenderMails,
     article_source,
     file_source,
     mail_source,
@@ -220,7 +221,7 @@ def create_app(
                 ),
                 # The mails of every set-up mailbox of the agent (decision 0060).
                 *(
-                    (mail_source(cfg, system, available), cfg.knowledge_sync_minutes_mails)
+                    (mail_source(cfg, system, available, db), cfg.knowledge_sync_minutes_mails)
                     for system in MAIL_SOURCES
                 ),
                 (articles, cfg.knowledge_sync_minutes_articles),
@@ -258,7 +259,9 @@ def create_app(
             read_mailbox=cfg.app_env != "test",
             current=current_settings,
         )
-        privacy_service = PrivacyService(db, auth, audit, approvals)
+        privacy_service = PrivacyService(
+            db, auth, audit, approvals, SenderMails(db, cfg, available)
+        )
         privacy = PrivacyRuntime(
             privacy_service, workflows.delete_case, cfg.privacy_interval_seconds
         )

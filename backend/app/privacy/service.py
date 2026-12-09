@@ -24,6 +24,7 @@ from app.auth.interface import AuthService
 from app.channels.interface import ConversationRecords
 from app.config.interface import (
     ARTICLE_RETENTION_KEY,
+    MAIL_RETENTION_KEY,
     RETENTION_KEY,
     SETTINGS_RETENTION_KEY,
     AssigneeErasure,
@@ -42,13 +43,17 @@ CASES: Final = "cases"
 # Decision 0049: articles with their versions, and the history of the settings.
 ARTICLES: Final = "articles"
 SETTINGS_HISTORY: Final = "settings_history"
-RetentionType = Literal["cases", "articles", "settings_history"]
-RETENTION_TYPES: Final[tuple[RetentionType, ...]] = (CASES, ARTICLES, SETTINGS_HISTORY)
+# Decision 0060: closed cases of the task `mail`, with a period of their own.
+MAILS: Final = "mails"
+MAIL_TASK: Final = "mail"
+RetentionType = Literal["cases", "articles", "settings_history", "mails"]
+RETENTION_TYPES: Final[tuple[RetentionType, ...]] = (CASES, ARTICLES, SETTINGS_HISTORY, MAILS)
 # Where a change of each period goes in the history of the settings (decisions 0046, 0049).
 _HISTORY_KEY: Final[dict[RetentionType, str]] = {
     CASES: RETENTION_KEY,
     ARTICLES: ARTICLE_RETENTION_KEY,
     SETTINGS_HISTORY: SETTINGS_RETENTION_KEY,
+    MAILS: MAIL_RETENTION_KEY,
 }
 JobStatus = Literal["open", "deleting_account", "done"]
 
@@ -95,6 +100,16 @@ def _days_text(days: int | None) -> str:
     return "" if days is None else str(days)
 
 
+class MailIndex(Protocol):
+    """The mails of a sender in the knowledge index (decision 0060)."""
+
+    async def export(self, address: str) -> list[dict[str, str]]: ...
+
+    async def forget(self, address: str) -> None:
+        """The sender's mails leave the index and never come back."""
+        ...
+
+
 class PrivacyService:
     def __init__(
         self,
@@ -102,8 +117,11 @@ class PrivacyService:
         auth: AuthService,
         audit: AuditService,
         approvals: ApprovalService,
+        mail_index: MailIndex | None = None,
     ) -> None:
+        """Without `mail_index`, export and erasure leave the mails in the index alone."""
         self._db = db
+        self._mail_index = mail_index
         self._auth = auth
         self._audit = audit
         self._approvals = approvals
@@ -189,9 +207,32 @@ class PrivacyService:
         Own cases are complete. Cases of other people only show what this person did there.
         """
         found = await self._find_user(email)
+        mailbox = await self._export_mail_sender(email)
         if found is None:
+            # Decision 0060: a sender of mails need not have an account.
+            return None if mailbox is None else {"mailbox": mailbox}
+        exported = await self._export_account(*found)
+        return exported if mailbox is None else exported | {"mailbox": mailbox}
+
+    async def _export_mail_sender(self, address: str) -> dict[str, object] | None:
+        """Cases of the agent's mailbox with mail from this address, their approvals and the
+        sender's mails in the index; None if there are none (decision 0060)."""
+        case_ids = await self._records.list_ids_by_mail_sender(address)
+        mails = await self._mail_index.export(address) if self._mail_index is not None else []
+        if not case_ids and not mails:
             return None
-        user_id, account = found
+        cases = await self._records.get_many(case_ids)
+        approvals = await self._approvals.export_for_cases(case_ids)
+        return {
+            "cases": [asdict(cases[case_id]) for case_id in case_ids if case_id in cases],
+            "invoices": await self._records.invoices_of(case_ids),
+            "approvals": [asdict(approval) for approval in approvals],
+            "knowledge_mails": mails,
+        }
+
+    async def _export_account(
+        self, user_id: uuid.UUID, account: dict[str, object]
+    ) -> dict[str, object]:
         cases = await self._records.list_by_user(user_id)
         case_ids = [case.id for case in cases]
         approvals = await self._approvals.export_for_cases(case_ids)
@@ -281,6 +322,22 @@ class PrivacyService:
             job = await s.scalar(select(ErasureJob).where(ErasureJob.user_id == user_id))
             return _job_info(job) if job is not None else None
 
+    async def request_mail_erasure(self, address: str) -> JobInfo | None:
+        """The job for a sender of mails, or the existing one; None: no case of the mailbox and
+        no mail in the index from this address (decision 0060). The job holds the address
+        until it is done."""
+        if await self._export_mail_sender(address) is None:
+            return None
+        sender = address.strip().lower()[:254]
+        async with self._db.transaction() as s:
+            await s.execute(
+                insert(ErasureJob)
+                .values(id=uuid.uuid4(), mail_sender=sender, status="open")
+                .on_conflict_do_nothing(index_elements=[ErasureJob.mail_sender])
+            )
+            job = await s.scalar(select(ErasureJob).where(ErasureJob.mail_sender == sender))
+            return _job_info(job) if job is not None else None
+
     async def get_job(self, job_id: uuid.UUID) -> JobInfo | None:
         async with self._db.transaction() as s:
             row = await s.get(ErasureJob, job_id)
@@ -298,9 +355,12 @@ class PrivacyService:
                 )
             )
         for job in jobs:
-            if job.user_id is None:
-                continue
             try:
+                if job.mail_sender is not None:
+                    await self._erase_mail_sender(job.id, job.mail_sender, delete_case)
+                    continue
+                if job.user_id is None:
+                    continue
                 await self._erase(job.id, job.user_id, delete_case)
             except Exception as exc:  # the next round tries again; other jobs continue
                 log.error("erasure failed job_id=%s error=%s", job.id, type(exc).__name__)
@@ -316,6 +376,7 @@ class PrivacyService:
             row.code = code
             if status == "done":
                 row.user_id = None
+                row.mail_sender = None
                 row.finished_at = now
 
     async def _delete_cases(self, user_id: uuid.UUID, delete_case: DeleteCase) -> bool:
@@ -334,6 +395,27 @@ class PrivacyService:
         # Until then, nothing else of this person may be approved or executed.
         await self._approvals.withdraw_open(case_ids)
         return False
+
+    async def _erase_mail_sender(
+        self, job_id: uuid.UUID, address: str, delete_case: DeleteCase
+    ) -> None:
+        """The cases of the mailbox with mail from this address, then the sender's mails in the
+        index (decision 0060). The mails in the mailbox itself stay: the app does not write
+        there without an approval."""
+        case_ids = await self._records.list_ids_by_mail_sender(address)
+        if not await self._approvals.blocks_deletion(case_ids):
+            try:
+                for case_id in case_ids:
+                    await delete_case(case_id, "person")
+            except CaseDeletionBlockedError:
+                pass  # an execution has started in the meantime; the rest follows later
+            else:
+                if self._mail_index is not None:
+                    await self._mail_index.forget(address)
+                await self._update_job(job_id, "done")
+                return
+        await self._approvals.withdraw_open(case_ids)
+        await self._update_job(job_id, "open", BLOCKED_BY_EXECUTION)
 
     async def _erase(self, job_id: uuid.UUID, user_id: uuid.UUID, delete_case: DeleteCase) -> None:
         if not await self._delete_cases(user_id, delete_case):
@@ -386,6 +468,22 @@ class PrivacyService:
             deleted = await self._config.delete_expired_changes(settings)
             await self._count(run_date, setting_changes=deleted)
 
+    async def _delete_expired_mail_cases(self, run_date: date, delete_case: DeleteCase) -> int:
+        """Closed cases of the task `mail` by their own period (decision 0060); the number that
+        an execution blocks."""
+        days = await self.get_retention_days(MAILS)
+        if days is None:
+            return 0
+        blocked = 0
+        for case_id in await self._records.list_closed(timedelta(days=days), task=MAIL_TASK):
+            try:
+                await delete_case(case_id, "retention")
+            except CaseDeletionBlockedError:
+                blocked += 1
+            else:
+                await self._count(run_date, cases=1)
+        return blocked
+
     async def run_retention_if_due(self, delete_case: DeleteCase) -> bool:
         """Once per day (UTC). A missed or interrupted run is made up for.
 
@@ -414,6 +512,7 @@ class PrivacyService:
                     await self._count(run_date, cases=1)
             # Conversations follow the same period, counted from their last message.
             await self._conversations.delete_inactive(timedelta(days=days))
+        blocked += await self._delete_expired_mail_cases(run_date, delete_case)
         await self._delete_expired_history(run_date)
         async with self._db.transaction() as s:
             now: datetime = (await s.execute(select(func.clock_timestamp()))).scalar_one()

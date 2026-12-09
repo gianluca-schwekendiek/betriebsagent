@@ -115,6 +115,20 @@ class Invoice(WorkflowsBase):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class MailCase(WorkflowsBase):
+    """The mail a case of the task `mail` answers (decision 0060): its sender, so export and
+    erasure find the case by the address. Content from outside: erased with the case."""
+
+    __tablename__ = "mail_cases"
+
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workflows.cases.id", ondelete="CASCADE"), primary_key=True
+    )
+    system: Mapped[str] = mapped_column(String(32))
+    message_id: Mapped[str] = mapped_column(String(100))
+    sender: Mapped[str] = mapped_column(String(254), index=True)
+
+
 class MailboxState(WorkflowsBase):
     """How far the agent's mailbox has been read: the number of the last message taken."""
 

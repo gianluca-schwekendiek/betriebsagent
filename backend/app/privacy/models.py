@@ -48,7 +48,8 @@ class RetentionRun(PrivacyBase):
 
 
 class ErasureJob(PrivacyBase):
-    """The deletion of a person, continued by the API after a crash. Contains no e-mail address.
+    """The deletion of a person, continued by the API after a crash. Contains no e-mail address,
+    except for a sender of mails (decision 0060) until the job is done.
 
     open: data is still being deleted (`code` says if something blocks it)
     deleting_account: only the account is left
@@ -58,12 +59,18 @@ class ErasureJob(PrivacyBase):
     __tablename__ = "erasure_jobs"
     __table_args__ = (
         CheckConstraint("status IN ('open', 'deleting_account', 'done')", name="status"),
-        CheckConstraint("(status = 'done') = (user_id IS NULL)", name="user"),
+        CheckConstraint(
+            "(status = 'done') = (user_id IS NULL AND mail_sender IS NULL)", name="user"
+        ),
+        # A job is for one account or one sender of mails, never both (decision 0060).
+        CheckConstraint("user_id IS NULL OR mail_sender IS NULL", name="subject"),
         CheckConstraint("(status = 'done') = (finished_at IS NOT NULL)", name="finished"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
+    # Decision 0060: the address of a sender of mails, in lower case, until the job is done.
+    mail_sender: Mapped[str | None] = mapped_column(String(254), unique=True)
     status: Mapped[str] = mapped_column(String(32), default="open")
     code: Mapped[str | None] = mapped_column(String(64))
     requested_at: Mapped[dt.datetime] = mapped_column(

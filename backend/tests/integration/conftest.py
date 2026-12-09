@@ -44,10 +44,12 @@ async def database(migrated: Settings) -> AsyncIterator[Database]:
             text(
                 "TRUNCATE auth.sessions, auth.recovery_codes, auth.user_roles,"
                 " auth.user_areas, auth.users, approvals.executions, approvals.approvals,"
-                " workflows.invoices, workflows.mailbox_state, workflows.cases,"
+                " workflows.invoices, workflows.mailbox_state, workflows.mail_cases,"
+                " workflows.cases,"
                 " privacy.retention_runs, privacy.erasure_jobs,"
                 " knowledge.chunk_embeddings, knowledge.chunks, knowledge.documents,"
                 " knowledge.sync_state, knowledge.article_versions, knowledge.articles,"
+                " knowledge.mail_exclusions,"
                 " channels.messages, channels.conversations,"
                 " channels.slack_links, channels.slack_link_codes, channels.phone_calls,"
                 " connectors.pipeline_status, connectors.connections,"

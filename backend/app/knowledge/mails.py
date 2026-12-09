@@ -8,11 +8,18 @@ sandbox runner (decision 0036). Mails are visible to all employees (the agent's 
 """
 
 import hashlib
+import hmac
 import json
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from typing import Final, cast
 
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+
 from app.connectors.interface import ConnectorError, Message, NotFoundError, SourceSystem
+from app.core.db import Database
+from app.core.settings import Settings
+from app.knowledge.models import MailExclusion
 from app.knowledge.tickets import AvailableSystems, OpenReader
 from app.knowledge.types import AccessTags, Changes, KnowledgeError, SourceDocument
 
@@ -25,6 +32,32 @@ MAIL_ACCESS: Final = AccessTags(
 )
 _PAGE: Final = 100
 _MAX_PAGES: Final = 1_000
+# The pseudonym key of decision 0038 (caller numbers), also for the senders of erased mails.
+PSEUDONYM_KEY: Final = "phone_number_hmac_key"
+
+Pseudonym = Callable[[str], str]
+Excluded = Callable[[], Awaitable[Collection[str]]]
+
+
+def sender_hmac(key: bytes, address: str) -> str:
+    """The same address in any case of letters gives the same value; the value never gives the
+    address."""
+    return hmac.new(key, address.strip().lower().encode(), hashlib.sha256).hexdigest()
+
+
+def mail_sender_hmac(settings: Settings, address: str) -> str:
+    return sender_hmac(settings.read_secret(PSEUDONYM_KEY).get_secret_value().encode(), address)
+
+
+async def exclude_mail_sender(db: Database, hashed: str) -> None:
+    """The mails of this sender leave the index with the next run of each mail source."""
+    async with db.transaction() as s:
+        await s.execute(insert(MailExclusion).values(sender_hmac=hashed).on_conflict_do_nothing())
+
+
+async def excluded_mail_senders(db: Database) -> frozenset[str]:
+    async with db.transaction() as s:
+        return frozenset(await s.scalars(select(MailExclusion.sender_hmac)))
 
 
 def _version(message: Message) -> str:
@@ -56,12 +89,22 @@ class MailSource:
     run and deletes nothing."""
 
     def __init__(
-        self, open_reader: OpenReader, system: str, available: AvailableSystems | None = None
+        self,
+        open_reader: OpenReader,
+        system: str,
+        available: AvailableSystems | None = None,
+        *,
+        excluded: Excluded | None = None,
+        pseudonym: Pseudonym | None = None,
     ) -> None:
+        """`excluded` and `pseudonym`: the HMACs of erased senders and how an address becomes
+        one; their mails are left out (decision 0060)."""
         self._open_reader = open_reader
         self._system = cast("SourceSystem", system)
         self._name = MAIL_SOURCES[system]
         self._available = available
+        self._excluded = excluded
+        self._pseudonym = pseudonym
 
     @property
     def name(self) -> str:
@@ -75,7 +118,27 @@ class MailSource:
         except Exception as exc:
             raise KnowledgeError("connections not available") from exc
 
+    async def _left_out(self) -> Callable[[Message], bool]:
+        if self._excluded is None or self._pseudonym is None:
+            return lambda _mail: False
+        excluded, pseudonym = set(await self._excluded()), self._pseudonym
+        return lambda mail: pseudonym(mail.sender) in excluded
+
     async def _all(self) -> dict[str, Message]:
+        left_out = await self._left_out()
+        return {name: mail for name, mail in (await self._listed()).items() if not left_out(mail)}
+
+    async def mails_from(self, address: str) -> list[dict[str, str]]:
+        """The received mails of this sender as the index stores them, for an export; those of
+        an erased sender are not stored, so they are not exported either."""
+        address = address.strip().lower()
+        return [
+            {"source": self._name, "external_id": name, "text": _text(mail)}
+            for name, mail in sorted((await self._all()).items())
+            if mail.sender.strip().lower() == address
+        ]
+
+    async def _listed(self) -> dict[str, Message]:
         mails: dict[str, Message] = {}
         if not await self._set_up():
             return mails
@@ -111,7 +174,7 @@ class MailSource:
             return None
         except ConnectorError as exc:
             raise KnowledgeError("mailbox not available") from exc
-        if mail.status != "received":
+        if mail.status != "received" or (await self._left_out())(mail):
             return None
         return SourceDocument(
             external_id=mail.external_id,

@@ -23,23 +23,32 @@ from app.auth.interface import AuthService
 from app.channels.interface import HMAC_KEY, caller_hmac
 from app.core.db import Database, database_url
 from app.core.settings import Settings, get_settings
+from app.knowledge.interface import SenderMails
 from app.privacy.interface import (
     ARTICLES,
     CASES,
+    MAILS,
     RETENTION_TYPES,
     SETTINGS_HISTORY,
     JobInfo,
     PrivacyService,
 )
+from app.workflows.interface import ConnectionService
 
 _POLL_SECONDS = 1.0
 # One list of people per ticket system (08.12.2026).
 _ASSIGNEE_LISTS = "TICKET_ASSIGNEES, TICKET_ASSIGNEES_JIRA, TICKET_ASSIGNEES_ZAMMAD"
-_NAME = {CASES: "closed cases", ARTICLES: "articles", SETTINGS_HISTORY: "history of the settings"}
+_NAME = {
+    CASES: "closed cases",
+    ARTICLES: "articles",
+    SETTINGS_HISTORY: "history of the settings",
+    MAILS: "closed mail cases",
+}
 _RULE = {
     CASES: "deleted {days} days after closing",
     ARTICLES: "versions deleted after {days} days, archived articles {days} days after archiving",
     SETTINGS_HISTORY: "entries deleted after {days} days",
+    MAILS: "deleted {days} days after closing",
 }
 
 
@@ -64,8 +73,9 @@ async def _export(service: PrivacyService, settings: Settings, args: argparse.Na
         data = await service.export_caller(found)
         unknown = "no call with consent from this number"
     else:
+        # An account, a sender of mails to the agent's mailbox, or both (decision 0060).
         data = await service.export_person(args.email)
-        unknown = "unknown user"
+        unknown = "unknown user or mail sender"
     if data is None:
         _write(unknown)
         return 1
@@ -124,18 +134,25 @@ async def _delete(service: PrivacyService, settings: Settings, args: argparse.Na
             _write("no call with consent from this number")
             return 1
         return await _wait(service, jobs, args.wait_seconds)
-    job = await service.request_erasure(args.email)
-    if job is None:
-        _write("unknown user")
+    account = await service.request_erasure(args.email)
+    sender = await service.request_mail_erasure(args.email)
+    jobs = [job for job in (account, sender) if job is not None]
+    if not jobs:
+        _write("unknown user or mail sender")
         return 1
-    return await _wait(service, [job], args.wait_seconds)
+    if sender is not None:
+        # The app does not write to the mailbox itself without an approval (decision 0060).
+        _write("delete the mails of this sender in the mailbox itself as well")
+    return await _wait(service, jobs, args.wait_seconds)
 
 
 async def _run(args: argparse.Namespace) -> int:
     settings = get_settings()
     db = Database(database_url(settings))
     approvals = ApprovalService(db, settings)
-    service = PrivacyService(db, AuthService(db, settings), AuditService(db), approvals)
+    # The mails of a sender in the index, in every set-up mailbox (decision 0060).
+    mails = SenderMails(db, settings, ConnectionService(db, settings).available_systems)
+    service = PrivacyService(db, AuthService(db, settings), AuditService(db), approvals, mails)
     try:
         match args.command:
             case "export-person":

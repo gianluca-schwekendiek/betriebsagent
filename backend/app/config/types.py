@@ -39,6 +39,8 @@ RETENTION_KEY: Final = "retention_days"
 # Periods of articles and of this history itself (decision 0049), also kept by privacy.
 ARTICLE_RETENTION_KEY: Final = "retention_days_articles"
 SETTINGS_RETENTION_KEY: Final = "retention_days_settings_history"
+# Closed cases of the task `mail` (decision 0060), also kept by privacy.
+MAIL_RETENTION_KEY: Final = "retention_days_mails"
 ChangeAction = Literal["set", "reset"]
 
 
