@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `ci-arm-docs`
+Stand: 09.12.2026 · Phase 1 · Branch `mail-basics`
 
 ## Meilensteine
 
@@ -1086,6 +1086,13 @@ Stufe A am 09.12.2026 per Dialog: B1 (`unit` und `stack` auf arm64) und D2 (ein 
 | Unit-Tests | `pytest backend/tests/unit` im Dev-Container | 832 passed |
 
 Ungeprüft bis zum Push-Lauf: ob gVisor und der ganze Stack auf dem arm64-Runner laufen und wie lange die Jobs dort brauchen. D greift erst nach dem Merge; belegen lässt es sich mit dem ersten STATUS-Commit des nächsten Branches, wenn er allein gepusht wird.
+
+**PR #52** gemergt als `e1691dd` nach grünem Push-Lauf 48251332379:
+- `checks` brauchte 0:15 Minuten.
+- `unit` brauchte auf arm64 8:45 Minuten (vorher 10:13 auf x64); `stack` mit gVisor und Sandbox-Selbsttest 19:25 Minuten (vorher 22:28).
+- `images` war auf dem Branch übersprungen.
+
+Der Lauf auf `main` (48255960518) war grün: `checks` meldete „tests skipped: true (tested-on-branch)“, beide Testjobs waren übersprungen, die Server-Images bauten in 0:57. Damit hat ein Lauf auf `main` 2 Jobs statt 3. Kein Deploy nötig.
 
 ## Offene Punkte
 
