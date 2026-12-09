@@ -158,14 +158,21 @@ def list_messages(
     return page
 
 
-def get_message(store: Store, mail_id: MailId, invoice_folder: str) -> dict[str, Any]:
+def _meta(store: Store, mail_id: MailId, invoice_folder: str) -> tuple[str, str | None, Meta]:
+    """Folder, label and data of a mail whose ID fits in every part, arrival included: an ID
+    made up from a known UID finds nothing. Raises not found."""
     raw_folder, label = _folder_of(store, mail_id.folder, invoice_folder)
     if store.examine(raw_folder) != mail_id.uidvalidity:
         raise not_found()
     metas = [m for m in store.metas([mail_id.uid]) if m.uid == mail_id.uid]
     if not metas or _ms(metas[0].arrived) != mail_id.ms:
         raise not_found()
-    candidate = _Candidate(mail_id=mail_id, raw_folder=raw_folder, label=label, meta=metas[0])
+    return raw_folder, label, metas[0]
+
+
+def get_message(store: Store, mail_id: MailId, invoice_folder: str) -> dict[str, Any]:
+    raw_folder, label, meta = _meta(store, mail_id, invoice_folder)
+    candidate = _Candidate(mail_id=mail_id, raw_folder=raw_folder, label=label, meta=meta)
     found = _read(store, [candidate], with_content=True)
     if not found:
         raise not_found()
@@ -186,9 +193,7 @@ def original(store: Store, reply_to: str, invoice_folder: str) -> Original:
     mail_id = parse_id(reply_to)
     if mail_id is None:
         raise not_found()
-    raw_folder, _ = _folder_of(store, mail_id.folder, invoice_folder)
-    if store.examine(raw_folder) != mail_id.uidvalidity:
-        raise not_found()
+    _meta(store, mail_id, invoice_folder)
     header = store.headers(mail_id.uid)
     if header is None:
         raise not_found()

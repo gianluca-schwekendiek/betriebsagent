@@ -541,6 +541,26 @@ def test_a_reply_to_an_unknown_mail_sends_nothing() -> None:
     assert smtp.sent == []
 
 
+def test_a_reply_to_a_made_up_id_of_a_known_uid_sends_nothing() -> None:
+    store = FakeStore()
+    store.add("INBOX", 1, _at(1), _mail(message_id="<q@x>"))
+    smtp = FakeSmtp()
+    made_up = MailId(int(_at(1).timestamp() * 1000) + 1, "i", 11, 1)
+    with pytest.raises(BridgeError) as caught:
+        service.write(
+            store,
+            GMX,
+            "agent@example.net",
+            "s",
+            _draft(str(made_up)),
+            invoice_folder="Rechnungen",
+            as_draft=False,
+            send=smtp,
+        )
+    assert caught.value.status == 404
+    assert smtp.sent == []
+
+
 def test_a_draft_goes_to_the_drafts_folder_and_is_not_sent() -> None:
     store = FakeStore()
     smtp = FakeSmtp()
