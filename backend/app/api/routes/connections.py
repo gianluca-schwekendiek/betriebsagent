@@ -20,6 +20,7 @@ from app.api.schemas import (
     GoogleFinishRequest,
     GoogleLinkResponse,
     GoogleStartRequest,
+    SiteOptionResponse,
     TemplateFieldResponse,
     TemplateResponse,
 )
@@ -114,6 +115,9 @@ async def templates(state: StateDep, user: Viewer) -> list[TemplateResponse]:
             unavailable=_REFUSED.get(t.unavailable, t.unavailable) if t.unavailable else None,
             may_connect=may_connect and t.unavailable is None,
             oauth=t.oauth,
+            site_options=[
+                SiteOptionResponse(site=site, label=label) for site, label in t.site_options
+            ],
         )
         for t in state.workflows.connections.catalog()
     ]

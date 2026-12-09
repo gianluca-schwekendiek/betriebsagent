@@ -24,8 +24,9 @@ from app.workflows.models import MailCase
 
 MAIL_TASK: Final[AgentTask] = "mail"
 # Mailboxes with labels (decision 0060): there, invoices come only from mails with the label of
-# `mailbox_invoice_label`; the mock mailbox has none and takes every attachment, as before.
-LABELED_MAILBOXES: Final = frozenset({"gmail"})
+# `mailbox_invoice_label`; the mock mailbox has none and takes every attachment, as before. Over
+# IMAP, the folder of that name is the label (decision 0061).
+LABELED_MAILBOXES: Final = frozenset({"gmail", "imap"})
 # Mails of the agent are decided like the rule of send_mail says: in support, by management.
 MAIL_AREA: Final = "support"
 _NO_REPLY: Final = re.compile(

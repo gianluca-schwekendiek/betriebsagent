@@ -8,6 +8,7 @@ the status and who changed it.
 """
 
 import asyncio
+import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Mapping
@@ -22,6 +23,7 @@ from app.connectors.catalog import (
     CONNECTED_AFTER,
     GMAIL_MOCK_SITE,
     GMAIL_SITE,
+    INVOICE_FOLDER,
     TEMPLATES,
     InvalidConnectionError,
     Template,
@@ -73,6 +75,8 @@ class TemplateInfo:
     unavailable: str | None
     # Connected through the provider's sign-in, not a form (Gmail, decision 0060).
     oauth: bool = False
+    # The sites to choose from, as (site, label) (IMAP, decision 0061).
+    site_options: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -172,6 +176,7 @@ class ConnectionService:
                 ),
                 unavailable=self._unavailable(template),
                 oauth=template.oauth,
+                site_options=template.site_options,
             )
             for template in TEMPLATES.values()
         ]
@@ -209,7 +214,7 @@ class ConnectionService:
             raise ConnectionNotOfferedError(refused)
         site = template.check_site(site)
         checked = template.check_values(dict(values))
-        workflows = template.render(site, self._settings.pipelines_dir)
+        workflows = template.render(site, self._settings.pipelines_dir, self._mail_extra(template))
         credential = template.credential(site, checked)
         status: ConnectionStatus
         try:
@@ -220,6 +225,14 @@ class ConnectionService:
         except ConnectServiceError as exc:
             status, code = "failed", exc.code
         return await self._save(template, site, "connect", status=status, code=code, actor=actor)
+
+    def _mail_extra(self, template: Template) -> dict[str, str] | None:
+        """For a mailbox (decision 0061): only mails from now on, and the folder of invoices as a
+        JSON string's content, so its name cannot break the workflow."""
+        if template.kind != "mail":
+            return None
+        label = json.dumps(self._settings.mailbox_invoice_label)[1:-1]
+        return {CONNECTED_AFTER: str(int(time.time())), INVOICE_FOLDER: label}
 
     def gmail_site(self, site: str | None) -> str:
         """The Gmail API to connect: Google's, or the mock's for the tests. Raises

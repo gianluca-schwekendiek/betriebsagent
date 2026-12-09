@@ -33,6 +33,17 @@ CONNECTED_AFTER: Final = "__CONNECTED_AFTER__"
 # fixed test client instead of the one from google-key (decision 0060).
 GMAIL_SITE: Final = "https://gmail.googleapis.com"
 GMAIL_MOCK_SITE: Final = "http://mocks:8100/gmail"
+# In the IMAP workflows: the folder of invoices, MAILBOX_INVOICE_LABEL (decision 0061).
+INVOICE_FOLDER: Final = "__INVOICE_FOLDER__"
+# The mail adapter that speaks IMAP and SMTP for n8n (decision 0061); a site is one of its
+# providers. GreenMail only in the tests: mail-bridge knows it only there.
+MAIL_BRIDGE: Final = "http://mail-bridge:8300"
+IMAP_PROVIDERS: Final = (
+    ("gmx", "GMX"),
+    ("webde", "WEB.DE"),
+    ("ionos", "IONOS"),
+    ("strato", "STRATO"),
+)
 
 
 class InvalidConnectionError(ValueError):
@@ -73,6 +84,8 @@ class Template:
     # Signed in through the provider instead of a form (Gmail, decision 0060): n8n-connect
     # creates the credential with the token; the app sends only the code of the sign-in.
     oauth: bool = False
+    # The sites to choose from instead of typing one, as (site, label) (IMAP, decision 0061).
+    site_options: tuple[tuple[str, str], ...] = ()
 
     def workflow_ids(self) -> list[str]:
         return [own for _, own in self.workflows]
@@ -114,6 +127,9 @@ class Template:
             case "gmailOAuth2":
                 # Without client and token, for disconnecting; n8n-connect makes the real one.
                 data = {}
+            case "httpBasicAuth":
+                # The mailbox's address and password, sent only to mail-bridge (decision 0061).
+                data = {"user": values["user"], "password": values["password"]}
             case _:
                 msg = f"unknown credential type {self.credential_type}"
                 raise ValueError(msg)
@@ -317,5 +333,37 @@ TEMPLATES: Final[dict[str, Template]] = {
         folder="templates",
         kind="mail",
         oauth=True,
+    ),
+    # A mailbox at GMX, WEB.DE, IONOS or STRATO (decision 0061): n8n reaches IMAP and SMTP through
+    # mail-bridge, with the address and password as Basic Auth. The mails start at connecting.
+    "imap": _template(
+        system="imap",
+        label="Postfach über IMAP/SMTP",
+        site_label="Anbieter",
+        site_hint="GMX, WEB.DE, IONOS oder STRATO",
+        site_pattern=re.compile(
+            re.escape(MAIL_BRIDGE)
+            + "/(?:"
+            + "|".join([key for key, _ in IMAP_PROVIDERS] + ["greenmail"])
+            + ")"
+        ),
+        fields=(
+            TemplateField(name="user", label="E-Mail-Adresse des Postfachs"),
+            TemplateField(name="password", label="Passwort oder App-Passwort", secret=True),
+        ),
+        credential_type="httpBasicAuth",
+        credential_id="ConnImapCred0001",
+        credential_name="imap (angeschlossen)",
+        repo_credential_id="ImapTemplate0001",
+        workflows=(
+            ("imap-read.json", "ConnImapRead0001"),
+            ("imap-write.json", "ConnImapWrite001"),
+        ),
+        placeholder="https://imap-site.invalid",
+        # A mail that never exists: mail-bridge signs in at IMAP and SMTP, then says "not found".
+        test_id="0-i-0-0",
+        folder="templates",
+        kind="mail",
+        site_options=tuple((f"{MAIL_BRIDGE}/{key}", label) for key, label in IMAP_PROVIDERS),
     ),
 }

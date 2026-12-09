@@ -419,6 +419,11 @@ class TemplateFieldResponse(BaseModel):
     secret: bool
 
 
+class SiteOptionResponse(BaseModel):
+    site: str
+    label: str
+
+
 class TemplateResponse(BaseModel):
     """A system that can be connected. `unavailable` says why it is not offered now."""
 
@@ -431,6 +436,8 @@ class TemplateResponse(BaseModel):
     may_connect: bool
     # Connected through the provider's sign-in instead of the form (Gmail, decision 0060).
     oauth: bool = False
+    # The sites to choose from instead of typing one (IMAP, decision 0061).
+    site_options: list[SiteOptionResponse] = Field(default_factory=list)
 
 
 class GoogleStartRequest(BaseModel):
