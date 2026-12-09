@@ -6,6 +6,7 @@ import {
   ClipboardList,
   House,
   LogOut,
+  Mail,
   MessagesSquare,
   Receipt,
   SlidersHorizontal,
@@ -32,6 +33,8 @@ const PAGES: Page[] = [
   { to: '/vorgaenge', label: 'Vorgänge', icon: ClipboardList },
   // Everyone reads the knowledge by their rights (decision 0047).
   { to: '/wissen', label: 'Wissen', icon: Brain },
+  // The agent's mailbox, for all employees (decision 0060).
+  { to: '/mail', label: 'Mail', icon: Mail },
 ]
 // Incoming invoices only for the finance area; the server checks the rights again.
 const INVOICES: Page = { to: '/rechnungen', label: 'Rechnungen', icon: Receipt }

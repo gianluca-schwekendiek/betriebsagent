@@ -254,6 +254,7 @@ export function KnowledgeDocumentPage() {
 
 /** A new article, only for management; the server checks the rights again. */
 export function KnowledgeNewPage() {
+  const [kind, setKind] = useState<Article['kind']>('article')
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [access, setAccess] = useState<AccessTags>({
@@ -264,7 +265,7 @@ export function KnowledgeNewPage() {
   const navigate = useNavigate()
   const reload = useReloadWork()
   const create = useMutation({
-    mutationFn: () => api.createArticle({ title, text, ...access }),
+    mutationFn: () => api.createArticle({ title, text, kind, ...access }),
     onSuccess: (article) => navigate(documentPath('articles', article.id)),
     onSettled: reload,
   })
@@ -278,6 +279,19 @@ export function KnowledgeNewPage() {
         }}
       >
         <p className="text-sm text-ink">Bitte nur Testdaten. Der Agent nutzt den Text für seine Antworten.</p>
+        <label className="block text-sm text-ink">
+          Art
+          <select className={FIELD} value={kind} onChange={(event) => setKind(event.target.value as Article['kind'])}>
+            <option value="article">Artikel</option>
+            <option value="mail_template">Mailvorlage</option>
+          </select>
+        </label>
+        {kind === 'mail_template' && (
+          <p className="text-xs text-muted">
+            Eine Mailvorlage nutzt der Agent für Mails; Platzhalter in geschweiften Klammern wie {'{Name}'} füllt er aus.
+            Der Titel ist der Betreff.
+          </p>
+        )}
         <TextFields title={title} text={text} onTitle={setTitle} onText={setText} />
         <AccessFields access={access} onChange={setAccess} />
         {create.error !== null && <Alert>{create.error.message}</Alert>}

@@ -493,8 +493,36 @@ export interface ArticleChange {
   changed_by_name: string | null
 }
 
+/** A mail of the agent's mailbox as the index holds it (decision 0060). */
+export interface MailEntry {
+  source: string
+  external_id: string
+  subject: string
+  sender: string
+  recipients: string[]
+  cc: string[]
+  received: string
+  thread: string
+  text: string
+}
+
+export interface MailTemplate {
+  id: string
+  title: string
+  text: string
+}
+
+export interface NewMail {
+  recipients: string[]
+  cc: string[]
+  subject: string
+  text: string
+}
+
 export interface Article {
   id: string
+  /** A mail template is an article the agent fills in for a mail (decision 0060). */
+  kind: 'article' | 'mail_template'
   title: string
   text: string
   access: AccessTags
@@ -606,6 +634,16 @@ async function upload<T>(path: string, file: File, requestId: string): Promise<T
   return send<T>(path, { method: 'POST', headers, credentials: 'same-origin', body: file })
 }
 
+/** A JSON request with a request ID: sending twice never creates a second case. */
+async function requestOnce<T>(path: string, requestId: string, body?: unknown): Promise<T> {
+  const headers = new Headers({ Accept: 'application/json', 'X-Request-Id': requestId })
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  if (csrfToken !== null) headers.set('X-CSRF-Token', csrfToken)
+  const init: RequestInit = { method: 'POST', headers, credentials: 'same-origin' }
+  if (body !== undefined) init.body = JSON.stringify(body)
+  return send<T>(path, init)
+}
+
 async function send<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(path, init)
   if (!response.ok) {
@@ -696,7 +734,17 @@ export const api = {
     request<KnowledgeDocumentDetail>(
       `/api/knowledge/documents/${encodeURIComponent(source)}/${externalId.split('/').map(encodeURIComponent).join('/')}`,
     ),
-  createArticle: (input: { title: string; text: string } & AccessTags) =>
+  mails: () => request<MailEntry[]>('/api/mail/messages'),
+  mailTemplates: () => request<MailTemplate[]>('/api/mail/templates'),
+  replyMail: (source: string, externalId: string, requestId: string) =>
+    requestOnce<CaseSummary>(
+      `/api/mail/messages/${encodeURIComponent(source)}/${encodeURIComponent(externalId)}/reply`,
+      requestId,
+    ),
+  writeMail: (requestId: string, input: NewMail) => requestOnce<CaseSummary>('/api/mail/new', requestId, input),
+  draftMail: (requestId: string, input: { recipients: string[]; wish: string }) =>
+    requestOnce<CaseSummary>('/api/mail/draft', requestId, input),
+  createArticle: (input: { title: string; text: string; kind?: Article['kind'] } & AccessTags) =>
     request<Article>('/api/knowledge/articles', 'POST', input),
   editArticle: (id: string, title: string, text: string, expectedVersion: number) =>
     request<Article>(`/api/knowledge/articles/${encodeURIComponent(id)}`, 'POST', {
