@@ -81,10 +81,35 @@ jobs:
           echo "tested=$tested" >> "$GITHUB_OUTPUT"
           echo "already tested on the branch: $tested"
 
-  checks:
-    name: Lint, type check, tests, images
+  # The tests run in two jobs side by side (decision 0056): `unit` needs only Postgres, `stack`
+  # the whole stack. Both must pass before the images build.
+  unit:
+    name: Lint, type check, unit and integration tests
     needs: tested
     # On a branch the job `tested` is skipped; `!cancelled()` keeps this job running then.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tool versions
+        run: docker version && docker compose version
+      - name: Build images (dev, and api for the secrets)
+        run: docker compose --profile tools build init-secrets dev
+      - name: Lint, type check, unit and integration tests
+        run: docker compose run --rm dev check
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Clean up
+        if: always()
+        run: docker compose --profile ops --profile tools down -v
+
+  stack:
+    name: Stack, end-to-end and acceptance tests
+    needs: tested
     if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-26.04
     # 30 minutes were too few after the E2E tests of ERPNext and HubSpot (08.12.2026, PR #48).
@@ -109,10 +134,13 @@ jobs:
           docker info --format '{{json .Runtimes}}' | grep -q '"runsc"'
       - name: Tool versions
         run: docker version && docker compose version
-      - name: Build images
-        run: docker compose --profile tools build
-      - name: Lint, type check, unit and integration tests
-        run: docker compose run --rm dev check
+      - name: Build images, pull the others meanwhile
+        # The pull of n8n alone took 1:57 minutes while the stack started (run 48159939260).
+        run: |
+          docker compose pull --ignore-buildable --quiet &
+          pull=$!
+          docker compose --profile tools build
+          wait "$pull"
       - name: Start the stack
         run: docker compose up -d --wait --wait-timeout 300
       - name: Sandbox isolation (gVisor, no network, no secrets, read-only)
@@ -203,10 +231,10 @@ jobs:
   # stays a person's step (ops/server/deploy.sh).
   images:
     name: Server images (arm64)
-    needs: [tested, checks]
+    needs: [tested, unit, stack]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (needs.checks.result == 'success' ||
+      ((needs.unit.result == 'success' && needs.stack.result == 'success') ||
       (needs.tested.result == 'success' && needs.tested.outputs.tested == 'true')) }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
