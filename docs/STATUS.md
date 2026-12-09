@@ -1143,6 +1143,8 @@ Deine Wahl am 09.12.2026: Der Datenschutz für Mails kommt als eigener PR direkt
 | Integration Wissen, gegen die echte Datenbank | `pytest backend/tests/integration/test_knowledge.py` | 13 passed; Mails für Mitarbeiter, Buchhaltung und Leitung auffindbar, für Anrufer nicht; eine entfernte Mail verschwindet |
 | Web-UI | `vitest run` | 157 passed |
 
+Der erste Push-Lauf 48270424145 war rot: mypy fand 3 Fehler in den neuen Tests (`MailSource` fehlte in der Export-Liste, ein Test-Reader war falsch typisiert). Lokal hatte ich nach diesen Tests nur `ruff` laufen lassen. Behoben in einem eigenen Commit; danach `docker compose run --rm dev check`: 1393 passed, Web 157 passed, ohne Befund.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
