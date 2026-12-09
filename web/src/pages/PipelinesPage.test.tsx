@@ -23,6 +23,7 @@ function jira(changes: Partial<ConnectionTemplate> = {}): ConnectionTemplate {
     ],
     unavailable: null,
     may_connect: true,
+    oauth: false,
     ...changes,
   }
 }
@@ -112,4 +113,71 @@ it('asks before it disconnects and says why Jira from .env is not offered', asyn
   await userEvent.click(screen.getByRole('button', { name: 'Ja, trennen' }))
   expect(await screen.findByRole('img', { name: 'getrennt' })).toBeInTheDocument()
   expect(sent).toEqual([{ path: '/api/pipelines/connections/jira', body: undefined }])
+})
+
+const GMAIL: ConnectionTemplate = {
+  system: 'gmail',
+  label: 'Gmail',
+  site_label: 'Adresse',
+  site_hint: 'genau https://gmail.googleapis.com',
+  fields: [],
+  unavailable: null,
+  may_connect: true,
+  oauth: true,
+}
+
+it('connects Gmail through Google and says how the sign-in ended', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  const sent = renderApp(
+    '/pipelines',
+    {
+      'GET /api/pipelines/templates': () => ({ body: [GMAIL] }),
+      'POST /api/pipelines/oauth/google/start': () => ({ body: { url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' } }),
+    },
+    ADMIN,
+  )
+  const form = await screen.findByRole('form', { name: 'System anschließen' })
+  // No address and no secret: the sign-in happens at Google.
+  expect(within(form).queryByLabelText('Adresse')).not.toBeInTheDocument()
+  expect(within(form).queryByRole('button', { name: 'Anschließen' })).not.toBeInTheDocument()
+  await userEvent.click(within(form).getByRole('button', { name: 'Mit Google verbinden' }))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1'))
+  expect(sent).toEqual([{ path: '/api/pipelines/oauth/google/start', body: undefined }])
+})
+
+it.each([
+  [{ ...CONNECTED, system: 'gmail', site: 'https://gmail.googleapis.com' }, 'Gmail ist verbunden.'],
+  [{ ...CONNECTED, system: 'gmail', status: 'failed', code: 'no_refresh_token' }, 'Google hat kein Refresh-Token'],
+] as [Connection, string][])('finishes the sign-in once with code and state: %#', async (answer, text) => {
+  const sent = renderApp(
+    '/pipelines?gmail_state=s1&gmail_code=c%2F1',
+    {
+      'GET /api/pipelines/templates': () => ({ body: [GMAIL] }),
+      'POST /api/pipelines/oauth/google/finish': () => ({ body: answer }),
+    },
+    ADMIN,
+  )
+  expect(await screen.findByText(new RegExp(text))).toBeInTheDocument()
+  expect(sent).toEqual([{ path: '/api/pipelines/oauth/google/finish', body: { state: 's1', code: 'c/1' } }])
+})
+
+it('says when the sign-in was cancelled or refused', async () => {
+  renderApp('/pipelines?gmail=denied', { 'GET /api/pipelines/templates': () => ({ body: [GMAIL] }) }, ADMIN)
+  expect(await screen.findByText('Die Anmeldung bei Google wurde abgebrochen.')).toBeInTheDocument()
+})
+
+it('shows why the server refused to finish the sign-in', async () => {
+  renderApp(
+    '/pipelines?gmail_state=alt&gmail_code=c',
+    {
+      'GET /api/pipelines/templates': () => ({ body: [GMAIL] }),
+      'POST /api/pipelines/oauth/google/finish': () => ({
+        status: 409,
+        body: { detail: 'Die Anmeldung ist abgelaufen, schon verwendet oder von einem anderen Konto gestartet.' },
+      }),
+    },
+    ADMIN,
+  )
+  expect(await screen.findByText(/abgelaufen, schon verwendet/)).toBeInTheDocument()
 })

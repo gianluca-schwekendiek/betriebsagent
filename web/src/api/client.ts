@@ -402,6 +402,8 @@ export interface ConnectionTemplate {
   /** Why it is not offered now; null if it is. */
   unavailable: string | null
   may_connect: boolean
+  /** Connected through the provider's sign-in instead of the form (Gmail, decision 0060). */
+  oauth: boolean
 }
 
 export interface Connection {
@@ -718,6 +720,11 @@ export const api = {
     request<Connection>('/api/pipelines/connections', 'POST', { system, site, values }),
   disconnect: (system: string) =>
     request<Connection>(`/api/pipelines/connections/${encodeURIComponent(system)}`, 'DELETE'),
+  /** Gmail (decision 0060): the address of Google's sign-in; the browser goes there. */
+  googleStart: () => request<{ url: string }>('/api/pipelines/oauth/google/start', 'POST'),
+  /** What Google sent back; only the admin who started the sign-in finishes it, once. */
+  googleFinish: (state: string, code: string) =>
+    request<Connection>('/api/pipelines/oauth/google/finish', 'POST', { state, code }),
   benchmarkRuns: () => request<BenchmarkRun[]>('/api/benchmark/runs'),
   benchmarkRun: (id: string) => request<BenchmarkRunDetail>(`/api/benchmark/runs/${encodeURIComponent(id)}`),
   slackLinkCode: () => request<LinkCode>('/api/slack/link-code', 'POST'),
