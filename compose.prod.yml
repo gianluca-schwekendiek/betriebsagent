@@ -84,6 +84,18 @@ services:
   greenmail:
     profiles: ["test-mail"]
 
+  # The e2e container (only for the check of this configuration in the CI) without GreenMail.
+  e2e:
+    depends_on: !override
+      caddy:
+        condition: service_healthy
+      n8n:
+        condition: service_healthy
+      mocks:
+        condition: service_healthy
+      mail-bridge:
+        condition: service_healthy
+
   n8n-import:
     logging: *logging
 
