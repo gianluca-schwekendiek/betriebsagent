@@ -262,9 +262,10 @@ async def test_mailbox_sends_answers_in_the_conversation(http: httpx2.AsyncClien
     # Sent mails are not part of the inbox the agent reads.
     inbox = (await http.get("/mail/messages", params={"after": first["message_no"]})).json()
     assert inbox == {"items": []}
-    answer = incoming | {"in_reply_to": sent.json()["message_no"], "bulk": True}
+    answer = incoming | {"in_reply_to": sent.json()["message_no"], "bulk": True, "labels": ["X"]}
     again = (await http.post("/mail/inbox", json=answer)).json()
     assert (again["thread_no"], again["bulk"]) == (first["message_no"], True)
+    assert (first["labels"], again["labels"]) == ([], ["X"])
     unknown = await http.post("/mail/sent", json=reply | {"in_reply_to": "M-1"})
     assert unknown.status_code == 404
     assert (await http.post("/mail/sent", json=reply | {"recipients": []})).status_code == 422

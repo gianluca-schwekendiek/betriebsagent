@@ -110,6 +110,7 @@ class _Writer:
             thread_id="M-8001",
             in_reply_to=draft.in_reply_to,
             bulk=False,
+            labels=(),
             attachments=(),
         )
 

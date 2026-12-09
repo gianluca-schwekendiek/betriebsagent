@@ -124,6 +124,7 @@ MESSAGE: dict[str, Any] = BASE | {
     "thread_id": "M-8001",
     "in_reply_to": None,
     "bulk": False,
+    "labels": [],
     "attachments": [
         {
             "name": "r.pdf",

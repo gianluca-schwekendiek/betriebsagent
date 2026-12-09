@@ -254,6 +254,7 @@ def _mail(number: str, subject: str) -> Message:
         thread_id=number,
         in_reply_to=None,
         bulk=False,
+        labels=(),
         attachments=(),
     )
 

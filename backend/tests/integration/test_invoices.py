@@ -233,6 +233,7 @@ def _message(number: str, files: list[tuple[str, bytes]]) -> Message:
         thread_id=number,
         in_reply_to=None,
         bulk=False,
+        labels=(),
         attachments=tuple(
             Attachment(
                 name=name,
@@ -881,7 +882,10 @@ async def test_each_mailbox_has_its_own_position_and_request_ids(
     assert await first.invoices.read_mailbox() == 1
     other = _stack(database, migrated.model_copy(update={"mail_system": "gmail"}))
     other.systems.inbox = [
-        _message("M-1", [("rechnung.xml", invoice)]).model_copy(update={"source_system": "gmail"})
+        # From Gmail only with the invoice label (decision 0060).
+        _message("M-1", [("rechnung.xml", invoice)]).model_copy(
+            update={"source_system": "gmail", "labels": ("Rechnungen",)}
+        )
     ]
     assert await other.invoices.read_mailbox() == 1
     assert await other.invoices.read_mailbox() == 0
@@ -997,3 +1001,18 @@ async def test_a_new_mail_by_the_agent_and_an_answer_on_request_become_mail_case
     assert sender == "l2003@lieferanten.beispiel.test"
     with pytest.raises(MailNotFoundError):
         await service.reply(PERSON, uuid.uuid4(), "mock-mail", "M-1")
+
+
+async def test_from_gmail_only_mails_with_the_invoice_label_become_invoices(stack: Stack) -> None:
+    """Decision 0060: a label marks the invoices; other attachments may get an answer instead."""
+    invoice = samples.ubl(samples.PO_4007)
+    labeled = _message("G-1", [("rechnung.xml", invoice)]).model_copy(
+        update={"source_system": "gmail", "labels": ("INBOX", "Rechnungen")}
+    )
+    unlabeled = _message("G-2", [("vertrag.xml", invoice)]).model_copy(
+        update={"source_system": "gmail", "labels": ("INBOX",)}
+    )
+    assert await stack.invoices.take_mail(labeled) == 1
+    assert await stack.invoices.take_mail(unlabeled) == 0
+    # The mock mailbox has no labels and takes every attachment, as before.
+    assert await stack.invoices.take_mail(_message("M-8401", [("r.xml", invoice)])) == 1

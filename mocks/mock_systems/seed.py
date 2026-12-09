@@ -94,8 +94,21 @@ def load_seed(seed_dir: Path) -> SeedData:
     return [(model, _load_rows(seed_dir / name, model)) for name, model in SEED_FILES]
 
 
+# Added after the first upgrade (M4): labels of a message; also on a mailbox upgraded before.
+MAILBOX_LABELS: Final = (
+    "ALTER TABLE mail.messages ADD COLUMN IF NOT EXISTS labels json NOT NULL DEFAULT '[]'"
+)
+
+
 async def upgrade_mailbox(connection: AsyncConnection) -> bool:
     """Brings a mailbox from before decision 0060 to the current columns; True if it did."""
+    if await connection.scalar(
+        text(
+            "SELECT count(*) FROM information_schema.tables"
+            " WHERE table_schema = 'mail' AND table_name = 'messages'"
+        )
+    ):
+        await connection.execute(text(MAILBOX_LABELS))
     legacy = await connection.scalar(
         text(
             "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'mail'"

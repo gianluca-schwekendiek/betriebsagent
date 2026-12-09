@@ -48,6 +48,7 @@ def _message(**changes: Any) -> Message:
         "thread_id": "M-8001",
         "in_reply_to": None,
         "bulk": False,
+        "labels": (),
         "attachments": (),
     }
     return Message.model_validate(fields | changes)

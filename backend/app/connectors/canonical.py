@@ -186,6 +186,8 @@ class Message(CanonicalBase):
     in_reply_to: str | None
     # A mass mailing (List-Unsubscribe or Precedence bulk/list): no reply is suggested.
     bulk: bool
+    # Labels or folders of the mailbox, e.g. Gmail's "Rechnungen"; empty if the system has none.
+    labels: tuple[str, ...]
     attachments: tuple[Attachment, ...]
 
 

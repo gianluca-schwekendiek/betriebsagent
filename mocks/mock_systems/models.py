@@ -197,6 +197,7 @@ class MailMessage(Base):
     in_reply_to: Mapped[str | None] = mapped_column(String(20))
     # A mass mailing, as if it had a List-Unsubscribe header.
     bulk: Mapped[bool] = mapped_column(Boolean, default=False)
+    labels: Mapped[list[str]] = mapped_column(JSON, default=list)
     attachments: Mapped[list[MailAttachment]] = relationship(order_by="MailAttachment.position")
 
 

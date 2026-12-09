@@ -36,7 +36,7 @@ Alle haben `source_system`, `external_id` und `synced_at` (UTC, ISO 8601). Betr√
 | `document` | `type`, `number`, `status`, `partner_id`, `partner_vat_id` (USt-IdNr. des Partners, falls das System sie nennt; Entscheidung 0055), `reference`, `date`, `due_date`, `currency`, `net_total`, `tax_total`, `gross_total`, `account`, `file`, `lines` (`position`, `article_number`, `description`, `quantity`, `unit_price`, `tax_rate`) |
 | `ticket` | `subject`, `description`, `category`, `urgency` (`low`, `normal`, `high`), `status` (`open`, `in_progress`, `waiting`, `closed`), `contact_id`, `assignee`, `comments` (`author`, `text`, `created_at`) |
 
-| `message` | `status` (`received`, `draft`, `sent`), `sender`, `recipients` (Liste), `cc` (Liste), `subject`, `text`, `created_at`, `thread_id` (Verlauf), `in_reply_to` (beantwortete Nachricht oder `null`), `bulk` (Massenmail, etwa mit `List-Unsubscribe`), `attachments` (`name`, `media_type`, `size`, `sha256`, `content` als Base64 oder `null`) |
+| `message` | `status` (`received`, `draft`, `sent`), `sender`, `recipients` (Liste), `cc` (Liste), `subject`, `text`, `created_at`, `thread_id` (Verlauf), `in_reply_to` (beantwortete Nachricht oder `null`), `bulk` (Massenmail, etwa mit `List-Unsubscribe`), `labels` (Labels oder Ordner, sonst leer), `attachments` (`name`, `media_type`, `size`, `sha256`, `content` als Base64 oder `null`) |
 
 `task` und `appointment` haben noch keine Pipeline. `message` ist das siebte Objekt, seit M6 (Entscheidung 0037).
 
