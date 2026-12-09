@@ -1223,6 +1223,15 @@ Deine Wahl vom 09.12.2026: HTTP Request mit der Zugangsart `gmailOAuth2` statt d
 
 Offen bis zu deinem Workspace-Konto: Client eingeben, verbinden, eine Mail an das Postfach, Entwurf, Freigabe, Antwort im selben Verlauf in Gmail, eine Rechnung mit Label. Ungeprüft bis dahin: ob Gmail für eine unbekannte ID 404 oder 400 meldet, ob `after:` die Sekunde einschließt, und dass der Browser das Sitzungs-Cookie nach der Weiterleitung von Google wirklich weglässt.
 
+**PR #57** gemergt als `e46eee6` nach grünem Push-Lauf 48320982940 (`checks` 0:14, `unit` 10:07, `stack` 20:50 Minuten). Der Lauf auf `main` (48330403920) war grün, mit übersprungenen Tests und Images in 1:08.
+
+**Deploy von M4** am 09.12.2026 gegen 15:01 UTC nach deinem Ja, Stand `e46eee6`. Lesende Prüfungen auf dem Server:
+- Migration unverändert `0030_article_kind`; das Mock-Postfach hat die Spalte `labels`, das Schema `gmail` die Tabellen `messages` und `attachments`.
+- `seed-mocks` meldete „seeded new system gmail“, vorhandene Daten blieben. Das Volume `google_secrets` ist da und leer.
+- Alle Dienste gesund; `/api/health/ready` 200; die Vorlagen ohne Anmeldung 401; der Rücksprung von Google ohne Anmeldung 303 nach `/pipelines?gmail=denied`.
+- `mail_system` steht auf dem Startwert; Jira und Zammad bleiben verbunden.
+- Einzige Warnung: einmal „reading the mailbox failed error=PipelineError“ um 15:01:37, 21 Sekunden nach dem Neustart der Mocks. Danach liefen alle Abrufe ohne Fehler.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
