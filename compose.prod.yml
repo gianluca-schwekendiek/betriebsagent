@@ -74,6 +74,16 @@ services:
   mocks:
     logging: *logging
 
+  # Only the four providers on the server: no test server (decision 0061).
+  mail-bridge:
+    environment:
+      MAIL_BRIDGE_TEST_SERVER: ""
+    logging: *logging
+
+  # The test mail server never runs on the server: only in this profile, never started there.
+  greenmail:
+    profiles: ["test-mail"]
+
   n8n-import:
     logging: *logging
 
