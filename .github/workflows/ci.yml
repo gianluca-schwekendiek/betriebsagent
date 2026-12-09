@@ -100,6 +100,8 @@ jobs:
         run: docker compose --profile tools build init-secrets dev
       - name: Lint, type check, unit and integration tests
         run: docker compose run --rm dev check
+      - name: Known vulnerabilities in the locked packages (decision 0057)
+        run: docker compose run --rm --no-deps dev audit
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color

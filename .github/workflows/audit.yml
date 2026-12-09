@@ -1,0 +1,27 @@
+name: Dependency audit
+
+# Weekly, for new advisories about packages that did not change (decision 0057); every push runs
+# the same check in ci.yml. No push trigger: the merge script and the job `tested` only look at
+# runs of ci.yml.
+on:
+  schedule:
+    # Mondays 05:00 UTC
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Known vulnerabilities in the locked packages
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the dev image
+        run: docker compose --profile tools build dev
+      - name: Audit uv.lock and web/package-lock.json
+        run: docker compose run --rm --no-deps dev audit
