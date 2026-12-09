@@ -1271,6 +1271,16 @@ Nicht lokal wiederholt, weil Freigaben und Volumes gleich blieben: Neustart- und
 
 Der erste Push-Lauf 48366986190 war rot, erst im letzten Schritt „Server configuration“ mit `compose.prod.yml`. Compose brach ab, weil `e2e` von `greenmail` abhing, das es dort nicht gibt. E2E-, Neustart-, Wissens- und Wiederherstellungs-Test davor waren grün. Lokal hatte ich `config` nur ohne das Profil `tools` geprüft. Korrigiert in `compose.prod.yml` und lokal mit `docker compose -f docker-compose.yml -f compose.prod.yml --profile ops --profile tools config` nachgestellt. Der zweite Push-Lauf 48378868230 war grün: `checks` 0:07, `unit` 8:59, `stack` 21:54 Minuten.
 
+**PR #58** gemergt als `80a56b5` nach grünem Push-Lauf 48383796001 (`checks` 0:09, `unit` 6:53, `stack` 15:29 Minuten). Der Lauf auf `main` (48387311269) war grün, mit übersprungenen Tests („tested-on-branch“); die Images samt `mail-bridge` bauten in 1:07.
+
+**Deploy von M5** am 09.12.2026 gegen 20:32 UTC nach deinem Ja, Stand `80a56b5`. Das neue Image `mail-bridge` ließ sich von GHCR ziehen. Lesende Prüfungen auf dem Server:
+- Alle Dienste gesund, `greenmail` gibt es dort nicht.
+- `mail-bridge` hängt nur am Netz `mail`; `n8n` hängt an `default` und `mail`, `api` nur an `default`. Der SSRF-Schutz von n8n erlaubt `mocks,mail-bridge`.
+- `mail-bridge` lehnt den Test-Server und unbekannte Anbieter ab (400 `unknown_provider`); sein Log enthält keine Adresse.
+- `/api/health/ready` 200, die Vorlagen ohne Anmeldung 401.
+- Beim Start, um 20:32:52, also 20 Sekunden nach dem Neustart, schlug einmal der Abruf des Postfachs fehl („reading the mailbox failed error=PipelineError“). Dazu kamen vier Wissens-Abgleiche (`tickets`, `tickets_zammad`, `tickets_jira`, `mails`): n8n war noch nicht bereit, und `api` wartet absichtlich nicht darauf.
+- Beim nächsten Takt um 20:37:52 liefen alle 8 Wissensquellen ohne Fehler, auch `mails_imap`. Seit 20:33:30 stand bis zur letzten Prüfung um 20:40:30 kein Fehler und keine Warnung mehr im Log von `api`.
+
 Offen:
 - Ein echter Test bei einem der vier Anbieter braucht ein Testkonto von dir.
 - Ungeprüft bis dahin: ob die Anbieter `\Sent` und `\Drafts` melden, und ob sie häufige Anmeldungen bremsen.
