@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `mail-knowledge`
+Stand: 09.12.2026 · Phase 1 · Branch `mail-privacy`
 
 ## Meilensteine
 
@@ -1144,6 +1144,8 @@ Deine Wahl am 09.12.2026: Der Datenschutz für Mails kommt als eigener PR direkt
 | Web-UI | `vitest run` | 157 passed |
 
 Der erste Push-Lauf 48270424145 war rot: mypy fand 3 Fehler in den neuen Tests (`MailSource` fehlte in der Export-Liste, ein Test-Reader war falsch typisiert). Lokal hatte ich nach diesen Tests nur `ruff` laufen lassen. Behoben in einem eigenen Commit; danach `docker compose run --rm dev check`: 1393 passed, Web 157 passed, ohne Befund.
+
+**PR #54** gemergt als `8913a6a` nach grünem zweitem Push-Lauf 48279336319 (`unit` 6:45, `stack` 19:41 Minuten). Der Lauf auf `main` (48282863869) war grün, mit übersprungenen Tests und Images in 1:05. Nicht deployt (gesammelt nach M3).
 
 ## Offene Punkte
 
