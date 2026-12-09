@@ -18,18 +18,21 @@ from pathlib import Path
 from app.core.db import Database, database_url
 from app.core.settings import get_settings
 from app.knowledge.interface import (
+    MAIL_SOURCES,
     TICKET_SOURCES,
     FileSource,
     KnowledgeService,
     KnowledgeSource,
     Reader,
     file_source,
+    mail_source,
     ticket_source,
 )
 
 _NAME = re.compile(r"^[a-z_]{1,32}$")
 # The source name of each ticket system, for --source.
 _TICKET_SYSTEMS = {source: system for system, source in TICKET_SOURCES.items()}
+_MAIL_SYSTEMS = {source: system for system, source in MAIL_SOURCES.items()}
 
 
 async def _sync(source: KnowledgeSource) -> int:
@@ -66,7 +69,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     sync = commands.add_parser("sync", help="sync one source once")
     # The tickets of Jira and Zammad only while they are connected; otherwise the run fails and
     # deletes nothing (08.12.2026).
-    sync.add_argument("--source", choices=["files", *_TICKET_SYSTEMS], default="files")
+    # Mailboxes likewise only while they are set up (decision 0060).
+    sync.add_argument(
+        "--source", choices=["files", *_TICKET_SYSTEMS, *_MAIL_SYSTEMS], default="files"
+    )
     sync.add_argument("--folder", type=Path, help="another folder, only with --name")
     sync.add_argument("--name", help="source name for --folder, lower case letters and _")
     search = commands.add_parser("search", help="full-text search as a reader")
@@ -78,17 +84,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "sync":
         settings = get_settings()
         if args.folder is None and args.name is None:
-            source: KnowledgeSource = (
-                ticket_source(settings, _TICKET_SYSTEMS[args.source])
-                if args.source in _TICKET_SYSTEMS
-                else file_source(settings)
-            )
+            source: KnowledgeSource = file_source(settings)
+            if args.source in _TICKET_SYSTEMS:
+                source = ticket_source(settings, _TICKET_SYSTEMS[args.source])
+            elif args.source in _MAIL_SYSTEMS:
+                source = mail_source(settings, _MAIL_SYSTEMS[args.source])
             return asyncio.run(_sync(source))
         if (
             args.folder is None
             or args.name is None
             or not _NAME.match(args.name)
-            or args.name in {"files", *_TICKET_SYSTEMS}
+            or args.name in {"files", *_TICKET_SYSTEMS, *_MAIL_SYSTEMS}
         ):
             sys.stderr.write("--folder and --name belong together; the name must be new\n")
             return 2

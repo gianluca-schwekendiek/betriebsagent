@@ -14,7 +14,7 @@ from typing import Any, cast
 import pytest
 from sqlalchemy import func, select, text
 
-from app.connectors.interface import SourceSystem, Ticket
+from app.connectors.interface import Message, NotFoundError, SourceSystem, Ticket
 from app.core.db import Database
 from app.core.settings import Settings
 from app.knowledge.interface import (
@@ -26,6 +26,7 @@ from app.knowledge.interface import (
     FileSource,
     KnowledgeError,
     KnowledgeService,
+    MailSource,
     Reader,
     SourceDocument,
     TicketSource,
@@ -207,6 +208,70 @@ async def test_the_tickets_of_every_ticket_system_are_stored_in_the_index(
     async with database.transaction() as s:
         stored = set(await s.scalars(select(Document.source)))
     assert set(TICKET_SOURCES.values()) <= stored
+
+
+class Mailbox:
+    """A mailbox reader with the given received mails (decision 0060)."""
+
+    def __init__(self, mails: list[Message]) -> None:
+        self.mails = mails
+
+    async def list_messages(
+        self, system: str, after: str | None = None, limit: int = 50
+    ) -> list[Message]:
+        del system, limit
+        return [] if after else list(self.mails)
+
+    async def get_message(self, system: str, external_id: str) -> Message:
+        del system
+        for mail in self.mails:
+            if mail.external_id == external_id:
+                return mail
+        raise NotFoundError(external_id)
+
+
+def _mail(number: str, subject: str) -> Message:
+    return Message(
+        source_system="mock-mail",
+        external_id=number,
+        synced_at=datetime.now(UTC),
+        status="received",
+        sender="kunde@beispiel.test",
+        recipients=("postfach@agent.beispiel.test",),
+        cc=(),
+        subject=subject,
+        text="Bitte liefern Sie die Ware bis Freitag.",
+        created_at=datetime.now(UTC),
+        thread_id=number,
+        in_reply_to=None,
+        bulk=False,
+        attachments=(),
+    )
+
+
+async def test_mails_are_stored_for_all_employees_but_never_for_callers(
+    database: Database, migrated: Settings
+) -> None:
+    """Decision 0060: the rights filter of the query lets every employee read the mails of the
+    agent's mailbox, an external caller none; a mail that left the mailbox leaves the index."""
+    mailbox = Mailbox([_mail("M-8001", "Lieferung Freitag"), _mail("M-8002", "Rückruf")])
+
+    @asynccontextmanager
+    async def reader() -> AsyncIterator[Mailbox]:
+        yield mailbox
+
+    service = _service(database, migrated, WordEmbedder())
+    source = MailSource(reader, "mock-mail")
+    report = await service.sync(source)
+    assert (report.code, report.updated) == (None, 2)
+    for person in (EMPLOYEE_SUPPORT, ACCOUNTING, MANAGEMENT):
+        assert await _titles(service, "Freitag", person) == {"M-8001", "M-8002"}
+    assert await _titles(service, "Freitag", CALLER) == set()
+    async with database.transaction() as s:
+        assert set(await s.scalars(select(Document.source))) == {"mails"}
+    mailbox.mails = mailbox.mails[:1]
+    assert (await service.sync(source)).deleted == 1
+    assert await _titles(service, "Freitag", MANAGEMENT) == {"M-8001"}
 
 
 async def test_removing_the_entry_removes_the_document_and_its_chunks(

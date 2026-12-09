@@ -22,6 +22,7 @@ from app.knowledge.articles import (
     may_manage,
 )
 from app.knowledge.files import ACCESS_FILE, FileSource
+from app.knowledge.mails import MAIL_ACCESS, MAIL_SOURCES, MailSource
 from app.knowledge.service import KnowledgeRuntime, KnowledgeService
 from app.knowledge.tickets import (
     TICKET_ACCESS,
@@ -74,6 +75,18 @@ def ticket_source(
     return TicketSource(reader, system, available)
 
 
+def mail_source(
+    settings: Settings, system: str, available: AvailableSystems | None = None
+) -> MailSource:
+    """Reads the received mails of one mailbox through its n8n pipeline, read-only (decision
+    0060). `available` names the systems that are set up now (see MailSource)."""
+
+    def reader() -> AbstractAsyncContextManager[SystemReader]:
+        return open_reader(settings)
+
+    return MailSource(reader, system, available)
+
+
 def article_source(db: Database) -> ArticleSource:
     """Articles written in the interface (decision 0047)."""
     return ArticleSource(db)
@@ -84,6 +97,8 @@ __all__ = [
     "ACCESS_FILE",
     "ACCESS_ROLES",
     "ARTICLE_SOURCE",
+    "MAIL_ACCESS",
+    "MAIL_SOURCES",
     "TICKET_ACCESS",
     "TICKET_SOURCE",
     "TICKET_SOURCES",
@@ -121,6 +136,7 @@ __all__ = [
     "checked_access",
     "delete_expired_articles",
     "file_source",
+    "mail_source",
     "may_edit_text",
     "may_manage",
     "ticket_source",
