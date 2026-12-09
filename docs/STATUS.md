@@ -1034,6 +1034,21 @@ Ungeprüft: ein echtes Lexware Office (Testzugang mit allen Funktionen von XL, 3
 
 Beobachtung: Der Wissensabgleich meldete um 21:45:33 UTC 3 Fehler („ticket system not available“), weil `api` vor n8n startete; n8n startete beim Deploy wegen der geänderten Umgebung neu. Der nächste Lauf um 21:50:34 UTC ging ohne Fehler durch, gelöscht wurde nichts.
 
+## Nachweis CI in zwei Jobs und Prüfung der Abhängigkeiten (Entscheidungen 0056, 0057)
+
+Stufe A am 09.12.2026 per Dialog: zwei parallele Jobs mit vorgezogenem Pull, `uv audit` und `npm audit` bei jedem Push und wöchentlich, Dependabot-Alerts für npm und Actions; ein Branch `ci-split-audit`.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Prüfung der Abhängigkeiten | `docker compose run --rm --no-deps dev audit` | Exit 0: „Found no known vulnerabilities and no adverse project statuses in 105 packages“; npm „found 0 vulnerabilities“ |
+| Gegenprobe, nur im Scratchpad | Mini-Projekte mit `requests==2.19.1` (per `uv lock`) und `lodash@4.17.15` (per `npm install --package-lock-only`), nichts installiert | `uv audit`: 19 bekannte Lücken in 5 Paketen, Exit 1; `npm audit`: 1 Lücke der Stufe high, Exit 1 |
+| Workflows | Einlesen von `ci.yml` und `audit.yml` mit einem YAML-Parser | Jobs `attribution`, `tested`, `unit`, `stack`, `images`; `audit` mit Zeitplan und Knopfdruck |
+| Pull neben dem Build | `docker compose --dry-run pull --ignore-buildable --quiet` | lädt nur `n8nio/n8n` und `pgvector/pgvector`, die eigenen Images werden gebaut |
+| Aufgabe `audit` | `docker compose run --rm --no-deps dev help`, `sh -n ops/dev/tasks.sh` | `audit` steht in der Liste; Syntax ohne Befund |
+| Unit-Tests | `pytest backend/tests/unit` im Dev-Container | 832 passed |
+
+Dauer und Minuten der zwei Jobs zeigt erst der Push-Lauf. Die Dependabot-Alerts sind noch aus (API 404); eingeschaltet werden sie nach deinem Ja. Ungeprüft: ob sie für per SHA fixierte Actions greifen.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
@@ -1078,7 +1093,7 @@ Beobachtung: Der Wissensabgleich meldete um 21:45:33 UTC 3 Fehler („ticket sys
 - `.claude/settings.json` erlaubt ohne Rückfrage nur das Anlegen des Branches für M1.
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).
-- Prüfung auf bekannte Lücken in Abhängigkeiten (Dependabot, pip-audit oder uv audit) ist noch nicht eingerichtet.
+- Prüfung auf bekannte Lücken in Abhängigkeiten: eingerichtet für `uv.lock` und `web/package-lock.json` (Entscheidung 0057). Nicht geprüft werden die Basis-Images und ihre Systempakete.
 - Jira: Seit M5 schreiben Aktionen nach Jira, wenn `TICKET_SYSTEM=jira` gesetzt ist (Entscheidung 0030). Kommentar, Zuweisung und Statuswechsel sind am 02.12.2026 mit dem echten Jira getestet (Nachweis Meilenstein 5). Für Zuweisungen braucht `TICKET_ASSIGNEES` die Account-IDs. Solange `TICKET_SYSTEM=jira` gilt, keine E2E- und Neustart-Tests starten: Sie würden Tickets in Jira anlegen. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
 - Slack: Nachrichten, die schon in Slack stehen, löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidung 0033).
 - Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.
