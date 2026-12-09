@@ -290,8 +290,8 @@ class LexwareVoucherFile(Base):
 
 
 # A small Gmail (decision 0060): messages with labels, threads and attachments, starting empty.
-# IDs are 16 hex digits like Gmail's; the test helper delivers mails from outside.
-gmail_id_seq = Sequence("message_id_seq", start=1, schema="gmail", metadata=Base.metadata)
+# IDs are 16 random hex digits like Gmail's, so a read position never meets a new mail after a
+# reset of the mocks; the test helper delivers mails from outside.
 
 
 class GmailMessage(Base):

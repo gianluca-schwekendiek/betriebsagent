@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from mock_systems.deps import SessionsDep, require_token
-from mock_systems.models import GmailAttachment, GmailMessage, gmail_id_seq
+from mock_systems.models import GmailAttachment, GmailMessage
 
 OWN_ADDRESS: Final = "postfach@agent.beispiel.test"
 CODE: Final = "mock-code"
@@ -247,8 +247,7 @@ async def _store_raw(session: AsyncSession, data: _Raw, label: str) -> GmailMess
     to = [address for _, address in getaddresses(parsed.get_all("To", []))]
     if not to or body is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Recipient address required")
-    number = await session.scalar(select(gmail_id_seq.next_value()))
-    own = f"{number:016x}"
+    own = secrets.token_hex(8)
     thread = own
     if data.threadId is not None:
         if await session.get(GmailMessage, data.threadId) is None and not await session.scalar(
@@ -313,8 +312,7 @@ class DeliverIn(BaseModel):
 @test_router.post("/deliver", status_code=status.HTTP_201_CREATED)
 async def deliver(data: DeliverIn, sessions: SessionsDep) -> dict[str, str]:
     async with sessions.begin() as session:
-        number = await session.scalar(select(gmail_id_seq.next_value()))
-        own = f"{number:016x}"
+        own = secrets.token_hex(8)
         thread, in_reply_to = own, None
         if data.in_reply_to is not None:
             parent = await _message(session, data.in_reply_to)
