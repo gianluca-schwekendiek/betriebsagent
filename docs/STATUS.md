@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `mail-basics`
+Stand: 09.12.2026 · Phase 1 · Branch `mail-knowledge`
 
 ## Meilensteine
 
@@ -1120,6 +1120,8 @@ Abweichungen von der Stufe A:
 | E2E | `pytest` mit `test_mail_e2e.py`, `test_pipelines_e2e.py`, `test_invoice_e2e.py` gegen den lokalen Stack | 45 passed; die Frage per Mail wird nach Freigabe als Antwort im selben Verlauf in `sent` abgelegt |
 | Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen passed, `T-5102` genau einmal |
 | Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
+
+**PR #53** gemergt als `832e8e3` nach grünem Push-Lauf 48263195440: `unit` 8:53 Minuten, `stack` 13:32 Minuten auf arm64. Der Lauf auf `main` (48265533209) war grün: die Tests übersprungen (schon auf dem Branch getestet), die Server-Images bauten in 1:04. Nicht deployt: ein Deploy folgt gesammelt nach M3 (deine Wahl vom 09.12.2026); auf dem Server läuft weiter `9535c17`.
 
 ## Offene Punkte
 
