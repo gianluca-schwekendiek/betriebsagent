@@ -78,6 +78,7 @@ from app.connectors.interface import (
 from app.core.settings import CurrentSettings, Settings
 from app.knowledge.interface import (
     ARTICLE_SOURCE,
+    MAIL_SOURCES,
     TICKET_SOURCE,
     TICKET_SOURCES,
     Embedder,
@@ -124,6 +125,8 @@ _ORIGIN: Final = {
     TICKET_SOURCE: _TICKET_ORIGIN,
     # The tickets of Jira and Zammad (08.12.2026) come from outside just as well.
     **dict.fromkeys(TICKET_SOURCES.values(), _TICKET_ORIGIN),
+    # Mails of the agent's mailbox come from outside (decision 0060).
+    **dict.fromkeys(MAIL_SOURCES.values(), "Mail an das Postfach, stammt von außen"),
 }
 _FILE_ORIGIN: Final = "Datei aus dem Wissensordner"
 # Characters without a visible shape: control (except line breaks and tabs), format (zero-width,

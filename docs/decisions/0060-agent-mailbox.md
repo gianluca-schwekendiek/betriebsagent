@@ -35,3 +35,11 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
 - Mail-Inhalte liegen in n8n-Ausführungen 7 Tage, in Backups bis 3 Monate (0043) und gehen zur Verarbeitung an Bedrock in der EU. Sie enthalten Daten von Absendern, die der App nicht bekannt sind.
 - Mails können Anweisungen enthalten. Sie gelten als Daten (0048); jede Mail nach außen braucht eine Freigabe.
 - Der volle Scope erlaubt auch Löschen. Ein Angriff auf n8n hätte vollen Zugriff auf das Postfach.
+
+**Nachtrag M2 (09.12.2026, per Dialog):**
+- Das Wissen hat je eingerichtetem Postfach eine Quelle (`mails`, `mails_gmail`). Sie enthält nur empfangene Mails, Anhänge nur mit Namen.
+- Datenschutz je Absender als eigener PR:
+  - Export und Löschung erfassen die Vorgänge aus dem Postfach samt Freigaben und die Mails im Wissen.
+  - Das Wissen schließt gelöschte Absender künftig aus und speichert dafür nur einen HMAC der Adresse.
+  - In Gmail selbst löschst du; die App schreibt dort nichts ohne Freigabe.
+- Die Löschfrist `mails` löscht erledigte Vorgänge der Aufgabe `mail` nach N Tagen, anfangs aus.

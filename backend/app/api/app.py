@@ -53,12 +53,14 @@ from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import CurrentSettings, SecretNotFoundError, Settings, get_settings
 from app.knowledge.interface import (
+    MAIL_SOURCES,
     TICKET_SOURCES,
     ArticleRecords,
     KnowledgeRuntime,
     KnowledgeService,
     article_source,
     file_source,
+    mail_source,
     ticket_source,
 )
 from app.privacy.interface import AccountNotAvailableError, PrivacyRuntime, PrivacyService
@@ -215,6 +217,11 @@ def create_app(
                 *(
                     (ticket_source(cfg, system, available), cfg.knowledge_sync_minutes_tickets)
                     for system in TICKET_SOURCES
+                ),
+                # The mails of every set-up mailbox of the agent (decision 0060).
+                *(
+                    (mail_source(cfg, system, available), cfg.knowledge_sync_minutes_mails)
+                    for system in MAIL_SOURCES
                 ),
                 (articles, cfg.knowledge_sync_minutes_articles),
             ]
