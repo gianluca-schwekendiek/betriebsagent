@@ -179,7 +179,8 @@ message_no_seq = Sequence("message_no_seq", start=8001, schema="mail", metadata=
 
 
 class MailMessage(Base):
-    """A message in the agent's mailbox: received in `inbox` or a draft in `drafts`."""
+    """A message in the agent's mailbox: received in `inbox`, a draft in `drafts`, or sent in
+    `sent` (decision 0060). A conversation carries the number of its first message."""
 
     __tablename__ = "messages"
     __table_args__ = {"schema": "mail"}  # noqa: RUF012
@@ -187,10 +188,15 @@ class MailMessage(Base):
     message_no: Mapped[str] = mapped_column(String(20), primary_key=True)
     folder: Mapped[str] = mapped_column(String(10), index=True)
     sender: Mapped[str] = mapped_column(String(254))
-    recipient: Mapped[str] = mapped_column(String(254))
+    recipients: Mapped[list[str]] = mapped_column(JSON)
+    cc: Mapped[list[str]] = mapped_column(JSON, default=list)
     subject: Mapped[str] = mapped_column(String(300))
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    thread_no: Mapped[str] = mapped_column(String(20))
+    in_reply_to: Mapped[str | None] = mapped_column(String(20))
+    # A mass mailing, as if it had a List-Unsubscribe header.
+    bulk: Mapped[bool] = mapped_column(Boolean, default=False)
     attachments: Mapped[list[MailAttachment]] = relationship(order_by="MailAttachment.position")
 
 

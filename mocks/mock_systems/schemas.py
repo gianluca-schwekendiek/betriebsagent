@@ -221,10 +221,14 @@ class MessageOut(Out):
     message_no: str
     folder: str
     sender: str
-    recipient: str
+    recipients: list[str]
+    cc: list[str]
     subject: str
     body: str
     created_at: datetime
+    thread_no: str
+    in_reply_to: str | None
+    bulk: bool
     attachments: list[AttachmentOut]
 
 
@@ -232,16 +236,26 @@ class MessageWithContentOut(MessageOut):
     attachments: list[AttachmentWithContentOut]  # type: ignore[assignment]
 
 
+Address = Annotated[str, Field(min_length=3, max_length=254)]
+
+
 class InboxMessageIn(In):
-    """Test helper: a message that arrives in the agent's mailbox."""
+    """Test helper: a message that arrives in the agent's mailbox, possibly as an answer."""
 
     sender: str = Field(min_length=3, max_length=254)
+    cc: list[Address] = Field(default_factory=list, max_length=20)
     subject: str = Field(max_length=300)
     body: str = Field(default="", max_length=20_000)
+    in_reply_to: str | None = Field(default=None, max_length=20)
+    bulk: bool = False
     attachments: list[FileIn] = Field(default_factory=list, max_length=10)
 
 
-class DraftIn(In):
-    recipient: str = Field(min_length=3, max_length=254)
+class OutgoingIn(In):
+    """A draft to file or a mail to send from the agent's mailbox."""
+
+    recipients: list[Address] = Field(min_length=1, max_length=20)
+    cc: list[Address] = Field(default_factory=list, max_length=20)
     subject: str = Field(min_length=1, max_length=300)
     body: str = Field(min_length=1, max_length=20_000)
+    in_reply_to: str | None = Field(default=None, max_length=20)

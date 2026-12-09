@@ -112,7 +112,13 @@ class SystemWriter(Protocol):
 
     async def create_document(self, system: SourceSystem, draft: DocumentDraft) -> Document: ...
 
-    async def create_message(self, system: SourceSystem, draft: MessageDraft) -> Message: ...
+    async def create_message(self, system: SourceSystem, draft: MessageDraft) -> Message:
+        """Files the mail as a draft in the mailbox; nothing is sent."""
+        ...
+
+    async def send_message(self, system: SourceSystem, draft: MessageDraft) -> Message:
+        """Sends the mail; with `in_reply_to` as an answer in that conversation (decision 0060)."""
+        ...
 
 
 @asynccontextmanager

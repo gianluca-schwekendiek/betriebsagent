@@ -27,7 +27,7 @@ ContactType = Literal["customer", "supplier"]
 DocumentType = Literal["quote", "order", "invoice", "incoming_invoice", "purchase_order"]
 Urgency = Literal["low", "normal", "high"]
 TicketStatus = Literal["open", "in_progress", "waiting", "closed"]
-MessageStatus = Literal["received", "draft"]
+MessageStatus = Literal["received", "draft", "sent"]
 # Files up to 5 MB, as for knowledge files and in the mock systems.
 MAX_FILE_BYTES = 5_000_000
 
@@ -170,16 +170,22 @@ class Attachment(_Model):
 
 
 class Message(CanonicalBase):
-    """A message in a mailbox: received, or a draft that has not been sent."""
+    """A message in a mailbox: received, a draft that has not been sent, or sent (decision 0060)."""
 
     object_name: ClassVar[str] = "message"
 
     status: MessageStatus
     sender: str
-    recipient: str
+    recipients: tuple[str, ...]
+    cc: tuple[str, ...]
     subject: str
     text: str
     created_at: AwareDatetime
+    # The conversation of the message and the message it answers, as IDs of the system.
+    thread_id: str | None
+    in_reply_to: str | None
+    # A mass mailing (List-Unsubscribe or Precedence bulk/list): no reply is suggested.
+    bulk: bool
     attachments: tuple[Attachment, ...]
 
 
@@ -268,9 +274,17 @@ class DocumentDraft(_Model):
     file: FileUpload
 
 
-class MessageDraft(_Model):
-    """A draft in the agent's mailbox. Creating it does not send it."""
+# One address without name, spaces or separators: nothing in it can start another header line.
+MailAddress = Annotated[str, Field(pattern=r"^[^@\s,;<>]{1,64}@[^@\s,;<>]{1,189}$")]
 
-    recipient: str = Field(min_length=3, max_length=254)
+
+class MessageDraft(_Model):
+    """A mail from the agent's mailbox: `create_message` files it as a draft, `send_message`
+    sends it (decision 0060)."""
+
+    recipients: tuple[MailAddress, ...] = Field(min_length=1, max_length=20)
+    cc: tuple[MailAddress, ...] = Field(default=(), max_length=20)
     subject: str = Field(min_length=1, max_length=300)
     text: str = Field(min_length=1, max_length=20_000)
+    # Sent as an answer in the conversation of this message of the mailbox (its external ID).
+    in_reply_to: str | None = Field(default=None, min_length=1, max_length=100)

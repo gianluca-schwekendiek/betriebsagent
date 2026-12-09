@@ -116,10 +116,14 @@ MESSAGE: dict[str, Any] = BASE | {
     "source_system": "mock-mail",
     "status": "received",
     "sender": "a@lieferanten.beispiel.test",
-    "recipient": "postfach@agent.beispiel.test",
+    "recipients": ["postfach@agent.beispiel.test"],
+    "cc": [],
     "subject": "Rechnung",
     "text": "",
     "created_at": "2026-12-03T10:00:00Z",
+    "thread_id": "M-8001",
+    "in_reply_to": None,
+    "bulk": False,
     "attachments": [
         {
             "name": "r.pdf",
@@ -189,10 +193,48 @@ def test_document_draft_sends_strings_and_base64() -> None:
             DocumentDraft.model_validate(data | {field: "a" * 65})
 
 
-def test_message_draft_needs_recipient_subject_and_text() -> None:
-    MessageDraft(recipient="a@b.test", subject="S", text="T")
-    for fields in ({"recipient": ""}, {"subject": ""}, {"text": ""}):
+def test_message_draft_needs_recipients_subject_and_text() -> None:
+    draft = {"recipients": ["a@b.test"], "subject": "S", "text": "T"}
+    assert MessageDraft.model_validate(draft).cc == ()
+    changes: list[dict[str, object]] = [
+        {"recipients": []},
+        {"subject": ""},
+        {"text": ""},
+        {"in_reply_to": ""},
+    ]
+    for fields in changes:
         with pytest.raises(ValidationError):
-            MessageDraft.model_validate(
-                {"recipient": "a@b.test", "subject": "S", "text": "T"} | fields
-            )
+            MessageDraft.model_validate(draft | fields)
+    with pytest.raises(ValidationError):
+        MessageDraft.model_validate(draft | {"recipients": ["a@b.test"] * 21})
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "",
+        "a",
+        "a@b@c.test",
+        "a b@c.test",
+        "a@b.test\r\nBcc: x@y.test",
+        "a@b.test,c@d.test",
+        "Name <a@b.test>",
+        "a;b@c.test",
+    ],
+)
+def test_message_addresses_cannot_carry_more_than_one_plain_address(address: str) -> None:
+    """A line break, a separator or a name could add recipients or headers in a mail system."""
+    draft = {"recipients": ["a@b.test"], "subject": "S", "text": "T"}
+    for field in ("recipients", "cc"):
+        with pytest.raises(ValidationError):
+            MessageDraft.model_validate(draft | {field: [address]})
+
+
+def test_a_message_is_received_a_draft_or_sent() -> None:
+    for status in ("received", "draft", "sent"):
+        assert Message.model_validate(MESSAGE | {"status": status}).status == status
+    with pytest.raises(ValidationError):
+        Message.model_validate(MESSAGE | {"status": "deleted"})
+    missing = {key: value for key, value in MESSAGE.items() if key != "bulk"}
+    with pytest.raises(ValidationError):
+        Message.model_validate(missing)

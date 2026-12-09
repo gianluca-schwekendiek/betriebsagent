@@ -132,7 +132,7 @@ async def _send(
                 raise _FileNotSentError("invalid_booking") from None
             return await writer.create_document(system, booking)
         case DraftQueryAction() as args:
-            message = MessageDraft(recipient=args.recipient, subject=args.subject, text=args.text)
+            message = MessageDraft(recipients=(args.recipient,), subject=args.subject, text=args.text)
             return await writer.create_message(system, message)
         case _:
             assert_never(action.args)

@@ -1,4 +1,5 @@
-"""Mock mailbox of the agent: received messages with attachments, and drafts."""
+"""Mock mailbox of the agent: received messages with attachments, drafts and sent mails
+(decision 0060). Nothing leaves the mock: "sent" only files the mail in the folder `sent`."""
 
 import hashlib
 from typing import Annotated, Literal
@@ -11,10 +12,10 @@ from sqlalchemy.orm import selectinload
 from mock_systems.deps import SessionsDep, found
 from mock_systems.models import MailAttachment, MailMessage, message_no_seq
 from mock_systems.schemas import (
-    DraftIn,
     InboxMessageIn,
     MessageOut,
     MessageWithContentOut,
+    OutgoingIn,
     Page,
 )
 
@@ -24,17 +25,36 @@ AGENT_ADDRESS = "postfach@agent.beispiel.test"
 
 
 async def _create(session: AsyncSession, message: MailMessage) -> MailMessage:
+    """Numbers the message; an answer joins the conversation of the message it answers."""
+    if message.in_reply_to is not None:
+        parent = found(await session.get(MailMessage, message.in_reply_to), "message")
+        message.thread_no = parent.thread_no
     number = await session.scalar(select(message_no_seq.next_value()))
     message.message_no = f"M-{number}"
+    if message.in_reply_to is None:
+        message.thread_no = message.message_no
     session.add(message)
     await session.flush()
     return message
 
 
+def _outgoing(folder: str, data: OutgoingIn) -> MailMessage:
+    return MailMessage(
+        folder=folder,
+        sender=AGENT_ADDRESS,
+        recipients=data.recipients,
+        cc=data.cc,
+        subject=data.subject,
+        body=data.body,
+        in_reply_to=data.in_reply_to,
+        attachments=[],
+    )
+
+
 @router.get("/messages")
 async def list_messages(
     sessions: SessionsDep,
-    folder: Literal["inbox", "drafts"] = "inbox",
+    folder: Literal["inbox", "drafts", "sent"] = "inbox",
     after: Annotated[str, Query(max_length=20)] = "",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> Page[MessageOut]:
@@ -82,9 +102,12 @@ async def deliver(data: InboxMessageIn, sessions: SessionsDep) -> MessageOut:
             MailMessage(
                 folder="inbox",
                 sender=data.sender,
-                recipient=AGENT_ADDRESS,
+                recipients=[AGENT_ADDRESS],
+                cc=data.cc,
                 subject=data.subject,
                 body=data.body,
+                in_reply_to=data.in_reply_to,
+                bulk=data.bulk,
                 attachments=[
                     MailAttachment(
                         position=index,
@@ -102,18 +125,16 @@ async def deliver(data: InboxMessageIn, sessions: SessionsDep) -> MessageOut:
 
 
 @router.post("/drafts", status_code=status.HTTP_201_CREATED)
-async def create_draft(data: DraftIn, sessions: SessionsDep) -> MessageOut:
+async def create_draft(data: OutgoingIn, sessions: SessionsDep) -> MessageOut:
     """A draft from the agent's mailbox; it is not sent."""
     async with sessions.begin() as session:
-        message = await _create(
-            session,
-            MailMessage(
-                folder="drafts",
-                sender=AGENT_ADDRESS,
-                recipient=data.recipient,
-                subject=data.subject,
-                body=data.body,
-                attachments=[],
-            ),
-        )
+        message = await _create(session, _outgoing("drafts", data))
+        return MessageOut.model_validate(message)
+
+
+@router.post("/sent", status_code=status.HTTP_201_CREATED)
+async def send(data: OutgoingIn, sessions: SessionsDep) -> MessageOut:
+    """A mail the agent sends; the mock only files it in `sent`."""
+    async with sessions.begin() as session:
+        message = await _create(session, _outgoing("sent", data))
         return MessageOut.model_validate(message)
