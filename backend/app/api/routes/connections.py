@@ -9,6 +9,7 @@ import secrets
 import time
 import uuid
 from typing import Annotated, Final
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
@@ -16,12 +17,13 @@ from fastapi.responses import RedirectResponse
 from app.api.schemas import (
     ConnectionRequest,
     ConnectionResponse,
+    GoogleFinishRequest,
     GoogleLinkResponse,
     GoogleStartRequest,
     TemplateFieldResponse,
     TemplateResponse,
 )
-from app.api.security import CurrentUser, StateDep, WritingUser, require_roles
+from app.api.security import StateDep, WritingUser, require_roles
 from app.auth.interface import ROLE_ADMIN, ROLE_MANAGEMENT, UserInfo
 from app.workflows.interface import (
     ConnectionInfo,
@@ -40,6 +42,9 @@ _REFUSED: Final = {
     "oauth_only": "Gmail wird über die Anmeldung bei Google verbunden.",
     "google_not_set_up": "Erst den OAuth-Client mit google-key eingeben (docs/GMAIL.md).",
     "connect_unreachable": "Der Dienst n8n-connect ist nicht erreichbar.",
+    "sign_in_invalid": (
+        "Die Anmeldung ist abgelaufen, schon verwendet oder von einem anderen Konto gestartet."
+    ),
 }
 _CALLBACK: Final = "/api/pipelines/oauth/google/callback"
 # Sign-ins that were started (decision 0060): random value -> admin, Gmail API and end of
@@ -172,21 +177,29 @@ async def google_start(
 
 @router.get(_CALLBACK.removeprefix("/api"))
 async def google_callback(
-    request: Request,
-    state: StateDep,
-    user: CurrentUser,
     *,
     code: Annotated[str | None, Query(max_length=2048)] = None,
     sign_in: Annotated[str | None, Query(alias="state", max_length=512)] = None,
     error: Annotated[str | None, Query(max_length=200)] = None,
 ) -> RedirectResponse:
-    """Google sends the browser back here. Only the admin who started the sign-in may finish
-    it; the code goes to n8n-connect, the token never reaches the app."""
-    started = _take_sign_in(sign_in)
-    if started is None or started[0] != user.id or ROLE_ADMIN not in user.roles:
-        return _back("invalid")
-    if error is not None or not code:
+    """Google sends the browser back here. The session cookie is SameSite=Strict and does not
+    come along after a redirect from Google, so the page Pipelines finishes the connection."""
+    if error is not None or not code or not sign_in:
         return _back("denied")
+    query = urlencode({"gmail_state": sign_in, "gmail_code": code})
+    return RedirectResponse(f"/pipelines?{query}", status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/pipelines/oauth/google/finish")
+async def google_finish(
+    data: GoogleFinishRequest, request: Request, state: StateDep, user: WritingUser
+) -> ConnectionResponse:
+    """Only the admin who started the sign-in finishes it, once; the code goes to n8n-connect,
+    the token never reaches the app."""
+    _admin(user)
+    started = _take_sign_in(data.state)
+    if started is None or started[0] != user.id:
+        raise HTTPException(status.HTTP_409_CONFLICT, _REFUSED["sign_in_invalid"])
     connections = state.workflows.connections
-    info = await connections.connect_gmail(code, _callback(request), started[1], user.id)
-    return _back("connected" if info.status == "connected" else (info.code or "failed"))
+    info = await connections.connect_gmail(data.code, _callback(request), started[1], user.id)
+    return _response(info)

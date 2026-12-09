@@ -441,6 +441,15 @@ class GoogleStartRequest(BaseModel):
     site: str | None = Field(default=None, max_length=200)
 
 
+class GoogleFinishRequest(BaseModel):
+    """What Google sent back to the callback, passed on by the page Pipelines (decision 0060)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=2048)
+    state: str = Field(min_length=1, max_length=512)
+
+
 class GoogleLinkResponse(BaseModel):
     """Where the browser goes for Google's sign-in (decision 0060)."""
 

@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx2
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -30,7 +31,8 @@ from app.workflows.interface import (
     InvalidConnectionError,
 )
 from tests.integration.fakes import FakeEngine, FakeModel
-from tests.integration.test_dashboard_api import Api
+from tests.integration.helpers import ORIGIN
+from tests.integration.test_dashboard_api import Api, User
 
 pytestmark = pytest.mark.anyio
 
@@ -359,6 +361,32 @@ async def test_only_admins_connect_and_management_sees(
                 await client.aclose()
 
 
+_START = "/api/pipelines/oauth/google/start"
+
+
+async def _started(connect: FakeConnect, user: User, site: str | None = None) -> str:
+    """Starts Gmail's sign-in; the state is what n8n-connect received."""
+    body = {"site": site} if site else None
+    answer = await user.http.post(_START, json=body, headers=user.csrf)
+    assert answer.status_code == 200
+    (state, callback, _mock) = connect.calls[-1][1]
+    assert callback.endswith("/api/pipelines/oauth/google/callback")
+    assert answer.json()["url"].endswith(state)
+    return str(state)
+
+
+async def _back(http: httpx2.AsyncClient, **query: str) -> str:
+    """Google's redirect to the callback; where the browser goes next."""
+    answer = await http.get("/api/pipelines/oauth/google/callback", params=query)
+    assert answer.status_code == 303
+    return str(answer.headers["location"])
+
+
+async def _finish(user: User, state: str, code: str = "c") -> httpx2.Response:
+    body = {"state": state, "code": code}
+    return await user.http.post("/api/pipelines/oauth/google/finish", json=body, headers=user.csrf)
+
+
 async def test_only_the_admin_who_started_the_sign_in_finishes_it(
     migrated: Settings, database: Database, service: AuthService
 ) -> None:
@@ -379,44 +407,40 @@ async def test_only_the_admin_who_started_the_sign_in_finishes_it(
             management = await api.user("management", ("support", "finance"))
             admin = await api.user(ROLE_ADMIN)
             other = await api.user(ROLE_ADMIN)
-            start = "/api/pipelines/oauth/google/start"
-            denied = await management.http.post(start, headers=management.csrf)
-            assert denied.status_code == 403
-            assert (await admin.http.post(start)).status_code == 403
+            not_admin = await management.http.post(_START, headers=management.csrf)
+            assert not_admin.status_code == 403
+            assert (await admin.http.post(_START)).status_code == 403
             wrong = await admin.http.post(
-                start, json={"site": "https://evil.example"}, headers=admin.csrf
+                _START, json={"site": "https://evil.example"}, headers=admin.csrf
             )
             assert wrong.status_code == 422
 
-            async def started(user: Any, site: str | None = None) -> str:
-                body = {"site": site} if site else None
-                answer = await user.http.post(start, json=body, headers=user.csrf)
-                assert answer.status_code == 200
-                (state, callback, _mock) = connect.calls[-1][1]
-                assert callback.endswith("/api/pipelines/oauth/google/callback")
-                assert answer.json()["url"].endswith(state)
-                return str(state)
-
-            async def back(user: Any, **query: str) -> str:
-                answer = await user.http.get("/api/pipelines/oauth/google/callback", params=query)
-                assert answer.status_code == 303
-                return str(answer.headers["location"])
-
-            # Another admin, an unknown state, a used state: nothing reaches n8n-connect.
-            state = await started(admin)
-            assert await back(other, code="c", state=state) == "/pipelines?gmail=invalid"
-            assert await back(admin, code="c", state=state) == "/pipelines?gmail=invalid"
-            assert await back(admin, code="c", state="x" * 43) == "/pipelines?gmail=invalid"
-            state = await started(admin)
-            denied_back = await back(admin, error="access_denied", state=state)
-            assert denied_back == "/pipelines?gmail=denied"
+            # The callback needs no session (SameSite=Strict): it hands code and state to the page.
+            state = await _started(connect, admin)
+            anonymous = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=ORIGIN)
+            api.clients.append(anonymous)
+            location = await _back(anonymous, code="c/1", state=state)
+            assert location == f"/pipelines?gmail_state={state}&gmail_code=c%2F1"
+            denied = await _back(admin.http, error="access_denied", state=state)
+            assert denied == "/pipelines?gmail=denied"
+            # Another admin, the same admin without CSRF, an unknown and a used state: refused.
+            assert (await _finish(other, state)).status_code == 409
+            assert (await _finish(admin, state)).status_code == 409
+            state = await _started(connect, admin)
+            no_csrf = await admin.http.post(
+                "/api/pipelines/oauth/google/finish", json={"state": state, "code": "c"}
+            )
+            assert no_csrf.status_code == 403
+            assert (await _finish(admin, "x" * 43)).status_code == 409
             assert [call[0] for call in connect.calls] == ["google_link", "google_link"]
 
-            state = await started(admin, GMAIL_MOCK_SITE)
-            assert await back(admin, code="mock-code", state=state) == "/pipelines?gmail=connected"
+            state = await _started(connect, admin, GMAIL_MOCK_SITE)
+            done = await _finish(admin, state, "mock-code")
+            assert (done.status_code, done.json()["status"]) == (200, "connected")
             assert connect.calls[-3][0] == "google_connect"
             assert connect.calls[-3][1][0] == "mock-code"
             assert connect.calls[-3][1][3] is True
+            assert (await _finish(admin, state, "mock-code")).status_code == 409
             listed = (await management.get("/pipelines/connections")).json()
             assert [(c["system"], c["site"]) for c in listed] == [("gmail", GMAIL_MOCK_SITE)]
         finally:
