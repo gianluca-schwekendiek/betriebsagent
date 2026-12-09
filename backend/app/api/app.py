@@ -259,9 +259,7 @@ def create_app(
             read_mailbox=cfg.app_env != "test",
             current=current_settings,
         )
-        privacy_service = PrivacyService(
-            db, auth, audit, approvals, SenderMails(db, cfg, available)
-        )
+        privacy_service = PrivacyService(db, auth, audit, approvals, SenderMails(db, cfg))
         privacy = PrivacyRuntime(
             privacy_service, workflows.delete_case, cfg.privacy_interval_seconds
         )

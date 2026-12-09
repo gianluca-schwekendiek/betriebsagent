@@ -33,7 +33,6 @@ from app.privacy.interface import (
     JobInfo,
     PrivacyService,
 )
-from app.workflows.interface import ConnectionService
 
 _POLL_SECONDS = 1.0
 # One list of people per ticket system (08.12.2026).
@@ -150,8 +149,8 @@ async def _run(args: argparse.Namespace) -> int:
     settings = get_settings()
     db = Database(database_url(settings))
     approvals = ApprovalService(db, settings)
-    # The mails of a sender in the index, in every set-up mailbox (decision 0060).
-    mails = SenderMails(db, settings, ConnectionService(db, settings).available_systems)
+    # The mails of a sender in the index (decision 0060); read from the database only.
+    mails = SenderMails(db, settings)
     service = PrivacyService(db, AuthService(db, settings), AuditService(db), approvals, mails)
     try:
         match args.command:

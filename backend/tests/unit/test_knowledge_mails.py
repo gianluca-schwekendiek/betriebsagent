@@ -182,6 +182,3 @@ async def test_the_mails_of_an_erased_sender_stay_out_and_leave_the_index() -> N
     assert await source.deletions_since(None, {"M-8001": "v", "M-8002": "v"}) == ["M-8001"]
     assert await source.fetch("M-8001") is None
     assert await source.fetch("M-8002") is not None
-    assert await source.mails_from("kunde@beispiel.test") == []
-    exported = await source.mails_from("ANDERE@beispiel.test")
-    assert [mail["external_id"] for mail in exported] == ["M-8002"]

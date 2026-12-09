@@ -29,6 +29,7 @@ from app.knowledge.mails import (
     exclude_mail_sender,
     excluded_mail_senders,
     mail_sender_hmac,
+    stored_mails_from,
 )
 from app.knowledge.service import KnowledgeRuntime, KnowledgeService
 from app.knowledge.tickets import (
@@ -110,27 +111,16 @@ def mail_source(
     )
 
 
-async def export_mails_from(
-    settings: Settings, address: str, available: AvailableSystems
-) -> list[dict[str, str]]:
-    """The received mails of a sender in every set-up mailbox, as the index stores them."""
-    mails: list[dict[str, str]] = []
-    for system in MAIL_SOURCES:
-        if system in await available():
-            mails.extend(await mail_source(settings, system).mails_from(address))
-    return mails
-
-
 class SenderMails:
-    """The mails of a sender in the index, for export and erasure (decision 0060)."""
+    """The mails of a sender in the index, for export and erasure (decision 0060). The export
+    reads what the index holds, without asking the mailbox."""
 
-    def __init__(self, db: Database, settings: Settings, available: AvailableSystems) -> None:
+    def __init__(self, db: Database, settings: Settings) -> None:
         self._db = db
         self._settings = settings
-        self._available = available
 
     async def export(self, address: str) -> list[dict[str, str]]:
-        return await export_mails_from(self._settings, address, self._available)
+        return await stored_mails_from(self._db, address)
 
     async def forget(self, address: str) -> None:
         await forget_mail_sender(self._db, self._settings, address)
@@ -192,11 +182,11 @@ __all__ = [
     "article_source",
     "checked_access",
     "delete_expired_articles",
-    "export_mails_from",
     "file_source",
     "forget_mail_sender",
     "mail_source",
     "may_edit_text",
     "may_manage",
+    "stored_mails_from",
     "ticket_source",
 ]

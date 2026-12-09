@@ -13,13 +13,13 @@ import json
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from typing import Final, cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.connectors.interface import ConnectorError, Message, NotFoundError, SourceSystem
 from app.core.db import Database
 from app.core.settings import Settings
-from app.knowledge.models import MailExclusion
+from app.knowledge.models import Chunk, Document, MailExclusion
 from app.knowledge.tickets import AvailableSystems, OpenReader
 from app.knowledge.types import AccessTags, Changes, KnowledgeError, SourceDocument
 
@@ -53,6 +53,43 @@ async def exclude_mail_sender(db: Database, hashed: str) -> None:
     """The mails of this sender leave the index with the next run of each mail source."""
     async with db.transaction() as s:
         await s.execute(insert(MailExclusion).values(sender_hmac=hashed).on_conflict_do_nothing())
+
+
+async def stored_mails_from(db: Database, address: str) -> list[dict[str, str]]:
+    """The mails of this sender as the index holds them, for an export: found by the line
+    `Mail <number> von <address> an` that every mail document starts with (see `_text`)."""
+    marker = f" von {address.strip().lower()} an "
+    async with db.transaction() as s:
+        documents = (
+            await s.scalars(
+                select(Document)
+                .where(
+                    Document.source.in_(MAIL_SOURCES.values()),
+                    Document.id.in_(
+                        select(Chunk.document_id).where(
+                            func.lower(Chunk.content).contains(marker, autoescape=True)
+                        )
+                    ),
+                )
+                .order_by(Document.source, Document.external_id)
+            )
+        ).all()
+        mails: list[dict[str, str]] = []
+        for document in documents:
+            chunks = await s.scalars(
+                select(Chunk.content)
+                .where(Chunk.document_id == document.id)
+                .order_by(Chunk.position)
+            )
+            mails.append(
+                {
+                    "source": document.source,
+                    "external_id": document.external_id,
+                    "title": document.title,
+                    "text": "\n\n".join(chunks),
+                }
+            )
+        return mails
 
 
 async def excluded_mail_senders(db: Database) -> frozenset[str]:
@@ -127,16 +164,6 @@ class MailSource:
     async def _all(self) -> dict[str, Message]:
         left_out = await self._left_out()
         return {name: mail for name, mail in (await self._listed()).items() if not left_out(mail)}
-
-    async def mails_from(self, address: str) -> list[dict[str, str]]:
-        """The received mails of this sender as the index stores them, for an export; those of
-        an erased sender are not stored, so they are not exported either."""
-        address = address.strip().lower()
-        return [
-            {"source": self._name, "external_id": name, "text": _text(mail)}
-            for name, mail in sorted((await self._all()).items())
-            if mail.sender.strip().lower() == address
-        ]
 
     async def _listed(self) -> dict[str, Message]:
         mails: dict[str, Message] = {}
