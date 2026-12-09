@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `mail-page`
+Stand: 09.12.2026 · Phase 1 · Branch `gmail`
 
 ## Meilensteine
 
@@ -1187,6 +1187,14 @@ Deine Wahl vom 09.12.2026: Die Daten kommen aus dem Wissen. Geschrieben wird per
 | E2E gegen den lokalen Stack | Mail, Pipelines, Rechnungen, Wissensseite | 47 passed; eine Mail aus dem Formular geht nach Freigabe in den Ordner `sent`, eine doppelte Anfrage legt nichts neu an |
 | Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen passed |
 | Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
+
+**PR #56** gemergt als `264e091` nach grünem Push-Lauf 48304552215 (`unit` 6:25, `stack` 18:14 Minuten). Der Lauf auf `main` (48307919522) war grün, mit übersprungenen Tests und Images in 1:18.
+
+**Deploy von M1 bis M3** am 09.12.2026 gegen 13:08 UTC, gesammelt nach deinem Ja, Stand `264e091`. Lesende Prüfungen auf dem Server:
+- Migration `0030_article_kind`; `workflows.mail_cases`, `knowledge.mail_exclusions`, `knowledge.articles.kind` und `privacy.erasure_jobs.mail_sender` vorhanden; Löschfrist `mails` aus.
+- `seed-mocks` meldete „upgraded mailbox to decision 0060“; das Mock-Postfach hat die neuen Spalten, vorhandene Nachrichten blieben.
+- Alle Dienste gesund; `/api/health/ready` 200; `/api/mail/messages` und `/api/mail/templates` ohne Anmeldung 401; 0 Fehler im Log von `api`.
+- Die Wissensquellen `mails` und `mails_gmail` liefen ohne Fehler; die Lese-Pipeline des Mock-Postfachs liefert also schon die neuen Felder.
 
 ## Offene Punkte
 
