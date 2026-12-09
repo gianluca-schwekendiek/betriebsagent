@@ -230,6 +230,14 @@ class Mailbox:
         raise NotFoundError(external_id)
 
 
+def _reader_of(mailbox: Mailbox) -> Any:
+    @asynccontextmanager
+    async def reader() -> AsyncIterator[Mailbox]:
+        yield mailbox
+
+    return reader
+
+
 def _mail(number: str, subject: str) -> Message:
     return Message(
         source_system="mock-mail",
@@ -255,13 +263,8 @@ async def test_mails_are_stored_for_all_employees_but_never_for_callers(
     """Decision 0060: the rights filter of the query lets every employee read the mails of the
     agent's mailbox, an external caller none; a mail that left the mailbox leaves the index."""
     mailbox = Mailbox([_mail("M-8001", "Lieferung Freitag"), _mail("M-8002", "Rückruf")])
-
-    @asynccontextmanager
-    async def reader() -> AsyncIterator[Mailbox]:
-        yield mailbox
-
     service = _service(database, migrated, WordEmbedder())
-    source = MailSource(reader, "mock-mail")
+    source = MailSource(_reader_of(mailbox), "mock-mail")
     report = await service.sync(source)
     assert (report.code, report.updated) == (None, 2)
     for person in (EMPLOYEE_SUPPORT, ACCOUNTING, MANAGEMENT):

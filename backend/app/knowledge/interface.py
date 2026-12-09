@@ -125,6 +125,7 @@ __all__ = [
     "KnowledgeRuntime",
     "KnowledgeService",
     "KnowledgeSource",
+    "MailSource",
     "Reader",
     "SearchHit",
     "SourceDocument",
