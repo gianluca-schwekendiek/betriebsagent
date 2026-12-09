@@ -373,6 +373,8 @@ async def test_admins_change_values_that_apply_at_once(api: Api) -> None:
     assert status == 200
     options = (await admin.get("/ticket-options")).json()
     assert options["assignees"] == [{"name": "Anna", "id": "a-1"}, {"name": "Ben", "id": "b-2"}]
+    # The e2e tests read the mailbox here before they send anything (decision 0060).
+    assert options["mail_system"] == "mock-mail"
 
     stored = "Anna=a-1,Ben=b-2"
     status, body = await post("/ticket_assignees", {"value": "Anna", "expected": stored})

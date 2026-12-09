@@ -254,6 +254,7 @@ async def ticket_options(state: StateDep, _: CurrentUser) -> TicketOptionsRespon
             system: [AssigneeResponse(name=n, id=i) for n, i in people.items()]
             for system, people in policy.assignees_by_system.items()
         },
+        mail_system=policy.mail_system,
     )
 
 
