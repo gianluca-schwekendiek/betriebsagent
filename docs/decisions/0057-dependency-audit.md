@@ -22,3 +22,5 @@ Datum: 09.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0001 u
 - Nicht geprüft werden die Basis-Images (python, node, n8n, postgres, caddy, restic) mit ihren Systempaketen und die Pakete im n8n-Image.
 - Der Zeitplan meldet Fehlschläge laut GitHub-Doku der Person, die ihn zuletzt geändert hat.
 - Die Vorschau-Funktion kann sich mit einem Update von uv ändern; das zeigt dann die CI.
+
+**Korrektur (09.12.2026, nach dem Einschalten der Alerts):** Der Abhängigkeitsgraph liest auch `uv.lock`. GitHub baut ihn dafür in einem eigenen Lauf („Graph Update: uv in /.“). Die SBOM des Repos enthält 106 Pakete aus PyPI, 312 aus npm und `actions/checkout` mit seinem SHA. Die Dependabot-Alerts gelten damit auch für die Python-Pakete. Ungeprüft: ob ein Alert auf einen per SHA fixierten Stand einer Action anspringt.

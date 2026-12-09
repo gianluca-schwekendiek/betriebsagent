@@ -1059,6 +1059,8 @@ Danach am 09.12.2026:
 - Dependabot-Alerts per API eingeschaltet (204), Sicherheits-PRs bleiben aus; 0 offene Alerts.
 - Erster Lauf von `audit.yml` per Knopfdruck (48244487592): grün in 1:00 Minute, davon Bau 48 Sekunden, Prüfung 5 Sekunden.
 
+Korrektur: Die Dependabot-Alerts gelten auch für `uv.lock`, nicht nur für npm und Actions. Die SBOM enthält 106 Pakete aus PyPI; Nachtrag in Entscheidung 0057.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
