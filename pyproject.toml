@@ -58,7 +58,7 @@ constraint-dependencies = ["botocore==1.44.11", "logfire-api==6.0.1", "lxml==6.1
 [tool.ruff]
 target-version = "py314"
 line-length = 100
-src = ["backend", "mocks"]
+src = ["backend", "mocks", "mailbridge"]
 extend-exclude = ["*.md", "web"]
 
 [tool.ruff.format]
@@ -85,7 +85,7 @@ ban-relative-imports = "all"
 "pydantic_ai_harness".msg = "Not a dependency; the sandbox is decided before milestone 6."
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "migrations", "mock_systems", "sandbox_runner"]
+known-first-party = ["app", "migrations", "mock_systems", "sandbox_runner", "mail_bridge"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -93,11 +93,11 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined", "deprecated"]
 plugins = ["pydantic.mypy"]
-mypy_path = "backend:mocks:sandbox"
+mypy_path = "backend:mocks:sandbox:mailbridge"
 explicit_package_bases = true
 files = [
-    "backend/app", "backend/migrations", "backend/tests", "mocks", "sandbox", "ops/secretgen",
-    "ops/bedrock",
+    "backend/app", "backend/migrations", "backend/tests", "mocks", "sandbox", "mailbridge",
+    "ops/secretgen", "ops/bedrock",
 ]
 
 # boto3 and botocore ship no types; only app.agent may import them.
@@ -118,7 +118,7 @@ warn_required_dynamic_aliases = true
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["backend/tests/unit", "backend/tests/integration"]
-pythonpath = ["backend", "mocks", "sandbox"]
+pythonpath = ["backend", "mocks", "sandbox", "mailbridge"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
 
 [tool.alembic]
@@ -139,7 +139,7 @@ module = "ruff"
 options = "format REVISION_SCRIPT_FILENAME"
 
 [tool.importlinter]
-root_packages = ["app", "mock_systems", "sandbox_runner"]
+root_packages = ["app", "mock_systems", "sandbox_runner", "mail_bridge"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -167,9 +167,9 @@ forbidden_modules = [
 
 [[tool.importlinter.contracts]]
 id = "mocks-independent"
-name = "Backend, mock systems and sandbox runner must not import each other"
+name = "Backend, mock systems, sandbox runner and mail adapter must not import each other"
 type = "independence"
-modules = ["app", "mock_systems", "sandbox_runner"]
+modules = ["app", "mock_systems", "sandbox_runner", "mail_bridge"]
 
 [[tool.importlinter.contracts]]
 id = "untrusted-files-in-sandbox"
