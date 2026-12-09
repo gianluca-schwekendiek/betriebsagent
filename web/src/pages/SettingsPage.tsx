@@ -24,6 +24,7 @@ const LABEL: Record<string, string> = {
   retention_days: 'Löschfrist abgeschlossener Vorgänge (Tage)',
   retention_days_articles: 'Löschfrist alter Artikelstände und archivierter Artikel (Tage)',
   retention_days_settings_history: 'Löschfrist dieses Verlaufs (Tage)',
+  retention_days_mails: 'Löschfrist abgeschlossener Mail-Vorgänge (Tage)',
 }
 
 const HELP: Record<string, string> = {

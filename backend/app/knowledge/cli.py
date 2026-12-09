@@ -12,7 +12,7 @@ import argparse
 import asyncio
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from app.core.db import Database, database_url
@@ -35,11 +35,12 @@ _TICKET_SYSTEMS = {source: system for system, source in TICKET_SOURCES.items()}
 _MAIL_SYSTEMS = {source: system for system, source in MAIL_SOURCES.items()}
 
 
-async def _sync(source: KnowledgeSource) -> int:
+async def _sync(source_of: Callable[[Database], KnowledgeSource]) -> int:
+    """`source_of` gets the database: a mail source leaves out erased senders (decision 0060)."""
     settings = get_settings()
     db = Database(database_url(settings))
     try:
-        report = await KnowledgeService(db, settings, None).sync(source)
+        report = await KnowledgeService(db, settings, None).sync(source_of(db))
     finally:
         await db.dispose()
     sys.stdout.write(
@@ -84,12 +85,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "sync":
         settings = get_settings()
         if args.folder is None and args.name is None:
+            if args.source in _MAIL_SYSTEMS:
+                system = _MAIL_SYSTEMS[args.source]
+                return asyncio.run(_sync(lambda db: mail_source(settings, system, None, db)))
             source: KnowledgeSource = file_source(settings)
             if args.source in _TICKET_SYSTEMS:
                 source = ticket_source(settings, _TICKET_SYSTEMS[args.source])
-            elif args.source in _MAIL_SYSTEMS:
-                source = mail_source(settings, _MAIL_SYSTEMS[args.source])
-            return asyncio.run(_sync(source))
+            return asyncio.run(_sync(lambda _db: source))
         if (
             args.folder is None
             or args.name is None
@@ -99,7 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stderr.write("--folder and --name belong together; the name must be new\n")
             return 2
         folder = FileSource(args.folder, settings.knowledge_max_file_bytes, args.name)
-        return asyncio.run(_sync(folder))
+        return asyncio.run(_sync(lambda _db: folder))
     return asyncio.run(_search(args.query, args.roles, args.areas, args.external))
 
 

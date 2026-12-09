@@ -9,6 +9,7 @@ from app.config.service import ConfigService
 from app.config.types import (
     ARTICLE_RETENTION_KEY,
     CONFIG_KEYS,
+    MAIL_RETENTION_KEY,
     RETENTION_KEY,
     SETTINGS_RETENTION_KEY,
     AssigneeErasure,
@@ -23,6 +24,7 @@ from app.config.types import (
 __all__ = [
     "ARTICLE_RETENTION_KEY",
     "CONFIG_KEYS",
+    "MAIL_RETENTION_KEY",
     "RETENTION_KEY",
     "SETTINGS_RETENTION_KEY",
     "AssigneeErasure",

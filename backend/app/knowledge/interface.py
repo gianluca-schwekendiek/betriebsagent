@@ -22,7 +22,15 @@ from app.knowledge.articles import (
     may_manage,
 )
 from app.knowledge.files import ACCESS_FILE, FileSource
-from app.knowledge.mails import MAIL_ACCESS, MAIL_SOURCES, MailSource
+from app.knowledge.mails import (
+    MAIL_ACCESS,
+    MAIL_SOURCES,
+    MailSource,
+    exclude_mail_sender,
+    excluded_mail_senders,
+    mail_sender_hmac,
+    stored_mails_from,
+)
 from app.knowledge.service import KnowledgeRuntime, KnowledgeService
 from app.knowledge.tickets import (
     TICKET_ACCESS,
@@ -76,15 +84,52 @@ def ticket_source(
 
 
 def mail_source(
-    settings: Settings, system: str, available: AvailableSystems | None = None
+    settings: Settings,
+    system: str,
+    available: AvailableSystems | None = None,
+    db: Database | None = None,
 ) -> MailSource:
     """Reads the received mails of one mailbox through its n8n pipeline, read-only (decision
-    0060). `available` names the systems that are set up now (see MailSource)."""
+    0060). `available` names the systems that are set up now (see MailSource). With `db`, the
+    mails of erased senders stay out."""
 
     def reader() -> AbstractAsyncContextManager[SystemReader]:
         return open_reader(settings)
 
-    return MailSource(reader, system, available)
+    if db is None:
+        return MailSource(reader, system, available)
+
+    async def excluded() -> frozenset[str]:
+        return await excluded_mail_senders(db)
+
+    return MailSource(
+        reader,
+        system,
+        available,
+        excluded=excluded,
+        pseudonym=lambda address: mail_sender_hmac(settings, address),
+    )
+
+
+class SenderMails:
+    """The mails of a sender in the index, for export and erasure (decision 0060). The export
+    reads what the index holds, without asking the mailbox."""
+
+    def __init__(self, db: Database, settings: Settings) -> None:
+        self._db = db
+        self._settings = settings
+
+    async def export(self, address: str) -> list[dict[str, str]]:
+        return await stored_mails_from(self._db, address)
+
+    async def forget(self, address: str) -> None:
+        await forget_mail_sender(self._db, self._settings, address)
+
+
+async def forget_mail_sender(db: Database, settings: Settings, address: str) -> None:
+    """The mails of this sender leave the index with the next run and never come back; only
+    the HMAC of the address is stored (decision 0060)."""
+    await exclude_mail_sender(db, mail_sender_hmac(settings, address))
 
 
 def article_source(db: Database) -> ArticleSource:
@@ -128,6 +173,7 @@ __all__ = [
     "MailSource",
     "Reader",
     "SearchHit",
+    "SenderMails",
     "SourceDocument",
     "SourceStatus",
     "SyncReport",
@@ -137,8 +183,10 @@ __all__ = [
     "checked_access",
     "delete_expired_articles",
     "file_source",
+    "forget_mail_sender",
     "mail_source",
     "may_edit_text",
     "may_manage",
+    "stored_mails_from",
     "ticket_source",
 ]

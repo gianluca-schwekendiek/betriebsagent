@@ -43,3 +43,11 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
   - Das Wissen schließt gelöschte Absender künftig aus und speichert dafür nur einen HMAC der Adresse.
   - In Gmail selbst löschst du; die App schreibt dort nichts ohne Freigabe.
 - Die Löschfrist `mails` löscht erledigte Vorgänge der Aufgabe `mail` nach N Tagen, anfangs aus.
+
+**Umsetzung des Datenschutzes (09.12.2026, eigener PR nach M2):**
+- `workflows.mail_cases` hält den Absender jedes Mail-Vorgangs.
+- `export-person --email` liefert zusätzlich den Abschnitt `mailbox`, auch ohne Konto. Er enthält die Vorgänge aus dem Postfach mit Mail von dieser Adresse (Antworten und Rechnungen), ihre Freigaben und die Mails im Wissen.
+- `delete-person --email` legt dafür einen eigenen Löschauftrag an. Der Auftrag hält die Adresse in Kleinbuchstaben, bis er fertig ist; danach steht in der Zeile keine Adresse mehr. Eine laufende Ausführung blockiert den Auftrag wie bei Konten, offene Freigaben werden zurückgezogen.
+- Nach dem Löschen merkt sich das Wissen nur den HMAC der Adresse (`knowledge.mail_exclusions`, Schlüssel wie bei Anrufern, 0038). Der nächste Abgleich entfernt die Mails dieses Absenders und nimmt sie nie wieder auf, auch über die CLI.
+- Die Löschfrist `mails` (Einstellungsseite und `set-retention --type mails`) löscht erledigte Vorgänge der Aufgabe `mail`, unabhängig von der Frist der übrigen Vorgänge.
+- Migration 0029.

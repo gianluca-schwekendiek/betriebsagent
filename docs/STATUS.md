@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `mail-knowledge`
+Stand: 09.12.2026 · Phase 1 · Branch `mail-privacy`
 
 ## Meilensteine
 
@@ -1145,6 +1145,29 @@ Deine Wahl am 09.12.2026: Der Datenschutz für Mails kommt als eigener PR direkt
 
 Der erste Push-Lauf 48270424145 war rot: mypy fand 3 Fehler in den neuen Tests (`MailSource` fehlte in der Export-Liste, ein Test-Reader war falsch typisiert). Lokal hatte ich nach diesen Tests nur `ruff` laufen lassen. Behoben in einem eigenen Commit; danach `docker compose run --rm dev check`: 1393 passed, Web 157 passed, ohne Befund.
 
+**PR #54** gemergt als `8913a6a` nach grünem zweitem Push-Lauf 48279336319 (`unit` 6:45, `stack` 19:41 Minuten). Der Lauf auf `main` (48282863869) war grün, mit übersprungenen Tests und Images in 1:05. Nicht deployt (gesammelt nach M3).
+
+## Nachweis Datenschutz für Mails (Entscheidung 0060)
+
+Eigener PR nach M2, vor M3 und Gmail (deine Wahl vom 09.12.2026).
+- **Export und Löschung je Absender:** `export-person --email` und `delete-person --email` erfassen jetzt auch Absender von Mails an das Postfach, mit oder ohne Konto. Dazu gehören die Vorgänge aus dem Postfach (Antworten und Rechnungen), ihre Freigaben und die Mails im Wissen. Die Mails in Gmail selbst löschst du von Hand; die CLI sagt das an.
+- **Löschauftrag:** Er hält die Adresse in Kleinbuchstaben, bis er fertig ist. Eine laufende Ausführung blockiert ihn wie bei Konten.
+- **Wissen:** Danach bleibt nur der HMAC der Adresse (`knowledge.mail_exclusions`). Der nächste Abgleich, auch über die CLI, entfernt die Mails dieses Absenders und nimmt sie nie wieder auf.
+- **Löschfrist `mails`:** für erledigte Mail-Vorgänge, anfangs aus. Einstellbar auf der Einstellungsseite und mit `set-retention --type mails`.
+- Migration 0029: `workflows.mail_cases`, `knowledge.mail_exclusions`, `privacy.erasure_jobs.mail_sender`, Zeile `mails` in `privacy.retention_rules`.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Migration | `alembic downgrade -1`, `upgrade head`, `alembic check` | in beide Richtungen ohne Fehler; Modelle und Migration gleich |
+| Vollständige Prüfung | `docker compose run --rm dev check` | 1395 passed, 2 failed (`test_config`: Liste der Einstellungen ohne die neue Frist); nach der Korrektur `test_config.py` 17 passed |
+| Privacy gegen die echte Datenbank | `pytest backend/tests/integration/test_privacy.py` | 34 passed: Absender ohne Konto exportiert und gelöscht, Groß- und Kleinschreibung gleich, Auftrag ohne Adresse nach dem Ende, andere Absender bleiben, eigene Frist für Mail-Vorgänge, CLI |
+| Unit-Tests Mail-Quelle | `pytest backend/tests/unit/test_knowledge_mails.py` | 8 passed, darunter Pseudonym und Ausschluss gelöschter Absender |
+| Web-UI | `npm run typecheck`, `npm run lint`, `vitest run` | ohne Befund, 157 passed |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen passed |
+| Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
+
+Der erste Push-Lauf 48287686652 war rot: `test_command_line` brach ab, weil der Export die Mails eines Absenders über das Postfach (n8n) suchte; im Job `unit` läuft kein n8n, lokal lief der Stack mit. Korrigiert: Der Export liest die Mails aus der Datenbank des Wissens, also genau das, was die App gespeichert hat. Danach `dev check` mit angehaltenem Stack, nur mit Postgres wie in der CI: 1397 passed, Web 157 passed, ohne Befund.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
@@ -1190,7 +1213,7 @@ Der erste Push-Lauf 48270424145 war rot: mypy fand 3 Fehler in den neuen Tests (
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).
 - Prüfung auf bekannte Lücken in Abhängigkeiten: eingerichtet für `uv.lock` und `web/package-lock.json` (Entscheidung 0057). Nicht geprüft werden die Basis-Images und ihre Systempakete.
-- Postfach (Entscheidung 0060): Export und Löschung je Mail-Absender sowie die Löschfrist `mails` fehlen noch; sie kommen mit M2, bevor in M4 echte Mails aus Gmail fließen.
+- Postfach (Entscheidung 0060): Export, Löschung je Absender und die Löschfrist `mails` sind da. Mails in Gmail selbst löscht die App nicht; das bleibt ein Handgriff von dir. Vor dem Echtbetrieb klären: Aufbewahrungspflichten für Geschäftsmails gegen die Löschung je Person.
 - Jira: Seit M5 schreiben Aktionen nach Jira, wenn `TICKET_SYSTEM=jira` gesetzt ist (Entscheidung 0030). Kommentar, Zuweisung und Statuswechsel sind am 02.12.2026 mit dem echten Jira getestet (Nachweis Meilenstein 5). Für Zuweisungen braucht `TICKET_ASSIGNEES` die Account-IDs. Solange `TICKET_SYSTEM=jira` gilt, keine E2E- und Neustart-Tests starten: Sie würden Tickets in Jira anlegen. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
 - Slack: Nachrichten, die schon in Slack stehen, löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidung 0033).
 - Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.

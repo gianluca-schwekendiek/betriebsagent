@@ -30,6 +30,7 @@ from app.knowledge.interface import (
     Reader,
     SourceDocument,
     TicketSource,
+    stored_mails_from,
 )
 from app.knowledge.models import Chunk, ChunkEmbedding, Document, SyncState
 from app.knowledge.service import _lock_key
@@ -272,6 +273,11 @@ async def test_mails_are_stored_for_all_employees_but_never_for_callers(
     assert await _titles(service, "Freitag", CALLER) == set()
     async with database.transaction() as s:
         assert set(await s.scalars(select(Document.source))) == {"mails"}
+    # An export reads what the index holds (decision 0060), in any case of letters.
+    exported = await stored_mails_from(database, " KUNDE@beispiel.test ")
+    assert [mail["external_id"] for mail in exported] == ["M-8001", "M-8002"]
+    assert "Bitte liefern Sie die Ware bis Freitag." in exported[0]["text"]
+    assert await stored_mails_from(database, "%@beispiel.test") == []
     mailbox.mails = mailbox.mails[:1]
     assert (await service.sync(source)).deleted == 1
     assert await _titles(service, "Freitag", MANAGEMENT) == {"M-8001"}

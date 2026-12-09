@@ -31,7 +31,7 @@ from app.approvals.interface import (
 )
 from app.audit.interface import Actor, NewEvent, append_event, event_id
 from app.core.db import Database
-from app.workflows.models import Case, Invoice
+from app.workflows.models import Case, Invoice, MailCase
 
 log = logging.getLogger("app.workflows")
 
@@ -240,12 +240,25 @@ class CaseRecords:
             rows = await s.scalars(select(Case.id).where(Case.requested_by == user_id))
             return list(rows)
 
-    async def list_closed(self, older_than: timedelta) -> list[uuid.UUID]:
+    async def list_closed(self, older_than: timedelta, task: str | None = None) -> list[uuid.UUID]:
+        """Closed cases older than this; with `task`, only those of the task (decision 0060)."""
+        query = select(Case.id).where(Case.closed_at <= func.clock_timestamp() - older_than)
+        if task is not None:
+            query = query.where(Case.task == task)
+        async with self._db.transaction() as s:
+            return list(await s.scalars(query.order_by(Case.closed_at)))
+
+    async def list_ids_by_mail_sender(self, address: str) -> list[uuid.UUID]:
+        """Cases from the agent's mailbox with mail from this address, in any case of letters:
+        suggested answers (task `mail`) and invoices (decision 0060)."""
+        address = address.strip().lower()
+        replies = select(MailCase.case_id).where(func.lower(MailCase.sender) == address)
+        invoices = select(Invoice.case_id).where(func.lower(Invoice.mail_sender) == address)
         async with self._db.transaction() as s:
             rows = await s.scalars(
                 select(Case.id)
-                .where(Case.closed_at <= func.clock_timestamp() - older_than)
-                .order_by(Case.closed_at)
+                .where(Case.id.in_(replies.union(invoices)), Case.status != _DELETING)
+                .order_by(Case.created_at)
             )
             return list(rows)
 

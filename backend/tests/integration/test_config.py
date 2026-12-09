@@ -230,6 +230,7 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
         "retention_days",
         "retention_days_articles",
         "retention_days_settings_history",
+        "retention_days_mails",
     ]
     assert page["info"]["model_mode"] == migrated.agent_model_mode
     assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone", "mail"}
@@ -412,6 +413,7 @@ async def test_admins_change_values_that_apply_at_once(api: Api) -> None:
             "retention_days": "",
             "retention_days_articles": "90",
             "retention_days_settings_history": "",
+            "retention_days_mails": "",
         },
     )
     assert (await post("/retention_days_settings_history/reset", {"expected": ""}))[0] == 422

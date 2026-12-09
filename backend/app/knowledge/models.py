@@ -97,6 +97,18 @@ class ChunkEmbedding(KnowledgeBase):
     embedding: Mapped[list[float]] = mapped_column(VECTOR())
 
 
+class MailExclusion(KnowledgeBase):
+    """A sender whose mails stay out of the index after an erasure (decision 0060). Only the
+    HMAC of the address is stored; the address itself is never kept."""
+
+    __tablename__ = "mail_exclusions"
+
+    sender_hmac: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class SyncState(KnowledgeBase):
     """The state of one source. `code` names the last error, never content."""
 

@@ -24,6 +24,7 @@ from app.auth.interface import ROLE_ADMIN, UserInfo
 from app.config.interface import (
     ARTICLE_RETENTION_KEY,
     CONFIG_KEYS,
+    MAIL_RETENTION_KEY,
     RETENTION_KEY,
     SETTINGS_RETENTION_KEY,
     ConfigConflictError,
@@ -32,7 +33,7 @@ from app.config.interface import (
     start_text,
 )
 from app.core.settings import AccountingSystem, CrmSystem, ErpSystem, MailSystem
-from app.privacy.interface import ARTICLES, CASES, SETTINGS_HISTORY, RetentionType
+from app.privacy.interface import ARTICLES, CASES, MAILS, SETTINGS_HISTORY, RetentionType
 
 router = APIRouter(tags=["config"])
 
@@ -65,6 +66,7 @@ _RETENTION: Final[dict[str, RetentionType]] = {
     RETENTION_KEY: CASES,
     ARTICLE_RETENTION_KEY: ARTICLES,
     SETTINGS_RETENTION_KEY: SETTINGS_HISTORY,
+    MAIL_RETENTION_KEY: MAILS,
 }
 
 
