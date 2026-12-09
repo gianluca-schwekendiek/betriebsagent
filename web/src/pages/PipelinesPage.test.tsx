@@ -24,6 +24,7 @@ function jira(changes: Partial<ConnectionTemplate> = {}): ConnectionTemplate {
     unavailable: null,
     may_connect: true,
     oauth: false,
+    site_options: [],
     ...changes,
   }
 }
@@ -124,6 +125,7 @@ const GMAIL: ConnectionTemplate = {
   unavailable: null,
   may_connect: true,
   oauth: true,
+  site_options: [],
 }
 
 it('connects Gmail through Google and says how the sign-in ended', async () => {
@@ -181,4 +183,57 @@ it('shows why the server refused to finish the sign-in', async () => {
     ADMIN,
   )
   expect(await screen.findByText(/abgelaufen, schon verwendet/)).toBeInTheDocument()
+})
+
+const IMAP: ConnectionTemplate = {
+  system: 'imap',
+  label: 'Postfach über IMAP/SMTP',
+  site_label: 'Anbieter',
+  site_hint: 'GMX, WEB.DE, IONOS oder STRATO',
+  fields: [
+    { name: 'user', label: 'E-Mail-Adresse des Postfachs', secret: false },
+    { name: 'password', label: 'Passwort oder App-Passwort', secret: true },
+  ],
+  unavailable: null,
+  may_connect: true,
+  oauth: false,
+  site_options: [
+    { site: 'http://mail-bridge:8300/gmx', label: 'GMX' },
+    { site: 'http://mail-bridge:8300/webde', label: 'WEB.DE' },
+  ],
+}
+
+it('connects a mailbox over IMAP with a chosen provider and shows it by name (decision 0061)', async () => {
+  let connections: Connection[] = []
+  const sent = renderApp(
+    '/pipelines',
+    {
+      'GET /api/pipelines/templates': () => ({ body: [IMAP] }),
+      'GET /api/pipelines/connections': () => ({ body: connections }),
+      'POST /api/pipelines/connections': () => {
+        connections = [{ ...CONNECTED, system: 'imap', site: 'http://mail-bridge:8300/webde' }]
+        return { body: connections[0] }
+      },
+    },
+    ADMIN,
+  )
+  const form = await screen.findByRole('form', { name: 'System anschließen' })
+  const provider = within(form).getByLabelText('Anbieter')
+  expect(provider).toHaveValue('http://mail-bridge:8300/gmx')
+  await userEvent.selectOptions(provider, 'WEB.DE')
+  await userEvent.type(within(form).getByLabelText('E-Mail-Adresse des Postfachs'), 'agent@web.de')
+  await userEvent.type(within(form).getByLabelText('Passwort oder App-Passwort'), 'geheim')
+  await userEvent.click(within(form).getByRole('button', { name: 'Anschließen' }))
+  expect(await screen.findByRole('img', { name: 'angeschlossen' })).toBeInTheDocument()
+  expect(screen.getByText('WEB.DE', { selector: 'p' })).toBeInTheDocument()
+  expect(sent).toEqual([
+    {
+      path: '/api/pipelines/connections',
+      body: {
+        system: 'imap',
+        site: 'http://mail-bridge:8300/webde',
+        values: { user: 'agent@web.de', password: 'geheim' },
+      },
+    },
+  ])
 })

@@ -10,6 +10,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   tickets_zammad: 'Tickets (Zammad)',
   mails: 'Mails',
   mails_gmail: 'Mails (Gmail)',
+  mails_imap: 'Mails (IMAP)',
 }
 export const ROLE_LABEL: Record<string, string> = {
   employee: 'Mitarbeiter',
