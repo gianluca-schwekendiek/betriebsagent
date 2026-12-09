@@ -64,6 +64,7 @@ flowchart TB
   SLACK["Slack"]
   BEDROCK["AWS Bedrock<br/>eu-central-1"]
   JIRA["Jira Cloud"]
+  MAILP["Postfach bei GMX, WEB.DE,<br/>IONOS oder STRATO"]
   subgraph EDGE["Netz phone_edge"]
     TUN["phone-tunnel<br/>Tailscale Funnel<br/>nur lokal, Profil phone-tunnel"]
   end
@@ -74,6 +75,10 @@ flowchart TB
     N8N["n8n<br/>Pipelines ohne Modelle"]
     CONNECT["n8n-connect<br/>legt angeschlossene Pipelines<br/>mit der n8n-Kommandozeile an"]
     MOCKS["mocks<br/>CRM, ERP, Buchhaltung,<br/>Tickets, Postfach, Zammad"]
+  end
+  subgraph MAILNET["Netz mail"]
+    BRIDGE["mail-bridge<br/>IMAP und SMTP für n8n,<br/>speichert nichts"]
+    GREEN["greenmail<br/>Test-Postfach, nur lokal und in der CI"]
   end
   SBX["sandbox<br/>ohne Netz, gVisor auf Server und CI"]
   JOBS[("Volume sandbox_jobs")]
@@ -89,6 +94,9 @@ flowchart TB
   CONNECT -->|"n8n-CLI, Datenbank n8n"| PG
   N8N -->|"REST mit Mock-Token"| MOCKS
   N8N -->|"HTTPS, Zugang liegt in n8n"| JIRA
+  N8N -->|"HTTP mit Basic Auth je Anfrage"| BRIDGE
+  BRIDGE -->|"IMAPS 993, SMTPS 465"| MAILP
+  BRIDGE -.->|"nur in Tests"| GREEN
   N8N -->|"eigene Datenbank n8n"| PG
   MOCKS -->|"eigene Datenbank mocks"| PG
   API -->|"Rechnungsdatei hin, Ergebnis zurück"| JOBS
@@ -97,11 +105,12 @@ flowchart TB
   API -->|"Socket Mode, ausgehend"| SLACK
 ```
 
-**Abbildung 2:** Laufende Dienste · 8 Container, 5 externe Gegenstellen.
+**Abbildung 2:** Laufende Dienste · 9 Container (lokal und in der CI dazu `greenmail`), 6 externe Gegenstellen.
 
 - `caddy` ist der einzige Dienst mit veröffentlichten Ports. Lokal nur `127.0.0.1:8443`; auf dem Server 80 und 443 (TCP und UDP) öffentlich, 8443 weiter nur auf `127.0.0.1` für den n8n-Editor über einen SSH-Tunnel.
 - `api` enthält Agent, Workflow-Engine (DBOS) und alle Hintergrund-Schleifen in einem Prozess. Fremdsysteme erreicht es nur über n8n-Webhooks im Compose-Netz; die Webhook-Pfade sperrt Caddy nach außen.
 - `n8n-connect` (Entscheidung 0053) hat keinen Port nach außen. Er nimmt nur Aufträge von `api` mit dem Geheimnis `n8n_connect_token` an, legt Zugangsdaten und Workflows mit eigenen IDs (`Conn…`) an und schaltet sie ein oder aus. Die Zugangsdaten eines angeschlossenen Systems gehen dabei einmal durch `api`, gespeichert werden sie nur in n8n.
+- `mail-bridge` (Entscheidung 0061) ist nur im Netz `mail` mit n8n und erreicht nur die IMAP- und SMTP-Server der vier Anbieter, in Tests GreenMail. Adresse und Passwort eines Postfachs liegen verschlüsselt in n8n und kommen mit jeder Anfrage; der Dienst speichert nichts und loggt keine Adresse und keinen Inhalt.
 - `sandbox` hat kein Netz und keine Geheimnisse. Die einzige Verbindung zu `api` ist das Volume `sandbox_jobs` (Entscheidung 0036).
 - `phone-tunnel` teilt nur das Netz `phone_edge` mit Caddy und erreicht dort nur den Listener `caddy:8081` (Entscheidung 0039). Auf dem Server entfällt der Tunnel.
 
