@@ -156,7 +156,7 @@ docker compose exec api python -m app.knowledge.cli sync --folder /knowledge-tes
 docker compose run --rm --no-deps -e E2E_RUN_ID=$run e2e knowledge-verify
 ```
 
-Neustart-Test (Abnahme von Meilenstein 3, läuft auch in der CI). Nach jedem Befehl muss `$LASTEXITCODE` 0 sein. `--no-deps` ist Pflicht, sonst setzt Compose die Mock-Daten zurück. E2E- und Neustart-Tests nur mit `AGENT_MODEL_MODE=scripted` (Standard) und dem Mock-Postfach (`mail_system=mock-mail`, Standard) starten: Sie prüfen beides nicht, bevor sie Anfragen senden, und mit Gmail gingen echte Mails hinaus (Entscheidung 0060).
+Neustart-Test (Abnahme von Meilenstein 3, läuft auch in der CI). Nach jedem Befehl muss `$LASTEXITCODE` 0 sein. `--no-deps` ist Pflicht, sonst setzt Compose die Mock-Daten zurück. E2E- und Neustart-Tests nur mit `AGENT_MODEL_MODE=scripted` (Standard) und dem Mock-Postfach (`mail_system=mock-mail`, Standard) starten. Das Postfach und das Ticketsystem prüfen sie selbst und brechen sonst vor der ersten Anfrage ab, denn mit einem echten Postfach gingen echte Mails hinaus (Entscheidung 0060). Den Modell-Modus prüfen sie nicht.
 
 ```powershell
 $run = [guid]::NewGuid().ToString('N')

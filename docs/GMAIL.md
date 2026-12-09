@@ -4,7 +4,7 @@ Stand: 09.12.2026. „Du“ meint den Projektinhaber. Quelle ist die Google-Doku
 
 - **Nie in den Chat, ins Repo oder in `.env`:** das Client-Secret und alles, was Google beim Anmelden zurückgibt. Das Secret gibst du verdeckt mit `docker compose run --rm google-key` ein; nur der Dienst `n8n-connect` liest es.
 - Die App sieht kein Token. `n8n-connect` tauscht den Code der Anmeldung gegen das Token und legt es als Zugangsart `gmailOAuth2` in n8n ab. n8n schickt es nur an `gmail.googleapis.com` und erneuert es selbst.
-- Solange in den Einstellungen das Postfach `gmail` gewählt ist, laufen lokal keine E2E- und Neustart-Tests: Sie würden echte Mails senden (CLAUDE.md).
+- Solange in den Einstellungen das Postfach `gmail` gewählt ist, laufen lokal keine E2E- und Neustart-Tests: Sie würden echte Mails senden (CLAUDE.md). Die Tests prüfen das selbst und brechen vor der ersten Anfrage ab.
 - Ungeprüft: die genauen Beschriftungen in der aktuellen Google-Oberfläche. Die Schritte folgen der Google-Doku.
 
 ## 1. OAuth-Client bei Google anlegen
