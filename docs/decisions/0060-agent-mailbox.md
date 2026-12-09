@@ -75,3 +75,10 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
   - `n8n-connect` tauscht den Code gegen das Token und importiert es; die App sieht kein Token. Die Zugangsart darf nur an `gmail.googleapis.com` senden. n8n erneuert das Token bei einer Antwort 401.
 - **Nur Mails ab dem Anschluss:** Die Zeit des Verbindens steht in der Pipeline. Der Lesezeiger ist die ID der zuletzt gelesenen Mail; die Pipeline liest die Mails danach aus bis zu 50 Seiten zu 100, die ältesten zuerst. Fehlt die Mail des Lesezeigers, liest sie wieder ab dem Anschluss; das Anlegen ist idempotent.
 - **Tests:** Ein Gmail-Mock in `mocks` mit Anmeldung, Token-Tausch und dem nötigen Teil der API. Für die Adresse `http://mocks:8100/gmail` nimmt `n8n-connect` feste Mock-Adressen und einen festen Test-Client, nie den Client aus `google-key`. Die CI nutzt nur diesen Mock.
+
+**Nachtrag M5 (09.12.2026, per Dialog):**
+- **IMAP und SMTP** für GMX, WEB.DE, IONOS und STRATO über den Mail-Adapter `mail-bridge` (Entscheidung 0061). Der Grund: Der SMTP-Node von n8n 2.49.8 kann `In-Reply-To` und `References` nicht setzen, und IMAP gibt es in n8n nur als Trigger.
+- Das Postfach heißt in den Einstellungen `imap`, seine Wissensquelle `mails_imap`. Der Admin wählt auf der Seite Pipelines den Anbieter und gibt Adresse und Passwort ein; die App speichert beides nicht.
+- **Rechnungen:** Statt des Labels gilt der Ordner mit dem Namen aus `MAILBOX_INVOICE_LABEL`, gefüllt durch eine Filterregel beim Anbieter.
+- **Tests:** mit GreenMail, nur lokal und in der CI.
+- Die Ausnahme „echte Daten“ bleibt beim Gmail-Postfach; ein Postfach über IMAP ist in Phase 1 ein Testkonto.
