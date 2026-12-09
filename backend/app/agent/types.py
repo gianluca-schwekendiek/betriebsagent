@@ -11,9 +11,10 @@ ModelMode = Literal["disabled", "scripted", "bedrock"]
 # What the agent is asked to do. Each task can use its own model (decision 0028). `support`: test
 # requests from the form; `triage`: ticket triage in the chat channels; `invoice`: the fields of an
 # incoming invoice from the text of a PDF without embedded XML; `phone`: a caller's question on the
-# phone (decision 0038), with public knowledge, a handover or one new ticket only.
-AgentTask = Literal["support", "triage", "invoice", "phone"]
-AGENT_TASKS: tuple[AgentTask, ...] = ("support", "triage", "invoice", "phone")
+# phone (decision 0038), with public knowledge, a handover or one new ticket only; `mail`: a new
+# mail of the agent's mailbox, answered by one mail proposal or none (decision 0060).
+AgentTask = Literal["support", "triage", "invoice", "phone", "mail"]
+AGENT_TASKS: tuple[AgentTask, ...] = ("support", "triage", "invoice", "phone", "mail")
 
 
 class AgentConfigurationError(Exception):

@@ -193,6 +193,7 @@ const TASK: Record<string, string> = {
   triage: 'Ticket-Triage (Chat, Slack)',
   invoice: 'Eingangsrechnungen',
   phone: 'Telefon',
+  mail: 'Mail-Antworten',
 }
 
 export function taskLabel(task: string): string {

@@ -133,6 +133,7 @@ class Settings(BaseSettings):
     bedrock_model_triage: str = ""
     bedrock_model_invoice: str = ""
     bedrock_model_phone: str = ""
+    bedrock_model_mail: str = ""
     # Comma-separated models that tasks may use: EU inference profiles or models in Frankfurt
     # (decision 0052); empty means the tested default list in app.agent.providers.
     bedrock_allowed_models: str = ""

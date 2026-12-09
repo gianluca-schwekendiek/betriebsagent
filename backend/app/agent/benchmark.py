@@ -23,6 +23,7 @@ from pydantic_ai.usage import UsageLimits
 from app.agent.client import _RUN_ERRORS, _RecordingModel, _run_error_code
 from app.agent.prompts import (
     INVOICE_INSTRUCTIONS,
+    MAIL_INSTRUCTIONS,
     PHONE_INSTRUCTIONS,
     SUPPORT_INSTRUCTIONS,
     TRIAGE_INSTRUCTIONS,
@@ -43,6 +44,7 @@ _INSTRUCTIONS: Final[dict[AgentTask, str]] = {
     "triage": TRIAGE_INSTRUCTIONS,
     "invoice": INVOICE_INSTRUCTIONS,
     "phone": PHONE_INSTRUCTIONS,
+    "mail": MAIL_INSTRUCTIONS,
 }
 NO_REFERENCE: Final = "KEINE ANTWORT"
 

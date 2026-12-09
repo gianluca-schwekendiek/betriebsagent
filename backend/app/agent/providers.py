@@ -255,6 +255,30 @@ def _scripted_phone(messages: list[ModelMessage], _info: AgentInfo) -> ModelResp
     )
 
 
+_MAIL_FIELD: Final = re.compile(r"^(Nachricht|Von|Betreff): (.*)$", re.MULTILINE)
+
+
+def _scripted_mail(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+    """Test data, not a real model. A mail whose text asks something gets an answer to its
+    sender proposed; any other mail none (decision 0060)."""
+    request = _user_text(messages)
+    fields = dict(_MAIL_FIELD.findall(request))
+    text = request.partition("\nText:\n")[2]
+    if "?" not in text or "Von" not in fields or "Nachricht" not in fields:
+        return _text("Testmodell: Diese Mail braucht keine Antwort.")
+    return _call(
+        "send_mail",
+        {
+            "recipients": [fields["Von"]],
+            "cc": [],
+            "subject": f"Re: {fields.get('Betreff', '')}"[:300],
+            "text": "Testmodell: Vielen Dank für Ihre Nachricht. Wir melden uns in Kürze.",
+            "in_reply_to": fields["Nachricht"],
+            "reason": _SCRIPTED_REASON,
+        },
+    )
+
+
 def scripted_model(task: AgentTask = "support") -> Model:
     match task:
         case "triage":
@@ -265,6 +289,8 @@ def scripted_model(task: AgentTask = "support") -> Model:
             return FunctionModel(_scripted_response, model_name=SCRIPTED_MODEL_NAME)
         case "phone":
             return FunctionModel(_scripted_phone, model_name=SCRIPTED_MODEL_NAME)
+        case "mail":
+            return FunctionModel(_scripted_mail, model_name=SCRIPTED_MODEL_NAME)
 
 
 def model_id_for(settings: Settings, task: AgentTask) -> str:
@@ -278,6 +304,8 @@ def model_id_for(settings: Settings, task: AgentTask) -> str:
             return settings.bedrock_model_invoice or settings.bedrock_model
         case "phone":
             return settings.bedrock_model_phone or settings.bedrock_model
+        case "mail":
+            return settings.bedrock_model_mail or settings.bedrock_model
 
 
 def allowed_models(settings: Settings) -> frozenset[str]:

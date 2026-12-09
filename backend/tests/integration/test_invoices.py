@@ -17,7 +17,7 @@ import pytest
 from pydantic import TypeAdapter
 from sqlalchemy import select, text
 
-from app.agent.interface import AgentStep, ExtractionResult, RecordStep
+from app.agent.interface import AgentResult, AgentStep, ExtractionResult, ProposedAction, RecordStep
 from app.agent.invoice import InvoiceOutput, scripted_fields, to_extracted
 from app.approvals.interface import (
     ApprovalInfo,
@@ -55,6 +55,9 @@ RESULT = TypeAdapter[SandboxResult](SandboxResult)
 NOW = datetime(2026, 12, 3, tzinfo=UTC)
 ACCOUNTANT = Decider(
     user_id=uuid.uuid4(), roles=frozenset({"accounting"}), areas=frozenset({"finance"})
+)
+MAIL_DECIDER = Decider(
+    user_id=uuid.uuid4(), roles=frozenset({"management"}), areas=frozenset({"support"})
 )
 
 
@@ -525,7 +528,8 @@ async def test_mailbox_creates_one_case_per_invoice_attachment_once(stack: Stack
         ),
         _message("M-8002", []),
     ]
-    assert await stack.invoices.read_mailbox() == 2
+    # Two invoices from M-8001; M-8002 has none and may need an answer (decision 0060).
+    assert await stack.invoices.read_mailbox() == 3
     assert await stack.invoices.read_mailbox() == 0
     async with stack.db.transaction() as s:
         rows = (await s.scalars(select(Invoice).order_by(Invoice.file_name))).all()
@@ -539,6 +543,60 @@ async def test_mailbox_creates_one_case_per_invoice_attachment_once(stack: Stack
     await stack.invoices.take_mail(stack.systems.inbox[0])
     async with stack.db.transaction() as s:
         assert len((await s.scalars(select(Invoice))).all()) == 2
+
+
+async def _mail_cases(stack: Stack) -> list[Case]:
+    async with stack.db.transaction() as s:
+        return list((await s.scalars(select(Case).where(Case.task == "mail"))).all())
+
+
+async def test_a_new_mail_without_invoice_gets_one_case_for_an_answer(stack: Stack) -> None:
+    """Decision 0060: one case per mail; mass mails, no-reply senders and the agent's own
+    mails get none, and a mail is never taken twice. Numbers of their own: the events of a case
+    outlive it, so another test must not create the same case again."""
+    question = _message("M-8101", []).model_copy(update={"text": "Wann kommt die Ware?"})
+    stack.systems.inbox = [
+        question,
+        _message("M-8102", []).model_copy(update={"bulk": True}),
+        _message("M-8103", []).model_copy(update={"sender": "no-reply@shop.beispiel.test"}),
+        _message("M-8104", []).model_copy(update={"sender": "postfach@agent.beispiel.test"}),
+    ]
+    assert await stack.invoices.read_mailbox() == 1
+    assert await stack.invoices.read_mailbox() == 0
+    assert await stack.invoices.suggest_reply(question)
+    (case,) = await _mail_cases(stack)
+    assert (case.area, case.requested_by, case.status) == ("support", MAILBOX_USER, "new")
+    assert case.request_text.splitlines()[1:3] == [
+        "Nachricht: M-8101",
+        "Von: l2003@lieferanten.beispiel.test",
+    ]
+    assert case.request_text.endswith("Text:\nWann kommt die Ware?")
+
+
+async def test_the_proposed_answer_waits_for_management_in_support(stack: Stack) -> None:
+    stack.systems.inbox = [_message("M-8201", []).model_copy(update={"text": "Frage?"})]
+    await stack.invoices.read_mailbox()
+    (case,) = await _mail_cases(stack)
+    args = {
+        "recipients": ["l2003@lieferanten.beispiel.test"],
+        "cc": [],
+        "subject": "Re: Rechnung",
+        "text": "Wir melden uns.",
+        "in_reply_to": "M-8201",
+    }
+    stack.model.result = AgentResult(
+        outcome="proposal",
+        code="proposal",
+        model="fake",
+        proposal=ProposedAction(action="send_mail", args=args, reason="Eine Frage."),
+    )
+    assert await stack.cases.run_agent(case.id) == "waiting"
+    assert stack.model.tasks == ["mail"]
+    # Accounting does not see it; management in support decides (decision 0060).
+    assert await stack.approvals.list_for_case(case.id, ACCOUNTANT) == []
+    (info,) = await stack.approvals.list_for_case(case.id, MAIL_DECIDER)
+    assert (info.action, info.system, info.area) == ("send_mail", "mock-mail", "support")
+    assert info.proposed_args == args
 
 
 async def test_deleting_the_case_deletes_the_file(stack: Stack) -> None:
