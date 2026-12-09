@@ -108,6 +108,7 @@ async def deliver(data: InboxMessageIn, sessions: SessionsDep) -> MessageOut:
                 body=data.body,
                 in_reply_to=data.in_reply_to,
                 bulk=data.bulk,
+                labels=data.labels,
                 attachments=[
                     MailAttachment(
                         position=index,

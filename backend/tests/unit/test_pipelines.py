@@ -36,6 +36,8 @@ LEXWARE_ID_CHECK = (
     "/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test($json.body.params.id)"
 )
 HUBSPOT_API = "=https://hubspot-site.invalid/crm/objects/2026-09/companies"
+# A Gmail message ID: hex digits today, base64url to be safe (decision 0060).
+GMAIL_ID_CHECK = "/^[A-Za-z0-9_-]{1,64}$/.test($json.body.params.id)"
 # Per program of a template: the placeholder site with the API path, the template's credential,
 # the check of an ID before it reaches a URL and the only URLs a read pipeline may POST to: a
 # search whose filters are a body, as HubSpot's (decisions 0053, 0055).
@@ -64,7 +66,15 @@ TEMPLATE_RULES: dict[str, tuple[str, str, str, frozenset[str]]] = {
         LEXWARE_ID_CHECK,
         frozenset(),
     ),
+    "gmail": (
+        "=https://gmail-site.invalid/gmail/v1/users/me/",
+        "GmailTemplate001",
+        GMAIL_ID_CHECK,
+        frozenset(),
+    ),
 }
+# The credential type of a template's requests where it is not a header (decision 0060).
+TEMPLATE_CREDENTIAL_TYPES = {"gmail": "gmailOAuth2"}
 # The only object each write pipeline accepts.
 WRITE_OBJECTS = {
     "jira-write": "ticket",
@@ -73,6 +83,7 @@ WRITE_OBJECTS = {
     "mock-mail-write": "message",
     "lexware-write": "document",
     "zammad-write": "ticket",
+    "gmail-write": "message",
 }
 
 
@@ -100,6 +111,8 @@ def test_all_mock_pipelines_exist() -> None:
 
 def test_write_pipelines_are_known() -> None:
     assert [path.stem for path in WRITE_WORKFLOWS] == [
+        # Mails from the agent's mailbox (decision 0060).
+        "gmail-write",
         "jira-write",
         # Bookings in Lexware Office (decision 0055).
         "lexware-write",
@@ -201,6 +214,7 @@ def test_template_requests(path: Path) -> None:
     workflow = _load(path)
     program = path.parts[-3]
     site, credential, id_check, read_posts = TEMPLATE_RULES[program]
+    credential_type = TEMPLATE_CREDENTIAL_TYPES.get(program, "httpHeaderAuth")
     (webhook,) = _nodes(workflow, "webhook")
     direction = path.stem.removeprefix(f"{program}-")
     assert webhook["parameters"]["path"] == f"{program}/{direction}"
@@ -216,7 +230,11 @@ def test_template_requests(path: Path) -> None:
         )
         assert parameters["options"]["redirect"]["redirect"]["followRedirects"] is False
         assert not node.get("retryOnFail", False)
-        assert node["credentials"]["httpHeaderAuth"]["id"] == credential
+        assert list(node["credentials"]) == [credential_type]
+        assert node["credentials"][credential_type]["id"] == credential
+        if credential_type != "httpHeaderAuth":
+            assert parameters["authentication"] == "predefinedCredentialType"
+            assert parameters["nodeCredentialType"] == credential_type
     (route,) = [node for node in workflow["nodes"] if node["name"] == "Route"]
     outputs = workflow["connections"]["Route"]["main"]
     http = {node["name"]: node for node in _nodes(workflow, "httpRequest")}

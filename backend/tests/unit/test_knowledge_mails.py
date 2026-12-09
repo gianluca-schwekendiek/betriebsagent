@@ -34,6 +34,7 @@ def _mail(number: int, **changes: Any) -> Message:
         "thread_id": f"M-{number}",
         "in_reply_to": None,
         "bulk": False,
+        "labels": (),
         "attachments": (),
     }
     return Message.model_validate(values | changes)

@@ -52,7 +52,13 @@ from app.sandbox.interface import (
 )
 from app.workflows import invoice_checks as checks
 from app.workflows.cases import CaseInfo, CaseService, CaseStatus
-from app.workflows.mail import MAIL_AREA, MAIL_TASK, reply_skip, store_sender
+from app.workflows.mail import (
+    LABELED_MAILBOXES,
+    MAIL_AREA,
+    MAIL_TASK,
+    reply_skip,
+    store_sender,
+)
 from app.workflows.models import Case, Invoice, MailboxState
 
 log = logging.getLogger("app.workflows")
@@ -268,7 +274,11 @@ class InvoiceService:
         )
 
     async def take_mail(self, message: Message) -> int:
-        """One case per PDF or XML attachment; the text of the mail is never processed."""
+        """One case per PDF or XML attachment; the text of the mail is never processed. From a
+        mailbox with labels only mails with the invoice label count (decision 0060)."""
+        label = self._settings.mailbox_invoice_label
+        if message.source_system in LABELED_MAILBOXES and label not in message.labels:
+            return 0
         created = 0
         for position, attachment in enumerate(message.attachments, start=1):
             content = attachment.content

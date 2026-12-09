@@ -14,6 +14,7 @@ from mock_systems.routers import (
     crm,
     erp,
     erpnext,
+    gmail,
     hubspot,
     lexware,
     mail,
@@ -55,4 +56,9 @@ def create_app(settings: MockSettings | None = None) -> FastAPI:
     app.include_router(hubspot.router)
     # Lexware Office likewise (Authorization: Bearer <API key>, decision 0055).
     app.include_router(lexware.router)
+    # Gmail (decision 0060): the sign-in without a check, the API with a Bearer token, the test
+    # helper with the mocks' own header.
+    app.include_router(gmail.sign_in)
+    app.include_router(gmail.router)
+    app.include_router(gmail.test_router)
     return app

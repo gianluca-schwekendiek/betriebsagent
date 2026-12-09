@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `mail-page`
+Stand: 09.12.2026 · Phase 1 · Branch `gmail`
 
 ## Meilensteine
 
@@ -1187,6 +1187,41 @@ Deine Wahl vom 09.12.2026: Die Daten kommen aus dem Wissen. Geschrieben wird per
 | E2E gegen den lokalen Stack | Mail, Pipelines, Rechnungen, Wissensseite | 47 passed; eine Mail aus dem Formular geht nach Freigabe in den Ordner `sent`, eine doppelte Anfrage legt nichts neu an |
 | Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen passed |
 | Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
+
+**PR #56** gemergt als `264e091` nach grünem Push-Lauf 48304552215 (`unit` 6:25, `stack` 18:14 Minuten). Der Lauf auf `main` (48307919522) war grün, mit übersprungenen Tests und Images in 1:18.
+
+**Deploy von M1 bis M3** am 09.12.2026 gegen 13:08 UTC, gesammelt nach deinem Ja, Stand `264e091`. Lesende Prüfungen auf dem Server:
+- Migration `0030_article_kind`; `workflows.mail_cases`, `knowledge.mail_exclusions`, `knowledge.articles.kind` und `privacy.erasure_jobs.mail_sender` vorhanden; Löschfrist `mails` aus.
+- `seed-mocks` meldete „upgraded mailbox to decision 0060“; das Mock-Postfach hat die neuen Spalten, vorhandene Nachrichten blieben.
+- Alle Dienste gesund; `/api/health/ready` 200; `/api/mail/messages` und `/api/mail/templates` ohne Anmeldung 401; 0 Fehler im Log von `api`.
+- Die Wissensquellen `mails` und `mails_gmail` liefen ohne Fehler; die Lese-Pipeline des Mock-Postfachs liefert also schon die neuen Felder.
+
+## Nachweis Postfach M4: Gmail über die Anmeldung bei Google (Entscheidung 0060)
+
+Deine Wahl vom 09.12.2026: HTTP Request mit der Zugangsart `gmailOAuth2` statt des Gmail-Nodes, ein neues Feld `labels`, Umsetzung lokal bis zum Halt vor deinem ersten echten Login. Der echte Anschluss wartet auf dein Workspace-Konto.
+
+- **Labels:** Das kanonische Modell der Nachricht hat `labels`. Aus Gmail nimmt der Rechnungseingang nur Mails mit dem Label aus `MAILBOX_INVOICE_LABEL` (Standard `Rechnungen`). Das Mock-Postfach hat die Spalte dazu bekommen.
+- **`google-key`:** Client-ID und Client-Secret, verdeckt eingegeben, im Volume `google_secrets`. Nur `n8n-connect` liest sie. Das Volume gehört zu Backup und Wiederherstellung.
+- **Anschluss über die App:**
+  - Auf der Seite Pipelines klickt ein Admin „Mit Google verbinden“ und meldet sich bei Google an.
+  - Google schickt den Browser an `…/oauth/google/callback`. Weil das Sitzungs-Cookie `SameSite=Strict` ist, reicht der Rücksprung Code und Zufallswert nur an die Seite weiter.
+  - Die Seite schließt mit Sitzung und CSRF-Token ab (`…/oauth/google/finish`): nur derselbe Admin, nur einmal, höchstens 10 Minuten nach dem Start.
+  - `n8n-connect` tauscht den Code und importiert das Token; die App sieht es nie. Die Zugangsart darf nur an `gmail.googleapis.com` senden.
+- **Vorlage `pipelines/gmail`:**
+  - Lesen: eine Mail mit Labels und Anhängen. Die Liste enthält den Posteingang ab dem Lesezeiger, bei der ersten Abfrage ab dem Verbinden, aus bis zu 50 Seiten zu 100, die ältesten zuerst.
+  - Schreiben: Senden und Entwurf als RFC 2822, Antworten im selben Verlauf. Ein Betreff mit Zeilenumbruch wird abgelehnt.
+- **Gmail-Mock:** Anmeldung, Token-Tausch, Seiten, Labels, Anhänge, Senden und Entwürfe, dazu `POST /gmail/test/deliver`. IDs sind zufällig, damit ein alter Lesezeiger nach dem Zurücksetzen keine neue Mail trifft. Für die Mock-Adresse nimmt `n8n-connect` einen festen Test-Client, nie den aus `google-key`.
+- **Doku:** `docs/GMAIL.md` (Google-Schritte, `google-key`, Verbinden, Label, Umschalten, Fehlerbilder), `pipelines/gmail/README.md` und `mapping.md`.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Vollständige Prüfung, Stack aus wie in der CI | `docker compose run --rm dev check` | ruff, mypy, Import-Verträge, Web-Lint und -Typen ohne Befund; 1422 passed, 1 failed (Liste der Vorlagenarten ohne Gmail), danach korrigiert und die Datei erneut: 47 passed. Web einzeln nach der Lint-Korrektur: 168 passed |
+| Integration gegen die echte Datenbank | `test_connections.py`, `test_mock_systems.py` | Anmeldung mit Rücksprung ohne Sitzung, Abschluss nur durch denselben Admin mit CSRF, einmal; Mock-Wahl über die Adresse; Gmail-Mock mit Seiten, Anhängen, Senden im Verlauf |
+| E2E gegen den lokalen Stack | `test_gmail_e2e.py` | zweimal passed: Anmeldung beim Mock, Code-Tausch in `n8n-connect`, n8n liest mit `gmailOAuth2`; eine Frage wird nach Freigabe im selben Verlauf beantwortet (`In-Reply-To` gesetzt); von zwei Rechnungen wird nur die mit Label ein Vorgang |
+| Betroffene E2E-Tests | Anschluss, Zammad, ERPNext, HubSpot, Lexware, Pipelines, Mail, Gmail | 43 passed, 1 skipped (Jira-Teil des Anschluss-Tests, weil Jira lokal über `JIRA_SITE_URL` läuft; wie bisher) |
+| Logs | `docker compose logs` nach dem E2E-Test durchsucht | kein Token, kein Code, kein Secret; Caddy und `api` schreiben keine Query-Strings |
+
+Offen bis zu deinem Workspace-Konto: Client eingeben, verbinden, eine Mail an das Postfach, Entwurf, Freigabe, Antwort im selben Verlauf in Gmail, eine Rechnung mit Label. Ungeprüft bis dahin: ob Gmail für eine unbekannte ID 404 oder 400 meldet, ob `after:` die Sekunde einschließt, und dass der Browser das Sitzungs-Cookie nach der Weiterleitung von Google wirklich weglässt.
 
 ## Offene Punkte
 

@@ -172,6 +172,7 @@ MESSAGE: dict[str, Any] = {
     "thread_id": "M-8001",
     "in_reply_to": None,
     "bulk": False,
+    "labels": [],
     "attachments": [],
 }
 

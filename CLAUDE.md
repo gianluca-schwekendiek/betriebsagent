@@ -123,6 +123,7 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Bedrock-Schlüssel eingeben oder löschen (nur für Menschen, siehe `docs/BEDROCK.md`) | `docker compose run --rm bedrock-key` · `docker compose run --rm bedrock-key delete` |
 | Bedrock-Zugang prüfen (ruft kein Modell auf) | `docker compose exec api python -m app.agent.cli bedrock-check` |
 | Slack-Tokens eingeben oder löschen (nur für Menschen, siehe `docs/SLACK.md`), danach `api` neu starten | `docker compose run --rm slack-key` · `docker compose run --rm slack-key delete` · danach `docker compose up -d --wait --no-deps --force-recreate api` |
+| OAuth-Client für Gmail eingeben oder löschen (nur für Menschen, siehe `docs/GMAIL.md`; nur `n8n-connect` liest ihn, Entscheidung 0060) | `docker compose run --rm google-key` · `docker compose run --rm google-key delete` |
 | Token des sipgate-Webhooks erzeugen (einmal angezeigt) oder löschen (nur für Menschen, siehe `docs/PHONE.md`) | `docker compose run --rm sipgate-key` · `docker compose run --rm sipgate-key delete` |
 | Tailscale-Auth-Key des Telefon-Tunnels eingeben oder löschen (nur für Menschen, siehe `docs/PHONE.md`) | `docker compose run --rm tailscale-key` · `docker compose run --rm tailscale-key delete` |
 | Telefon-Tunnel starten, Adresse anzeigen, stoppen (nie in der CI) | `docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel` · `docker compose --profile phone-tunnel exec phone-tunnel tailscale funnel status` · `docker compose --profile phone-tunnel stop phone-tunnel` |
@@ -184,7 +185,7 @@ docker compose -p $p run --rm --no-deps -e E2E_RUN_ID=$run e2e backup-approve
 docker compose -p $p --profile tools run --rm backup-key init
 docker compose -p $p --profile ops run --rm backup
 docker compose -p $p --profile ops --profile tools down
-foreach ($v in 'secrets','owner_secrets','pgdata','n8n_data','caddy_data','caddy_config','bedrock_secrets','slack_secrets','sipgate_secrets','aws_ca','aws_secrets','sandbox_jobs','knowledge_test','backup_staging') { docker volume rm "${p}_$v" }
+foreach ($v in 'secrets','owner_secrets','pgdata','n8n_data','caddy_data','caddy_config','bedrock_secrets','slack_secrets','google_secrets','sipgate_secrets','aws_ca','aws_secrets','sandbox_jobs','knowledge_test','backup_staging') { docker volume rm "${p}_$v" }
 docker compose -p $p --profile ops run --rm restore-files
 docker compose -p $p --profile ops run --rm restore-approvals
 docker compose -p $p up -d --wait --no-deps postgres sandbox mocks n8n api caddy

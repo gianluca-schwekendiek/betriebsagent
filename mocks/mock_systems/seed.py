@@ -38,7 +38,7 @@ type SeedData = list[tuple[type[Base], Rows]]
 ALLOWED_DATABASES: Final = frozenset({"mocks", "mocks_test"})
 # Reset to the seed data on every start. The mailbox has no seed data and keeps its messages:
 # their numbers must never repeat, because the agent remembers how far it has read (0037).
-RESET_SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "zammad", "lexware")
+RESET_SCHEMAS: Final = ("crm", "erp", "accounting", "tickets", "zammad", "lexware", "gmail")
 KEPT_SCHEMAS: Final = ("mail",)
 
 # Parents before children.
@@ -94,8 +94,21 @@ def load_seed(seed_dir: Path) -> SeedData:
     return [(model, _load_rows(seed_dir / name, model)) for name, model in SEED_FILES]
 
 
+# Added after the first upgrade (M4): labels of a message; also on a mailbox upgraded before.
+MAILBOX_LABELS: Final = (
+    "ALTER TABLE mail.messages ADD COLUMN IF NOT EXISTS labels json NOT NULL DEFAULT '[]'"
+)
+
+
 async def upgrade_mailbox(connection: AsyncConnection) -> bool:
     """Brings a mailbox from before decision 0060 to the current columns; True if it did."""
+    if await connection.scalar(
+        text(
+            "SELECT count(*) FROM information_schema.tables"
+            " WHERE table_schema = 'mail' AND table_name = 'messages'"
+        )
+    ):
+        await connection.execute(text(MAILBOX_LABELS))
     legacy = await connection.scalar(
         text(
             "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'mail'"

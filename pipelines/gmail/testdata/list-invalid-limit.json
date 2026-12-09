@@ -1,0 +1,14 @@
+{
+  "pipeline": "read",
+  "request": {
+    "object": "message",
+    "op": "list",
+    "params": {
+      "limit": 1000
+    }
+  },
+  "status": 400,
+  "response": {
+    "error": "invalid_request"
+  }
+}

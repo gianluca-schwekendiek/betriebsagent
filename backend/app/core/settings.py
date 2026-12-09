@@ -99,6 +99,8 @@ class Settings(BaseSettings):
     invoice_payment_days: int = 30
     # How often the API reads the agent's mailbox.
     mailbox_poll_seconds: float = 60.0
+    # Decision 0060: from a mailbox with labels (Gmail), invoices only from mails with this one.
+    mailbox_invoice_label: str = "Rechnungen"
     approval_valid_days: int = 7
     approval_execute_minutes: int = 60
     # Limit for the whole external call. Without a stored result after execution_claim_seconds,

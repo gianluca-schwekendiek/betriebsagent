@@ -1,0 +1,1596 @@
+{
+  "id": "GmailTmplRead01",
+  "name": "gmail: read",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gmail/read",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "gmail-read-01",
+      "webhookId": "gmail-read",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PipelineToken001",
+          "name": "pipeline-token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "message.get",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.body.object === 'message' && $json.body.op === 'get' && typeof $json.body.params?.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test($json.body.params.id) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "message.list",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.body.object === 'message' && $json.body.op === 'list' && ($json.body.params?.after === undefined || (typeof $json.body.params.after === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test($json.body.params.after))) && ($json.body.params?.limit === undefined || (Number.isInteger($json.body.params.limit) && $json.body.params.limit >= 1 && $json.body.params.limit <= 100)) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ],
+      "id": "gmail-read-02"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'invalid_request' } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "name": "Respond Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        480,
+        640
+      ],
+      "id": "gmail-read-03"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'not_found' } }}",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "name": "Respond Not Found",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        640
+      ],
+      "id": "gmail-read-04"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'upstream_error' } }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "name": "Respond Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        800
+      ],
+      "id": "gmail-read-05"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2880,
+        0
+      ],
+      "id": "gmail-read-06"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail-site.invalid/gmail/v1/users/me/messages/{{ $('Webhook').first().json.body.params.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "full"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Get Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        -400
+      ],
+      "id": "gmail-read-07",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GmailTemplate001",
+          "name": "gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('HTTP Get Message').first().json.statusCode === 200 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "not_found",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ [400, 404].includes($('HTTP Get Message').first().json.statusCode) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Get Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        -400
+      ],
+      "id": "gmail-read-08"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail-site.invalid/gmail/v1/users/me/labels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Labels Get",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        -480
+      ],
+      "id": "gmail-read-09",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GmailTemplate001",
+          "name": "gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('HTTP Labels Get').first().json.statusCode === 200 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Labels Get Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1200,
+        -480
+      ],
+      "id": "gmail-read-10"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { const m = $('HTTP Get Message').first().json.body; const walk = (p) => [p, ...((p.parts || []).flatMap(walk))]; return { files: walk(m.payload || {}).filter((p) => p.filename && p.body && p.body.attachmentId).map((p) => ({ attachmentId: p.body.attachmentId })) }; })() }}"
+      },
+      "name": "Files",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1440,
+        -480
+      ],
+      "id": "gmail-read-11"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "files",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.files.length > 0 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Has Files",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1680,
+        -480
+      ],
+      "id": "gmail-read-12"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "files",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "name": "Split Files",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        -560
+      ],
+      "id": "gmail-read-13"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail-site.invalid/gmail/v1/users/me/messages/{{ $('Webhook').first().json.body.params.id + '/attachments/' + encodeURIComponent($json.attachmentId) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Attachment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        -560
+      ],
+      "id": "gmail-read-14",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GmailTemplate001",
+          "name": "gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('HTTP Attachment').all().every((i) => i.json.statusCode === 200) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Attachment Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2400,
+        -560
+      ],
+      "id": "gmail-read-15",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { const m = $('HTTP Get Message').first().json.body; const names = Object.fromEntries((($('HTTP Labels Get').first().json.body || {}).labels || []).map((l) => [l.id, l.name])); const standard = (s) => s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4); const contents = $('HTTP Attachment').all().map((i) => standard(i.json.body.data)); const map = () => { const header = (n) => (((m.payload || {}).headers) || []).find((h) => h.name.toLowerCase() === n)?.value ?? ''; const address = (v) => ((v.match(/<([^>]+)>/) || [])[1] ?? v).trim(); const list = (v) => v ? v.split(',').map(address).filter((a) => a.includes('@')) : []; const walk = (p) => [p, ...((p.parts || []).flatMap(walk))]; const all = walk(m.payload || {}); const plain = all.find((p) => p.mimeType === 'text/plain' && !p.filename && p.body && p.body.data); const html = all.find((p) => p.mimeType === 'text/html' && !p.filename && p.body && p.body.data); const text = plain ? plain.body.data.base64Decode() : html ? html.body.data.base64Decode().replace(/<[^>]+>/g, ' ') : ''; const files = all.filter((p) => p.filename && p.body && p.body.attachmentId); const ids = m.labelIds || []; return { source_system: 'gmail', external_id: m.id, synced_at: $now.toUTC().toISO(), status: ids.includes('DRAFT') ? 'draft' : ids.includes('SENT') ? 'sent' : 'received', sender: address(header('from')), recipients: list(header('to')), cc: list(header('cc')), subject: header('subject'), text, created_at: new Date(Number(m.internalDate)).toISOString(), thread_id: m.threadId, in_reply_to: null, bulk: header('list-unsubscribe') !== '' || /^(bulk|list|junk)$/i.test(header('precedence')), labels: ids.map((id) => names[id] ?? id), attachments: files.map((f, i) => ({ name: f.filename, media_type: f.mimeType || 'application/octet-stream', size: f.body.size, sha256: '', content: contents ? (contents[i] ?? null) : null })) }; }; return { items: [map()] }; })() }}"
+      },
+      "name": "Map Get Files",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2640,
+        -560
+      ],
+      "id": "gmail-read-16",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { const m = $('HTTP Get Message').first().json.body; const names = Object.fromEntries((($('HTTP Labels Get').first().json.body || {}).labels || []).map((l) => [l.id, l.name])); const contents = null; const map = () => { const header = (n) => (((m.payload || {}).headers) || []).find((h) => h.name.toLowerCase() === n)?.value ?? ''; const address = (v) => ((v.match(/<([^>]+)>/) || [])[1] ?? v).trim(); const list = (v) => v ? v.split(',').map(address).filter((a) => a.includes('@')) : []; const walk = (p) => [p, ...((p.parts || []).flatMap(walk))]; const all = walk(m.payload || {}); const plain = all.find((p) => p.mimeType === 'text/plain' && !p.filename && p.body && p.body.data); const html = all.find((p) => p.mimeType === 'text/html' && !p.filename && p.body && p.body.data); const text = plain ? plain.body.data.base64Decode() : html ? html.body.data.base64Decode().replace(/<[^>]+>/g, ' ') : ''; const files = all.filter((p) => p.filename && p.body && p.body.attachmentId); const ids = m.labelIds || []; return { source_system: 'gmail', external_id: m.id, synced_at: $now.toUTC().toISO(), status: ids.includes('DRAFT') ? 'draft' : ids.includes('SENT') ? 'sent' : 'received', sender: address(header('from')), recipients: list(header('to')), cc: list(header('cc')), subject: header('subject'), text, created_at: new Date(Number(m.internalDate)).toISOString(), thread_id: m.threadId, in_reply_to: null, bulk: header('list-unsubscribe') !== '' || /^(bulk|list|junk)$/i.test(header('precedence')), labels: ids.map((id) => names[id] ?? id), attachments: files.map((f, i) => ({ name: f.filename, media_type: f.mimeType || 'application/octet-stream', size: f.body.size, sha256: '', content: contents ? (contents[i] ?? null) : null })) }; }; return { items: [map()] }; })() }}"
+      },
+      "name": "Map Get",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2640,
+        -400
+      ],
+      "id": "gmail-read-17"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail-site.invalid/gmail/v1/users/me/labels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Labels List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        160
+      ],
+      "id": "gmail-read-18",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GmailTemplate001",
+          "name": "gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('HTTP Labels List').first().json.statusCode === 200 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Labels List Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        160
+      ],
+      "id": "gmail-read-19"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "after",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('Webhook').first().json.body.params.after !== undefined }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Has After",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        160
+      ],
+      "id": "gmail-read-20"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail-site.invalid/gmail/v1/users/me/messages/{{ $('Webhook').first().json.body.params.after }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "minimal"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Cursor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        80
+      ],
+      "id": "gmail-read-21",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GmailTemplate001",
+          "name": "gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('HTTP Cursor').first().json.statusCode === 200 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "not_found",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ [400, 404].includes($('HTTP Cursor').first().json.statusCode) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Cursor Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1440,
+        80
+      ],
+      "id": "gmail-read-22"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { const own = $('HTTP Cursor').first().json.body; return { cursor: Number(own.internalDate), id: own.id }; })() }}"
+      },
+      "name": "Cursor From Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1680,
+        0
+      ],
+      "id": "gmail-read-23"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { return { cursor: __CONNECTED_AFTER__ * 1000, id: '' }; })() }}"
+      },
+      "name": "Cursor From Connection",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1680,
+        240
+      ],
+      "id": "gmail-read-24"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { return { cursor: $json.cursor, id: $json.id }; })() }}"
+      },
+      "name": "Cursor",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1920,
+        160
+      ],
+      "id": "gmail-read-25"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail-site.invalid/gmail/v1/users/me/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ 'in:inbox after:' + (Math.floor($json.cursor / 1000) - 1) }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "name": "HTTP List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        160
+      ],
+      "id": "gmail-read-26",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GmailTemplate001",
+          "name": "gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('HTTP List').all().every((i) => i.json.statusCode === 200) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "List Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2400,
+        160
+      ],
+      "id": "gmail-read-27",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { const limit = $('Webhook').first().json.body.params.limit ?? 50; const listed = $('HTTP List').all().flatMap((i) => i.json.body.messages || []); const seen = new Set(); const unique = listed.filter((m) => !seen.has(m.id) && seen.add(m.id)); return { messages: unique.slice(-(limit + 10)) }; })() }}"
+      },
+      "name": "Pick",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2640,
+        160
+      ],
+      "id": "gmail-read-28",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "some",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.messages.length > 0 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Any Messages",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2880,
+        160
+      ],
+      "id": "gmail-read-29"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { items: [] } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond Empty",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3120,
+        320
+      ],
+      "id": "gmail-read-30"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "messages",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "name": "Split Messages",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        80
+      ],
+      "id": "gmail-read-31"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail-site.invalid/gmail/v1/users/me/messages/{{ $json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "full"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "HTTP Get Full",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3360,
+        80
+      ],
+      "id": "gmail-read-32",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GmailTemplate001",
+          "name": "gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $('HTTP Get Full').all().every((i) => [200, 404].includes(i.json.statusCode)) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Full Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        3600,
+        80
+      ],
+      "id": "gmail-read-33",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "includeOtherFields": false,
+        "options": {},
+        "jsonOutput": "={{ (() => { const names = Object.fromEntries((($('HTTP Labels List').first().json.body || {}).labels || []).map((l) => [l.id, l.name])); const contents = null; const c = $('Cursor').first().json; const limit = $('Webhook').first().json.body.params.limit ?? 50; const newer = (m) => Number(m.internalDate) > c.cursor || (Number(m.internalDate) === c.cursor && m.id > c.id); const found = $('HTTP Get Full').all().filter((i) => i.json.statusCode === 200).map((i) => i.json.body).filter(newer).sort((a, b) => Number(a.internalDate) - Number(b.internalDate) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, limit); return { items: found.map((m) => { const header = (n) => (((m.payload || {}).headers) || []).find((h) => h.name.toLowerCase() === n)?.value ?? ''; const address = (v) => ((v.match(/<([^>]+)>/) || [])[1] ?? v).trim(); const list = (v) => v ? v.split(',').map(address).filter((a) => a.includes('@')) : []; const walk = (p) => [p, ...((p.parts || []).flatMap(walk))]; const all = walk(m.payload || {}); const plain = all.find((p) => p.mimeType === 'text/plain' && !p.filename && p.body && p.body.data); const html = all.find((p) => p.mimeType === 'text/html' && !p.filename && p.body && p.body.data); const text = plain ? plain.body.data.base64Decode() : html ? html.body.data.base64Decode().replace(/<[^>]+>/g, ' ') : ''; const files = all.filter((p) => p.filename && p.body && p.body.attachmentId); const ids = m.labelIds || []; return { source_system: 'gmail', external_id: m.id, synced_at: $now.toUTC().toISO(), status: ids.includes('DRAFT') ? 'draft' : ids.includes('SENT') ? 'sent' : 'received', sender: address(header('from')), recipients: list(header('to')), cc: list(header('cc')), subject: header('subject'), text, created_at: new Date(Number(m.internalDate)).toISOString(), thread_id: m.threadId, in_reply_to: null, bulk: header('list-unsubscribe') !== '' || /^(bulk|list|junk)$/i.test(header('precedence')), labels: ids.map((id) => names[id] ?? id), attachments: files.map((f, i) => ({ name: f.filename, media_type: f.mimeType || 'application/octet-stream', size: f.body.size, sha256: '', content: contents ? (contents[i] ?? null) : null })) }; }) }; })() }}"
+      },
+      "name": "Map List",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3840,
+        80
+      ],
+      "id": "gmail-read-34",
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Labels List",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Get Message": {
+      "main": [
+        [
+          {
+            "node": "Get Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Result": {
+      "main": [
+        [
+          {
+            "node": "HTTP Labels Get",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Labels Get": {
+      "main": [
+        [
+          {
+            "node": "Labels Get Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Labels Get Result": {
+      "main": [
+        [
+          {
+            "node": "Files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Files": {
+      "main": [
+        [
+          {
+            "node": "Has Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Files": {
+      "main": [
+        [
+          {
+            "node": "Split Files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Map Get",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Files": {
+      "main": [
+        [
+          {
+            "node": "HTTP Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Attachment": {
+      "main": [
+        [
+          {
+            "node": "Attachment Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attachment Result": {
+      "main": [
+        [
+          {
+            "node": "Map Get Files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Get Files": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Get": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Labels List": {
+      "main": [
+        [
+          {
+            "node": "Labels List Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Labels List Result": {
+      "main": [
+        [
+          {
+            "node": "Has After",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has After": {
+      "main": [
+        [
+          {
+            "node": "HTTP Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cursor From Connection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Cursor": {
+      "main": [
+        [
+          {
+            "node": "Cursor Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cursor Result": {
+      "main": [
+        [
+          {
+            "node": "Cursor From Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cursor From Connection",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cursor From Message": {
+      "main": [
+        [
+          {
+            "node": "Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cursor From Connection": {
+      "main": [
+        [
+          {
+            "node": "Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cursor": {
+      "main": [
+        [
+          {
+            "node": "HTTP List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP List": {
+      "main": [
+        [
+          {
+            "node": "List Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Result": {
+      "main": [
+        [
+          {
+            "node": "Pick",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick": {
+      "main": [
+        [
+          {
+            "node": "Any Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Messages": {
+      "main": [
+        [
+          {
+            "node": "Split Messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Empty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Messages": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Full",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Get Full": {
+      "main": [
+        [
+          {
+            "node": "Full Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Full Result": {
+      "main": [
+        [
+          {
+            "node": "Map List",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map List": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

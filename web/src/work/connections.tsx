@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { CircleAlert, CircleCheck, Plug, Unplug } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { api, type Connection, type ConnectionTemplate } from '../api/client'
 import { useSession } from '../auth/session'
 import { Alert, Button } from '../components/ui'
@@ -15,6 +16,80 @@ const CODE: Record<string, string> = {
   n8n_cli_failed: 'n8n konnte die Vorlage nicht übernehmen',
   connect_unreachable: 'Hilfsdienst n8n-connect nicht erreichbar',
   connect_refused: 'Hilfsdienst n8n-connect hat die Anfrage abgelehnt',
+  google_not_set_up: 'Erst den OAuth-Client mit google-key eingeben (docs/GMAIL.md)',
+  google_unreachable: 'Google war nicht erreichbar',
+  google_refused: 'Google hat die Anmeldung nicht bestätigt',
+  no_refresh_token: 'Google hat kein Refresh-Token geliefert: den Zugriff im Google-Konto entfernen und neu verbinden',
+}
+
+// Gmail's sign-in comes back to the page (decision 0060): with code and state, or cancelled.
+const SIGN_IN_PARAMS = ['gmail', 'gmail_state', 'gmail_code']
+
+/**
+ * Finishes Google's sign-in once and says how it ended. The session cookie does not come along
+ * with Google's redirect, so the page sends code and state itself; the address loses them at once.
+ */
+function SignInResult() {
+  const [params, setParams] = useSearchParams()
+  const [back] = useState(() => ({
+    cancelled: params.get('gmail') === 'denied',
+    state: params.get('gmail_state'),
+    code: params.get('gmail_code'),
+  }))
+  const reload = useReloadWork()
+  const finish = useMutation({
+    mutationFn: ({ state, code }: { state: string; code: string }) => api.googleFinish(state, code),
+    onSettled: reload,
+  })
+  const sent = useRef(false)
+  useEffect(() => {
+    if (SIGN_IN_PARAMS.some((name) => params.has(name))) setParams({}, { replace: true })
+  }, [params, setParams])
+  useEffect(() => {
+    if (sent.current || back.state === null || back.code === null) return
+    sent.current = true
+    finish.mutate({ state: back.state, code: back.code })
+  }, [back, finish])
+  if (back.cancelled) return <Alert>Die Anmeldung bei Google wurde abgebrochen.</Alert>
+  if (finish.isPending) {
+    return (
+      <p role="status" className="mb-3 text-sm text-muted">
+        Verbinde Gmail: lege die Pipeline in n8n an und teste sie, das dauert bis zu einer Minute …
+      </p>
+    )
+  }
+  if (finish.isError) return <Alert>{finish.error.message}</Alert>
+  if (finish.data === undefined) return null
+  if (finish.data.status === 'connected') {
+    return (
+      <p role="status" className="mb-3 text-sm">
+        Gmail ist verbunden.
+      </p>
+    )
+  }
+  const code = finish.data.code ?? 'failed'
+  return <Alert>Gmail nicht verbunden: {CODE[code] ?? code}</Alert>
+}
+
+/** Gmail is connected through Google's sign-in: the page leaves for Google and comes back. */
+function GoogleSignIn() {
+  const start = useMutation({
+    mutationFn: () => api.googleStart(),
+    onSuccess: ({ url }) => window.location.assign(url),
+  })
+  return (
+    <>
+      <p className="text-sm text-muted">
+        Die Anmeldung läuft bei Google. Danach legt die App die Pipeline in n8n an und testet sie; gelesen werden nur
+        Mails ab jetzt.
+      </p>
+      {start.isError && <Alert>{start.error.message}</Alert>}
+      <Button small type="button" disabled={start.isPending || start.isSuccess} onClick={() => start.mutate()}>
+        <Plug size={16} />
+        Mit Google verbinden
+      </Button>
+    </>
+  )
 }
 
 function ConnectionState({ connection }: { connection: Connection }) {
@@ -96,16 +171,19 @@ function ConnectForm({ templates }: { templates: ConnectionTemplate[] }) {
           ))}
         </select>
       </label>
-      <label className={LABEL}>
-        {template.site_label}
-        <input
-          className={INPUT}
-          value={site}
-          placeholder={template.site_hint}
-          onChange={(event) => setSite(event.target.value)}
-          required
-        />
-      </label>
+      {template.oauth && <GoogleSignIn />}
+      {!template.oauth && (
+        <label className={LABEL}>
+          {template.site_label}
+          <input
+            className={INPUT}
+            value={site}
+            placeholder={template.site_hint}
+            onChange={(event) => setSite(event.target.value)}
+            required
+          />
+        </label>
+      )}
       {template.fields.map((field) => (
         <label key={field.name} className={LABEL}>
           {field.label}
@@ -125,10 +203,12 @@ function ConnectForm({ templates }: { templates: ConnectionTemplate[] }) {
           Lege die Pipeline in n8n an und teste sie, das dauert bis zu einer Minute …
         </p>
       )}
-      <Button small type="submit" disabled={connect.isPending}>
-        <Plug size={16} />
-        Anschließen
-      </Button>
+      {!template.oauth && (
+        <Button small type="submit" disabled={connect.isPending}>
+          <Plug size={16} />
+          Anschließen
+        </Button>
+      )}
     </form>
   )
 }
@@ -148,6 +228,7 @@ export function ConnectedSystems() {
           Trennen darf nur die Rolle Admin.
         </InfoTip>
       </p>
+      <SignInResult />
       {connections.error !== null && <Alert>{connections.error.message}</Alert>}
       {connections.data?.length === 0 && <p className="text-sm text-muted">Noch kein System angeschlossen.</p>}
       <ul className="space-y-1">
