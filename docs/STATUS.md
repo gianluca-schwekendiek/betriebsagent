@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 09.12.2026 · Phase 1 · Branch `mail-privacy`
+Stand: 09.12.2026 · Phase 1 · Branch `mail-page`
 
 ## Meilensteine
 
@@ -1167,6 +1167,8 @@ Eigener PR nach M2, vor M3 und Gmail (deine Wahl vom 09.12.2026).
 | Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
 
 Der erste Push-Lauf 48287686652 war rot: `test_command_line` brach ab, weil der Export die Mails eines Absenders über das Postfach (n8n) suchte; im Job `unit` läuft kein n8n, lokal lief der Stack mit. Korrigiert: Der Export liest die Mails aus der Datenbank des Wissens, also genau das, was die App gespeichert hat. Danach `dev check` mit angehaltenem Stack, nur mit Postgres wie in der CI: 1397 passed, Web 157 passed, ohne Befund.
+
+**PR #55** gemergt als `5c5986c` nach grünem zweitem Push-Lauf 48295743854 (`unit` 6:46, `stack` 18:44 Minuten). Der Lauf auf `main` (48299076336) war grün, mit übersprungenen Tests und Images in 0:59. Nicht deployt (gesammelt nach M3).
 
 ## Offene Punkte
 
