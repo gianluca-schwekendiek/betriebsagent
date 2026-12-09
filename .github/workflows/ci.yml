@@ -82,13 +82,14 @@ jobs:
           echo "already tested on the branch: $tested"
 
   # The tests run in two jobs side by side (decision 0056): `unit` needs only Postgres, `stack`
-  # the whole stack. Both must pass before the images build.
+  # the whole stack. Both must pass before the images build. Both run on arm64 like the server,
+  # where a minute costs less (decision 0058).
   unit:
     name: Lint, type check, unit and integration tests
     needs: tested
     # On a branch the job `tested` is skipped; `!cancelled()` keeps this job running then.
     if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,7 +114,7 @@ jobs:
     name: Stack, end-to-end and acceptance tests
     needs: tested
     if: ${{ !cancelled() && github.event_name == 'push' && needs.tested.outputs.tested != 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     # 30 minutes were too few after the E2E tests of ERPNext and HubSpot (08.12.2026, PR #48).
     timeout-minutes: 45
     env:
@@ -126,8 +127,8 @@ jobs:
           persist-credentials: false
       - name: Install gVisor as Docker runtime (release-20261123.2, checked with SHA-512)
         run: |
-          url=https://github.com/google/gvisor/releases/download/release-20261123.2/gvisor-x86_64.tar.bz2
-          sha512=bd0c27a0ad9489d5df82bce740512311db01755e2bc5be66564bbdf8febddf8eec46881a1d02fc79f7b2d167b6a320dc7596259df4d20f2e8dcf36db2273e967
+          url=https://github.com/google/gvisor/releases/download/release-20261123.2/gvisor-aarch64.tar.bz2
+          sha512=d2dc0e7456f80d47e52fdc6f84b820fb50f3c44c137e9e48b37ed692680b6dddc3335e8cbf65b5bc5851aa75e9da410b7b1cd21a5be402714456a23d070bd757
           curl -fsSL --retry 3 -o /tmp/gvisor.tar.bz2 "$url"
           echo "$sha512  /tmp/gvisor.tar.bz2" | sha512sum -c -
           sudo tar -xjf /tmp/gvisor.tar.bz2 -C /usr/local/bin

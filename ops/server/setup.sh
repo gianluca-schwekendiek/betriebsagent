@@ -8,7 +8,7 @@
 set -euo pipefail
 
 GVISOR_RELEASE=release-20261123.2
-# From the release's SHA512SUMS, read on 04.12.2026; the x86_64 value is the one in the CI.
+# From the release's SHA512SUMS, read on 04.12.2026; the aarch64 value is the one in the CI.
 declare -A GVISOR_SHA512=(
   [x86_64]=bd0c27a0ad9489d5df82bce740512311db01755e2bc5be66564bbdf8febddf8eec46881a1d02fc79f7b2d167b6a320dc7596259df4d20f2e8dcf36db2273e967
   [aarch64]=d2dc0e7456f80d47e52fdc6f84b820fb50f3c44c137e9e48b37ed692680b6dddc3335e8cbf65b5bc5851aa75e9da410b7b1cd21a5be402714456a23d070bd757
