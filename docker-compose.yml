@@ -375,6 +375,8 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
       - secrets:/run/secrets:ro
+      # The OAuth client for Gmail; only n8n-connect reads it (decision 0060).
+      - google_secrets:/run/google-secrets:ro
       - ./ops/n8n/connect:/connect:ro
     depends_on:
       n8n:
@@ -490,6 +492,21 @@ services:
       - ./ops/slack:/ops:ro
     restart: "no"
 
+  # The OAuth client of Google Workspace for Gmail (decision 0060), for people only:
+  # docker compose run --rm google-key · docker compose run --rm google-key delete
+  google-key:
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/google_key.py"]
+    command: ["set"]
+    volumes:
+      - google_secrets:/run/google-secrets
+      - ./ops/google:/ops:ro
+    restart: "no"
+
   # Creates the shared secret of the sipgate webhook and shows it once, for people only:
   # docker compose run --rm sipgate-key
   sipgate-key:
@@ -552,6 +569,7 @@ services:
       - owner_secrets:/backup/volumes/owner_secrets:ro
       - bedrock_secrets:/backup/volumes/bedrock_secrets:ro
       - slack_secrets:/backup/volumes/slack_secrets:ro
+      - google_secrets:/backup/volumes/google_secrets:ro
       - sipgate_secrets:/backup/volumes/sipgate_secrets:ro
       - aws_ca:/backup/volumes/aws_ca:ro
       - aws_secrets:/backup/volumes/aws_secrets:ro
@@ -581,6 +599,7 @@ services:
       - owner_secrets:/backup/volumes/owner_secrets
       - bedrock_secrets:/backup/volumes/bedrock_secrets
       - slack_secrets:/backup/volumes/slack_secrets
+      - google_secrets:/backup/volumes/google_secrets
       - sipgate_secrets:/backup/volumes/sipgate_secrets
       - aws_ca:/backup/volumes/aws_ca
       - aws_secrets:/backup/volumes/aws_secrets
@@ -730,6 +749,7 @@ volumes:
   backup_staging:
   backup_local:
   slack_secrets:
+  google_secrets:
   sipgate_secrets:
   tailscale_secrets:
   tailscale_state:

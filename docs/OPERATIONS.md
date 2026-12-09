@@ -231,7 +231,7 @@ Nur in eine **frische Umgebung**: einen neuen Server nach Abschnitt 1, oder dies
 
    ```bash
    docker compose --profile ops --profile tools down
-   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets sipgate_secrets aws_ca aws_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
+   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
    ```
 
 4. **Einspielen:**
