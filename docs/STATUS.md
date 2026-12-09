@@ -1170,6 +1170,24 @@ Der erste Push-Lauf 48287686652 war rot: `test_command_line` brach ab, weil der 
 
 **PR #55** gemergt als `5c5986c` nach grünem zweitem Push-Lauf 48295743854 (`unit` 6:46, `stack` 18:44 Minuten). Der Lauf auf `main` (48299076336) war grün, mit übersprungenen Tests und Images in 0:59. Nicht deployt (gesammelt nach M3).
 
+## Nachweis Postfach M3: Seite „Mail“ und Mailvorlagen (Entscheidung 0060)
+
+Deine Wahl vom 09.12.2026: Die Daten kommen aus dem Wissen. Geschrieben wird per „Antwort entwerfen“, per Formular ohne KI oder durch die KI; der Chat bleibt als weiterer Weg. Die Seite zeigt außerdem Entwürfe und gesendete Mails. Mailvorlagen sind Wissensartikel und werden bearbeitet wie Artikel.
+
+- **Menüpunkt „Mail“, Seite `/mail`** mit den Bereichen Posteingang (mit Verlauf und „Antwort entwerfen“), Entwürfe (Freigeben, Ändern, Ablehnen), Gesendet und Neue Mail (selbst schreiben, auch mit Vorlage, oder von der KI schreiben lassen).
+- **API:** `GET /api/mail/messages`, `GET /api/mail/templates`, `POST /api/mail/messages/{Quelle}/{Nummer}/reply`, `POST /api/mail/new`, `POST /api/mail/draft`, jeweils mit `X-Request-Id`.
+- **Formular ohne KI:** Ein Vorgang mit dem Vorschlag einer Person geht beim Anlegen direkt auf „wartet“. Der Agent sieht ihn nie. Eine ungültige Adresse speichert nichts.
+- **Mailvorlagen:** Neue Artikel haben eine Art, Artikel oder Mailvorlage (Migration 0030). Im Wissen heißen Vorlagen „Mailvorlage: …“, und der Prompt der Aufgabe `mail` nutzt sie.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Vollständige Prüfung, Stack aus wie in der CI | `docker compose run --rm dev check` | 1403 passed, Web 163 passed, ruff, mypy und Import-Verträge ohne Befund |
+| Migration 0030 | `alembic downgrade -1`, `upgrade head`, `alembic check` | in beide Richtungen ohne Fehler |
+| Integration gegen die echte Datenbank | `test_knowledge.py`, `test_knowledge_articles.py`, `test_invoices.py` | Mail-Liste mit Rechten und Verlauf; Vorlagen nur für Berechtigte; Formular ohne Modell wartet sofort; „Antwort entwerfen“ auch für eine Massenmail; unbekannte Mail ergibt 404 |
+| E2E gegen den lokalen Stack | Mail, Pipelines, Rechnungen, Wissensseite | 47 passed; eine Mail aus dem Formular geht nach Freigabe in den Ordner `sent`, eine doppelte Anfrage legt nichts neu an |
+| Neustart-Test | Befehlsfolge in `CLAUDE.md` | alle Phasen passed |
+| Wiederherstellungs-Test | Befehlsfolge in `CLAUDE.md` | „restore verified: history, open approvals and n8n are as expected“ |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
