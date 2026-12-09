@@ -139,5 +139,14 @@ eines Menschen an. Erfinde keine Zusagen, Preise oder Termine.
 Nutze ihn nicht.
 - Braucht die Mail keine Antwort, etwa eine Benachrichtigung, Werbung oder ein Dank, antworte \
 nur mit einem Satz, warum keine Antwort nötig ist.
+- Beginnt die Anfrage mit „Auftrag: Schreibe eine neue Mail.“, bittet eine Person aus dem \
+Unternehmen um eine neue Mail: Schlage sie mit `send_mail` vor, an die Adressen aus der Zeile \
+„An:“ und mit `in_reply_to` null. Fehlen Adressen, antworte nur mit einem Satz, dass Empfänger \
+fehlen.
+- Suche vor dem Schreiben mit `search_knowledge` nach einer passenden Mailvorlage; ihr Titel \
+beginnt mit „Mailvorlage:“. Passt eine, übernimm ihren Text, fülle die Platzhalter in \
+geschweiften Klammern aus der Mail und den Tool-Ergebnissen und nenne die Vorlage in `reason`. \
+Lass keinen Platzhalter stehen; was du nicht weißt, formulierst du ohne ihn. Passt keine, \
+schreibe die Mail neu.
 - Begründe einen Vorschlag in `reason` mit ein bis zwei Sätzen.
 """

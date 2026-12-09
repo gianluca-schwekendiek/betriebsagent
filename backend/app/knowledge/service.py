@@ -22,6 +22,7 @@ from app.core.db import Database
 from app.core.settings import Settings
 from app.knowledge.articles import overlaps, visible_to
 from app.knowledge.chunking import split_sections
+from app.knowledge.mails import MAIL_SOURCES, parse_header
 from app.knowledge.models import Chunk, ChunkEmbedding, Document, SyncState
 from app.knowledge.types import (
     AccessTags,
@@ -32,6 +33,7 @@ from app.knowledge.types import (
     KnowledgeError,
     KnowledgeOverview,
     KnowledgeSource,
+    MailEntry,
     Reader,
     SearchHit,
     SourceDocument,
@@ -306,6 +308,50 @@ class KnowledgeService:
         async with self._db.transaction() as s:
             rows = await s.scalars(statement.order_by(Document.source, Document.title).limit(limit))
             return [_summary(row) for row in rows]
+
+    async def mails(self, reader: Reader, limit: int = 500) -> list[MailEntry]:
+        """The mails of the index the reader may see, newest first (decision 0060). Sender,
+        date and conversation come from the header line the mail source writes."""
+        async with self._db.transaction() as s:
+            documents = list(
+                await s.scalars(
+                    select(Document)
+                    .where(Document.source.in_(MAIL_SOURCES.values()), self._visible(reader))
+                    .limit(limit)
+                )
+            )
+            chunks = await s.scalars(
+                select(Chunk)
+                .where(Chunk.document_id.in_([d.id for d in documents]))
+                .order_by(Chunk.document_id, Chunk.position)
+            )
+            texts: dict[object, list[Chunk]] = {}
+            for chunk in chunks:
+                texts.setdefault(chunk.document_id, []).append(chunk)
+        entries: list[MailEntry] = []
+        for document in documents:
+            parts = texts.get(document.id, [])
+            content = "\n\n".join(chunk.content for chunk in parts)
+            first, _, body = content.partition("\n\n")
+            header = parse_header(first)
+            if header is None:
+                continue
+            entries.append(
+                MailEntry(
+                    source=document.source,
+                    external_id=document.external_id,
+                    # The title is "Mail <number>: <subject>" (see the mail source).
+                    subject=document.title.removeprefix(f"Mail {document.external_id}: "),
+                    sender=header.sender,
+                    recipients=header.recipients,
+                    cc=header.cc,
+                    received=header.received,
+                    thread=header.thread,
+                    text=body,
+                )
+            )
+        entries.sort(key=lambda e: (e.received, len(e.external_id), e.external_id), reverse=True)
+        return entries
 
     async def document(self, reader: Reader, source: str, external_id: str) -> DocumentView | None:
         """A document with its indexed sections; None if missing or not visible."""

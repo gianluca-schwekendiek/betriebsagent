@@ -262,6 +262,8 @@ def _scripted_mail(messages: list[ModelMessage], _info: AgentInfo) -> ModelRespo
     """Test data, not a real model. A mail whose text asks something gets an answer to its
     sender proposed; any other mail none (decision 0060)."""
     request = _user_text(messages)
+    if request.startswith("Auftrag:"):
+        return _scripted_new_mail(request)
     fields = dict(_MAIL_FIELD.findall(request))
     text = request.partition("\nText:\n")[2]
     if "?" not in text or "Von" not in fields or "Nachricht" not in fields:
@@ -274,6 +276,29 @@ def _scripted_mail(messages: list[ModelMessage], _info: AgentInfo) -> ModelRespo
             "subject": f"Re: {fields.get('Betreff', '')}"[:300],
             "text": "Testmodell: Vielen Dank für Ihre Nachricht. Wir melden uns in Kürze.",
             "in_reply_to": fields["Nachricht"],
+            "reason": _SCRIPTED_REASON,
+        },
+    )
+
+
+_ORDER_TO: Final = re.compile(r"^An: (.*)$", re.MULTILINE)
+
+
+def _scripted_new_mail(request: str) -> ModelResponse:
+    """A person asked for a new mail (decision 0060): to the addresses of the line `An:`."""
+    found = _ORDER_TO.search(request)
+    recipients = [item for item in (found[1] if found else "").split(", ") if item]
+    if not recipients:
+        return _text("Testmodell: Für die neue Mail fehlen Empfänger.")
+    wish = request.partition("\nAnliegen:\n")[2].strip() or "(ohne Anliegen)"
+    return _call(
+        "send_mail",
+        {
+            "recipients": recipients,
+            "cc": [],
+            "subject": f"Testmodell: {(wish.splitlines() or [''])[0]}"[:300],
+            "text": f"Testmodell: {wish}"[:20_000],
+            "in_reply_to": None,
             "reason": _SCRIPTED_REASON,
         },
     )

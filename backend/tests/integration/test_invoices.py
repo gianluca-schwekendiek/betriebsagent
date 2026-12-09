@@ -44,7 +44,8 @@ from app.sandbox.interface import SandboxResult
 from app.workflows.cases import CaseService
 from app.workflows.execution import ActionExecutor
 from app.workflows.invoices import MAILBOX_USER, InvalidInvoiceFileError, InvoiceService
-from app.workflows.models import Case, Invoice
+from app.workflows.mail import MailNotFoundError, MailService
+from app.workflows.models import Case, Invoice, MailCase
 from sandbox_runner.invoice import parse
 from tests import invoice_samples as samples
 from tests.integration.fakes import FakeModel
@@ -195,8 +196,10 @@ class Systems:
         return [m for m in self.inbox if after is None or m.external_id > after][:limit]
 
     async def get_message(self, _system: str, external_id: str) -> Message:
-        (message,) = [m for m in self.inbox if m.external_id == external_id]
-        return message
+        found = [m for m in self.inbox if m.external_id == external_id]
+        if not found:
+            raise NotFoundError(external_id)
+        return found[0]
 
     async def is_ready(self, _system: str) -> bool:
         return True
@@ -937,3 +940,60 @@ async def test_a_draft_keeps_its_mailbox_while_that_one_is_set_up(
     with pytest.raises(InvalidActionError, match="system"):
         async with database.transaction() as s:
             await after.create(s, replace(new, case_id=uuid.uuid4()))
+
+
+# ----- the page Mail (decision 0060) --------------------------------------------------------
+
+PERSON = uuid.UUID("00000000-0000-4000-8000-000000000060")
+
+
+def _mail_service(stack: Stack) -> MailService:
+    return MailService(stack.cases, stack.settings, reader=stack.systems.open)
+
+
+async def test_a_mail_from_the_form_waits_for_approval_without_a_model(stack: Stack) -> None:
+    args: dict[str, object] = {
+        "recipients": ["kunde@beispiel.test"],
+        "cc": [],
+        "subject": "Termin",
+        "text": "Guten Tag,\n\nwir bestätigen Montag.",
+    }
+    info = await _mail_service(stack).write(PERSON, uuid.uuid4(), args)
+    case = await stack.case(info.id)
+    assert (case.task, case.status, case.code) == ("mail", "waiting", "approval_requested")
+    assert case.request_text == "Neue Mail aus dem Formular: Termin"
+    assert stack.model.requests == []
+    (approval,) = await stack.approvals.list_for_case(info.id, MAIL_DECIDER)
+    assert (approval.action, approval.system, approval.area) == (
+        "send_mail",
+        "mock-mail",
+        "support",
+    )
+    assert approval.proposed_args == args | {"in_reply_to": None}
+    # An address the rules refuse stores nothing.
+    with pytest.raises(InvalidActionError):
+        await _mail_service(stack).write(PERSON, uuid.uuid4(), args | {"recipients": ["kein"]})
+    async with stack.db.transaction() as s:
+        mails = (await s.scalars(select(Case).where(Case.requested_by == PERSON))).all()
+    assert [m.id for m in mails] == [info.id]
+
+
+async def test_a_new_mail_by_the_agent_and_an_answer_on_request_become_mail_cases(
+    stack: Stack,
+) -> None:
+    service = _mail_service(stack)
+    drafted = await service.draft(PERSON, uuid.uuid4(), ["a@b.test"], "Termin am Montag")
+    assert (await stack.case(drafted.id)).request_text.splitlines()[:2] == [
+        "Auftrag: Schreibe eine neue Mail.",
+        "An: a@b.test",
+    ]
+    stack.systems.inbox = [_message("M-8301", []).model_copy(update={"bulk": True})]
+    # Also a mail the agent let go gets an answer when a person asks for one.
+    answered = await service.reply(PERSON, uuid.uuid4(), "mock-mail", "M-8301")
+    case = await stack.case(answered.id)
+    assert (case.task, case.status, case.requested_by) == ("mail", "new", PERSON)
+    async with stack.db.transaction() as s:
+        sender = await s.scalar(select(MailCase.sender).where(MailCase.case_id == answered.id))
+    assert sender == "l2003@lieferanten.beispiel.test"
+    with pytest.raises(MailNotFoundError):
+        await service.reply(PERSON, uuid.uuid4(), "mock-mail", "M-1")

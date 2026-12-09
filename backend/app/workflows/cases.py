@@ -18,6 +18,7 @@ from app.agent.interface import (
     AgentTask,
     ChatTurn,
     ModelClient,
+    ProposedAction,
 )
 from app.approvals.interface import (
     ACTION_RULES,
@@ -42,6 +43,8 @@ CASE_TASK: Final[AgentTask] = "support"
 PHONE_TASK: Final[AgentTask] = "phone"
 _PHONE_ORIGIN: Final = "Eingang: Telefon · Vorgang {case_id}"
 _ASSIGN_TICKET: Final = "assign_ticket"
+# Instead of a model: a person wrote the proposal (decision 0060).
+_BY_PERSON: Final = "person"
 
 
 MAX_REQUEST_LENGTH: Final = 10_000
@@ -348,6 +351,40 @@ class CaseService:
             if on_created is not None:
                 await on_created(s, case_id)
             return _info(row)
+
+    async def create_proposal(
+        self,
+        *,
+        user_id: uuid.UUID,
+        request_id: uuid.UUID,
+        area: str,
+        text: str,
+        task: AgentTask,
+        proposal: ProposedAction,
+    ) -> CaseInfo:
+        """A case with a proposal a person wrote, without a model (decision 0060). It waits for
+        the approval at once, so the dispatcher never runs the agent on it. Raises
+        InvalidActionError for a proposal the rules refuse; then nothing is stored."""
+
+        async def propose(session: AsyncSession, case_id: uuid.UUID) -> None:
+            row = await session.get_one(Case, case_id)
+            result = AgentResult(
+                outcome="proposal", code="proposal", model=_BY_PERSON, proposal=proposal
+            )
+            status, code = await self._apply_result(session, row, result)
+            if status != "waiting":
+                raise InvalidActionError("args")
+            # The person is in the event `case.created`; waiting follows from the proposal.
+            await self._set_status(session, row, status, code, key="result")
+
+        return await self.create(
+            user_id=user_id,
+            request_id=request_id,
+            area=area,
+            text=text,
+            task=task,
+            on_created=propose,
+        )
 
     async def list_cases(self, areas: Collection[str]) -> list[CaseInfo]:
         async with self._db.transaction() as s:

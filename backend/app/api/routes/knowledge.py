@@ -86,6 +86,7 @@ async def _article(state: AppState, info: ArticleInfo, editor: Editor) -> Articl
     names = await _names(state, [info.updated_by, *(c.changed_by for c in history)])
     return ArticleResponse(
         id=info.id,
+        kind=info.kind,
         title=info.title,
         text=info.text,
         access=_access(info.access),
@@ -183,7 +184,7 @@ async def create_article(
 
     async def change() -> ArticleInfo:
         access = checked_access(public=body.public, roles=body.roles, areas=body.areas)
-        return await state.articles.create(editor, body.title, body.text, access)
+        return await state.articles.create(editor, body.title, body.text, access, body.kind)
 
     return await _changed(state, editor, change)
 

@@ -20,6 +20,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.agent.client import PydanticModelClient, build_agent
 from app.agent.interface import AgentAccess, AgentResult, AgentStep, AgentTask, mail_request
+from app.agent.prompts import MAIL_INSTRUCTIONS
 from app.agent.providers import scripted_model
 from app.approvals.interface import ACTION_RULES, SEND_MAIL, ActionPolicy, validate_action
 from app.connectors.interface import Attachment, Message
@@ -182,3 +183,20 @@ def test_mail_tools_by_task() -> None:
     assert {"get_mail", "send_mail", "create_ticket"} <= tools("support")
     assert "send_mail" not in tools("triage")
     assert not {"get_mail", "send_mail"} & tools("phone")
+
+
+async def test_the_test_model_writes_an_ordered_mail_to_the_given_addresses() -> None:
+    """A person asks for a new mail (decision 0060): no answer to a mail, so no `in_reply_to`."""
+    order = "Auftrag: Schreibe eine neue Mail.\nAn: a@b.test, c@d.test\nAnliegen:\nTermin am Montag"
+    result = await _Run().run(scripted_model("mail"), order)
+    assert result.proposal is not None
+    args = result.proposal.args
+    assert (args["recipients"], args["in_reply_to"]) == (["a@b.test", "c@d.test"], None)
+    assert args["subject"] == "Testmodell: Termin am Montag"
+    empty = await _Run().run(scripted_model("mail"), "Auftrag: Schreibe eine neue Mail.\nAn: \n")
+    assert (empty.outcome, empty.proposal) == ("answer", None)
+
+
+def test_the_mail_prompt_knows_orders_and_templates() -> None:
+    assert "Auftrag: Schreibe eine neue Mail." in MAIL_INSTRUCTIONS
+    assert "Mailvorlage:" in MAIL_INSTRUCTIONS

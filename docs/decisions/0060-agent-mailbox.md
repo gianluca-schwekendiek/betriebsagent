@@ -51,3 +51,16 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
 - Nach dem Löschen merkt sich das Wissen nur den HMAC der Adresse (`knowledge.mail_exclusions`, Schlüssel wie bei Anrufern, 0038). Der nächste Abgleich entfernt die Mails dieses Absenders und nimmt sie nie wieder auf, auch über die CLI.
 - Die Löschfrist `mails` (Einstellungsseite und `set-retention --type mails`) löscht erledigte Vorgänge der Aufgabe `mail`, unabhängig von der Frist der übrigen Vorgänge.
 - Migration 0029.
+
+**Nachtrag M3 (09.12.2026, per Dialog):**
+- **Seite „Mail“** im Menü für alle Angemeldeten:
+  - Posteingang aus dem Wissen mit Verlauf; die Mail-Quelle schreibt dafür die Zeile „Verlauf …“ in den Text.
+  - Offene Entwürfe mit Freigeben, Ändern und Ablehnen, dazu die gesendeten Mails.
+- **Drei Wege zu einer Mail; gesendet wird immer erst nach der Freigabe durch `management`:**
+  - „Antwort entwerfen“ legt einen Vorgang der Aufgabe `mail` an, auch für eine Mail, die der Agent ohne Antwort ließ.
+  - Das Formular „Neue Mail“ erzeugt die Freigabe direkt, ohne Modell. Der Vorgang wartet sofort und wird nie dem Agenten übergeben (`create_proposal`).
+  - „Von der KI schreiben lassen“ legt einen Vorgang mit „Auftrag: Schreibe eine neue Mail.“ an.
+- **Mailvorlagen:**
+  - Sie sind Wissensartikel der Art `mail_template` (Spalte `kind`, Migration 0030) und werden bearbeitet wie Artikel.
+  - Im Wissen tragen sie den Titel „Mailvorlage: …“. Der Agent sucht sie, füllt Platzhalter in geschweiften Klammern und nennt die Vorlage in der Begründung.
+  - Im Formular füllt eine gewählte Vorlage Betreff und Text vor.

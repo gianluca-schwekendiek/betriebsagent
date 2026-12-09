@@ -81,3 +81,43 @@ def test_a_question_by_mail_is_answered_after_approval(manager: TestUser) -> Non
     assert (sent["folder"], sent["thread_no"], sent["in_reply_to"]) == ("sent", number, number)
     assert sent["recipients"] == ["kunde@beispiel.test"]
     assert sent["subject"] == f"Re: {subject}"
+
+
+def test_a_mail_from_the_form_goes_out_after_approval(manager: TestUser) -> None:
+    """The page Mail (decision 0060): written without a model, it waits for approval at once."""
+    marker = f"E2E-{uuid.uuid4().hex[:8].upper()}"
+    csrf = manager.get("/api/auth/session")["csrf_token"]
+    headers = {"X-CSRF-Token": csrf, "X-Request-Id": str(uuid.uuid4())}
+    body = {
+        "recipients": ["kunde@beispiel.test"],
+        "cc": [],
+        "subject": f"Termin {marker}",
+        "text": "Guten Tag,\n\nwir bestätigen den Termin.",
+    }
+    created = manager.http.post("/api/mail/new", json=body, headers=headers)
+    assert created.status_code == 200, created.text
+    case_id = created.json()["id"]
+    case = _wait(manager, case_id, "waiting", "needs_human")
+    assert case["status"] == "waiting", case["code"]
+    (approval,) = case["approvals"]
+    assert approval["action"] == "send_mail"
+    assert approval["proposed_args"]["in_reply_to"] is None
+    # The same request again creates nothing new.
+    again = manager.http.post("/api/mail/new", json=body, headers=headers)
+    assert again.json()["id"] == case_id
+    assert isinstance(manager.get("/api/mail/templates"), list)
+    manager.post(
+        f"/api/approvals/{approval['id']}/decision",
+        {"kind": "approve", "fingerprint": approval["fingerprint"]},
+    )
+    done = _wait(manager, case_id, "completed", "needs_human", "unclear")
+    assert done["status"] == "completed", done["code"]
+    with _mocks() as mocks:
+        sent = mocks.get(
+            f"/mail/messages/{done['approvals'][0]['execution']['external_id']}"
+        ).json()
+    assert (sent["folder"], sent["subject"], sent["in_reply_to"]) == (
+        "sent",
+        f"Termin {marker}",
+        None,
+    )

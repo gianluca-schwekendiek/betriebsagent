@@ -41,6 +41,7 @@ function list(changes: Partial<KnowledgeList> = {}): KnowledgeList {
 function article(changes: Partial<Article> = {}): Article {
   return {
     id: 'a1',
+    kind: 'article',
     title: 'Eskalation',
     text: '# Stufen\n\nErst **Support**, dann Leitung.',
     access: SUPPORT,
@@ -251,7 +252,33 @@ it('creates an article with its rights and opens it', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   expect(sent).toContainEqual({
     path: '/api/knowledge/articles',
-    body: { title: 'Kulanz', text: 'Bis 30 Tage', public: true, roles: ['employee', 'management'], areas: ['support'] },
+    body: {
+      title: 'Kulanz',
+      text: 'Bis 30 Tage',
+      kind: 'article',
+      public: true,
+      roles: ['employee', 'management'],
+      areas: ['support'],
+    },
   })
   expect(await screen.findByRole('heading', { name: 'Eskalation' })).toBeInTheDocument()
+})
+
+it('creates a mail template that the agent and the mail form use (decision 0060)', async () => {
+  const sent = renderApp(
+    '/wissen/neu',
+    {
+      'POST /api/knowledge/articles': () => ({ body: article({ id: 'a9', kind: 'mail_template', may_manage: true }) }),
+      'GET /api/knowledge/documents/articles/a9': () => ({
+        body: detail(article({ id: 'a9', kind: 'mail_template', may_manage: true })),
+      }),
+    },
+    MANAGEMENT,
+  )
+  await userEvent.selectOptions(await screen.findByLabelText('Art'), 'Mailvorlage')
+  expect(screen.getByText(/Platzhalter in geschweiften Klammern/)).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Titel'), 'Lieferverzug')
+  await userEvent.type(screen.getByLabelText('Text (Markdown)'), 'Guten Tag')
+  await userEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  expect(sent[0]?.body).toMatchObject({ title: 'Lieferverzug', kind: 'mail_template' })
 })

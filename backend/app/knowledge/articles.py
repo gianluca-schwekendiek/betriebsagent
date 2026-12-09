@@ -8,7 +8,7 @@ Who may see an article is part of every query, as in the search. Who may change 
 import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
-from typing import Any, Final, cast
+from typing import Any, Final, Literal, cast
 
 from sqlalchemy import Boolean, ColumnElement, String, and_, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -53,6 +53,12 @@ _INVISIBLE_RANGES: Final = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 
 
 # ----- rights --------------------------------------------------------------------------
+
+
+# Decision 0060: an article is a normal article or a mail template.
+ArticleKind = Literal["article", "mail_template"]
+MAIL_TEMPLATE: Final = "mail_template"
+TEMPLATE_PREFIX: Final = "Mailvorlage: "
 
 
 def overlaps(
@@ -209,7 +215,8 @@ class ArticleSource:
             return None
         return SourceDocument(
             external_id=external_id,
-            title=row.title,
+            # The agent finds templates by this prefix (decision 0060).
+            title=f"{TEMPLATE_PREFIX}{row.title}" if row.kind == MAIL_TEMPLATE else row.title,
             version=str(row.version),
             access=_access(row),
             text=row.text,
@@ -228,6 +235,7 @@ def _info(row: Article) -> ArticleInfo:
         version=row.version,
         updated_by=row.updated_by,
         updated_at=row.updated_at,
+        kind=row.kind,
     )
 
 
@@ -293,13 +301,33 @@ class ArticleRecords:
             )
             return [_change(row) for row in rows]
 
+    async def templates(self, reader: Reader) -> list[ArticleInfo]:
+        """The mail templates the reader may see, by title (decision 0060)."""
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Article)
+                .where(
+                    Article.kind == MAIL_TEMPLATE,
+                    Article.archived.is_(False),
+                    visible_to(reader, Article.public, Article.roles, Article.areas),
+                )
+                .order_by(Article.title)
+            )
+            return [_info(row) for row in rows]
+
     async def create(
-        self, editor: Editor, title: str, text: str, access: AccessTags
+        self,
+        editor: Editor,
+        title: str,
+        text: str,
+        access: AccessTags,
+        kind: ArticleKind = "article",
     ) -> ArticleInfo:
         if not may_manage(editor):
             raise ArticleForbiddenError
         access = _own_access(editor, access)
         row = Article(
+            kind=kind,
             title=checked_title(title),
             text=checked_text(text, self._settings),
             public=access.public,

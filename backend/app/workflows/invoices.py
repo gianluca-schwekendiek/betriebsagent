@@ -52,8 +52,8 @@ from app.sandbox.interface import (
 )
 from app.workflows import invoice_checks as checks
 from app.workflows.cases import CaseInfo, CaseService, CaseStatus
-from app.workflows.mail import MAIL_AREA, MAIL_TASK, reply_skip
-from app.workflows.models import Case, Invoice, MailboxState, MailCase
+from app.workflows.mail import MAIL_AREA, MAIL_TASK, reply_skip, store_sender
+from app.workflows.models import Case, Invoice, MailboxState
 
 log = logging.getLogger("app.workflows")
 
@@ -302,25 +302,14 @@ class InvoiceService:
         if reply_skip(message) is not None:
             return False
         key = f"reply:{message.source_system}:{message.external_id}"
-
-        async def store(session: AsyncSession, case_id: uuid.UUID) -> None:
-            # The sender, so export and erasure find the case (decision 0060).
-            session.add(
-                MailCase(
-                    case_id=case_id,
-                    system=message.source_system,
-                    message_id=message.external_id[:100],
-                    sender=message.sender.strip()[:254],
-                )
-            )
-
         await self._cases.create(
             user_id=MAILBOX_USER,
             request_id=uuid.uuid5(MAILBOX_USER, key),
             area=MAIL_AREA,
             text=mail_request(message),
             task=MAIL_TASK,
-            on_created=store,
+            # The sender, so export and erasure find the case (decision 0060).
+            on_created=store_sender(message),
             actor="system",
         )
         return True

@@ -3,7 +3,7 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Final, Literal, Self
+from typing import Annotated, Any, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -607,6 +607,7 @@ class ArticleChangeResponse(BaseModel):
 
 class ArticleResponse(BaseModel):
     id: uuid.UUID
+    kind: str
     title: str
     text: str
     access: AccessResponse
@@ -630,6 +631,8 @@ class ArticleCreateRequest(_Strict):
     public: bool
     roles: list[str] = Field(max_length=_MAX_TAGS)
     areas: list[str] = Field(max_length=_MAX_TAGS)
+    # A mail template (decision 0060); chosen once, when the article is created.
+    kind: Literal["article", "mail_template"] = "article"
 
 
 class ArticleEditRequest(_Strict):
@@ -653,3 +656,42 @@ class ArticleRevertRequest(_Strict):
 
 class ArticleArchiveRequest(_Strict):
     expected_version: int = Field(ge=1)
+
+
+# ----- the page Mail (decision 0060) --------------------------------------------------------
+
+_MailAddress = Annotated[str, Field(pattern=r"^[^@\s,;<>]{1,64}@[^@\s,;<>]{1,189}$")]
+
+
+class MailEntryResponse(BaseModel):
+    source: str
+    external_id: str
+    subject: str
+    sender: str
+    recipients: list[str]
+    cc: list[str]
+    received: str
+    thread: str
+    text: str
+
+
+class MailTemplateResponse(BaseModel):
+    id: uuid.UUID
+    title: str
+    text: str
+
+
+class MailNewRequest(_Strict):
+    """A new mail from the form; the rules of `send_mail` check it again."""
+
+    recipients: list[_MailAddress] = Field(min_length=1, max_length=20)
+    cc: list[_MailAddress] = Field(default_factory=list, max_length=20)
+    subject: str = Field(min_length=1, max_length=300)
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+class MailDraftRequest(_Strict):
+    """A new mail the agent writes: to whom, and what it is about."""
+
+    recipients: list[_MailAddress] = Field(default_factory=list, max_length=20)
+    wish: str = Field(min_length=1, max_length=2_000)

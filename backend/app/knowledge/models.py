@@ -138,9 +138,13 @@ class Article(KnowledgeBase):
             "public OR (cardinality(roles) > 0 AND cardinality(areas) > 0)", name="access"
         ),
         CheckConstraint("version >= 1", name="version"),
+        CheckConstraint("kind IN ('article', 'mail_template')", name="kind"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # A mail template (decision 0060) is an article whose text the agent fills in for a mail;
+    # chosen when it is created.
+    kind: Mapped[str] = mapped_column(String(16), default="article", server_default="article")
     title: Mapped[str] = mapped_column(String(300))
     text: Mapped[str] = mapped_column(Text)
     public: Mapped[bool] = mapped_column(Boolean)

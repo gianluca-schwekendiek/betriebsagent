@@ -10,6 +10,7 @@ import { CasesPage, CaseView } from './pages/CasesPage'
 import { ChatPage, ConversationPage } from './pages/ChatPage'
 import { HomePage } from './pages/HomePage'
 import { InvoicesPage } from './pages/InvoicesPage'
+import { MailPage } from './pages/MailPage'
 import { KnowledgeDocumentPage, KnowledgeNewPage } from './pages/KnowledgeDocumentPage'
 import { KnowledgePage } from './pages/KnowledgePage'
 import { LoginPage } from './pages/LoginPage'
@@ -52,6 +53,7 @@ export const routes: RouteObject[] = [
       { path: '/vorgaenge', element: signedIn(<CasesPage />) },
       { path: '/vorgaenge/:id', element: signedIn(<CaseView />) },
       { path: '/rechnungen', element: signedIn(<InvoicesPage />) },
+      { path: '/mail', element: signedIn(<MailPage />) },
       { path: '/wissen', element: signedIn(<KnowledgePage />) },
       { path: '/wissen/neu', element: signedIn(<KnowledgeNewPage />) },
       // File IDs contain folders: the rest of the path is the ID.
