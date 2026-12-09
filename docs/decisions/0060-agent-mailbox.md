@@ -64,3 +64,14 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
   - Sie sind Wissensartikel der Art `mail_template` (Spalte `kind`, Migration 0030) und werden bearbeitet wie Artikel.
   - Im Wissen tragen sie den Titel „Mailvorlage: …“. Der Agent sucht sie, füllt Platzhalter in geschweiften Klammern und nennt die Vorlage in der Begründung.
   - Im Formular füllt eine gewählte Vorlage Betreff und Text vor.
+
+**Nachtrag M4 (09.12.2026, per Dialog):**
+- **HTTP Request statt Gmail-Node:** Die Pipelines rufen die Gmail-API mit dem Node `httpRequest` und der Zugangsart `gmailOAuth2` auf. So kommt kein neuer Node in `NODES_INCLUDE`, und es gibt keine Fußzeile von n8n. Senden heißt eine Mail im Format RFC 2822 als `raw` an `messages/send`, Entwurf heißt `drafts`.
+- **Labels:** Das kanonische Modell der Nachricht hat das Feld `labels`. Der Rechnungseingang nimmt aus Gmail nur Mails mit dem Label aus `MAILBOX_INVOICE_LABEL` (Standard `Rechnungen`).
+- **Anschluss über die App:**
+  - Den OAuth-Client gibt ein Mensch mit `google-key` ein; nur `n8n-connect` liest ihn.
+  - Ein Admin startet die Anmeldung auf der Seite Pipelines. Der Zufallswert der Anmeldung gilt 10 Minuten, einmal und nur für diesen Admin.
+  - Google schickt den Browser an `/api/pipelines/oauth/google/callback`. Das Sitzungs-Cookie ist `SameSite=Strict` und kommt nach der Weiterleitung von Google nicht mit. Der Rücksprung reicht Code und Zufallswert deshalb nur an die Seite weiter. Die Seite schließt mit Sitzung und CSRF-Token ab (`…/finish`).
+  - `n8n-connect` tauscht den Code gegen das Token und importiert es; die App sieht kein Token. Die Zugangsart darf nur an `gmail.googleapis.com` senden. n8n erneuert das Token bei einer Antwort 401.
+- **Nur Mails ab dem Anschluss:** Die Zeit des Verbindens steht in der Pipeline. Der Lesezeiger ist die ID der zuletzt gelesenen Mail; die Pipeline liest die Mails danach aus bis zu 50 Seiten zu 100, die ältesten zuerst. Fehlt die Mail des Lesezeigers, liest sie wieder ab dem Anschluss; das Anlegen ist idempotent.
+- **Tests:** Ein Gmail-Mock in `mocks` mit Anmeldung, Token-Tausch und dem nötigen Teil der API. Für die Adresse `http://mocks:8100/gmail` nimmt `n8n-connect` feste Mock-Adressen und einen festen Test-Client, nie den Client aus `google-key`. Die CI nutzt nur diesen Mock.
