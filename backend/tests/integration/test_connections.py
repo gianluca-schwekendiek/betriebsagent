@@ -391,6 +391,20 @@ async def test_only_admins_connect_and_management_sees(
                 "/api/pipelines/connections", json=bad, headers=admin.csrf
             )
             assert refused.status_code == 422
+            # A malformed request is refused without repeating what was sent: FastAPI's own
+            # answer would carry all values, the token included (decision 0061).
+            many = {**VALUES, **{f"x{n}": "y" for n in range(10)}}
+            malformed = await admin.http.post(
+                "/api/pipelines/connections", json={**body, "values": many}, headers=admin.csrf
+            )
+            assert malformed.status_code == 422
+            assert TOKEN not in malformed.text
+            assert [set(error) for error in malformed.json()["detail"]] == [{"type", "loc", "msg"}]
+            too_long = await admin.http.post(
+                "/api/auth/login", json={"email": "a@beispiel.test", "password": TOKEN * 30}
+            )
+            assert too_long.status_code == 422
+            assert TOKEN not in too_long.text
             listed = (await management.get("/pipelines/connections")).json()
             assert [(c["system"], c["status"]) for c in listed] == [("jira", "connected")]
             gone = await admin.http.delete("/api/pipelines/connections/jira", headers=admin.csrf)

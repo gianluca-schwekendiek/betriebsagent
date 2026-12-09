@@ -3,6 +3,7 @@
 from typing import Final
 
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.agent.interface import ModelNotSelectableError
@@ -46,6 +47,16 @@ def _response(status_code: int, detail: str, **extra: object) -> JSONResponse:
 
 
 def add_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
+        # FastAPI's own answer repeats every invalid input (`input`, `ctx`), passwords and
+        # credentials of a connection included: here only where and why (decision 0061).
+        detail = [
+            {"type": e.get("type"), "loc": list(e.get("loc", ())), "msg": e.get("msg")}
+            for e in error.errors()
+        ]
+        return JSONResponse({"detail": detail}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+
     @app.exception_handler(ApprovalNotFoundError)
     @app.exception_handler(CaseNotFoundError)
     @app.exception_handler(ConversationNotFoundError)
