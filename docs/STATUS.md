@@ -1269,6 +1269,8 @@ Abweichungen von der Stufe A:
 
 Nicht lokal wiederholt, weil Freigaben und Volumes gleich blieben: Neustart- und Wiederherstellungs-Test; beide laufen in der CI.
 
+Der erste Push-Lauf 48366986190 war rot, erst im letzten Schritt „Server configuration“ mit `compose.prod.yml`. Compose brach ab, weil `e2e` von `greenmail` abhing, das es dort nicht gibt. E2E-, Neustart-, Wissens- und Wiederherstellungs-Test davor waren grün. Lokal hatte ich `config` nur ohne das Profil `tools` geprüft. Korrigiert in `compose.prod.yml` und lokal mit `docker compose -f docker-compose.yml -f compose.prod.yml --profile ops --profile tools config` nachgestellt. Der zweite Push-Lauf 48378868230 war grün: `checks` 0:07, `unit` 8:59, `stack` 21:54 Minuten.
+
 Offen:
 - Ein echter Test bei einem der vier Anbieter braucht ein Testkonto von dir.
 - Ungeprüft bis dahin: ob die Anbieter `\Sent` und `\Drafts` melden, und ob sie häufige Anmeldungen bremsen.
