@@ -47,6 +47,7 @@ from app.workflows.invoices import (
     InvoiceDetails,
     InvoiceService,
 )
+from app.workflows.mail import MailboxNotAvailableError, MailNotFoundError, MailService
 from app.workflows.runtime import WorkflowRuntime
 
 
@@ -85,6 +86,9 @@ __all__ = [
     "InvalidRequestTextError",
     "InvoiceDetails",
     "InvoiceService",
+    "MailNotFoundError",
+    "MailService",
+    "MailboxNotAvailableError",
     "PipelineInfo",
     "Process",
     "ProcessDefinition",

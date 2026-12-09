@@ -10,7 +10,7 @@ import pytest
 
 from app.connectors.interface import Attachment, Message, NotFoundError, PipelineError
 from app.knowledge.interface import MAIL_ACCESS, KnowledgeError, MailSource
-from app.knowledge.mails import sender_hmac
+from app.knowledge.mails import parse_header, sender_hmac
 
 pytestmark = pytest.mark.anyio
 
@@ -182,3 +182,27 @@ async def test_the_mails_of_an_erased_sender_stay_out_and_leave_the_index() -> N
     assert await source.deletions_since(None, {"M-8001": "v", "M-8002": "v"}) == ["M-8001"]
     assert await source.fetch("M-8001") is None
     assert await source.fetch("M-8002") is not None
+
+
+async def test_the_header_line_is_read_back_with_sender_date_and_conversation() -> None:
+    """The page Mail reads what the source wrote (decision 0060)."""
+    mail = _mail(
+        8003,
+        recipients=("postfach@agent.beispiel.test", "einkauf@beispiel.test"),
+        cc=("kollegin@beispiel.test",),
+        thread_id="M-8001",
+    )
+    document = await _source(FakeReader([mail])).fetch("M-8003")
+    assert document is not None
+    header = parse_header(document.text.split("\n\n")[1])
+    assert header is not None
+    assert (header.number, header.sender, header.received, header.thread) == (
+        "M-8003",
+        "kunde@beispiel.test",
+        "2026-12-09",
+        "M-8001",
+    )
+    assert header.recipients == ("postfach@agent.beispiel.test", "einkauf@beispiel.test")
+    assert header.cc == ("kollegin@beispiel.test",)
+    assert parse_header("# Frage") is None
+    assert parse_header("Mail M-1 von a@b.test an c@d.test.") is None

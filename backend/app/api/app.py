@@ -31,6 +31,7 @@ from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
 from app.api.routes import knowledge as knowledge_routes
 from app.api.routes import live as live_routes
+from app.api.routes import mail as mail_routes
 from app.api.routes import phone as phone_routes
 from app.api.routes import work as work_routes
 from app.api.state import AppState
@@ -165,6 +166,7 @@ _ROUTERS: Final = (
     (dashboard_routes.router, "/api"),
     (connection_routes.router, "/api"),
     (knowledge_routes.router, "/api"),
+    (mail_routes.router, "/api"),
     (live_routes.router, "/api"),
     (benchmark_routes.router, "/api/benchmark"),
 )

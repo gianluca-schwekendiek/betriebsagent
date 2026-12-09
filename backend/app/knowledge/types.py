@@ -168,6 +168,21 @@ class DocumentSummary:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class MailEntry:
+    """A mail of the index for the page Mail (decision 0060)."""
+
+    source: str
+    external_id: str
+    subject: str
+    sender: str
+    recipients: tuple[str, ...]
+    cc: tuple[str, ...]
+    received: str
+    thread: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DocumentSection:
     heading: str
     content: str
@@ -203,6 +218,8 @@ class ArticleInfo:
     version: int
     updated_by: uuid.UUID
     updated_at: datetime
+    # `article` or `mail_template` (decision 0060).
+    kind: str = "article"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

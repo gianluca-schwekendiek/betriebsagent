@@ -273,6 +273,15 @@ async def test_mails_are_stored_for_all_employees_but_never_for_callers(
     assert await _titles(service, "Freitag", CALLER) == set()
     async with database.transaction() as s:
         assert set(await s.scalars(select(Document.source))) == {"mails"}
+    # The page Mail reads the mails from the index, newest first, with the same rights.
+    listed = await service.mails(EMPLOYEE_SUPPORT)
+    assert {(m.external_id, m.sender, m.thread) for m in listed} == {
+        ("M-8001", "kunde@beispiel.test", "M-8001"),
+        ("M-8002", "kunde@beispiel.test", "M-8002"),
+    }
+    assert listed[0].text.startswith("Bitte liefern Sie die Ware bis Freitag.")
+    assert {m.subject for m in listed} == {"Lieferung Freitag", "Rückruf"}
+    assert await service.mails(CALLER) == []
     # An export reads what the index holds (decision 0060), in any case of letters.
     exported = await stored_mails_from(database, " KUNDE@beispiel.test ")
     assert [mail["external_id"] for mail in exported] == ["M-8001", "M-8002"]

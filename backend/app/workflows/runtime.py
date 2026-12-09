@@ -30,6 +30,7 @@ from app.workflows.cases import AccessOf, CaseService, approval_ids
 from app.workflows.engine import ProcessDefinition, RunStep, Step, WorkflowEngine
 from app.workflows.execution import ActionExecutor
 from app.workflows.invoices import InvoiceService
+from app.workflows.mail import MailService
 
 log = logging.getLogger("app.workflows")
 
@@ -112,6 +113,8 @@ class WorkflowRuntime:
             current=current,
         )
         self.cases.after_settle = self.invoices.after_settle
+        # The page Mail (decision 0060).
+        self.mail = MailService(self.cases, settings)
         # Every pipeline call of this process is recorded while the runtime runs (dashboard).
         self.pipelines = PipelineStatusStore(db)
         # Systems an admin connects on the page Pipelines (decision 0053).

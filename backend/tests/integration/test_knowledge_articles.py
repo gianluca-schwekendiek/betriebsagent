@@ -299,3 +299,31 @@ async def test_the_page_shows_and_changes_articles_by_rights(api: Api) -> None:
         json={"title": "X", "text": "Y", "public": True, "roles": [], "areas": []},
     )
     assert no_csrf.status_code == 403
+
+
+# ----- mail templates (decision 0060) -------------------------------------------------------
+
+
+async def test_mail_templates_are_articles_of_their_own_kind(world: World) -> None:
+    template = await world.articles.create(
+        MANAGEMENT,
+        "Lieferverzug",
+        "Guten Tag {Name},\n\nIhre Bestellung {Bestellnummer} kommt später.",
+        SUPPORT,
+        "mail_template",
+    )
+    article = await world.articles.create(MANAGEMENT, "Toner LT20", "Hält 3000 Seiten.", SUPPORT)
+    assert (template.kind, article.kind) == ("mail_template", "article")
+    for created in (template, article):
+        await world.index(created.id)
+    # The agent finds a template by the prefix of its title.
+    assert await world.titles(EMPLOYEE.reader) == {"Mailvorlage: Lieferverzug", "Toner LT20"}
+    hits = await world.knowledge.search("Mailvorlage Lieferverzug", EMPLOYEE.reader)
+    assert hits[0].title == "Mailvorlage: Lieferverzug"
+    # The form lists only templates, and only those the reader may see.
+    assert [t.title for t in await world.articles.templates(EMPLOYEE.reader)] == ["Lieferverzug"]
+    assert await world.articles.templates(ACCOUNTING.reader) == []
+    assert await world.articles.templates(CALLER) == []
+    # Edited like any article of the area (your choice).
+    edited = await world.articles.edit(EMPLOYEE, template.id, "Lieferverzug", "Neu {Name}.", 1)
+    assert (edited.kind, edited.version) == ("mail_template", 2)

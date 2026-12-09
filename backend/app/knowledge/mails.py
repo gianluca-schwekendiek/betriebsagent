@@ -10,7 +10,9 @@ sandbox runner (decision 0036). Mails are visible to all employees (the agent's 
 import hashlib
 import hmac
 import json
+import re
 from collections.abc import Awaitable, Callable, Collection, Mapping
+from dataclasses import dataclass
 from typing import Final, cast
 
 from sqlalchemy import func, select
@@ -103,6 +105,41 @@ def _version(message: Message) -> str:
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
+_HEADER: Final = re.compile(
+    r"^Mail (?P<number>\S+) von (?P<sender>\S+) an (?P<to>.*?)(?:, CC (?P<cc>.*?))?,"
+    r" empfangen am (?P<date>\d{4}-\d{2}-\d{2}), Verlauf (?P<thread>\S+)\.$"
+)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MailHeader:
+    number: str
+    sender: str
+    recipients: tuple[str, ...]
+    cc: tuple[str, ...]
+    received: str
+    thread: str
+
+
+def parse_header(line: str) -> MailHeader | None:
+    """The header line `_text` writes; None for anything else."""
+    match = _HEADER.match(line.strip())
+    if match is None:
+        return None
+
+    def split(value: str | None) -> tuple[str, ...]:
+        return tuple(item for item in (value or "").split(", ") if item)
+
+    return MailHeader(
+        number=match["number"],
+        sender=match["sender"],
+        recipients=split(match["to"]),
+        cc=split(match["cc"]),
+        received=match["date"],
+        thread=match["thread"],
+    )
+
+
 def _one_line(text: str) -> str:
     return " ".join(text.split())
 
@@ -112,7 +149,9 @@ def _text(message: Message) -> str:
     head = f"Mail {message.external_id} von {_one_line(message.sender)} an {to}"
     if message.cc:
         head += f", CC {', '.join(_one_line(item) for item in message.cc)}"
-    head += f", empfangen am {message.created_at.date().isoformat()}."
+    head += f", empfangen am {message.created_at.date().isoformat()}"
+    # The conversation, for the page Mail (decision 0060); a header line `parse_header` reads.
+    head += f", Verlauf {message.thread_id or message.external_id}."
     lines = [f"# {_one_line(message.subject) or '(ohne Betreff)'}", head, message.text]
     if message.attachments:
         names = ", ".join(_one_line(attachment.name) for attachment in message.attachments)
