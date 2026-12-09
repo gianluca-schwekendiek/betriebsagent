@@ -14,3 +14,5 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0001 u
 **Folgen:**
 - Gemergt wird nur nach einem grünen Push-Lauf des Branches; das prüft auch das Merge-Skript.
 - Ein Fehler, der nur auf `main` aufträte, obwohl die Dateien gleich sind, etwa durch einen zufällig scheiternden Test, fällt erst beim nächsten Lauf auf.
+
+**Nachtrag (09.12.2026):** Seit 0059 ist die Prüfung kein eigener Job mehr, sondern ein Teil des Schritts „Test selection“ im Job `checks`.

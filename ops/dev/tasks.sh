@@ -21,6 +21,7 @@ lint() {
   ruff format --check .
   lint-imports
   sh ops/git/test-check-commit-message.sh
+  sh ops/git/test-docs-only.sh
   web_sync
   (cd web && npm run lint)
 }
