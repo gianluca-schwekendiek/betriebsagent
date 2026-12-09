@@ -175,10 +175,19 @@ def _number(message_no: str) -> int:
     return int(message_no.removeprefix("M-"))
 
 
+async def _last_in_inbox(http: httpx2.AsyncClient) -> str | None:
+    """The mailbox keeps its messages across a reset, so earlier tests and runs may have left
+    more than one page of them."""
+    last = None
+    while page := (
+        await http.get("/mail/messages", params={"after": last or "", "limit": 100})
+    ).json()["items"]:
+        last = page[-1]["message_no"]
+    return last
+
+
 async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> None:
-    # The mailbox keeps its messages across a reset, so earlier tests may have left some.
-    before = (await http.get("/mail/messages", params={"limit": 100})).json()["items"]
-    last = before[-1]["message_no"] if before else None
+    last = await _last_in_inbox(http)
     pdf = b"%PDF-1.7 test"
     delivered = await http.post(
         "/mail/inbox",
@@ -202,9 +211,11 @@ async def test_mailbox_delivers_lists_and_drafts(http: httpx2.AsyncClient) -> No
     assert [item["message_no"] for item in listed] == [number]
     assert "content" not in listed[0]["attachments"][0]
     assert (await http.get("/mail/messages", params={"after": number})).json() == {"items": []}
-    # Numbers in numeric order, not as text: M-8001 comes after M-999.
-    after_short = await http.get("/mail/messages", params={"after": "M-999", "limit": 100})
-    assert number in [item["message_no"] for item in after_short.json()["items"]]
+    # Numbers in numeric order, not as text: M-8001 comes after M-999, so the page after M-999
+    # starts with the first message of all (as text, "M-999" would sort after every "M-8…").
+    first = (await http.get("/mail/messages", params={"limit": 1})).json()["items"]
+    after_short = await http.get("/mail/messages", params={"after": "M-999", "limit": 1})
+    assert after_short.json()["items"] == first
     message = (await http.get(f"/mail/messages/{number}")).json()
     (attachment,) = message["attachments"]
     assert base64.b64decode(attachment["content"]) == pdf
