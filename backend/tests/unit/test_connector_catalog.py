@@ -7,7 +7,12 @@ from typing import Any
 
 import pytest
 
-from app.connectors.catalog import PIPELINE_TOKEN_ID, TEMPLATES, InvalidConnectionError
+from app.connectors.catalog import (
+    CONNECTED_AFTER,
+    PIPELINE_TOKEN_ID,
+    TEMPLATES,
+    InvalidConnectionError,
+)
 from app.connectors.connections import _N8nProbe
 from app.connectors.errors import NotFoundError
 
@@ -17,6 +22,7 @@ ZAMMAD = TEMPLATES["zammad"]
 ERPNEXT = TEMPLATES["erpnext"]
 HUBSPOT = TEMPLATES["hubspot"]
 LEXWARE = TEMPLATES["lexware"]
+GMAIL = TEMPLATES["gmail"]
 MOCK_ZAMMAD = "http://mocks:8100/zammad"
 SITE = "https://beispiel.atlassian.net"
 OWN = re.compile(r"^Conn[A-Za-z0-9]{12}$")
@@ -170,6 +176,37 @@ def test_every_template_names_its_kind_and_the_ticket_systems_read_a_ticket() ->
         "erpnext": "erp",
         "hubspot": "crm",
         "lexware": "accounting",
+        "gmail": "mail",
+    }
+
+
+@pytest.mark.parametrize(
+    "site", ["https://gmail.googleapis.com/", "https://www.googleapis.com", "http://mocks:8100"]
+)
+def test_gmail_is_only_googles_api_or_exactly_the_mock(site: str) -> None:
+    assert GMAIL.check_site(" https://gmail.googleapis.com ") == "https://gmail.googleapis.com"
+    assert GMAIL.check_site("http://mocks:8100/gmail") == "http://mocks:8100/gmail"
+    with pytest.raises(InvalidConnectionError, match="Adresse"):
+        GMAIL.check_site(site)
+
+
+def test_gmail_gets_the_time_of_connecting_and_is_disconnected_without_secrets() -> None:
+    """Decision 0060: the token comes only through the sign-in; mails only from then on."""
+    assert (GMAIL.oauth, GMAIL.fields) == (True, ())
+    workflows = GMAIL.render(
+        "https://gmail.googleapis.com", PIPELINES, {CONNECTED_AFTER: "1765000000"}
+    )
+    assert [w["id"] for w in workflows] == ["ConnGmailRead001", "ConnGmailWrit001"]
+    text = json.dumps(workflows)
+    assert "gmail-site.invalid" not in text
+    assert CONNECTED_AFTER not in text
+    assert "1765000000 * 1000" in text
+    # Disconnected: no client, no token, and the credential may only go to the placeholder.
+    cleared = GMAIL.cleared_credential()
+    assert (cleared["id"], cleared["type"]) == ("ConnGmailCred001", "gmailOAuth2")
+    assert cleared["data"] == {
+        "allowedHttpRequestDomains": "domains",
+        "allowedDomains": "gmail-site.invalid",
     }
 
 

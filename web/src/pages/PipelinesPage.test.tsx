@@ -128,7 +128,8 @@ const GMAIL: ConnectionTemplate = {
 
 it('connects Gmail through Google and says how the sign-in ended', async () => {
   const assign = vi.fn()
-  vi.stubGlobal('location', { ...window.location, assign })
+  const { href, origin, protocol, host, hostname, port, pathname } = window.location
+  vi.stubGlobal('location', { href, origin, protocol, host, hostname, port, pathname, search: '', hash: '', assign })
   const sent = renderApp(
     '/pipelines',
     {
