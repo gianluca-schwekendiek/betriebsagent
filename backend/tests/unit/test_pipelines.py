@@ -72,9 +72,13 @@ TEMPLATE_RULES: dict[str, tuple[str, str, str, frozenset[str]]] = {
         GMAIL_ID_CHECK,
         frozenset(),
     ),
+    # The mail adapter mail-bridge, which speaks IMAP and SMTP (decision 0061).
+    "imap": ("=https://imap-site.invalid/", "ImapTemplate0001", ID_CHECK, frozenset()),
 }
-# The credential type of a template's requests where it is not a header (decision 0060).
-TEMPLATE_CREDENTIAL_TYPES = {"gmail": "gmailOAuth2"}
+# The credential type of a template's requests where it is not a header (decisions 0060, 0061).
+TEMPLATE_CREDENTIAL_TYPES = {"gmail": "gmailOAuth2", "imap": "httpBasicAuth"}
+# Credential types that n8n's HTTP Request takes as a generic authentication.
+GENERIC_CREDENTIAL_TYPES = {"httpHeaderAuth", "httpBasicAuth"}
 # The only object each write pipeline accepts.
 WRITE_OBJECTS = {
     "jira-write": "ticket",
@@ -84,6 +88,7 @@ WRITE_OBJECTS = {
     "lexware-write": "document",
     "zammad-write": "ticket",
     "gmail-write": "message",
+    "imap-write": "message",
 }
 
 
@@ -113,6 +118,8 @@ def test_write_pipelines_are_known() -> None:
     assert [path.stem for path in WRITE_WORKFLOWS] == [
         # Mails from the agent's mailbox (decision 0060).
         "gmail-write",
+        # The same over IMAP and SMTP (decision 0061).
+        "imap-write",
         "jira-write",
         # Bookings in Lexware Office (decision 0055).
         "lexware-write",
@@ -232,7 +239,10 @@ def test_template_requests(path: Path) -> None:
         assert not node.get("retryOnFail", False)
         assert list(node["credentials"]) == [credential_type]
         assert node["credentials"][credential_type]["id"] == credential
-        if credential_type != "httpHeaderAuth":
+        if credential_type in GENERIC_CREDENTIAL_TYPES:
+            assert parameters["authentication"] == "genericCredentialType"
+            assert parameters["genericAuthType"] == credential_type
+        else:
             assert parameters["authentication"] == "predefinedCredentialType"
             assert parameters["nodeCredentialType"] == credential_type
     (route,) = [node for node in workflow["nodes"] if node["name"] == "Route"]

@@ -1,0 +1,14 @@
+{
+  "pipeline": "read",
+  "request": {
+    "object": "message",
+    "op": "get",
+    "params": {
+      "id": "../INBOX"
+    }
+  },
+  "status": 400,
+  "response": {
+    "error": "invalid_request"
+  }
+}

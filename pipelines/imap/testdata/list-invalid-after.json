@@ -1,0 +1,14 @@
+{
+  "pipeline": "read",
+  "request": {
+    "object": "message",
+    "op": "list",
+    "params": {
+      "after": "INBOX:1"
+    }
+  },
+  "status": 400,
+  "response": {
+    "error": "invalid_request"
+  }
+}
