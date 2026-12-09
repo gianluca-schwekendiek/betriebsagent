@@ -33,7 +33,8 @@ SITE = "http://mail-bridge:8300/greenmail"
 # The test mailbox of GreenMail (docker-compose.yml); never a real one.
 GREENMAIL = ("greenmail", 3143)
 AGENT = "agent@agent.test"
-PASSWORD = "Imap-Testpasswort-7f3a"  # noqa: S105 (GreenMail's fixed test user)
+# GreenMail's fixed test user (docker-compose.yml).
+PASSWORD = "Imap-Testpasswort-7f3a"
 CUSTOMER = "kundin@beispiel.test"
 WAIT_SECONDS = 60
 CONNECT_TIMEOUT_SECONDS = 200
@@ -235,7 +236,8 @@ def _the_password_is_in_no_execution() -> None:
         host="postgres", dbname="n8n", user="n8n", password=password, connect_timeout=10
     ) as db:
         rows = db.execute(
-            "SELECT count(*) FROM execution_data WHERE data LIKE %s OR \"workflowData\"::text LIKE %s",
+            "SELECT count(*) FROM execution_data"
+            ' WHERE data LIKE %s OR "workflowData"::text LIKE %s',
             (f"%{PASSWORD}%", f"%{PASSWORD}%"),
         ).fetchone()
     assert rows is not None
