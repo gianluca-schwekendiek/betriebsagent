@@ -21,3 +21,5 @@ Datum: 30.11.2026 · Status: angenommen · Meilenstein 3
 - Im echten Test am 02.12.2026 mit Haiku 4.5 geprüft: die IAM-Policy (nach der Korrektur in `docs/BEDROCK.md`), das Auslesen von Profilzielen und Aufbewahrung mit dem API-Schlüssel, Anfragen mit abgeschaltetem Thinking und die Preisschätzung für das EU-Profil von Haiku 4.5.
 - Weiter ungeprüft: ob die Rechte am Standardprojekt (`project/*`) nötig sind, ein echter Aufruf von Haiku 5.5 (Kontingent im Konto 0) und dessen Preisschätzung. Laut Angebot kostet Haiku 5.5 im EU-Profil 0,11 und 0,55 USD je Million Tokens.
 - Der kurzlebige Schlüssel ist nur für den Test gedacht. Wie sich die App im Dauerbetrieb bei AWS anmeldet, wird später entschieden.
+
+**Nachtrag (10.12.2026, Entscheidung 0062):** Neben Bedrock gibt es Claude über Google Vertex AI, nur mit dem Endpunkt `eu`. Wie bei Bedrock sendet die App jede Anfrage nur einmal (`max_retries=0`). Neu sind die Pakete `anthropic` und `google-auth`.

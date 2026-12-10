@@ -19,3 +19,5 @@ Datum: 02.12.2026 · Status: angenommen · ergänzt 0023
 - Policy, Abo, Kontingent und gegebenenfalls das Formular richtest du für jedes Modell bei AWS ein (`docs/BEDROCK.md`, Abschnitt 6).
 - Thinking und Token-Grenzen gelten weiter für alle Modelle gleich.
 - B3 kann B1 später ersetzen. Dafür ändert sich nur die Quelle der Zuordnung.
+
+**Nachtrag (10.12.2026, Entscheidung 0062):** Die Einstellungen heißen jetzt `AGENT_MODEL`, `AGENT_MODEL_<AUFGABE>` und `AGENT_ALLOWED_MODELS`. Die alten Namen mit `BEDROCK_` gelten weiter, solange der neue leer ist. Ein Modell kann auch `vertex:eu:<Modell>` sein.

@@ -23,3 +23,5 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert die M
 - Ungeprüft: Werkzeug-Aufrufe über Converse. AWS nennt sie für gpt-oss nur auf `bedrock-mantle`; der Benchmark misst es.
 - Ungeprüft: Ob Denktext aus den eigenen Blöcken von gpt-oss in Antworten gelangt. Pydantic AI trennt diese Blöcke ab; der Benchmark zeigt es wie beim `<thinking>` von Nova Pro.
 - AWS garantiert gpt-oss nur bis zum 05.08.2026 („EOL no sooner than“). Das Datum ist vorbei, eine Abkündigung ist also jederzeit möglich, mit Vorlauf.
+
+**Nachtrag (10.12.2026, Entscheidung 0062):** Für Vertex AI gilt analog nur der Endpunkt `eu`, der in EU-Staaten bleibt. Einen Endpunkt nur für Frankfurt gibt es für Claude 5.5 dort nicht.

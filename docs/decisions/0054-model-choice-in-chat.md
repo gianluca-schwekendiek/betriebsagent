@@ -31,3 +31,5 @@ Datum: 07.12.2026 · Status: angenommen (Stufe A vom 07.12.2026, PR A `model-cho
 - Wird dieselbe Nachricht mit derselben `request_id` und anderem Modell noch einmal gesendet, gilt sie als Wiederholung; die erste Wahl bleibt.
 - Die Modellnamen für die Anzeige stehen in `app/agent/providers.py`; ein Modell ohne Namen zeigt seine ID.
 - Die Weboberfläche mit der Auswahl in der Eingabebox folgt mit PR B (`chat-pages`).
+
+**Nachtrag (10.12.2026, Entscheidung 0062):** Wählbar sind die Modelle aus `AGENT_ALLOWED_MODELS` (früher `BEDROCK_ALLOWED_MODELS`), auch Claude über Vertex AI, etwa „Claude Sonnet 5.5 (Vertex)“.
