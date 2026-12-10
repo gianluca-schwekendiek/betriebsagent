@@ -356,7 +356,7 @@ export interface DayCosts {
   /** null: some calls have neither a price nor tokens */
   estimated_usd: string | null
   limit_usd: string | null
-  mode: 'disabled' | 'scripted' | 'bedrock'
+  mode: 'disabled' | 'scripted' | 'live'
 }
 
 export interface Overview {
@@ -558,7 +558,13 @@ export interface ConfigEntry {
 export interface ConfigPage {
   entries: ConfigEntry[]
   /** Only shown: changing them needs a restart. */
-  info: { model_mode: string; region: string; models: Record<string, string> }
+  info: {
+    model_mode: string
+    region: string
+    vertex_project: string
+    vertex_location: string
+    models: Record<string, string>
+  }
   /** Pending and approved, not yet executed approvals per system they write to (decisions 0030, 0055). */
   open_approvals: Record<string, number>
   /** The ticket systems that are set up now and may be chosen (decisions 0030, 0053). */

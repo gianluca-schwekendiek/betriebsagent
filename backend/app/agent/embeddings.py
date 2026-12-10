@@ -51,7 +51,7 @@ def _stays_in_the_eu(model_id: str) -> bool:
 
 def check_embedding_settings(settings: Settings) -> None:
     """Refuse an embedding model that could leave the EU or was not tested. Names settings only."""
-    if settings.agent_model_mode != "bedrock":
+    if settings.agent_model_mode != "live":
         return
     check_region(settings)
     allowed = allowed_embedding_models(settings)
@@ -157,7 +157,8 @@ def create_embedder(settings: Settings) -> ScriptedEmbedder | BedrockEmbedder | 
     match settings.agent_model_mode:
         case "scripted":
             return ScriptedEmbedder()
-        case "bedrock":
+        case "live":
+            # Embeddings stay on Bedrock, also next to models on Vertex AI (decision 0062).
             return BedrockEmbedder(settings)
         case "disabled":
             return None

@@ -332,7 +332,7 @@ class DayCostResponse(BaseModel):
 
     estimated_usd: Decimal | None
     limit_usd: Decimal | None
-    mode: Literal["disabled", "scripted", "bedrock"]
+    mode: Literal["disabled", "scripted", "live"]
 
 
 class OverviewResponse(BaseModel):
@@ -551,6 +551,9 @@ class ConfigInfoResponse(BaseModel):
 
     model_mode: str
     region: str
+    # Google Vertex AI (decision 0062): the project, and the only allowed location.
+    vertex_project: str
+    vertex_location: str
     models: dict[str, str]
 
 

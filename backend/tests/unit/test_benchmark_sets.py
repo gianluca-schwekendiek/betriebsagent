@@ -267,11 +267,11 @@ def test_benchmark_settings_run_every_task_with_one_eu_model() -> None:
     scripted = benchmark_settings(settings, "scripted")
     assert (scripted.agent_model_mode, scripted.agent_daily_cost_limit_usd) == ("scripted", None)
     bedrock = benchmark_settings(settings, SONNET)
-    assert bedrock.agent_model_mode == "bedrock"
+    assert bedrock.agent_model_mode == "live"
     assert bedrock.agent_daily_cost_limit_usd is None
-    assert {bedrock.bedrock_model_triage, bedrock.bedrock_model_phone} == {SONNET}
-    assert SONNET in bedrock.bedrock_allowed_models.split(",")
-    assert settings.bedrock_allowed_models == ""
+    assert {bedrock.agent_model_triage, bedrock.agent_model_phone} == {SONNET}
+    assert SONNET in bedrock.agent_allowed_models.split(",")
+    assert settings.agent_allowed_models == ""
     with pytest.raises(AgentConfigurationError):
         benchmark_settings(settings, "anthropic.claude-sonnet-5-5")
 
@@ -280,8 +280,8 @@ def test_benchmark_settings_take_an_openai_model_in_frankfurt() -> None:
     settings = Settings(agent_daily_cost_limit_usd=Decimal(2))
     gpt_oss = "openai.gpt-oss-120b-1:0"
     bedrock = benchmark_settings(settings, gpt_oss)
-    assert {bedrock.bedrock_model_support, bedrock.bedrock_model_invoice} == {gpt_oss}
-    assert gpt_oss in bedrock.bedrock_allowed_models.split(",")
+    assert {bedrock.agent_model_support, bedrock.agent_model_invoice} == {gpt_oss}
+    assert gpt_oss in bedrock.agent_allowed_models.split(",")
     with pytest.raises(AgentConfigurationError):
         benchmark_settings(settings, "global.openai.gpt-5.5")
 
@@ -346,7 +346,7 @@ def test_bedrock_runs_show_only_an_estimate_without_yes(capsys: pytest.CaptureFi
 def test_a_search_with_bedrock_embeddings_needs_yes(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    settings = Settings(agent_model_mode="bedrock")
+    settings = Settings(agent_model_mode="live")
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
     assert cli.main(["run", "--set", "telefon", "--models", "scripted"]) == 3
     assert "with Bedrock (a few cents)" in capsys.readouterr().out
@@ -363,7 +363,7 @@ class Embedding:
 
 @pytest.mark.parametrize(
     ("mode", "sets", "expected"),
-    [("bedrock", ("wissen",), 14), ("scripted", ("wissen",), 0), ("bedrock", ("rechnungen",), 0)],
+    [("live", ("wissen",), 14), ("scripted", ("wissen",), 0), ("live", ("rechnungen",), 0)],
 )
 async def test_missing_chunks_get_bedrock_embeddings_only_where_the_search_needs_them(
     mode: str, sets: tuple[str, ...], expected: int

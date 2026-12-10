@@ -1,7 +1,7 @@
 """What the benchmark needs from the agent (decision 0041); model calls stay in this module.
 
-- `benchmark_settings`: runs every task with one model. Bedrock models must be EU inference
-  profiles; the daily limit of the app is off, the benchmark keeps its own limit per run.
+- `benchmark_settings`: runs every task with one model, which must stay in the EU (decisions
+  0052, 0062); the daily limit of the app is off, the benchmark keeps its own limit per run.
 - `prompt_version`: a short hash of the instructions of a task, so runs name what they measured.
 - `AnswerJudge`: compares an answer with a reference answer (the "Prüfmodell" of the plan).
 - `estimate_usd` and `step_cost_usd`: prices from the price table of Pydantic AI, or the fallback
@@ -21,6 +21,7 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
 from app.agent.client import _RUN_ERRORS, _RecordingModel, _run_error_code
+from app.agent.google import MULTI_REGION_SURCHARGE, parse_vertex_id
 from app.agent.prompts import (
     INVOICE_INSTRUCTIONS,
     MAIL_INSTRUCTIONS,
@@ -31,8 +32,8 @@ from app.agent.prompts import (
 from app.agent.providers import (
     SCRIPTED_MODEL_NAME,
     allowed_models,
-    bedrock_model,
     check_model_settings,
+    live_model,
     stays_in_the_eu,
 )
 from app.agent.types import AGENT_TASKS, AgentConfigurationError, AgentStep, AgentTask, RecordStep
@@ -75,12 +76,12 @@ def benchmark_settings(settings: Settings, model: str) -> Settings:
         msg = "benchmark models must stay in the EU"
         raise AgentConfigurationError(msg)
     update: dict[str, object] = {
-        "agent_model_mode": "bedrock",
+        "agent_model_mode": "live",
         "agent_daily_cost_limit_usd": None,
-        "bedrock_model": model,
-        "bedrock_allowed_models": ",".join(sorted(allowed_models(settings) | {model})),
+        "agent_model": model,
+        "agent_allowed_models": ",".join(sorted(allowed_models(settings) | {model})),
     }
-    update |= {f"bedrock_model_{task}": model for task in AGENT_TASKS}
+    update |= {f"agent_model_{task}": model for task in AGENT_TASKS}
     copy = settings.model_copy(update=update)
     check_model_settings(copy)
     return copy
@@ -91,18 +92,21 @@ def prompt_version(task: AgentTask) -> str:
 
 
 def estimate_usd(model: str, input_tokens: int, output_tokens: int) -> Decimal | None:
-    """Price of the tokens with the given model; None if the price table does not know it."""
+    """Price of the tokens with the given model; None if the price table does not know it. On
+    Vertex AI with the surcharge of the multi-region, which the table does not know (0062)."""
     if model == SCRIPTED_MODEL_NAME:
         return Decimal(0)
+    usage = Usage(input_tokens=input_tokens, output_tokens=output_tokens)
+    vertex = parse_vertex_id(model)
     try:
-        price = calc_price(
-            Usage(input_tokens=input_tokens, output_tokens=output_tokens),
-            model_ref=model,
-            provider_id="aws",
-        )
+        if vertex is None:
+            price = calc_price(usage, model_ref=model, provider_id="aws")
+        else:
+            price = calc_price(usage, model_ref=vertex.model, provider_id="anthropic")
     except LookupError:
         return None
-    return Decimal(str(price.total_price))
+    total = Decimal(str(price.total_price))
+    return total if vertex is None else total * MULTI_REGION_SURCHARGE
 
 
 def step_cost_usd(step: AgentStep, settings: Settings) -> Decimal | None:
@@ -167,7 +171,7 @@ class AnswerJudge:
         if self.model == SCRIPTED_MODEL_NAME:
             return _scripted_verdict(reference, answer)
         try:
-            model = bedrock_model(self._settings, self.model)
+            model = live_model(self._settings, self.model)
         except AgentConfigurationError:
             return JudgeVerdict(correct=False, reason="other", code="model_not_available")
         agent = Agent(

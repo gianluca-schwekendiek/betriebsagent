@@ -142,9 +142,9 @@ async def test_the_daily_limit_stops_the_call() -> None:
 
     settings = Settings(
         app_env="test",
-        agent_model_mode="bedrock",
+        agent_model_mode="live",
         agent_daily_cost_limit_usd=Decimal(2),
-        bedrock_allowed_models="eu.anthropic.claude-haiku-5-5",
+        agent_allowed_models="eu.anthropic.claude-haiku-5-5",
     )
     client = PydanticModelClient(
         settings,
@@ -158,6 +158,6 @@ async def test_the_daily_limit_stops_the_call() -> None:
 
 
 def test_the_invoice_task_has_its_own_model() -> None:
-    settings = Settings(bedrock_model="eu.a", bedrock_model_invoice="eu.b")
+    settings = Settings(agent_model="eu.a", agent_model_invoice="eu.b")
     assert model_id_for(settings, "invoice") == "eu.b"
-    assert model_id_for(Settings(bedrock_model="eu.a"), "invoice") == "eu.a"
+    assert model_id_for(Settings(agent_model="eu.a"), "invoice") == "eu.a"

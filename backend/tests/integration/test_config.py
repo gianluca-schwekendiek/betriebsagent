@@ -234,6 +234,10 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
     ]
     assert page["info"]["model_mode"] == migrated.agent_model_mode
     assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone", "mail"}
+    assert (page["info"]["vertex_project"], page["info"]["vertex_location"]) == (
+        migrated.vertex_project,
+        "eu",
+    )
     # Every system approvals write to (decisions 0030, 0055).
     written_to = (
         "gmail",

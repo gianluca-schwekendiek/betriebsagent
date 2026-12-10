@@ -97,7 +97,7 @@ export function BenchmarkPage() {
         <p className="text-sm text-muted">
           Je Testsatz der neueste Lauf jedes Modells.{' '}
           <InfoTip>
-            Läufe startet die Leitung auf der Kommandozeile; Läufe mit Bedrock kosten Geld und brauchen eine Freigabe.
+            Läufe startet die Leitung auf der Kommandozeile; Läufe mit echten Modellen kosten Geld und brauchen eine Freigabe.
           </InfoTip>
         </p>
         {runs.error !== null && <Alert>{runs.error.message}</Alert>}

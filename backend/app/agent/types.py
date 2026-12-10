@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
-ModelMode = Literal["disabled", "scripted", "bedrock"]
+ModelMode = Literal["disabled", "scripted", "live"]
 
 # What the agent is asked to do. Each task can use its own model (decision 0028). `support`: test
 # requests from the form; `triage`: ticket triage in the chat channels; `invoice`: the fields of an

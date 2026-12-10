@@ -1,4 +1,5 @@
-"""Selects the model: none, a scripted test model or Claude on AWS Bedrock."""
+"""Selects the model: none, a scripted test model, or a real model on AWS Bedrock or Google Vertex
+AI (decision 0062)."""
 
 import os
 import re
@@ -18,6 +19,7 @@ from pydantic_ai.models.bedrock import BedrockConverseModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.agent.aws import bedrock_provider
+from app.agent.google import is_vertex_model, vertex_model, vertex_stays_in_the_eu
 from app.agent.invoice import scripted_invoice
 from app.agent.types import (
     AGENT_TASKS,
@@ -319,22 +321,22 @@ def scripted_model(task: AgentTask = "support") -> Model:
 
 
 def model_id_for(settings: Settings, task: AgentTask) -> str:
-    """The Bedrock model of a task: its own entry, otherwise bedrock_model."""
+    """The model of a task: its own entry, otherwise agent_model."""
     match task:
         case "support":
-            return settings.bedrock_model_support or settings.bedrock_model
+            return settings.agent_model_support or settings.agent_model
         case "triage":
-            return settings.bedrock_model_triage or settings.bedrock_model
+            return settings.agent_model_triage or settings.agent_model
         case "invoice":
-            return settings.bedrock_model_invoice or settings.bedrock_model
+            return settings.agent_model_invoice or settings.agent_model
         case "phone":
-            return settings.bedrock_model_phone or settings.bedrock_model
+            return settings.agent_model_phone or settings.agent_model
         case "mail":
-            return settings.bedrock_model_mail or settings.bedrock_model
+            return settings.agent_model_mail or settings.agent_model
 
 
 def allowed_models(settings: Settings) -> frozenset[str]:
-    entries = {entry.strip() for entry in settings.bedrock_allowed_models.split(",")}
+    entries = {entry.strip() for entry in settings.agent_allowed_models.split(",")}
     return frozenset(entries - {""}) or DEFAULT_ALLOWED_MODELS
 
 
@@ -346,6 +348,9 @@ _MODEL_LABELS: Final[dict[str, str]] = {
     "eu.anthropic.claude-haiku-4-5-20251001-v1:0": "Claude Haiku 4.5",
     "eu.amazon.nova-2-lite-v1:0": "Nova 2 Lite",
     "openai.gpt-oss-120b-1:0": "gpt-oss-120b",
+    "vertex:eu:claude-opus-5-5": "Claude Opus 5.5 (Vertex)",
+    "vertex:eu:claude-sonnet-5-5": "Claude Sonnet 5.5 (Vertex)",
+    "vertex:eu:claude-haiku-5-5": "Claude Haiku 5.5 (Vertex)",
 }
 
 
@@ -356,7 +361,7 @@ def model_label(model_id: str) -> str:
 def model_name(settings: Settings, task: AgentTask) -> str:
     """The name of the model a run of this task uses, as recorded with the case."""
     match settings.agent_model_mode:
-        case "bedrock":
+        case "live":
             return model_id_for(settings, task)
         case "scripted":
             return SCRIPTED_MODEL_NAME
@@ -366,8 +371,8 @@ def model_name(settings: Settings, task: AgentTask) -> str:
 
 def selectable_models(settings: Settings) -> tuple[str, ...]:
     """The models a person may choose for a chat or a test request (decision 0054): those in
-    bedrock_allowed_models that stay in the EU. Without real models there is no choice."""
-    if settings.agent_model_mode != "bedrock":
+    agent_allowed_models that stay in the EU. Without real models there is no choice."""
+    if settings.agent_model_mode != "live":
         return ()
     return tuple(sorted(m for m in allowed_models(settings) if stays_in_the_eu(m)))
 
@@ -385,7 +390,14 @@ def with_chosen_model(settings: Settings, task: AgentTask, chosen: str | None) -
     task's model, for example after the allowed list changed (decision 0054)."""
     if chosen is None or chosen not in selectable_models(settings):
         return settings
-    return settings.model_copy(update={f"bedrock_model_{task}": chosen})
+    return settings.model_copy(update={f"agent_model_{task}": chosen})
+
+
+def live_model(settings: Settings, model_id: str) -> Model:
+    """A real model: Claude on Vertex AI for a vertex: ID, otherwise a model on Bedrock."""
+    if is_vertex_model(model_id):
+        return vertex_model(settings, model_id)
+    return bedrock_model(settings, model_id)
 
 
 def bedrock_model(settings: Settings, model_id: str) -> Model:
@@ -397,8 +409,10 @@ def bedrock_model(settings: Settings, model_id: str) -> Model:
 
 
 def stays_in_the_eu(model_id: str) -> bool:
-    """An EU inference profile, or a model of a provider in IN_REGION_PROVIDERS, called directly
-    in the region of the call (decision 0052)."""
+    """On Bedrock an EU inference profile, or a model of a provider in IN_REGION_PROVIDERS, called
+    directly in the region of the call (decision 0052); on Vertex AI the location eu (0062)."""
+    if is_vertex_model(model_id):
+        return vertex_stays_in_the_eu(model_id)
     provider, dot, name = model_id.partition(".")
     return model_id.startswith(_EU_PROFILE_PREFIX) or (
         provider in IN_REGION_PROVIDERS and dot == "." and name != ""
@@ -417,11 +431,14 @@ def check_model_settings(settings: Settings) -> None:
     if settings.agent_model_mode == "scripted" and settings.app_env == "production":
         msg = "agent_model_mode=scripted is not allowed in production"
         raise AgentConfigurationError(msg)
-    if settings.agent_model_mode == "bedrock":
+    if settings.agent_model_mode == "live":
         check_region(settings)
         allowed = allowed_models(settings)
         if not all(stays_in_the_eu(model) for model in allowed):
-            msg = "bedrock_allowed_models may only contain models that stay in the EU"
+            msg = "agent_allowed_models may only contain models that stay in the EU"
+            raise AgentConfigurationError(msg)
+        if any(is_vertex_model(model) for model in allowed) and not settings.vertex_project:
+            msg = "vertex_project must be set when a Vertex model is allowed"
             raise AgentConfigurationError(msg)
         for task in AGENT_TASKS:
             model = model_id_for(settings, task)
@@ -430,17 +447,17 @@ def check_model_settings(settings: Settings) -> None:
                 msg = f"the model of task {task} must stay in the EU"
                 raise AgentConfigurationError(msg)
             if model not in allowed:
-                msg = f"the model of task {task} must be in bedrock_allowed_models"
+                msg = f"the model of task {task} must be in agent_allowed_models"
                 raise AgentConfigurationError(msg)
 
 
 def check_cost_limit(settings: Settings) -> None:
-    """In bedrock mode the API needs a daily cost limit; it does not start without one."""
-    if settings.agent_model_mode != "bedrock":
+    """In live mode the API needs a daily cost limit; it does not start without one."""
+    if settings.agent_model_mode != "live":
         return
     limit = settings.agent_daily_cost_limit_usd
     if limit is None or limit <= 0:
-        msg = "agent_daily_cost_limit_usd must be set to an amount above 0 in bedrock mode"
+        msg = "agent_daily_cost_limit_usd must be set to an amount above 0 in live mode"
         raise AgentConfigurationError(msg)
     if (
         settings.agent_fallback_input_usd_per_mtok <= 0
@@ -455,8 +472,8 @@ def build_model(settings: Settings, task: AgentTask) -> Model:
     match settings.agent_model_mode:
         case "scripted":
             return scripted_model(task)
-        case "bedrock":
-            return bedrock_model(settings, model_id_for(settings, task))
+        case "live":
+            return live_model(settings, model_id_for(settings, task))
         case "disabled":
             msg = "no model is configured"
             raise AgentConfigurationError(msg)

@@ -217,8 +217,12 @@ export function SettingsPage() {
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
             <dt>Modellmodus</dt>
             <dd>{config.data.info.model_mode}</dd>
-            <dt>Region</dt>
+            <dt>Region Bedrock</dt>
             <dd>{config.data.info.region}</dd>
+            <dt>Projekt Vertex AI</dt>
+            <dd className="break-all">{config.data.info.vertex_project || 'nicht gesetzt'}</dd>
+            <dt>Ort Vertex AI</dt>
+            <dd>{config.data.info.vertex_location}</dd>
             {Object.entries(config.data.info.models).map(([task, model]) => (
               <div key={task} className="contents">
                 <dt>{TASK[task] ?? task}</dt>

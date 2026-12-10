@@ -20,7 +20,7 @@ ChartJS.defaults.borderColor = '#232327'
 const MODE: Record<DayCosts['mode'], string> = {
   disabled: 'KI ausgeschaltet',
   scripted: 'Testmodell, kostenlos',
-  bedrock: 'Bedrock',
+  live: 'Echte Modelle',
 }
 
 function Figure(props: { value: number; note: string; tone: Tone; icon: LucideIcon }) {

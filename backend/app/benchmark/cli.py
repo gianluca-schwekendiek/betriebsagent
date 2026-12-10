@@ -58,7 +58,7 @@ def _embedder(name: str, settings: Settings) -> BenchmarkEmbedder:
         case "scripted":
             return ScriptedEmbedder()
         case "bedrock":
-            bedrock = settings.model_copy(update={"agent_model_mode": "bedrock"})
+            bedrock = settings.model_copy(update={"agent_model_mode": "live"})
             check_embedding_settings(bedrock)
             return BedrockEmbedder(bedrock)
         case _:
@@ -175,10 +175,10 @@ def _plan(args: argparse.Namespace, settings: Settings) -> _Plan:
         raise ValueError(msg)
     if any(m != SCRIPTED for m in (*models, *([judge] if judge else []))):
         if plan.max_usd is None or plan.eur_per_usd is None:
-            msg = "Bedrock models need --max-usd and --eur-per-usd"
+            msg = "real models need --max-usd and --eur-per-usd"
             raise ValueError(msg)
         if any(s in _JUDGED for s in sets) and judge is None:
-            msg = "wissen and telefon with Bedrock models need --judge"
+            msg = "wissen and telefon with real models need --judge"
             raise ValueError(msg)
     return plan
 
@@ -187,7 +187,7 @@ def _estimate(plan: _Plan, settings: Settings) -> tuple[list[str], bool]:
     """Lines of the estimate and whether anything costs money."""
     lines, paid = [], False
     searches = any(test_set != "rechnungen" for test_set in plan.sets)
-    if searches and settings.agent_model_mode == "bedrock":
+    if searches and settings.agent_model_mode == "live":
         # The knowledge search embeds every query with the embedding model of the app.
         paid = True
         lines.append(
@@ -239,10 +239,10 @@ def _print_run(info: RunInfo) -> None:
 async def _embed_missing(knowledge: KnowledgeService, plan: _Plan, settings: Settings) -> int:
     """With Bedrock embeddings, the search needs a vector for every chunk, as in operation.
 
-    The sync on the command line makes none; the API makes them only in bedrock mode.
+    The sync on the command line makes none; the API makes them only in live mode.
     """
     searches = any(test_set != "rechnungen" for test_set in plan.sets)
-    if not searches or settings.agent_model_mode != "bedrock":
+    if not searches or settings.agent_model_mode != "live":
         return 0
     return await knowledge.embed_missing()
 

@@ -1,8 +1,9 @@
-"""Check the Bedrock access: `python -m app.agent.cli bedrock-check`.
+"""Check the access to the models: `python -m app.agent.cli bedrock-check` or `vertex-check`.
 
-Calls no model, so it costs nothing and accepts no model terms. Never prints the API key.
+Calls no model, so it costs nothing and accepts no model terms. Never prints a key or a token.
 
-Exit codes: 0 all destinations are in the EU, 1 check failed, 2 invalid settings or no key.
+Exit codes: 0 all destinations are in the EU and the sign-in works, 1 check failed, 2 invalid
+settings or no key.
 """
 
 import argparse
@@ -16,7 +17,20 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.agent.aws import BEDROCK_KEY_NAME, roles_anywhere_client
-from app.agent.providers import IN_REGION_PROVIDERS, check_model_settings, model_id_for
+from app.agent.google import (
+    credential_kind,
+    is_vertex_model,
+    key_project,
+    parse_vertex_id,
+    sign_in,
+)
+from app.agent.providers import (
+    IN_REGION_PROVIDERS,
+    allowed_models,
+    check_model_settings,
+    model_id_for,
+    stays_in_the_eu,
+)
 from app.agent.types import AGENT_TASKS, AgentConfigurationError
 from app.core.settings import SecretNotFoundError, Settings, get_settings
 
@@ -87,7 +101,9 @@ def check(settings: Settings, client: Any, write: Callable[[str], object]) -> in
         tasks_of.setdefault(model_id_for(settings, task), []).append(task)
     in_eu = True
     for model_id, tasks in sorted(tasks_of.items()):
-        if model_id.partition(".")[0] in IN_REGION_PROVIDERS:
+        if is_vertex_model(model_id):
+            write(f"model: {model_id} (tasks: {', '.join(tasks)}): Vertex AI, see vertex-check\n")
+        elif model_id.partition(".")[0] in IN_REGION_PROVIDERS:
             write(f"model: {model_id} (tasks: {', '.join(tasks)})\n")
             in_eu = _check_in_region(client, settings, model_id, write) and in_eu
         else:
@@ -105,13 +121,46 @@ def check(settings: Settings, client: Any, write: Callable[[str], object]) -> in
     return 0
 
 
+def vertex_check(settings: Settings, write: Callable[[str], object]) -> int:
+    """Checks project, sign-in and the Vertex models of the tasks (decision 0062)."""
+    write(f"project: {settings.vertex_project}\nsign-in: {credential_kind(settings)}\n")
+    allowed = allowed_models(settings)
+    tasks_of: dict[str, list[str]] = {}
+    for task in AGENT_TASKS:
+        tasks_of.setdefault(model_id_for(settings, task), []).append(task)
+    vertex_models = sorted({m for m in allowed | set(tasks_of) if is_vertex_model(m)})
+    usable = True
+    for model_id in vertex_models:
+        parsed = parse_vertex_id(model_id)
+        location = parsed.location if parsed else "invalid"
+        tasks = ", ".join(tasks_of.get(model_id, [])) or "none"
+        listed = "yes" if model_id in allowed else "no"
+        write(f"model: {model_id} (location: {location}, tasks: {tasks}, allowed: {listed})\n")
+        usable = usable and stays_in_the_eu(model_id) and model_id in allowed
+    if not vertex_models:
+        write("no Vertex model is allowed or used by a task\n")
+    project = key_project(settings)
+    if project is not None and project != settings.vertex_project:
+        write("key: belongs to another project than VERTEX_PROJECT\n")
+        usable = False
+    result = sign_in(settings)
+    write(f"token: {result}\n")
+    if result != "ok" or not usable:
+        write("result: STOP, see docs/VERTEX.md\n")
+        return 1
+    write("result: sign-in works, all Vertex models stay in the EU\n")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.agent.cli")
-    parser.add_argument("command", choices=["bedrock-check"])
-    parser.parse_args(argv)
+    parser.add_argument("command", choices=["bedrock-check", "vertex-check"])
+    args = parser.parse_args(argv)
     settings = get_settings()
+    if args.command == "vertex-check":
+        return _vertex_main(settings)
     try:
-        check_model_settings(settings.model_copy(update={"agent_model_mode": "bedrock"}))
+        check_model_settings(settings.model_copy(update={"agent_model_mode": "live"}))
         if settings.bedrock_auth == "roles_anywhere":
             # With the server's certificate (decision 0045); no key on the server.
             client = roles_anywhere_client(settings, "bedrock")
@@ -125,6 +174,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr.write("no API key stored, see docs/BEDROCK.md\n")
         return 2
     return check(settings, client, sys.stdout.write)
+
+
+def _vertex_main(settings: Settings) -> int:
+    try:
+        check_model_settings(settings.model_copy(update={"agent_model_mode": "live"}))
+        if not settings.vertex_project:
+            msg = "vertex_project is not set"
+            raise AgentConfigurationError(msg)
+        return vertex_check(settings, sys.stdout.write)
+    except AgentConfigurationError as exc:
+        sys.stderr.write(f"invalid settings: {exc}\n")
+        return 2
 
 
 if __name__ == "__main__":
