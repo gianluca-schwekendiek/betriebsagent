@@ -22,6 +22,7 @@ flowchart LR
     SL["Slack<br/>Direktnachrichten"]
     SG["sipgate Flow<br/>Sprache zu Text und zurück"]
     BR["AWS Bedrock<br/>Frankfurt, EU-Profile"]
+    VX["Google Vertex AI<br/>Claude, Endpunkt eu"]
     JI["Jira Cloud<br/>Testbereich SCRUM"]
   end
   subgraph BETRIEB["Betrieb"]
@@ -39,6 +40,7 @@ flowchart LR
   AN -->|"Anruf"| SG
   SG -->|"Webhook mit Text-Ereignissen"| BA
   BA -->|"Modelle und Embeddings"| BR
+  BA -->|"Claude-Modelle"| VX
   BA -->|"nur über n8n"| JI
   GH -->|"Images je Commit"| HZ
   HZ -->|"betreibt"| BA
@@ -63,6 +65,7 @@ flowchart TB
   SIPGATE["sipgate Flow"]
   SLACK["Slack"]
   BEDROCK["AWS Bedrock<br/>eu-central-1"]
+  VERTEX["Google Vertex AI<br/>Endpunkt eu"]
   JIRA["Jira Cloud"]
   MAILP["Postfach bei GMX, WEB.DE,<br/>IONOS oder STRATO"]
   subgraph EDGE["Netz phone_edge"]
@@ -102,6 +105,7 @@ flowchart TB
   API -->|"Rechnungsdatei hin, Ergebnis zurück"| JOBS
   SBX -->|"liest Auftrag, schreibt Ergebnis"| JOBS
   API -->|"Modelle, Embeddings"| BEDROCK
+  API -->|"Claude-Modelle"| VERTEX
   API -->|"Socket Mode, ausgehend"| SLACK
 ```
 

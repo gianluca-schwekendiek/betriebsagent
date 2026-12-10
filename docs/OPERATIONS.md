@@ -18,6 +18,7 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
 | Passwort des Backups | Volume `backup_secrets` und bei dir außerhalb des Servers | **ja**, ohne es ist das Backup verloren |
 | SSH-Schlüssel für die Storage Box | Volume `backup_secrets` | **ja** |
 | CA und Zertifikat für AWS | Volumes `aws_ca` (nur das Werkzeug) und `aws_secrets` (`api`, nur lesend) | **ja** |
+| Konfiguration für Google Vertex AI (dasselbe Zertifikat) | Volume `vertex_secrets` (`api`, nur lesend) | nein, nur Pfade und Namen |
 | GitHub-Token mit `read:packages` | `~/.docker/config.json` des Nutzers `deploy` | **ja** |
 | Deploy-Key für das Repo (nur lesen) | `~/.ssh/id_ed25519` des Nutzers `deploy` | **ja** |
 | Ping-Link von healthchecks.io | `/etc/business-agent/healthcheck-url` | ja, wer ihn hat, kann melden |
@@ -159,7 +160,8 @@ Alles in der Region `eu-central-1`.
    docker compose up -d --wait --no-build --force-recreate api
    ```
 
-7. **Nach einem Einbruch in den Server:** `init --force` erzeugt eine neue CA. Den Trust Anchor in AWS ersetzt du durch einen neuen mit dem neuen Zertifikat und löschst den alten.
+7. **Nach einem Einbruch in den Server:** `init --force` erzeugt eine neue CA. Den Trust Anchor in AWS ersetzt du durch einen neuen mit dem neuen Zertifikat und löschst den alten. Bei Google ersetzt du ebenso das CA-Zertifikat im Pool-Provider.
+8. **Google Vertex AI (0062):** Dasselbe Zertifikat meldet den Server bei Google an. Die Schritte stehen in [`VERTEX.md`](VERTEX.md), Abschnitt 4; `aws-identity configure-google` schreibt die Konfiguration.
 
 ## 4. Backup (0043)
 
@@ -231,7 +233,7 @@ Nur in eine **frische Umgebung**: einen neuen Server nach Abschnitt 1, oder dies
 
    ```bash
    docker compose --profile ops --profile tools down
-   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
+   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets vertex_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
    ```
 
 4. **Einspielen:**

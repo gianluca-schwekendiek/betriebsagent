@@ -2,6 +2,8 @@
 
 Stand: 30.11.2026. „Du“ meint den Projektinhaber. Quelle ist die AWS-Doku, die Menünamen stehen wie in deren englischer Fassung.
 
+Seit dem 10.12.2026 gibt es Claude auch über Google Vertex AI (Entscheidung 0062, [`VERTEX.md`](VERTEX.md)). Die Einstellungen heißen jetzt `AGENT_MODEL`, `AGENT_MODEL_<AUFGABE>` und `AGENT_ALLOWED_MODELS`, der Modus `live`. Die alten Namen in diesem Dokument gelten weiter.
+
 - Am 02.12.2026 getestet: Anmeldung, kurzlebiger Schlüssel, `bedrock-check`, die Policy in Abschnitt 2 und ein vollständiger Lauf mit Claude Haiku 4.5 (Abschnitt 6). Haiku 5.5 scheiterte am Kontingent, siehe „Bekannte Hürden“. Am selben Tag mit einem langfristigen Schlüssel (Abschnitt 4) für die Aufgabe `triage` getestet.
 - **Nie in den Chat, ins Repo oder in `.env`:** Passwörter, Schlüssel und MFA-Codes. Auch die Konto-ID wird dort nicht gebraucht.
 - **Jetzt erledigen:** Abschnitte 1 bis 3. **Erst am Testtag:** Abschnitte 4 und 5, sonst ist der Schlüssel schon abgelaufen.
