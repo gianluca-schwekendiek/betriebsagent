@@ -1303,6 +1303,14 @@ Zwei Funde aus M5, Stufe A per Dialog am 09.12.2026 (Varianten „ein Handler f�
 | E2E | `test_login_e2e.py`, `test_imap_e2e.py` | 4 passed; der IMAP-Test schaltet das Postfach erst nach der Anmeldung um |
 | Schutz von Hand | einmaliges Skript (nicht im Repo): Postfach `imap` gegen GreenMail, dann Anmeldung | „the mailbox is imap; the tests need mock-mail“; danach zurück auf `mock-mail` und `imap` getrennt |
 
+**PR #59** gemergt als `2822458` nach grünem Push-Lauf 48410498498 (`checks` 0:16, `unit` 8:54, `stack` 23:18 Minuten). Der Lauf auf `main` (48417037682) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:09.
+
+**Deploy** am 09.12.2026 gegen 22:13 UTC nach deinem Ja, Stand `2822458`. n8n lief durch, deshalb gab es diesmal keine Fehler beim Start. Lesende Prüfungen auf dem Server:
+- Alle Dienste gesund, `/api/health/ready` 200.
+- `/api/ticket-options` ohne Anmeldung 401.
+- Eine absichtlich fehlerhafte Anmeldung mit einem erfundenen, überlangen Passwort: 422; die Antwort nennt je Fehler nur `loc`, `msg` und `type`, den Wert nicht. Der erste Versuch ohne Origin-Header bekam 403, weil die Anmeldung den Origin vor den Eingaben prüft.
+- Seit dem Deploy kein Fehler und keine Warnung im Log von `api`.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
