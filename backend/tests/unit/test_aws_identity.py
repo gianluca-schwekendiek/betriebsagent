@@ -1,7 +1,9 @@
-"""The server's identity for IAM Roles Anywhere (ops/aws/identity.py): CA, certificate, profile."""
+"""The server's identity for IAM Roles Anywhere and Google Workload Identity Federation
+(ops/aws/identity.py): CA, certificate, AWS profile, Google configuration."""
 
 import datetime
 import importlib.util
+import json
 import os
 import stat
 import sys
@@ -24,6 +26,9 @@ ARNS = [
     f"arn:aws:iam::{ACCOUNT}:role/business-agent-bedrock",
 ]
 
+PROVIDER = "projects/123456789/locations/global/workloadIdentityPools/bwl-pool/providers/bwl-x509"
+SERVICE_ACCOUNT = "business-agent@vertex-testprojekt.iam.gserviceaccount.com"
+
 pytestmark = pytest.mark.skipif(os.geteuid() != 0, reason="chown needs root (dev container)")
 
 
@@ -43,7 +48,7 @@ def identity() -> ModuleType:
 
 
 def _run(identity: ModuleType, tmp_path: Path, *argv: str) -> int:
-    code: int = identity.main(list(argv), tmp_path / "ca", tmp_path / "server")
+    code: int = identity.main(list(argv), tmp_path / "ca", tmp_path / "server", tmp_path / "vertex")
     return code
 
 
@@ -143,8 +148,68 @@ def test_status_and_delete(
     out = capsys.readouterr().out
     assert "server certificate: valid until" in out
     assert "AWS profile bedrock: written" in out
+    assert "Google configuration: missing" in out
     assert "PRIVATE KEY" not in out
+    assert _run(identity, tmp_path, "configure-google", "--provider", PROVIDER) == 0
+    capsys.readouterr()
+    assert _run(identity, tmp_path, "status") == 0
+    assert "Google configuration: written" in capsys.readouterr().out
 
     assert _run(identity, tmp_path, "delete") == 0
     assert list((tmp_path / "ca").iterdir()) == []
     assert list((tmp_path / "server").iterdir()) == []
+    assert list((tmp_path / "vertex").iterdir()) == []
+
+
+def test_configure_google_points_google_auth_to_the_server_certificate(
+    identity: ModuleType, tmp_path: Path
+) -> None:
+    """The files google-auth reads for Workload Identity Federation with X.509 (decision 0062)."""
+    assert _run(identity, tmp_path, "init", "--name", "bwl-server") == 0
+    assert _run(identity, tmp_path, "configure-google", "--provider", PROVIDER) == 0
+    vertex = tmp_path / "vertex"
+    certificate = json.loads((vertex / "certificate_config.json").read_text(encoding="utf-8"))
+    assert certificate == {
+        "cert_configs": {
+            "workload": {
+                "cert_path": str(tmp_path / "server" / "certificate.pem"),
+                "key_path": str(tmp_path / "server" / "private-key.pem"),
+            }
+        }
+    }
+    config = json.loads((vertex / "credential_config.json").read_text(encoding="utf-8"))
+    assert config["type"] == "external_account"
+    assert config["audience"] == f"//iam.googleapis.com/{PROVIDER}"
+    assert config["subject_token_type"] == "urn:ietf:params:oauth:token-type:mtls"
+    assert config["token_url"] == "https://sts.mtls.googleapis.com/v1/token"
+    assert config["credential_source"] == {
+        "certificate": {"certificate_config_location": str(vertex / "certificate_config.json")}
+    }
+    assert "service_account_impersonation_url" not in config
+    for name in ("certificate_config.json", "credential_config.json"):
+        assert stat.S_IMODE((vertex / name).stat().st_mode) == 0o444
+        assert "PRIVATE KEY" not in (vertex / name).read_text(encoding="utf-8")
+
+    args = ("configure-google", "--provider", PROVIDER, "--service-account", SERVICE_ACCOUNT)
+    assert _run(identity, tmp_path, *args) == 0
+    config = json.loads((vertex / "credential_config.json").read_text(encoding="utf-8"))
+    assert config["service_account_impersonation_url"] == (
+        "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"
+        f"{SERVICE_ACCOUNT}:generateAccessToken"
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--provider", "projects/my-project/locations/global/workloadIdentityPools/p/providers/x"),
+        ("--provider", PROVIDER.replace("global", "europe-west3")),
+        ("--provider", PROVIDER + " --other"),
+        ("--provider", PROVIDER, "--service-account", "someone@gmail.com"),
+    ],
+)
+def test_configure_google_accepts_only_a_pool_provider_and_a_service_account(
+    identity: ModuleType, tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    assert _run(identity, tmp_path, "configure-google", *args) == 2
+    assert not (tmp_path / "vertex").exists()

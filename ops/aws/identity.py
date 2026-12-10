@@ -1,4 +1,5 @@
-"""The server's identity for AWS IAM Roles Anywhere (decision 0045), for people only.
+"""The server's identity for AWS IAM Roles Anywhere (decision 0045) and Google Workload Identity
+Federation (decision 0062), for people only.
 
 docker compose run --rm aws-identity <command>
 
@@ -8,6 +9,9 @@ docker compose run --rm aws-identity <command>
 - renew: a new key and certificate for the server from the same CA; then restart api.
 - configure --trust-anchor-arn ... --profile-arn ... --role-arn ...: the AWS profile "bedrock"
   that boto3 reads; aws_signing_helper turns the certificate into short-lived credentials.
+- configure-google --provider projects/<number>/locations/global/workloadIdentityPools/<pool>/
+  providers/<provider> [--service-account <email>]: the configuration with which google-auth
+  turns the same certificate into short-lived tokens for Vertex AI. A renewal serves both.
 - status: what exists and when the certificates expire. Never prints a key.
 - delete: removes everything, the CA included.
 
@@ -16,6 +20,7 @@ Runs as root in its own container without network. api mounts only the server's 
 
 import argparse
 import datetime
+import json
 import os
 import re
 import sys
@@ -30,6 +35,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 APP_UID = 10001  # user "app" in backend/Dockerfile
 CA_DIR = Path("/run/aws-ca")
 SERVER_DIR = Path("/run/aws-secrets")
+VERTEX_DIR = Path("/run/vertex-secrets")
 HELPER = "/usr/local/bin/aws_signing_helper"
 PROFILE = "bedrock"
 CA_DAYS = 3650
@@ -45,6 +51,17 @@ _ARNS = {
     "role_arn": re.compile(r"arn:aws:iam::\d{12}:role/[\w+=,.@/-]{1,512}"),
 }
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+# The pool provider by project number, and a service account to impersonate (decision 0062).
+_GOOGLE_PROVIDER = re.compile(
+    r"projects/\d{6,20}/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}"
+    r"/providers/[a-z0-9-]{4,32}"
+)
+_SERVICE_ACCOUNT = re.compile(
+    r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com"
+)
+# Files of google-auth (decision 0062); they hold no key, only paths and names.
+GOOGLE_CREDENTIALS = "credential_config.json"
+GOOGLE_CERTIFICATE = "certificate_config.json"
 
 
 def _write(path: Path, data: bytes, mode: int, owner: int = 0) -> None:
@@ -222,15 +239,61 @@ def configure(arns: dict[str, str], server_dir: Path) -> int:
     return 0
 
 
-def status(ca_dir: Path, server_dir: Path) -> int:
+def configure_google(
+    provider: str, service_account: str | None, server_dir: Path, vertex_dir: Path
+) -> int:
+    """Writes what google-auth needs to exchange the server's certificate over mTLS for a token
+    (Workload Identity Federation with X.509)."""
+    if not _GOOGLE_PROVIDER.fullmatch(provider):
+        sys.stderr.write(
+            "provider: projects/<number>/locations/global/workloadIdentityPools/<pool>"
+            "/providers/<provider>\n"
+        )
+        return 2
+    if service_account is not None and not _SERVICE_ACCOUNT.fullmatch(service_account):
+        sys.stderr.write("service-account: the address of a service account of a project\n")
+        return 2
+    certificate = {
+        "cert_configs": {
+            "workload": {
+                "cert_path": str(server_dir / "certificate.pem"),
+                "key_path": str(server_dir / "private-key.pem"),
+            }
+        }
+    }
+    credentials: dict[str, object] = {
+        "universe_domain": "googleapis.com",
+        "type": "external_account",
+        "audience": f"//iam.googleapis.com/{provider}",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:mtls",
+        "token_url": "https://sts.mtls.googleapis.com/v1/token",
+        "credential_source": {
+            "certificate": {"certificate_config_location": str(vertex_dir / GOOGLE_CERTIFICATE)}
+        },
+    }
+    if service_account is not None:
+        credentials["service_account_impersonation_url"] = (
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"
+            f"{service_account}:generateAccessToken"
+        )
+    vertex_dir.mkdir(parents=True, exist_ok=True)
+    _write(vertex_dir / GOOGLE_CERTIFICATE, json.dumps(certificate, indent=2).encode(), 0o444)
+    _write(vertex_dir / GOOGLE_CREDENTIALS, json.dumps(credentials, indent=2).encode(), 0o444)
+    sys.stdout.write("Google configuration written; restart api (VERTEX_AUTH=workload_identity)\n")
+    return 0
+
+
+def status(ca_dir: Path, server_dir: Path, vertex_dir: Path = VERTEX_DIR) -> int:
     sys.stdout.write(f"CA: {_expiry(ca_dir / 'ca-certificate.pem')}\n")
     sys.stdout.write(f"server certificate: {_expiry(server_dir / 'certificate.pem')}\n")
     configured = "written" if (server_dir / "config").exists() else "missing"
     sys.stdout.write(f"AWS profile {PROFILE}: {configured}\n")
+    google = "written" if (vertex_dir / GOOGLE_CREDENTIALS).exists() else "missing"
+    sys.stdout.write(f"Google configuration: {google}\n")
     return 0
 
 
-def delete(ca_dir: Path, server_dir: Path) -> int:
+def delete(ca_dir: Path, server_dir: Path, vertex_dir: Path = VERTEX_DIR) -> int:
     for folder in (ca_dir, server_dir):
         for name in (
             "ca-key.pem",
@@ -240,12 +303,17 @@ def delete(ca_dir: Path, server_dir: Path) -> int:
             "config",
         ):
             (folder / name).unlink(missing_ok=True)
-    sys.stdout.write("CA, server certificate and AWS profile deleted\n")
+    for name in (GOOGLE_CREDENTIALS, GOOGLE_CERTIFICATE):
+        (vertex_dir / name).unlink(missing_ok=True)
+    sys.stdout.write("CA, server certificate, AWS profile and Google configuration deleted\n")
     return 0
 
 
 def main(
-    argv: Sequence[str] | None = None, ca_dir: Path = CA_DIR, server_dir: Path = SERVER_DIR
+    argv: Sequence[str] | None = None,
+    ca_dir: Path = CA_DIR,
+    server_dir: Path = SERVER_DIR,
+    vertex_dir: Path = VERTEX_DIR,
 ) -> int:
     parser = argparse.ArgumentParser(prog="aws-identity")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -257,6 +325,9 @@ def main(
     setup.add_argument("--trust-anchor-arn", required=True)
     setup.add_argument("--profile-arn", required=True)
     setup.add_argument("--role-arn", required=True)
+    google = sub.add_parser("configure-google")
+    google.add_argument("--provider", required=True)
+    google.add_argument("--service-account")
     sub.add_parser("status")
     sub.add_parser("delete")
     args = parser.parse_args(argv)
@@ -268,10 +339,12 @@ def main(
         case "configure":
             arns = {field: getattr(args, field) for field in _ARNS}
             return configure(arns, server_dir)
+        case "configure-google":
+            return configure_google(args.provider, args.service_account, server_dir, vertex_dir)
         case "status":
-            return status(ca_dir, server_dir)
+            return status(ca_dir, server_dir, vertex_dir)
         case _:
-            return delete(ca_dir, server_dir)
+            return delete(ca_dir, server_dir, vertex_dir)
 
 
 if __name__ == "__main__":

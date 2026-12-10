@@ -185,9 +185,17 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       # scripted gives fixed test answers and is refused in production.
       AGENT_MODEL_MODE: ${AGENT_MODEL_MODE:-scripted}
-      # Model per task (decision 0028). Empty: the default model. The app refuses anything that is
-      # not in the allowed list or not an EU inference profile.
-      BEDROCK_MODEL: ${BEDROCK_MODEL:-eu.anthropic.claude-haiku-5-5}
+      # Model per task (decisions 0028, 0062): a Bedrock ID or vertex:eu:<model>. Empty: the default
+      # model. The app refuses anything that is not in the allowed list or could leave the EU.
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      AGENT_MODEL_SUPPORT: ${AGENT_MODEL_SUPPORT:-}
+      AGENT_MODEL_TRIAGE: ${AGENT_MODEL_TRIAGE:-}
+      AGENT_MODEL_INVOICE: ${AGENT_MODEL_INVOICE:-}
+      AGENT_MODEL_PHONE: ${AGENT_MODEL_PHONE:-}
+      AGENT_MODEL_MAIL: ${AGENT_MODEL_MAIL:-}
+      AGENT_ALLOWED_MODELS: ${AGENT_ALLOWED_MODELS:-}
+      # The names before decision 0062; read only when the new name is empty.
+      BEDROCK_MODEL: ${BEDROCK_MODEL:-}
       BEDROCK_MODEL_SUPPORT: ${BEDROCK_MODEL_SUPPORT:-}
       BEDROCK_MODEL_TRIAGE: ${BEDROCK_MODEL_TRIAGE:-}
       BEDROCK_MODEL_INVOICE: ${BEDROCK_MODEL_INVOICE:-}
@@ -200,7 +208,11 @@ services:
       # certificate (decision 0045); then boto3 reads the profile written by aws-identity.
       BEDROCK_AUTH: ${BEDROCK_AUTH:-api_key}
       AWS_CONFIG_FILE: /run/aws-secrets/config
-      # Daily limit of the estimated model costs in USD; required in bedrock mode (decision 0032).
+      # Google Vertex AI (decision 0062, docs/VERTEX.md): the project, and the sign-in with the
+      # file of vertex-login or vertex-key (default) or with the server's certificate.
+      VERTEX_PROJECT: ${VERTEX_PROJECT:-}
+      VERTEX_AUTH: ${VERTEX_AUTH:-credentials_file}
+      # Daily limit of the estimated model costs in USD; required in live mode (decision 0032).
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}
       # New ticket actions go to this system: mock-tickets (default, CI), jira or zammad.
       TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
@@ -233,6 +245,8 @@ services:
       - bedrock_secrets:/run/bedrock-secrets:ro
       # The server's certificate and key for IAM Roles Anywhere (decision 0045), no CA key.
       - aws_secrets:/run/aws-secrets:ro
+      # The key for Vertex AI, or on the server the configuration for its certificate (0062).
+      - vertex_secrets:/run/vertex-secrets:ro
       # Slack tokens (docs/SLACK.md); without them, Slack stays off.
       - slack_secrets:/run/slack-secrets:ro
       # Shared secret of the sipgate webhook (docs/PHONE.md); without it, the phone endpoint is off.
@@ -511,6 +525,36 @@ services:
       - ./ops/bedrock:/ops:ro
     restart: "no"
 
+  # Your Google account for Vertex AI (decision 0062), for people only: docker compose run --rm
+  # vertex-login. gcloud runs only here; the credentials go straight into vertex_secrets.
+  vertex-login:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:594.0.0-stable@sha256:a652e9fffcff1e3b0528492a2a8278dee5e5ec7ef8d08dcd05e3e4fea5415b35
+    profiles: ["tools"]
+    user: "0:0"
+    entrypoint: ["sh", "/ops/login.sh"]
+    environment:
+      CLOUDSDK_CORE_DISABLE_USAGE_REPORTING: "true"
+      CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK: "true"
+    volumes:
+      - vertex_secrets:/run/vertex-secrets
+      - ./ops/vertex:/ops:ro
+    restart: "no"
+
+  # The key of a service account for Vertex AI instead, if your project allows keys (0062):
+  # Get-Content <file> -Raw | docker compose run --rm -T vertex-key · ... vertex-key delete
+  vertex-key:
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    build: *api-build
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/ops/service_account_key.py"]
+    command: ["set"]
+    volumes:
+      - vertex_secrets:/run/vertex-secrets
+      - ./ops/vertex:/ops:ro
+    restart: "no"
+
   # The server's identity for IAM Roles Anywhere (decision 0045), for people only:
   # docker compose run --rm aws-identity init --name <name> | renew | configure ... | status
   aws-identity:
@@ -525,6 +569,8 @@ services:
       # The CA's key lies only here; api never mounts this volume.
       - aws_ca:/run/aws-ca
       - aws_secrets:/run/aws-secrets
+      # configure-google writes the configuration for Vertex AI here (decision 0062).
+      - vertex_secrets:/run/vertex-secrets
       - ./ops/aws:/ops:ro
     restart: "no"
 
@@ -623,6 +669,7 @@ services:
       - sipgate_secrets:/backup/volumes/sipgate_secrets:ro
       - aws_ca:/backup/volumes/aws_ca:ro
       - aws_secrets:/backup/volumes/aws_secrets:ro
+      - vertex_secrets:/backup/volumes/vertex_secrets:ro
       - n8n_data:/backup/volumes/n8n_data:ro
       - caddy_data:/backup/volumes/caddy_data:ro
     depends_on:
@@ -653,6 +700,7 @@ services:
       - sipgate_secrets:/backup/volumes/sipgate_secrets
       - aws_ca:/backup/volumes/aws_ca
       - aws_secrets:/backup/volumes/aws_secrets
+      - vertex_secrets:/backup/volumes/vertex_secrets
       - n8n_data:/backup/volumes/n8n_data
       - caddy_data:/backup/volumes/caddy_data
     restart: "no"
@@ -801,6 +849,7 @@ volumes:
   bedrock_secrets:
   aws_ca:
   aws_secrets:
+  vertex_secrets:
   # Backup (decision 0043): keys, the dumps of the last run, and a local repository for tests.
   backup_secrets:
   backup_staging:
