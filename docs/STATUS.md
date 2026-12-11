@@ -1359,6 +1359,16 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
 - **Kosten:** Ungeprüft, abgelehnte Anfragen sollten nichts kosten.
 - **Außerdem erlaubt:** `vertex:eu:claude-sonnet-5` (Claude Sonnet 5), von dir bewusst eingetragen und nicht einzeln getestet. Ungeprüft: ob es am Ort `eu` angeboten wird und ob genai-prices seinen Preis kennt; ohne Preis gelten die Ersatzpreise.
 
+**PR #60** gemergt als `8738dad` nach grünem Push-Lauf 48681640418 (`checks` 0:16, `unit` 11:28, `stack` 23:40 Minuten). Der Lauf auf `main` (48686129330) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:18.
+
+**Deploy** am 11.12.2026 gegen 01:00 UTC nach deinem Ja, Stand `8738dad`. n8n lief durch. Lesende Prüfungen auf dem Server:
+- Alle Dienste gesund, `/api/health/ready` 200.
+- Modus `live`, `VERTEX_AUTH: workload_identity`, kein Vertex-Projekt gesetzt und kein Vertex-Modell erlaubt.
+- Die Modelle der Aufgaben kommen weiter aus den alten Namen `BEDROCK_*` in der `.env` des Servers: Haiku 4.5 für support, triage, invoice und mail, gpt-oss-120b für phone.
+- `bedrock-check`: „all destinations are in the EU“.
+- Seit dem Deploy kein Fehler und keine Warnung im Log von `api`.
+- Google verlangt für die Erhöhung des Kontingents mindestens 48 Stunden Wartezeit. Danach probieren wir es erneut; klappt es dann nicht, ruht Vertex. Zurückzubauen ist nichts, weil die App ohne erlaubtes `vertex:`-Modell Vertex nie aufruft.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
