@@ -3,12 +3,14 @@ import { CircleAlert, Clock, MessageSquarePlus, Upload, type LucideIcon } from '
 import { useState } from 'react'
 import { Bar } from 'react-chartjs-2'
 import { Link } from 'react-router'
-import type { CaseCount, DayCosts, DayHistory, Overview } from '../api/client'
+import { api, type CaseCount, type Currency, type DayCosts, type DayHistory, type Overview } from '../api/client'
 import { useSession } from '../auth/session'
 import { actionSummary } from './actions'
 import { ButtonGroup, GroupButton, PlainText, StatusIcon, type Tone } from './components'
-import { CASE_ICON, CASE_STATUS, CASE_TONE, eventLabel, formatTime, formatUsd, taskLabel } from './labels'
-import { useApprovals, useCases, useDashboardHistory } from './queries'
+import { ApprovalBalanceTile, ModelUsageTile, SystemHealthTile, TaskCostsTile } from './insightTiles'
+import { CASE_ICON, CASE_STATUS, CASE_TONE, eventLabel, formatTime, taskLabel } from './labels'
+import { money as moneyOf, type Money } from './money'
+import { useApprovals, useCases, useDashboardHistory, useDashboardLayout, useReloadWork } from './queries'
 import { SMALL_ACTION } from './styles'
 import { TILE_TITLE } from './tileNames'
 
@@ -70,24 +72,59 @@ function byTask(counts: CaseCount[]): [string, CaseCount[]][] {
   return [...tasks]
 }
 
-/** Counts per workflow and status, as on the earlier start page. */
+/** Counts per workflow and status; the status as its icon after the number (11.12.2026). */
 function CasesByTask({ overview }: { overview: Overview }) {
   if (overview.cases.length === 0) return <p className="text-sm text-muted">Noch keine Vorgänge.</p>
   return (
-    <ul className="space-y-2 text-sm">
+    <ul className="space-y-1 text-sm">
       {byTask(overview.cases).map(([task, counts]) => (
-        <li key={task}>
-          <span className="font-medium">{taskLabel(task)}: </span>
-          <span className="text-muted">
-            {counts.map((count) => `${String(count.count)} ${CASE_STATUS[count.status]}`).join(' · ')}
-          </span>
+        <li key={task} className="flex flex-wrap items-center gap-x-2.5">
+          <span className="font-medium">{taskLabel(task)}</span>
+          {counts.map((count) => (
+            <span key={count.status} className="inline-flex items-center gap-1 text-muted">
+              {count.count}
+              <StatusIcon tone={CASE_TONE[count.status]} icon={CASE_ICON[count.status]} label={CASE_STATUS[count.status]} />
+            </span>
+          ))}
         </li>
       ))}
     </ul>
   )
 }
 
-function Costs({ overview }: { overview: Overview }) {
+/** $ or €; euro only with a rate on the settings page. The choice is saved for the person. */
+function CurrencySwitch({ money }: { money: Money }) {
+  const reload = useReloadWork()
+  const [saving, setSaving] = useState(false)
+  const choose = async (currency: Currency) => {
+    setSaving(true)
+    try {
+      await api.setCurrency(currency)
+      await reload()
+    } finally {
+      setSaving(false)
+    }
+  }
+  const option = (currency: Currency, symbol: string) => (
+    <GroupButton
+      pressed={money.currency === currency}
+      onClick={() => void choose(currency)}
+      disabled={saving || (currency === 'EUR' && money.rate === null)}
+      title={currency === 'EUR' && money.rate === null ? 'Kein Kurs eingetragen (Seite Einstellungen)' : undefined}
+      className="px-2 py-0.5 text-xs"
+    >
+      {symbol}
+    </GroupButton>
+  )
+  return (
+    <ButtonGroup label="Währung">
+      {option('USD', '$')}
+      {option('EUR', '€')}
+    </ButtonGroup>
+  )
+}
+
+function Costs({ overview, money }: { overview: Overview; money: Money }) {
   const costs = overview.costs
   if (costs === null) return <p className="text-sm text-muted">Nur für die Leitung.</p>
   const estimated = costs.estimated_usd === null ? null : Number(costs.estimated_usd)
@@ -95,8 +132,11 @@ function Costs({ overview }: { overview: Overview }) {
   const share = estimated !== null && limit !== null && limit > 0 ? Math.min(100, (estimated / limit) * 100) : null
   return (
     <>
-      <div className="text-3xl font-semibold">
-        {costs.estimated_usd === null ? 'nicht schätzbar' : formatUsd(costs.estimated_usd)}
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-3xl font-semibold">
+          {costs.estimated_usd === null ? 'nicht schätzbar' : money.format(costs.estimated_usd)}
+        </div>
+        <CurrencySwitch money={money} />
       </div>
       {share !== null && (
         <div aria-hidden="true" className="mt-2 h-1.5 rounded bg-raised">
@@ -105,7 +145,10 @@ function Costs({ overview }: { overview: Overview }) {
       )}
       {/* One short line, so the tile fits three rows without a scroll bar. */}
       <p className="mt-2 text-xs text-muted">
-        Grenze {costs.limit_usd === null ? 'keine' : formatUsd(costs.limit_usd)} · {MODE[costs.mode]}
+        Grenze {costs.limit_usd === null ? 'keine' : money.format(costs.limit_usd)} · {MODE[costs.mode]}
+        {money.currency === 'EUR' && money.rate !== null && (
+          <> · Kurs {money.rate.toLocaleString('de-DE')} € je $</>
+        )}
       </p>
     </>
   )
@@ -165,7 +208,6 @@ const CHARTS: Record<string, Series[]> = {
     { label: 'Abgelaufen oder zurückgezogen', color: '#a1a1aa', value: (d) => d.lapsed },
   ],
   errors_chart: [{ label: 'Fehler', color: '#f87171', value: (d) => d.errors }],
-  costs_chart: [{ label: 'USD', color: '#ececee', value: (d) => Number(d.costs_usd ?? 0) }],
 }
 
 /** "2026-12-06" becomes "06.12". */
@@ -173,10 +215,14 @@ function dayLabel(day: string): string {
   return day.slice(5).split('-').reverse().join('.')
 }
 
-function Chart({ id }: { id: string }) {
+function Chart({ id, money }: { id: string; money: Money }) {
   const [days, setDays] = useState(7)
   const history = useDashboardHistory(days)
-  const series = CHARTS[id] ?? []
+  // The costs in the chosen currency (11.12.2026).
+  const costs: Series[] = [
+    { label: money.currency, color: '#ececee', value: (d) => money.amount(Number(d.costs_usd ?? 0)) },
+  ]
+  const series = id === 'costs_chart' ? costs : (CHARTS[id] ?? [])
   const rows = history.data ?? []
   const data = {
     labels: rows.map((row) => dayLabel(row.day)),
@@ -227,14 +273,21 @@ function Actions() {
 
 /** The content of one tile; counts come from the overview, the rest loads itself. */
 export function TileContent({ id, overview }: { id: string; overview: Overview | undefined }) {
-  if (id.endsWith('_chart')) return <Chart id={id} />
+  // Costs in the currency the person chose; the rate comes with the overview (management only).
+  const chosen = useDashboardLayout().data?.currency ?? 'USD'
+  const money = moneyOf(chosen, overview?.costs)
+  if (id.endsWith('_chart')) return <Chart id={id} money={money} />
   if (id === 'waiting') return <Waiting />
   if (id === 'recent') return <Recent />
   if (id === 'actions') return <Actions />
+  if (id === 'model_usage') return <ModelUsageTile money={money} />
+  if (id === 'system_health') return <SystemHealthTile />
+  if (id === 'approval_balance') return <ApprovalBalanceTile />
+  if (id === 'task_costs') return <TaskCostsTile money={money} />
   if (overview === undefined) return <p className="text-sm text-muted">Lade …</p>
   if (id === 'open_approvals') return <OpenApprovals overview={overview} />
   if (id === 'errors') return <Errors overview={overview} />
   if (id === 'case_status') return <CasesByTask overview={overview} />
-  if (id === 'costs') return <Costs overview={overview} />
+  if (id === 'costs') return <Costs overview={overview} money={money} />
   return null
 }

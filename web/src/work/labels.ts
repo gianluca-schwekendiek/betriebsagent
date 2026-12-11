@@ -236,6 +236,15 @@ export function formatCost(usd: number): string {
   return usd > 0 && usd < 0.01 ? SMALL_USD.format(usd) : CENTS_USD.format(usd)
 }
 
+const ONE_DECIMAL = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
+
+/** A duration as people say it: "12 min", "3,5 h" or "2,1 Tage". */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${String(Math.max(1, Math.round(minutes)))} min`
+  if (minutes < 48 * 60) return `${ONE_DECIMAL.format(minutes / 60)} h`
+  return `${ONE_DECIMAL.format(minutes / (24 * 60))} Tage`
+}
+
 /** Codes of cases and their history in words; an unknown code stays as it is, so nothing is lost. */
 const CODE: Record<string, string> = {
   answered: 'beantwortet',

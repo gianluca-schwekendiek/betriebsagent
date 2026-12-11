@@ -153,7 +153,7 @@ export function startPage(roles: string[]): DashboardLayout {
     { id: 'actions', x: 0, y: 9, w: 3, h: 4 },
   ]
   const allowed = [...tiles.map((tile) => tile.id), 'cases_chart', 'approvals_chart', 'errors_chart']
-  return { tiles, allowed, source: 'built_in', may_manage: management }
+  return { currency: 'USD', tiles, allowed, source: 'built_in', may_manage: management }
 }
 
 /** Renders the whole app for a signed-in user; `answers` replaces the server ("GET /api/…"). */
