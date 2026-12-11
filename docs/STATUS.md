@@ -1348,7 +1348,16 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
 - Bei Claude Sonnet 5.5 sendet Pydantic AI für `thinking=False` den Wert `between_tools`, weil Sonnet 5.5 `disabled` ablehnt. Opus 5.5 denkt immer, mindestens adaptiv.
 - import-linter kennt fremde Pakete nur mit ihrem obersten Namen, geschützt ist deshalb `google`.
 
-**Noch nicht geprüft:** ein echter Aufruf. Dafür schaltest du im Projekt die Vertex AI API und die Claude-Modelle frei und meldest dich mit `vertex-login` an (`docs/VERTEX.md`). Danach folgen `vertex-check` und je Modell eine Testanfrage für wenige Cent, nach deinem Ja.
+**Echter Test lokal am 11.12.2026:**
+- **Vorbereitung:** Du hast die API und die drei Claude-Modelle freigeschaltet, dich mit `vertex-login` angemeldet (ADC) und die `.env` ergänzt.
+- **`vertex-check`:** `sign-in: Google account (Application Default Credentials)`, `token: ok`, `result: sign-in works, all Vertex models stay in the EU`.
+- **Je ein Aufruf** an Haiku, Sonnet und Opus 5.5, nach deinem Ja per Skript im Container `api`. Alle drei lehnte Google mit 429 ab: `Quota exceeded for aiplatform.googleapis.com/eu_multi_region_online_prediction_requests_per_base_model` für `anthropic-claude-haiku`, `-sonnet` und `-opus`.
+- **Damit belegt:**
+  - Anmeldung und Endpunkt `eu` funktionieren, auch ohne Quota-Projekt in den Zugangsdaten.
+  - Die App bildet den Fehler auf `model_rate_limit` ab und sendet je Modell genau einmal.
+  - Das Kontingent für Claude am Ort `eu` steht in deinem Projekt auf 0; die Standardwerte der Doku gelten dort nicht.
+- **Kosten:** Ungeprüft, abgelehnte Anfragen sollten nichts kosten.
+- **Nebenbei:** In `AGENT_ALLOWED_MODELS` steht zusätzlich `vertex:eu:claude-sonnet-5`, vermutlich ein Tippfehler.
 
 ## Offene Punkte
 
@@ -1368,10 +1377,10 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
   Lieferanten werden über die USt-IdNr. verknüpft. Die Umsetzung kommt in fünf PRs, beginnend mit dem Branch `system-kinds`.
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Vertex AI (Entscheidung 0062):
-  - Echter Test lokal: braucht deine Freischaltung im Projekt und `vertex-login`.
+  - Echter Test lokal: Anmeldung geht, aber das Kontingent für Claude am Ort `eu` steht auf 0. Du beantragst eine Erhöhung (`eu_multi_region_online_prediction_requests_per_base_model`, je `anthropic-claude-…`); danach die Testanfragen noch einmal.
   - Danach der Benchmark mit Opus, Sonnet und Haiku 5.5 über Vertex, nach deinem Ja.
   - Auf dem Server der Pool mit dem CA-Zertifikat (`docs/VERTEX.md`, Abschnitt 4).
-  - Ungeprüft: Standard-Kontingente für `eu` in deinem Projekt; ob Nutzer-Zugangsdaten ohne Quota-Projekt reichen; ob Vertex den Principal aus dem Pool direkt annimmt.
+  - Ungeprüft: ob auch Kontingente für Tokens je Minute auf 0 stehen; ob Vertex den Principal aus dem Pool direkt annimmt.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).
