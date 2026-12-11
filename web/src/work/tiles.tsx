@@ -9,7 +9,7 @@ import { actionSummary } from './actions'
 import { ButtonGroup, GroupButton, PlainText, StatusIcon, type Tone } from './components'
 import { CASE_ICON, CASE_STATUS, CASE_TONE, eventLabel, formatTime, formatUsd, taskLabel } from './labels'
 import { useApprovals, useCases, useDashboardHistory } from './queries'
-import { QUIET_BUTTON } from './styles'
+import { SMALL_ACTION } from './styles'
 import { TILE_TITLE } from './tileNames'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend)
@@ -103,16 +103,10 @@ function Costs({ overview }: { overview: Overview }) {
           <div className="h-1.5 rounded bg-ink" style={{ width: `${String(share)}%` }} />
         </div>
       )}
-      <dl className="mt-2 space-y-0.5 text-sm text-muted">
-        <div>
-          <dt className="inline">Tagesgrenze: </dt>
-          <dd className="inline">{costs.limit_usd === null ? 'keine' : formatUsd(costs.limit_usd)}</dd>
-        </div>
-        <div>
-          <dt className="inline">Modus: </dt>
-          <dd className="inline">{MODE[costs.mode]}</dd>
-        </div>
-      </dl>
+      {/* One short line, so the tile fits three rows without a scroll bar. */}
+      <p className="mt-2 text-xs text-muted">
+        Grenze {costs.limit_usd === null ? 'keine' : formatUsd(costs.limit_usd)} · {MODE[costs.mode]}
+      </p>
     </>
   )
 }
@@ -211,7 +205,7 @@ function Chart({ id }: { id: string }) {
   )
 }
 
-const ACTION = `${QUIET_BUTTON} px-3 py-1.5 text-sm`
+const ACTION = SMALL_ACTION
 
 function Actions() {
   const user = useSession().data?.user

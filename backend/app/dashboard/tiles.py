@@ -47,16 +47,17 @@ class Tile:
     h: int
 
 
+# The first row is four rows high: with three, the workflows and the costs needed a scroll bar.
 _BUILT_IN: Final = (
-    Tile(id="open_approvals", x=0, y=0, w=3, h=3),
-    Tile(id="errors", x=3, y=0, w=3, h=3),
-    Tile(id="case_status", x=6, y=0, w=3, h=3),
-    Tile(id="costs", x=9, y=0, w=3, h=3),
-    Tile(id="waiting", x=0, y=3, w=6, h=6),
-    Tile(id="recent", x=6, y=3, w=6, h=6),
-    Tile(id="cases_chart", x=0, y=9, w=6, h=6),
-    Tile(id="costs_chart", x=6, y=9, w=3, h=6),
-    Tile(id="actions", x=9, y=9, w=3, h=6),
+    Tile(id="open_approvals", x=0, y=0, w=3, h=4),
+    Tile(id="errors", x=3, y=0, w=3, h=4),
+    Tile(id="case_status", x=6, y=0, w=3, h=4),
+    Tile(id="costs", x=9, y=0, w=3, h=4),
+    Tile(id="waiting", x=0, y=4, w=6, h=6),
+    Tile(id="recent", x=6, y=4, w=6, h=6),
+    Tile(id="cases_chart", x=0, y=10, w=6, h=6),
+    Tile(id="costs_chart", x=6, y=10, w=3, h=6),
+    Tile(id="actions", x=9, y=10, w=3, h=6),
 )
 
 

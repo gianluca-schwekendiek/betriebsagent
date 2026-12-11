@@ -46,7 +46,8 @@ it('shows management the costs of the day and the pages for all areas', async ()
   expect(await screen.findByText('Modellkosten heute (UTC)')).toBeInTheDocument()
   expect(screen.getByText(/0,0123/)).toBeInTheDocument()
   expect(screen.getByText(/2,00/)).toBeInTheDocument()
-  expect(screen.getByText('Echte Modelle')).toBeInTheDocument()
+  // Limit and mode on one short line, so the tile needs no scroll bar.
+  expect(screen.getByText(/Grenze 2,00.* · Echte Modelle/)).toBeInTheDocument()
   expect(screen.getByText('Keine Fehler.')).toBeInTheDocument()
   const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' })
   expect(within(nav).getByRole('link', { name: 'Wissen' })).toHaveAttribute('href', '/wissen')
@@ -133,5 +134,5 @@ it('sums the model calls of a case and names those without costs', () => {
       { ...call, duration_ms: 100, input_tokens: 10, output_tokens: 5, cost_usd: '0.001' },
       { ...call, duration_ms: 50, input_tokens: null, output_tokens: null, cost_usd: null },
     ]),
-  ).toBe('2 Modellaufrufe · geschätzt 0.001000 USD · 15 Tokens · 150 ms · 1 ohne Kostenangabe')
+  ).toBe('2 Modellaufrufe · geschätzt 0,001\u00a0$ · 15 Tokens · 150 ms · 1 ohne Kostenangabe')
 })
