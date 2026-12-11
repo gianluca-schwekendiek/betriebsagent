@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BenchmarkRun, BenchmarkRunDetail } from '../api/client'
 import { renderApp } from '../test/app'
-import { latestPerModel } from '../work/benchmark'
+import { latestPerModel, ranked } from '../work/benchmark'
+import { modelParts } from '../work/modelParts'
 
 // jsdom has no canvas: the chart shows its values as an attribute instead.
 vi.mock('react-chartjs-2', () => ({
@@ -70,14 +71,19 @@ it('compares only the newest finished run of each model', () => {
 it('shows the comparison per test set with charts, a table and all runs', async () => {
   renderApp('/benchmark', { 'GET /api/benchmark/runs': () => ({ body: RUNS }) }, MANAGEMENT)
   const knowledge = (await screen.findByRole('heading', { name: /Wissensfragen/ })).closest('section') as HTMLElement
-  const quality = within(knowledge).getByRole('img', { name: 'Qualität in %' })
-  expect(quality).toHaveAttribute('data-values', '[62,84]')
-  expect(quality).toHaveAttribute('data-labels', 'eu.amazon.nova-2-lite-v1:0,eu.anthropic.claude-sonnet-5-5')
-  expect(within(knowledge).getByRole('img', { name: 'Kosten je Vorgang in EUR' })).toHaveAttribute(
-    'data-values',
-    '[0.0005,0.004]',
-  )
+  // Rankings from left to right, the best on top: quality high first, cost low first.
+  const quality = within(knowledge).getByRole('figure', { name: 'Qualität in %' })
+  const qualityRows = within(quality).getAllByRole('listitem').map((row) => row.textContent)
+  expect(qualityRows).toEqual(['EUbleibt in der EUclaude-sonnet-5-5Bedrock84,0 %', 'EUbleibt in der EUnova-2-lite-v1:0Bedrock62,0 %'])
+  const cost = within(knowledge).getByRole('figure', { name: 'Kosten je Vorgang in EUR' })
+  const costRows = within(cost).getAllByRole('listitem').map((row) => row.textContent)
+  expect(costRows[0]).toContain('nova-2-lite-v1:0')
+  expect(costRows[0]).toContain('0,0005')
+  expect(costRows[1]).toContain('claude-sonnet-5-5')
+  // The full ID stays as a tooltip.
+  expect(within(quality).getByTitle('eu.amazon.nova-2-lite-v1:0')).toBeInTheDocument()
   expect(within(knowledge).getAllByRole('row')).toHaveLength(3)
+  expect(within(knowledge).getAllByRole('row')[1]?.textContent).toContain('claude-sonnet-5-5')
   expect(within(knowledge).getAllByText('2100 ms / 5400 ms')).toHaveLength(2)
   const tools = screen.getByRole('heading', { name: /Tool-Aufgaben/ }).closest('section') as HTMLElement
   expect(within(tools).getByText('Noch kein abgeschlossener Lauf.')).toBeInTheDocument()
@@ -114,4 +120,22 @@ it('shows a run with its cases and the answers for the sample by hand', async ()
   await userEvent.click(screen.getByText('Antwort'))
   expect(screen.getByText('Montag bis Freitag von 8 bis 17 Uhr.')).toBeInTheDocument()
   expect(screen.getByText(/Version abcdef012345/)).toBeInTheDocument()
+})
+
+it('shortens model IDs to the name, with the provider and whether they stay in the EU', () => {
+  expect(modelParts('eu.amazon.nova-2-lite-v1:0')).toEqual({ name: 'nova-2-lite-v1:0', provider: 'Bedrock', eu: true })
+  expect(modelParts('eu.anthropic.claude-haiku-4-5-20251001-v1:0').name).toBe('claude-haiku-4-5-20251001-v1:0')
+  expect(modelParts('eu.mistral.pixtral-large-2502-v1:0').name).toBe('pixtral-large-2502-v1:0')
+  // Directly in Frankfurt (decision 0052): no prefix, still in the EU.
+  expect(modelParts('openai.gpt-oss-120b-1:0')).toEqual({ name: 'gpt-oss-120b-1:0', provider: 'Bedrock', eu: true })
+  expect(modelParts('global.openai.gpt-5.5')).toEqual({ name: 'gpt-5.5', provider: 'Bedrock', eu: false })
+  expect(modelParts('vertex:eu:claude-haiku-5-5')).toEqual({ name: 'claude-haiku-5-5', provider: 'Vertex', eu: true })
+  expect(modelParts('scripted')).toEqual({ name: 'Testmodell', provider: null, eu: false })
+})
+
+it('ranks the best first and puts runs without a figure last', () => {
+  const runs = [run({ id: 'a', quality_pct: '50.0' }), run({ id: 'b', quality_pct: null }), run({ id: 'c', quality_pct: '90.0' })]
+  const quality = (r: BenchmarkRun) => (r.quality_pct === null ? null : Number(r.quality_pct))
+  expect(ranked(runs, quality, 'high').map((row) => row.run.id)).toEqual(['c', 'a', 'b'])
+  expect(ranked(runs, quality, 'low').map((row) => row.run.id)).toEqual(['a', 'c', 'b'])
 })
