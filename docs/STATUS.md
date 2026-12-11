@@ -1413,6 +1413,27 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
 | Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
 | Im Browser nach neuem Build | Seite Benchmark | Ranglisten, Tabelle und Namen wie beschrieben |
 
+**PR #63** gemergt als `eb0a4d1` nach grünem Push-Lauf 48701222316 (`checks` 0:13, `unit` 8:18, `stack` 22:57 Minuten). Der Lauf auf `main` (48706504150) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:31. Nicht deployt.
+
+## Nachweis Frontend-Runde 2, PR 3: Dashboard (Nachtrag 0051)
+
+- **Währung:**
+  - Umschalter $/€ in der Kostenkachel. Die Wahl gilt je Person, gespeichert in der neuen Tabelle `dashboard.user_preferences` (Migration 0031).
+  - Der Kurs ist eine neue Einstellung `eur_per_usd` für Admins, Startwert `EUR_PER_USD`. Ohne Kurs ist € gesperrt.
+- **Neue Kacheln:**
+  - Modelle im Einsatz, Systemzustand und Kosten je Aufgabe nur für die Leitung.
+  - Freigaben-Bilanz für alle in den eigenen Bereichen.
+  - Neue Endpunkte `/dashboard/currency`, `/dashboard/models`, `/dashboard/task-costs`, `/dashboard/approvals`. Gezählt wird in `audit`, `workflows` und `approvals`, verbunden im Dashboard über deren Interfaces.
+- **„Vorgänge nach Ablauf“:** Symbole hinter den Zahlen.
+- **Fund bei der Ansicht:** Das kostenlose Testmodell zählte als Aufruf „ohne Preis“; jetzt nicht mehr, wie schon bei den Tageskosten.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web-Tests | `docker compose run --rm --no-deps dev web-test` | 179 passed; neu: Wechsel auf € mit Speichern der Wahl, € gesperrt ohne Kurs, die vier Kacheln, Symbole hinter den Zahlen |
+| Betroffene Tests gegen die echte DB | `test_dashboard_api.py`, `test_config.py`, `test_privacy*.py`, `test_config_keys.py`, `test_dashboard_tiles.py` | grün; neu: Währung je Person bleibt nach dem Zurücksetzen, Export und Löschung der Wahl, Summen je Modell und Aufgabe, Median der Entscheidung nur in den eigenen Bereichen, Rechte der Kacheln, Prüfung des Kurses |
+| Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
+| Im Browser nach neuem Build | Startseite der Leitung mit den vier Kacheln, danach deine Anordnung wiederhergestellt | wie beschrieben |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:

@@ -72,3 +72,15 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
 - **Startseite:**
   - Die erste Reihe der eingebauten Anordnung ist vier Zeilen hoch, die Kostenkachel ist kompakter.
   - Eigene und von der Leitung festgelegte Anordnungen behalten ihre Größen.
+
+**Nachtrag (11.12.2026, Frontend-Runde 2, PR 3 `dashboard-tiles`, per Dialog):**
+- **Währung:** Die Modellkosten der Startseite lassen sich in $ oder € zeigen.
+  - Die Wahl gilt je Person und steht in einer eigenen Tabelle `dashboard.user_preferences` neben der Anordnung. „Standard wiederherstellen“ lässt sie stehen; Export und Löschung je Person umfassen sie.
+  - Den Kurs pflegt ein Admin als Einstellung „Kurs: Euro je US-Dollar“, Startwert `EUR_PER_USD`. Ohne Kurs ist € gesperrt.
+  - Gespeichert werden die Kosten weiter in USD, umgerechnet wird nur in der Anzeige.
+- **Neue Kacheln:**
+  - **Modelle im Einsatz:** heute oder 7 Tage, Leitung. Je Modell Aufrufe, fehlgeschlagene, Median der Dauer und Kosten.
+  - **Systemzustand:** Leitung. Pipelines und Wissensabgleich, mit den Fehlern.
+  - **Freigaben-Bilanz:** alle in den eigenen Bereichen, 7 oder 30 Tage. Freigegeben, abgelehnt, abgelaufen und der Median bis zur Entscheidung.
+  - **Kosten je Aufgabe:** Leitung, 7 oder 30 Tage. Aufrufe des kostenlosen Testmodells zählen nicht als „ohne Preis“.
+- **„Vorgänge nach Ablauf“:** Hinter den Zahlen stehen die gewohnten Status-Symbole statt Wörtern; das Wort bleibt Name und Tooltip.
