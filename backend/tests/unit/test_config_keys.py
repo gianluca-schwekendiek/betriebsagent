@@ -9,9 +9,7 @@ from app.config.keys import typed
 from app.core.settings import Settings
 
 SCRIPTED = Settings(app_env="test", agent_model_mode="scripted")
-BEDROCK = Settings(
-    app_env="test", agent_model_mode="bedrock", agent_daily_cost_limit_usd=Decimal("2")
-)
+BEDROCK = Settings(app_env="test", agent_model_mode="live", agent_daily_cost_limit_usd=Decimal("2"))
 
 
 @pytest.mark.parametrize(

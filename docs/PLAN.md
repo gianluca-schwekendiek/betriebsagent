@@ -13,7 +13,7 @@ Der Prototyp zeigt an zwei Abläufen, Ticket-Triage und Eingangsrechnungen, dass
 | Architektur | Modularer Monolith, Workflows hinter einem Interface | Temporal als Rückgrat möglich |
 | Workflow-Engine | DBOS |  |
 | Pipelines | n8n, selbst gehostet |  |
-| Modelle | AWS Bedrock mit EU-Inferenzprofil oder, ohne EU-Profil, direkt in Frankfurt (Entscheidung 0052), kein Gateway | Bifrost, weitere Anbieter |
+| Modelle | AWS Bedrock mit EU-Inferenzprofil oder, ohne EU-Profil, direkt in Frankfurt (Entscheidung 0052), oder Claude über Google Vertex AI mit dem Endpunkt `eu` (Entscheidung 0062), kein Gateway | Bifrost, weitere Anbieter |
 | Kanäle | Web-UI, Slack, Telefon eingehend über sipgate Flow | Teams, ausgehende Anrufe, Voice in Browser, Teams und eigener App |
 | Erste Workflows | Ticket-Triage, Eingangsrechnungen | Angebot bis Rechnung, Mahnwesen, Terminvergabe, Stammdatenpflege, Kundenanfragen, Bestellung und Lager, Reporting |
 | PM-Tool | Jira | Teamwork, Asana, ClickUp, monday, OpenProject, Trello, Linear |
@@ -50,7 +50,7 @@ flowchart TB
     SBX["Sandbox-Workspace"]
     SVC["Dienstkonten"]
   end
-  BED["AWS Bedrock, EU-Inferenzprofil"]
+  BED["AWS Bedrock, EU-Inferenzprofil,<br/>oder Google Vertex AI, Endpunkt eu"]
   EXT["Fremdsysteme und Mock-Systeme"]
   K --> C
   C --> D
@@ -60,7 +60,7 @@ flowchart TB
 
 **Abbildung:** Zielarchitektur Phase 1 · 3 Schichten, 2 Anbindungen nach außen
 
-Kanäle sprechen nur mit dem Agent-Core. Fremdsysteme erreicht er ausschließlich über n8n-Pipelines, Modelle ausschließlich über Bedrock.
+Kanäle sprechen nur mit dem Agent-Core. Fremdsysteme erreicht er ausschließlich über n8n-Pipelines, Modelle ausschließlich über Bedrock und Vertex AI (Entscheidung 0062).
 
 | Modul | Aufgabe | Schnittstelle |
 | --- | --- | --- |
@@ -371,7 +371,7 @@ Phase 1 verarbeitet nur Testdaten. Die Schutzmaßnahmen werden trotzdem von Anfa
 | Löschkonzept | Fristen je Datenart in `retention_rules`, täglicher Löschlauf (Modul `privacy`). Für Vorgänge gibt es noch keine Frist |
 | Auskunft und Löschung | Export und Löschung je Person per Befehl (Modul `privacy`); Grenzen und offene Rechtsfragen stehen in Entscheidung 0024 |
 | Telefon | KI-Hinweis und Einwilligung zu Beginn; gespeichert wird das Transkript, kein Audio |
-| Modelle | Verarbeitung über das EU-Inferenzprofil von Bedrock ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)) oder direkt in Frankfurt (Entscheidung 0052) |
+| Modelle | Verarbeitung über das EU-Inferenzprofil von Bedrock ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)) oder direkt in Frankfurt (Entscheidung 0052), bei Vertex AI über den Endpunkt `eu` ([Google](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/data-residency), Entscheidung 0062) |
 | Prompt-Injection | Inhalte aus Dokumenten, Mails und Tickets gelten als Daten, nie als Anweisung |
 | Geheimnisse | Secrets außerhalb des Repos, getrennte Dienstkonten mit minimalen Rechten |
 | Abhängigkeiten | Versionen mit Hashes fixiert, automatische Prüfung auf bekannte Lücken |

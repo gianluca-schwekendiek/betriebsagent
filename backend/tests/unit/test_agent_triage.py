@@ -261,7 +261,7 @@ def _counting_model() -> tuple[FunctionModel, list[int]]:
 
 
 def _bedrock(**changes: Any) -> dict[str, Any]:
-    return {"agent_model_mode": "bedrock", "agent_daily_cost_limit_usd": Decimal("1.00")} | changes
+    return {"agent_model_mode": "live", "agent_daily_cost_limit_usd": Decimal("1.00")} | changes
 
 
 def _costs(priced: str = "0", output_tokens: int = 0, unmeasured: int = 0) -> DayCosts:
@@ -329,7 +329,7 @@ def test_a_limit_needs_the_costs_of_the_day() -> None:
     ("changes", "allowed"),
     [
         ({"agent_model_mode": "scripted"}, True),
-        ({"agent_model_mode": "bedrock"}, False),
+        ({"agent_model_mode": "live"}, False),
         (_bedrock(agent_daily_cost_limit_usd=Decimal(0)), False),
         (_bedrock(agent_fallback_output_usd_per_mtok=Decimal(0)), False),
         (_bedrock(), True),
@@ -369,9 +369,9 @@ async def test_the_model_writes_the_reason_and_asks_only_for_required_values() -
 
 def test_triage_has_its_own_model_setting() -> None:
     haiku_45 = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
-    settings = Settings(bedrock_model_triage=haiku_45)
+    settings = Settings(agent_model_triage=haiku_45)
     assert model_id_for(settings, "triage") == haiku_45
-    assert model_id_for(settings, "support") == settings.bedrock_model
+    assert model_id_for(settings, "support") == settings.agent_model
 
 
 def test_an_empty_limit_from_compose_means_no_limit() -> None:

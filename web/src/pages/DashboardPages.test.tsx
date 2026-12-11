@@ -41,11 +41,12 @@ it('shows the overview of the own areas without costs for employees', async () =
 })
 
 it('shows management the costs of the day and the pages for all areas', async () => {
-  const costs = { estimated_usd: '0.0123', limit_usd: '2', mode: 'bedrock' } as const
+  const costs = { estimated_usd: '0.0123', limit_usd: '2', mode: 'live' } as const
   renderApp('/', { 'GET /api/overview': () => ({ body: overview({ costs, problems: [] }) }) }, MANAGEMENT)
   expect(await screen.findByText('Modellkosten heute (UTC)')).toBeInTheDocument()
   expect(screen.getByText(/0,0123/)).toBeInTheDocument()
   expect(screen.getByText(/2,00/)).toBeInTheDocument()
+  expect(screen.getByText('Echte Modelle')).toBeInTheDocument()
   expect(screen.getByText('Keine Fehler.')).toBeInTheDocument()
   const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' })
   expect(within(nav).getByRole('link', { name: 'Wissen' })).toHaveAttribute('href', '/wissen')

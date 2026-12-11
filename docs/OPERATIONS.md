@@ -18,6 +18,7 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
 | Passwort des Backups | Volume `backup_secrets` und bei dir außerhalb des Servers | **ja**, ohne es ist das Backup verloren |
 | SSH-Schlüssel für die Storage Box | Volume `backup_secrets` | **ja** |
 | CA und Zertifikat für AWS | Volumes `aws_ca` (nur das Werkzeug) und `aws_secrets` (`api`, nur lesend) | **ja** |
+| Konfiguration für Google Vertex AI (dasselbe Zertifikat) | Volume `vertex_secrets` (`api`, nur lesend) | nein, nur Pfade und Namen |
 | GitHub-Token mit `read:packages` | `~/.docker/config.json` des Nutzers `deploy` | **ja** |
 | Deploy-Key für das Repo (nur lesen) | `~/.ssh/id_ed25519` des Nutzers `deploy` | **ja** |
 | Ping-Link von healthchecks.io | `/etc/business-agent/healthcheck-url` | ja, wer ihn hat, kann melden |
@@ -70,8 +71,8 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
    ```
 
    - `IMAGE_PREFIX` schreibst du klein.
-   - Die Modelle stehen in `BEDROCK_MODEL*` wie lokal (`docs/BEDROCK.md`).
-   - `APP_ENV=production`, den Modus `bedrock`, `BEDROCK_AUTH=roles_anywhere` und gVisor als Pflicht setzt `compose.prod.yml` selbst.
+   - Die Modelle stehen in `AGENT_MODEL*` und `AGENT_ALLOWED_MODELS` wie lokal (`docs/BEDROCK.md`, `docs/VERTEX.md`). Die alten Namen `BEDROCK_MODEL*` gelten weiter, solange die neuen leer sind (Entscheidung 0062). Für Modelle über Vertex AI kommt `VERTEX_PROJECT` dazu.
+   - `APP_ENV=production`, den Modus `live`, `BEDROCK_AUTH=roles_anywhere`, `VERTEX_AUTH=workload_identity` und gVisor als Pflicht setzt `compose.prod.yml` selbst.
 9. **Erster Deploy:** siehe Abschnitt 2. Danach Abschnitt 3 (AWS), Abschnitt 4 (Backup) und Abschnitt 5 (Überwachung).
 10. **Sofort nach dem ersten Deploy, n8n:** Den Editor öffnest du über einen SSH-Tunnel (Abschnitt 6) und legst das Owner-Konto an. n8n vergibt es beim ersten Aufruf; von außen ist der Editor nicht erreichbar.
 11. **Nutzer anlegen**, auf dem Server:
@@ -159,7 +160,8 @@ Alles in der Region `eu-central-1`.
    docker compose up -d --wait --no-build --force-recreate api
    ```
 
-7. **Nach einem Einbruch in den Server:** `init --force` erzeugt eine neue CA. Den Trust Anchor in AWS ersetzt du durch einen neuen mit dem neuen Zertifikat und löschst den alten.
+7. **Nach einem Einbruch in den Server:** `init --force` erzeugt eine neue CA. Den Trust Anchor in AWS ersetzt du durch einen neuen mit dem neuen Zertifikat und löschst den alten. Bei Google ersetzt du ebenso das CA-Zertifikat im Pool-Provider.
+8. **Google Vertex AI (0062):** Dasselbe Zertifikat meldet den Server bei Google an. Die Schritte stehen in [`VERTEX.md`](VERTEX.md), Abschnitt 4; `aws-identity configure-google` schreibt die Konfiguration.
 
 ## 4. Backup (0043)
 
@@ -231,7 +233,7 @@ Nur in eine **frische Umgebung**: einen neuen Server nach Abschnitt 1, oder dies
 
    ```bash
    docker compose --profile ops --profile tools down
-   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
+   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets vertex_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
    ```
 
 4. **Einspielen:**

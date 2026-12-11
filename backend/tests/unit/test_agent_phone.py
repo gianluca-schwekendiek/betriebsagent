@@ -43,9 +43,9 @@ async def test_the_phone_task_has_exactly_three_tools() -> None:
 
 
 def test_the_phone_task_has_its_own_model_setting() -> None:
-    settings = Settings(bedrock_model="eu.a", bedrock_model_phone="eu.b")
+    settings = Settings(agent_model="eu.a", agent_model_phone="eu.b")
     assert model_id_for(settings, "phone") == "eu.b"
-    assert model_id_for(Settings(bedrock_model="eu.a"), "phone") == "eu.a"
+    assert model_id_for(Settings(agent_model="eu.a"), "phone") == "eu.a"
 
 
 class _Phone:

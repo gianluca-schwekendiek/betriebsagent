@@ -111,21 +111,24 @@ async def chat(
 
 HAIKU_45 = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
 GPT_OSS_120B = "openai.gpt-oss-120b-1:0"
+SONNET_VERTEX = "vertex:eu:claude-sonnet-5-5"
 
 
 @pytest.fixture
 async def bedrock_chat(
     migrated: Settings, database: Database, service: AuthService
 ) -> AsyncIterator[tuple[Chat, FakeModel]]:
-    """The settings of real models with two allowed ones; the model itself stays a fake."""
+    """The settings of real models with three allowed ones, one of them on Vertex AI (decision
+    0062); the model itself stays a fake."""
     model = FakeModel(ANSWER)
     changes = {
         "dispatcher_interval_seconds": 0.1,
         "chat_follow_seconds": 0.1,
-        "agent_model_mode": "bedrock",
+        "agent_model_mode": "live",
         "agent_daily_cost_limit_usd": Decimal(1),
-        "bedrock_model": HAIKU_45,
-        "bedrock_allowed_models": f"{HAIKU_45},{GPT_OSS_120B}",
+        "agent_model": HAIKU_45,
+        "agent_allowed_models": f"{HAIKU_45},{GPT_OSS_120B},{SONNET_VERTEX}",
+        "vertex_project": "vertex-testprojekt",
     }
     app = create_app(
         settings=migrated.model_copy(update=changes),
@@ -242,7 +245,11 @@ async def test_a_person_chooses_among_the_allowed_models(
     person = await chat.person()
     haiku = {"id": HAIKU_45, "label": "Claude Haiku 4.5"}
     assert (await person.get("/models")).json() == {
-        "choices": [haiku, {"id": GPT_OSS_120B, "label": "gpt-oss-120b"}],
+        "choices": [
+            haiku,
+            {"id": GPT_OSS_120B, "label": "gpt-oss-120b"},
+            {"id": SONNET_VERTEX, "label": "Claude Sonnet 5.5 (Vertex)"},
+        ],
         "defaults": {"triage": haiku, "support": haiku},
     }
     body = {"request_id": str(uuid.uuid4()), "text": "Hallo", "model": GPT_OSS_120B}
@@ -250,21 +257,18 @@ async def test_a_person_chooses_among_the_allowed_models(
     assert started["model"] == GPT_OSS_120B
     reply = (await _replied(person, started["id"]))["messages"][-1]
     assert (reply["kind"], reply["model"]) == ("answer", "fake")
-    test = {"request_id": str(uuid.uuid4()), "text": "Testanfrage", "model": GPT_OSS_120B}
+    test = {"request_id": str(uuid.uuid4()), "text": "Testanfrage", "model": SONNET_VERTEX}
     assert (await person.post("/cases", test)).status_code == 201
 
     async def both_ran() -> bool:
         return len(model.models) == 2
 
     await wait_until(both_ran)
-    assert (model.tasks, model.models) == (["triage", "support"], [GPT_OSS_120B, GPT_OSS_120B])
+    assert (model.tasks, model.models) == (["triage", "support"], [GPT_OSS_120B, SONNET_VERTEX])
     # Only models of the allowed list; the default of the code is not among them.
-    other = {
-        "request_id": str(uuid.uuid4()),
-        "text": "Hallo",
-        "model": "eu.anthropic.claude-haiku-5-5",
-    }
-    assert (await person.post("/conversations", other)).status_code == 422
+    for refused in ("eu.anthropic.claude-haiku-5-5", "vertex:eu:claude-opus-5-5"):
+        other = {"request_id": str(uuid.uuid4()), "text": "Hallo", "model": refused}
+        assert (await person.post("/conversations", other)).status_code == 422
 
 
 async def test_a_link_code_is_shown_once_and_slack_is_off_without_tokens(chat: Chat) -> None:

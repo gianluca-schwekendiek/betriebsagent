@@ -23,6 +23,7 @@ from app.agent.embeddings import (
     check_embedding_settings,
     create_embedder,
 )
+from app.agent.google import VERTEX_LOCATION
 from app.agent.local_embeddings import LOCAL_MODEL, LOCAL_REVISION, LocalEmbedder
 from app.agent.mail import mail_request
 from app.agent.providers import (
@@ -90,6 +91,7 @@ __all__ = [
     "LOCAL_MODEL",
     "LOCAL_REVISION",
     "SCRIPTED_MODEL_NAME",
+    "VERTEX_LOCATION",
     "AgentAccess",
     "AgentConfigurationError",
     "AgentResult",

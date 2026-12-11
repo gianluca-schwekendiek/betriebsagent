@@ -42,7 +42,13 @@ function page(changes: Partial<ConfigPage> = {}): ConfigPage {
       entry('retention_days_articles', '90', { start_value: null }),
       entry('retention_days_settings_history', '', { start_value: null }),
     ],
-    info: { model_mode: 'bedrock', region: 'eu-central-1', models: { triage: 'eu.anthropic.claude-haiku' } },
+    info: {
+      model_mode: 'live',
+      region: 'eu-central-1',
+      vertex_project: 'vertex-testprojekt',
+      vertex_location: 'eu',
+      models: { triage: 'eu.anthropic.claude-haiku', invoice: 'vertex:eu:claude-sonnet-5-5' },
+    },
     open_approvals: { jira: 0, 'mock-tickets': 2 },
     usable_ticket_systems: ['jira', 'mock-tickets'],
     usable_systems: ['jira', 'mock-tickets', 'mock-crm', 'mock-erp', 'mock-accounting', 'mock-mail'],
@@ -237,4 +243,22 @@ it('asks before switching the accounting system, not before switching the CRM', 
   expect(crm.queryByLabelText('Wechsel bestätigen')).not.toBeInTheDocument()
   await userEvent.click(crm.getByRole('button', { name: 'Speichern' }))
   expect(sent).toContainEqual({ path: '/api/config/crm_system', body: { value: 'hubspot', expected: 'mock-crm' } })
+})
+
+it('shows the models of both providers and the Vertex project only for viewing', async () => {
+  renderApp('/einstellungen', answers(), ADMIN)
+  const view = (await screen.findByText('Nur zur Ansicht')).closest('section') as HTMLElement
+  expect(within(view).getByText('live')).toBeInTheDocument()
+  expect(within(view).getByText('eu-central-1')).toBeInTheDocument()
+  expect(within(view).getByText('vertex-testprojekt')).toBeInTheDocument()
+  expect(within(view).getByText('eu')).toBeInTheDocument()
+  expect(within(view).getByText('vertex:eu:claude-sonnet-5-5')).toBeInTheDocument()
+  expect(within(view).queryByRole('textbox')).not.toBeInTheDocument()
+})
+
+it('says when no Vertex project is set', async () => {
+  const info = { ...page().info, vertex_project: '' }
+  renderApp('/einstellungen', answers({ 'GET /api/config': () => ({ body: page({ info }) }) }), ADMIN)
+  const view = (await screen.findByText('Nur zur Ansicht')).closest('section') as HTMLElement
+  expect(within(view).getByText('nicht gesetzt')).toBeInTheDocument()
 })

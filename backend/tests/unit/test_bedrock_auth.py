@@ -47,7 +47,7 @@ def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _roles_anywhere() -> Settings:
-    return Settings(agent_model_mode="bedrock", bedrock_auth="roles_anywhere")
+    return Settings(agent_model_mode="live", bedrock_auth="roles_anywhere")
 
 
 def test_the_server_signs_in_with_the_helper_once_per_process(profile: Path) -> None:
@@ -84,7 +84,7 @@ def test_without_the_profile_there_is_no_model(
 
 
 def test_locally_the_api_key_is_needed(tmp_path: Path) -> None:
-    settings = Settings(agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path)
+    settings = Settings(agent_model_mode="live", bedrock_secrets_dir=tmp_path)
     with pytest.raises(AgentConfigurationError, match="no Bedrock API key"):
         bedrock_provider(settings)
     (tmp_path / "bedrock_api_key").write_text("test-key\n", encoding="utf-8")

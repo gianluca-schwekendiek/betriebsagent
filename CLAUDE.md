@@ -58,7 +58,7 @@ Diese Regeln gelten ohne Ausnahme; eine Abweichung braucht meine Entscheidung:
 
 - Jedes Backend-Modul hat ein `interface.py`. Importe über Modulgrenzen gehen nur über dieses Interface; ein Lint-Schritt prüft das.
 - Jede Tabelle gehört genau einem Modul. Kein Modul liest oder schreibt fremde Tabellen.
-- Modellaufrufe gibt es nur im Modul `agent`, hinter `ModelClient`. Modelle laufen über AWS Bedrock mit EU-Inferenzprofil oder, für Anbieter ohne EU-Profil, direkt in Frankfurt (Entscheidung 0052); kein LLM-Gateway in Phase 1.
+- Modellaufrufe gibt es nur im Modul `agent`, hinter `ModelClient`. Modelle laufen über AWS Bedrock mit EU-Inferenzprofil oder, für Anbieter ohne EU-Profil, direkt in Frankfurt (Entscheidung 0052), oder als Claude über Google Vertex AI mit dem Endpunkt `eu` (Entscheidung 0062); kein LLM-Gateway in Phase 1.
 - Jede Schreibaktion nach außen läuft über `approvals` und wird in `audit` protokolliert. Schreibende Tools sind in Pydantic AI als freigabepflichtig registriert (Deferred Tools).
 - `case_events` ist nur anfügbar: kein Update, kein Delete.
 - Geschäftsprozesse hängen am Interface `WorkflowEngine`. DBOS wird nur in dessen Implementierung importiert, damit Temporal es später ersetzen kann.
@@ -123,6 +123,8 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Löschfristen anzeigen, setzen, abschalten: abgeschlossene Vorgänge, mit `--type articles` alte Artikelstände und archivierte Artikel, mit `--type settings_history` der Verlauf der Einstellungen (Entscheidung 0049), mit `--type mails` erledigte Mail-Vorgänge (Entscheidung 0060) | `docker compose exec api python -m app.privacy.cli show-retention` · `… set-retention --days <Tage>` · `… set-retention --none` · `… set-retention --type articles --days <Tage>` |
 | Bedrock-Schlüssel eingeben oder löschen (nur für Menschen, siehe `docs/BEDROCK.md`) | `docker compose run --rm bedrock-key` · `docker compose run --rm bedrock-key delete` |
 | Bedrock-Zugang prüfen (ruft kein Modell auf) | `docker compose exec api python -m app.agent.cli bedrock-check` |
+| Vertex AI lokal: mit dem eigenen Google-Konto anmelden (ADC, gcloud nur im Container) · statt dessen den Schlüssel eines Dienstkontos ablegen, danach die Datei löschen · Zugangsdaten löschen (nur für Menschen, siehe `docs/VERTEX.md`) | `docker compose run --rm vertex-login` · `Get-Content <Datei> -Raw \| docker compose run --rm -T vertex-key` · `docker compose run --rm vertex-key delete` |
+| Vertex-Zugang prüfen (holt ein Token, ruft kein Modell auf) | `docker compose exec api python -m app.agent.cli vertex-check` |
 | Slack-Tokens eingeben oder löschen (nur für Menschen, siehe `docs/SLACK.md`), danach `api` neu starten | `docker compose run --rm slack-key` · `docker compose run --rm slack-key delete` · danach `docker compose up -d --wait --no-deps --force-recreate api` |
 | OAuth-Client für Gmail eingeben oder löschen (nur für Menschen, siehe `docs/GMAIL.md`; nur `n8n-connect` liest ihn, Entscheidung 0060) | `docker compose run --rm google-key` · `docker compose run --rm google-key delete` |
 | Token des sipgate-Webhooks erzeugen (einmal angezeigt) oder löschen (nur für Menschen, siehe `docs/PHONE.md`) | `docker compose run --rm sipgate-key` · `docker compose run --rm sipgate-key delete` |
@@ -134,12 +136,12 @@ Vorausgesetzt sind nur Git für Windows und Docker mit Compose. Alle Befehle lau
 | Test-Rechnungen in `data/invoices` neu erzeugen | `docker compose run --rm dev invoice-files` |
 | Isolation des Sandbox-Runners prüfen (Umgebung muss laufen) | `docker compose exec -T sandbox python -m sandbox_runner.selfcheck` |
 | Embedding-Benchmark: lokales Modell · Bedrock (kostet, nur nach Freigabe) | `docker compose run --rm benchmark embeddings --embedder local` · `docker compose exec api python -m app.benchmark.cli embeddings --embedder bedrock` |
-| Benchmark der Testsätze: mit dem Testmodell · mit Bedrock (kostet, nur nach Freigabe; ohne `--yes` nur eine Schätzung, siehe Entscheidung 0041) | `docker compose exec api python -m app.benchmark.cli run --set all --models scripted` · `docker compose exec api python -m app.benchmark.cli run --set <Testsatz oder all> --models <Modelle> --judge <Modell> --max-usd <USD> --eur-per-usd <Kurs>` |
+| Benchmark der Testsätze: mit dem Testmodell · mit Bedrock oder Vertex AI (kostet, nur nach Freigabe; ohne `--yes` nur eine Schätzung, siehe Entscheidung 0041) | `docker compose exec api python -m app.benchmark.cli run --set all --models scripted` · `docker compose exec api python -m app.benchmark.cli run --set <Testsatz oder all> --models <Modelle> --judge <Modell> --max-usd <USD> --eur-per-usd <Kurs>` |
 | Rolle `admin` für die Seite Einstellungen vergeben oder entziehen (Entscheidung 0046) | `docker compose exec api python -m app.auth.cli grant-role --email <E-Mail> --role admin` · `… revoke-role --email <E-Mail> --role admin` |
 | Einrichtungscode für den zweiten Faktor neu ausgeben (nur für Menschen; `create-user` und `reset-second-factor` geben ihn auch aus) | `docker compose exec api python -m app.auth.cli setup-code --email <E-Mail>` |
 | Backup: Schlüssel anlegen (einmal, zeigt das Passwort einmal) · Lauf (lokal in ein Test-Repository, auf dem Server täglich per Timer, siehe `docs/OPERATIONS.md`) | `docker compose --profile tools run --rm backup-key init` · `docker compose --profile ops run --rm backup` |
 | Wiederherstellen, nur in eine frische Umgebung (siehe `docs/OPERATIONS.md`) | `docker compose --profile ops run --rm restore-files` · danach `docker compose --profile ops run --rm restore-approvals` |
-| Identität des Servers für AWS IAM Roles Anywhere (nur für Menschen, siehe `docs/OPERATIONS.md`) | `docker compose run --rm aws-identity status` · `… aws-identity init --name <Name>` · `… aws-identity renew` · `… aws-identity configure --trust-anchor-arn <ARN> --profile-arn <ARN> --role-arn <ARN>` |
+| Identität des Servers für AWS IAM Roles Anywhere und Google Vertex AI (nur für Menschen, siehe `docs/OPERATIONS.md`) | `docker compose run --rm aws-identity status` · `… aws-identity init --name <Name>` · `… aws-identity renew` · `… aws-identity configure --trust-anchor-arn <ARN> --profile-arn <ARN> --role-arn <ARN>` · `… aws-identity configure-google --provider <Pool-Provider>` |
 | Deploy eines Commits von `main` auf den Server (nur nach meiner Zustimmung) | `ssh deploy@<server> ./deploy <commit>` |
 | Web-UI | https://localhost:8443 |
 | n8n-Editor | https://n8n.localhost:8443 |
@@ -186,7 +188,7 @@ docker compose -p $p run --rm --no-deps -e E2E_RUN_ID=$run e2e backup-approve
 docker compose -p $p --profile tools run --rm backup-key init
 docker compose -p $p --profile ops run --rm backup
 docker compose -p $p --profile ops --profile tools down
-foreach ($v in 'secrets','owner_secrets','pgdata','n8n_data','caddy_data','caddy_config','bedrock_secrets','slack_secrets','google_secrets','sipgate_secrets','aws_ca','aws_secrets','sandbox_jobs','knowledge_test','backup_staging') { docker volume rm "${p}_$v" }
+foreach ($v in 'secrets','owner_secrets','pgdata','n8n_data','caddy_data','caddy_config','bedrock_secrets','slack_secrets','google_secrets','sipgate_secrets','aws_ca','aws_secrets','vertex_secrets','sandbox_jobs','knowledge_test','backup_staging') { docker volume rm "${p}_$v" }
 docker compose -p $p --profile ops run --rm restore-files
 docker compose -p $p --profile ops run --rm restore-approvals
 docker compose -p $p up -d --wait --no-deps postgres sandbox mocks n8n api caddy

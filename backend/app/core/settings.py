@@ -20,6 +20,18 @@ ErpSystem = Literal["mock-erp", "erpnext"]
 AccountingSystem = Literal["mock-accounting", "lexware"]
 MailSystem = Literal["mock-mail", "gmail", "imap"]
 
+# Before decision 0062 the model settings were named after Bedrock. An old name is read only when
+# the new one is missing or empty, so an existing .env keeps working.
+_OLD_MODEL_NAMES = {
+    "agent_model": "bedrock_model",
+    "agent_model_support": "bedrock_model_support",
+    "agent_model_triage": "bedrock_model_triage",
+    "agent_model_invoice": "bedrock_model_invoice",
+    "agent_model_phone": "bedrock_model_phone",
+    "agent_model_mail": "bedrock_model_mail",
+    "agent_allowed_models": "bedrock_allowed_models",
+}
+
 
 class SecretNotFoundError(RuntimeError):
     """An expected secret file is missing or empty."""
@@ -112,12 +124,14 @@ class Settings(BaseSettings):
     proposal_max_recoveries: int = 3
     # How often the API looks for erasure jobs and the daily deletion run.
     privacy_interval_seconds: float = 5.0
-    agent_model_mode: Literal["disabled", "scripted", "bedrock"] = "disabled"
+    # live: real models from AWS Bedrock and Google Vertex AI (decision 0062); "bedrock", the name
+    # before, means the same.
+    agent_model_mode: Literal["disabled", "scripted", "live"] = "disabled"
     # Limits per agent run: model requests, tool calls and output tokens per response.
     agent_request_limit: int = 6
     agent_tool_call_limit: int = 10
     agent_max_output_tokens: int = 2_000
-    # Estimated model costs per day (UTC) in USD. Required in bedrock mode: the API does not start
+    # Estimated model costs per day (UTC) in USD. Required in live mode: the API does not start
     # without it. Reached: no further model call that day, a person takes over.
     agent_daily_cost_limit_usd: Decimal | None = None
     # Price per million tokens for calls without an estimate; default: Haiku 4.5 in the EU profile
@@ -129,19 +143,31 @@ class Settings(BaseSettings):
     # Anywhere with the server's certificate (decision 0045): the AWS profile "bedrock" in
     # AWS_CONFIG_FILE, written by the tool aws-identity.
     bedrock_auth: Literal["api_key", "roles_anywhere"] = "api_key"
-    # Model for every task without its own entry.
-    bedrock_model: str = "eu.anthropic.claude-haiku-5-5"
-    # Model per task; empty means bedrock_model.
+    # Model for every task without its own entry: a Bedrock model ID, or a Claude model on Vertex
+    # AI as vertex:eu:<model> (decision 0062).
+    agent_model: str = "eu.anthropic.claude-haiku-5-5"
+    # Model per task; empty means agent_model.
+    agent_model_support: str = ""
+    agent_model_triage: str = ""
+    agent_model_invoice: str = ""
+    agent_model_phone: str = ""
+    agent_model_mail: str = ""
+    # Comma-separated models that tasks may use: EU inference profiles or models in Frankfurt on
+    # Bedrock (decision 0052), the location eu on Vertex AI (decision 0062); empty means the tested
+    # default list in app.agent.providers.
+    agent_allowed_models: str = ""
+    # The old names of the seven settings above (_OLD_MODEL_NAMES); only read when the new one is
+    # missing or empty.
+    bedrock_model: str = ""
     bedrock_model_support: str = ""
     bedrock_model_triage: str = ""
     bedrock_model_invoice: str = ""
     bedrock_model_phone: str = ""
     bedrock_model_mail: str = ""
-    # Comma-separated models that tasks may use: EU inference profiles or models in Frankfurt
-    # (decision 0052); empty means the tested default list in app.agent.providers.
     bedrock_allowed_models: str = ""
-    # Comma-separated models the benchmark may call, with the same EU rule (decisions 0041, 0052);
-    # they need not be in bedrock_allowed_models, because the benchmark is how a model gets there.
+    # Comma-separated models the benchmark may call, with the same EU rule (decisions 0041, 0052,
+    # 0062); they need not be in agent_allowed_models, because the benchmark is how a model gets
+    # there.
     benchmark_models: str = ""
     # Embeddings for the knowledge base: a model in Frankfurt or an EU profile.
     bedrock_embedding_model: str = "amazon.titan-embed-text-v2:0"
@@ -155,6 +181,17 @@ class Settings(BaseSettings):
     slack_secrets_dir: Path = Path("/run/slack-secrets")
     bedrock_connect_timeout_seconds: float = 5.0
     bedrock_read_timeout_seconds: float = 60.0
+    # Google Vertex AI (decision 0062): the project that pays for the Claude models. Needed as soon
+    # as a model vertex:... is allowed.
+    vertex_project: str = ""
+    # How the API signs in at Google: a credentials file (local: your Google account from
+    # vertex-login, or the key of a service account from vertex-key; docs/VERTEX.md), or Workload
+    # Identity Federation with the server's certificate (decision 0062).
+    vertex_auth: Literal["credentials_file", "workload_identity"] = "credentials_file"
+    # Only api reads it, like bedrock_secrets_dir.
+    vertex_secrets_dir: Path = Path("/run/vertex-secrets")
+    vertex_connect_timeout_seconds: float = 5.0
+    vertex_read_timeout_seconds: float = 60.0
     # Knowledge base (design values). The files are mounted read-only into api.
     knowledge_files_dir: Path = Path("/srv/knowledge")
     # Off in tests that start the whole app, so no background run touches their data.
@@ -210,6 +247,29 @@ class Settings(BaseSettings):
     phone_hold_lines_max: int = Field(default=3, ge=1, le=10)
     phone_questions_max: int = Field(default=10, ge=1, le=50)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _old_model_names(cls, data: object) -> object:
+        """An old model setting counts if its new name is missing or empty (_OLD_MODEL_NAMES)."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        for new, old in _OLD_MODEL_NAMES.items():
+            if str(data.get(new) or "").strip():
+                continue
+            if str(data.get(old) or "").strip():
+                data[new] = data[old]
+            else:
+                # Compose passes an unset variable as an empty text; then the default applies.
+                data.pop(new, None)
+        return data
+
+    @field_validator("agent_model_mode", mode="before")
+    @classmethod
+    def _bedrock_means_live(cls, value: object) -> object:
+        """The mode was called "bedrock" before decision 0062."""
+        return "live" if value == "bedrock" else value
+
     @field_validator("agent_daily_cost_limit_usd", mode="before")
     @classmethod
     def _empty_means_no_limit(cls, value: object) -> object:
@@ -264,6 +324,10 @@ class Settings(BaseSettings):
     def read_bedrock_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<bedrock_secrets_dir>/<name>`."""
         return _read_secret_file(self.bedrock_secrets_dir, name)
+
+    def read_vertex_secret(self, name: str) -> SecretStr:
+        """Read the secret stored in `<vertex_secrets_dir>/<name>`."""
+        return _read_secret_file(self.vertex_secrets_dir, name)
 
     def read_slack_secret(self, name: str) -> SecretStr:
         """Read the secret stored in `<slack_secrets_dir>/<name>`."""

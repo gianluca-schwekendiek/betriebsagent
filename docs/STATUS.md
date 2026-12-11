@@ -1303,6 +1303,62 @@ Zwei Funde aus M5, Stufe A per Dialog am 09.12.2026 (Varianten „ein Handler f�
 | E2E | `test_login_e2e.py`, `test_imap_e2e.py` | 4 passed; der IMAP-Test schaltet das Postfach erst nach der Anmeldung um |
 | Schutz von Hand | einmaliges Skript (nicht im Repo): Postfach `imap` gegen GreenMail, dann Anmeldung | „the mailbox is imap; the tests need mock-mail“; danach zurück auf `mock-mail` und `imap` getrennt |
 
+**PR #59** gemergt als `2822458` nach grünem Push-Lauf 48410498498 (`checks` 0:16, `unit` 8:54, `stack` 23:18 Minuten). Der Lauf auf `main` (48417037682) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:09.
+
+**Deploy** am 09.12.2026 gegen 22:13 UTC nach deinem Ja, Stand `2822458`. n8n lief durch, deshalb gab es diesmal keine Fehler beim Start. Lesende Prüfungen auf dem Server:
+- Alle Dienste gesund, `/api/health/ready` 200.
+- `/api/ticket-options` ohne Anmeldung 401.
+- Eine absichtlich fehlerhafte Anmeldung mit einem erfundenen, überlangen Passwort: 422; die Antwort nennt je Fehler nur `loc`, `msg` und `type`, den Wert nicht. Der erste Versuch ohne Origin-Header bekam 403, weil die Anmeldung den Origin vor den Eingaben prüft.
+- Seit dem Deploy kein Fehler und keine Warnung im Log von `api`.
+
+## Nachweis Vertex AI als zweiter Modellanbieter (Entscheidung 0062)
+
+Stufe A per Dialog am 10.12.2026:
+- Wahl je Modell, nur Claude
+- Endpunkt `eu`
+- neutrale Namen
+- Embeddings bleiben bei Bedrock
+- auf dem Server das Zertifikat
+
+Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal mit deinem Google-Konto an (ADC, `vertex-login`); das hast du ebenfalls per Dialog gewählt.
+
+**Umgesetzt:**
+- **Modelle:**
+  - Vertex-Modelle heißen `vertex:eu:claude-…`; Bedrock-IDs bleiben.
+  - Aufgaben, Chat-Wahl und Benchmark mischen beide Anbieter.
+  - Andere Orte als `eu` lehnt die App beim Start ab; den Endpunkt legt der Code fest.
+- **Einstellungen:** `AGENT_MODEL_MODE=live`, `AGENT_MODEL`, `AGENT_MODEL_<AUFGABE>`, `AGENT_ALLOWED_MODELS`. Die alten Namen und der Modus `bedrock` gelten weiter, solange der neue Name leer ist.
+- **Aufruf:** `AnthropicModel` mit `AsyncAnthropicVertex`, ein Versuch je Aufruf, kein Caching. Die Kosten enthalten 10 % Aufschlag; die Tagesgrenze gilt für beide Anbieter.
+- **Werkzeuge:**
+  - `vertex-login`: gcloud nur im Container, Zugangsdaten direkt ins Volume `vertex_secrets`
+  - `vertex-key`: Schlüssel eines Dienstkontos, falls erlaubt
+  - `aws-identity configure-google`: Workload Identity Federation mit dem Server-Zertifikat
+  - `vertex-check`: holt ein Token, ruft kein Modell
+- **Neu im Lock:** `anthropic` 2.17.0 und `google-auth` 2.63.3, beide Apache-2.0, dazu docstring-parser, jiter, pyasn1, pyasn1-modules und sniffio. Das Image `google-cloud-cli` 594.0.0-stable ist per Digest fixiert, nur für `vertex-login`.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Vollständige Prüfung, Stack aus wie in der CI | `docker compose run --rm dev check` | 1542 passed, Web 171 passed; ruff, 13 Import-Verträge, mypy ohne Befund |
+| Neue Unit-Tests Vertex | `test_vertex.py` | 51 passed: EU-Regel, alte Namen, Aufruf an `aiplatform.eu.rep.googleapis.com` mit Kosten 0,000044 USD für 10/2 Tokens, Fehler 401/403/404/429/500/529 und Verbindungsfehler je genau ein Versuch, ADC, Dienstkonto, Zertifikat, `vertex-check`, `vertex-key` |
+| Wiederherstellungs-Test mit `vertex_secrets` | Ablauf aus CLAUDE.md, Projekt `bwl-restoretest` | `RESTORE TEST PASSED` |
+| Compose für den Server | `docker compose -f docker-compose.yml -f compose.prod.yml --profile ops --profile tools config` | gültig; `AGENT_MODEL_MODE: live`, `VERTEX_AUTH: workload_identity` |
+
+**Funde beim Umsetzen:**
+- Pydantic AI 2.77.0 kennt `AsyncAnthropicVertex` bereits, ein Update war nicht nötig.
+- Bei Claude Sonnet 5.5 sendet Pydantic AI für `thinking=False` den Wert `between_tools`, weil Sonnet 5.5 `disabled` ablehnt. Opus 5.5 denkt immer, mindestens adaptiv.
+- import-linter kennt fremde Pakete nur mit ihrem obersten Namen, geschützt ist deshalb `google`.
+
+**Echter Test lokal am 11.12.2026:**
+- **Vorbereitung:** Du hast die API und die drei Claude-Modelle freigeschaltet, dich mit `vertex-login` angemeldet (ADC) und die `.env` ergänzt.
+- **`vertex-check`:** `sign-in: Google account (Application Default Credentials)`, `token: ok`, `result: sign-in works, all Vertex models stay in the EU`.
+- **Je ein Aufruf** an Haiku, Sonnet und Opus 5.5, nach deinem Ja per Skript im Container `api`. Alle drei lehnte Google mit 429 ab: `Quota exceeded for aiplatform.googleapis.com/eu_multi_region_online_prediction_requests_per_base_model` für `anthropic-claude-haiku`, `-sonnet` und `-opus`.
+- **Damit belegt:**
+  - Anmeldung und Endpunkt `eu` funktionieren, auch ohne Quota-Projekt in den Zugangsdaten.
+  - Die App bildet den Fehler auf `model_rate_limit` ab und sendet je Modell genau einmal.
+  - Das Kontingent für Claude am Ort `eu` steht in deinem Projekt auf 0; die Standardwerte der Doku gelten dort nicht.
+- **Kosten:** Ungeprüft, abgelehnte Anfragen sollten nichts kosten.
+- **Außerdem erlaubt:** `vertex:eu:claude-sonnet-5` (Claude Sonnet 5), von dir bewusst eingetragen und nicht einzeln getestet. Ungeprüft: ob es am Ort `eu` angeboten wird und ob genai-prices seinen Preis kennt; ohne Preis gelten die Ersatzpreise.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
@@ -1320,6 +1376,11 @@ Zwei Funde aus M5, Stufe A per Dialog am 09.12.2026 (Varianten „ein Handler f�
 
   Lieferanten werden über die USt-IdNr. verknüpft. Die Umsetzung kommt in fünf PRs, beginnend mit dem Branch `system-kinds`.
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
+- Vertex AI (Entscheidung 0062):
+  - Echter Test lokal: Anmeldung geht, aber das Kontingent für Claude am Ort `eu` steht auf 0. Du beantragst eine Erhöhung (`eu_multi_region_online_prediction_requests_per_base_model`, je `anthropic-claude-…`); danach die Testanfragen noch einmal.
+  - Danach der Benchmark mit Opus, Sonnet und Haiku 5.5 über Vertex, nach deinem Ja.
+  - Auf dem Server der Pool mit dem CA-Zertifikat (`docs/VERTEX.md`, Abschnitt 4).
+  - Ungeprüft: ob auch Kontingente für Tokens je Minute auf 0 stehen; ob Vertex den Principal aus dem Pool direkt annimmt.
 - Wissensdatenbank: Titan liegt im Benchmark unter dem lokalen Modell (hybrid 16/20 gegen 18/20). Mit M8 entscheiden, ob Cohere Embed Multilingual v3 auf Bedrock oder ein lokales Modell in `api` getestet wird; Letzteres bräuchte fastembed und onnxruntime im Produktiv-Image.
 - Wissensdatenbank: Export und Löschung je Person betreffen den Index nicht, weil er die Quellen spiegelt; vor echten Daten klären (Entscheidung 0029).
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).

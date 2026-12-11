@@ -288,7 +288,7 @@ async def test_bedrock_request_has_limits_and_no_thinking(
     (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
     run = Run(bedrock_secrets_dir=tmp_path)
     model: Any = build_model(
-        run.settings.model_copy(update={"agent_model_mode": "bedrock"}), "support"
+        run.settings.model_copy(update={"agent_model_mode": "live"}), "support"
     )
     sent: list[dict[str, Any]] = []
 
@@ -331,7 +331,7 @@ async def test_bedrock_sends_a_request_only_once(
     (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
     run = Run(bedrock_secrets_dir=tmp_path)
     model: Any = build_model(
-        run.settings.model_copy(update={"agent_model_mode": "bedrock"}), "support"
+        run.settings.model_copy(update={"agent_model_mode": "live"}), "support"
     )
     sent: list[str] = []
 
@@ -487,17 +487,17 @@ async def test_disabled_is_the_default_and_calls_no_model() -> None:
     "changes",
     [
         {"agent_model_mode": "scripted", "app_env": "production"},
-        {"agent_model_mode": "bedrock", "bedrock_region": "eu-west-2"},
-        {"agent_model_mode": "bedrock", "bedrock_region": "us-east-1"},
-        {"agent_model_mode": "bedrock", "bedrock_model": "global.anthropic.claude-haiku-5-5"},
-        {"agent_model_mode": "bedrock", "bedrock_model": "anthropic.claude-haiku-5-5"},
-        {"agent_model_mode": "bedrock", "bedrock_model": "eu.anthropic.untested-model"},
-        {"agent_model_mode": "bedrock", "bedrock_model_support": "eu.anthropic.untested-model"},
-        {"agent_model_mode": "bedrock", "bedrock_allowed_models": "eu.anthropic.untested-model"},
+        {"agent_model_mode": "live", "bedrock_region": "eu-west-2"},
+        {"agent_model_mode": "live", "bedrock_region": "us-east-1"},
+        {"agent_model_mode": "live", "agent_model": "global.anthropic.claude-haiku-5-5"},
+        {"agent_model_mode": "live", "agent_model": "anthropic.claude-haiku-5-5"},
+        {"agent_model_mode": "live", "agent_model": "eu.anthropic.untested-model"},
+        {"agent_model_mode": "live", "agent_model_support": "eu.anthropic.untested-model"},
+        {"agent_model_mode": "live", "agent_allowed_models": "eu.anthropic.untested-model"},
         {
-            "agent_model_mode": "bedrock",
-            "bedrock_allowed_models": "global.anthropic.claude-haiku-5-5",
-            "bedrock_model": "global.anthropic.claude-haiku-5-5",
+            "agent_model_mode": "live",
+            "agent_allowed_models": "global.anthropic.claude-haiku-5-5",
+            "agent_model": "global.anthropic.claude-haiku-5-5",
         },
     ],
     ids=str,
@@ -530,22 +530,22 @@ def test_only_eu_profiles_and_openai_models_in_frankfurt_stay_in_the_eu(
 
 
 def test_an_openai_model_in_frankfurt_is_accepted_once_it_is_allowed() -> None:
-    settings = Settings(agent_model_mode="bedrock", bedrock_model=GPT_OSS)
-    with pytest.raises(AgentConfigurationError, match="must be in bedrock_allowed_models"):
+    settings = Settings(agent_model_mode="live", agent_model=GPT_OSS)
+    with pytest.raises(AgentConfigurationError, match="must be in agent_allowed_models"):
         check_model_settings(settings)
-    check_model_settings(settings.model_copy(update={"bedrock_allowed_models": GPT_OSS}))
+    check_model_settings(settings.model_copy(update={"agent_allowed_models": GPT_OSS}))
     with pytest.raises(AgentConfigurationError, match="may only contain models that stay"):
-        check_model_settings(settings.model_copy(update={"bedrock_allowed_models": "us.openai.x"}))
+        check_model_settings(settings.model_copy(update={"agent_allowed_models": "us.openai.x"}))
     with pytest.raises(AgentConfigurationError, match="must stay in the EU"):
         check_model_settings(
             settings.model_copy(
-                update={"bedrock_model": "global.openai.gpt-5.5", "bedrock_allowed_models": GPT_OSS}
+                update={"agent_model": "global.openai.gpt-5.5", "agent_allowed_models": GPT_OSS}
             )
         )
 
 
 async def test_bedrock_without_key_needs_a_person(tmp_path: Path) -> None:
-    settings = Settings(agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path)
+    settings = Settings(agent_model_mode="live", bedrock_secrets_dir=tmp_path)
 
     async def record(_step: AgentStep) -> None:
         pytest.fail("no model may be called")
@@ -560,7 +560,7 @@ def test_bedrock_uses_the_stored_key_not_the_environment(
 ) -> None:
     monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "from-environment")
     (tmp_path / "bedrock_api_key").write_text("from-file\n", encoding="utf-8")
-    settings = Settings(agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path)
+    settings = Settings(agent_model_mode="live", bedrock_secrets_dir=tmp_path)
     model: Any = build_model(settings, "support")
     assert model.model_name == "eu.anthropic.claude-haiku-5-5"
     assert model.client.meta.region_name == "eu-central-1"
@@ -573,14 +573,14 @@ HAIKU_45 = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 def test_a_task_uses_the_default_model_without_its_own_entry() -> None:
     assert model_id_for(Settings(), "support") == "eu.anthropic.claude-haiku-5-5"
-    assert model_id_for(Settings(bedrock_model=HAIKU_45), "support") == HAIKU_45
-    assert model_id_for(Settings(bedrock_model_support=HAIKU_45), "support") == HAIKU_45
+    assert model_id_for(Settings(agent_model=HAIKU_45), "support") == HAIKU_45
+    assert model_id_for(Settings(agent_model_support=HAIKU_45), "support") == HAIKU_45
 
 
 async def test_each_task_runs_with_its_own_model(tmp_path: Path) -> None:
     (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
     settings = Settings(
-        agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path, bedrock_model_support=HAIKU_45
+        agent_model_mode="live", bedrock_secrets_dir=tmp_path, agent_model_support=HAIKU_45
     )
     model: Any = build_model(settings, "support")
     assert model.model_name == HAIKU_45
@@ -601,17 +601,17 @@ async def test_each_task_runs_with_its_own_model(tmp_path: Path) -> None:
 
 def test_allowed_models_default_to_the_tested_list() -> None:
     assert allowed_models(Settings()) == DEFAULT_ALLOWED_MODELS
-    assert allowed_models(Settings(bedrock_allowed_models=" , ")) == DEFAULT_ALLOWED_MODELS
-    custom = Settings(bedrock_allowed_models=f" {HAIKU_45} , eu.anthropic.other ")
+    assert allowed_models(Settings(agent_allowed_models=" , ")) == DEFAULT_ALLOWED_MODELS
+    custom = Settings(agent_allowed_models=f" {HAIKU_45} , eu.anthropic.other ")
     assert allowed_models(custom) == {HAIKU_45, "eu.anthropic.other"}
 
 
 def test_a_model_from_the_allowed_list_is_accepted() -> None:
     settings = Settings(
-        agent_model_mode="bedrock",
-        bedrock_allowed_models=f"{HAIKU_45},eu.anthropic.other",
-        bedrock_model="eu.anthropic.other",
-        bedrock_model_support=HAIKU_45,
+        agent_model_mode="live",
+        agent_allowed_models=f"{HAIKU_45},eu.anthropic.other",
+        agent_model="eu.anthropic.other",
+        agent_model_support=HAIKU_45,
     )
     create_model_client(settings)
 
@@ -622,8 +622,8 @@ GPT_OSS_120B = "openai.gpt-oss-120b-1:0"
 def test_people_choose_only_allowed_models_that_stay_in_the_eu() -> None:
     """Decision 0054: the allowed list is the choice; without real models there is none."""
     settings = Settings(
-        agent_model_mode="bedrock",
-        bedrock_allowed_models=f"{GPT_OSS_120B},{HAIKU_45},global.anthropic.claude-haiku-5-5",
+        agent_model_mode="live",
+        agent_allowed_models=f"{GPT_OSS_120B},{HAIKU_45},global.anthropic.claude-haiku-5-5",
     )
     assert selectable_models(settings) == (HAIKU_45, GPT_OSS_120B)
     assert check_selectable(settings, GPT_OSS_120B) == GPT_OSS_120B
@@ -631,7 +631,7 @@ def test_people_choose_only_allowed_models_that_stay_in_the_eu() -> None:
     for model in ("eu.anthropic.claude-haiku-5-5", "global.anthropic.claude-haiku-5-5", ""):
         with pytest.raises(ModelNotSelectableError):
             check_selectable(settings, model)
-    scripted = Settings(agent_model_mode="scripted", bedrock_allowed_models=HAIKU_45)
+    scripted = Settings(agent_model_mode="scripted", agent_allowed_models=HAIKU_45)
     assert selectable_models(scripted) == ()
     with pytest.raises(ModelNotSelectableError):
         check_selectable(scripted, HAIKU_45)
@@ -640,9 +640,9 @@ def test_people_choose_only_allowed_models_that_stay_in_the_eu() -> None:
 
 async def test_a_run_uses_the_chosen_model_only_while_it_may_be_chosen() -> None:
     settings = Settings(
-        agent_model_mode="bedrock",
-        bedrock_model=HAIKU_45,
-        bedrock_allowed_models=f"{HAIKU_45},{GPT_OSS_120B}",
+        agent_model_mode="live",
+        agent_model=HAIKU_45,
+        agent_allowed_models=f"{HAIKU_45},{GPT_OSS_120B}",
     )
     built: list[str] = []
 

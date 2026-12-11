@@ -16,6 +16,7 @@ flowchart TB
   GHCR["GHCR<br/>Images je Commit"]
   LE["Let's Encrypt"]
   BR["AWS Bedrock<br/>eu-central-1"]
+  VX["Google Vertex AI<br/>Endpunkt eu"]
   SLACK["Slack"]
   JIRA["Jira Cloud"]
   SBOX[("Storage Box<br/>Finnland")]
@@ -48,11 +49,12 @@ flowchart TB
   N8N -->|"HTTPS"| JIRA
   API -->|"Datei über Volume"| SBX
   API -->|"IAM Roles Anywhere"| BR
+  API -->|"Workload Identity Federation"| VX
   API -->|"Socket Mode"| SLACK
   TIMER -.->|"restic über SFTP Port 23, vorgesehen"| SBOX
 ```
 
-**Abbildung 1:** Server · eine Firewall, ein Eingang über Caddy, ausgehende Verbindungen zu Bedrock, Slack, Jira, GHCR und Let's Encrypt.
+**Abbildung 1:** Server · eine Firewall, ein Eingang über Caddy, ausgehende Verbindungen zu Bedrock, Vertex AI, Slack, Jira, GHCR und Let's Encrypt.
 
 - Es filtert die Cloud Firewall von Hetzner, weil von Docker veröffentlichte Ports eine Firewall auf dem Host umgehen. Der n8n-Editor ist von außen nicht erreichbar, nur über einen SSH-Tunnel.
 - Nur IPv4, ohne AAAA-Eintrag, damit das Limit je Adresse jeden Client einzeln zählt. Die API vertraut `X-Forwarded-For` nur von Caddys fester interner Adresse.
@@ -114,6 +116,7 @@ flowchart LR
   end
   subgraph Z4["Cloud-Dienste"]
     BR["AWS Bedrock"]
+    VX["Google Vertex AI"]
     SL["Slack"]
     J["Jira Cloud"]
   end
@@ -126,6 +129,7 @@ flowchart LR
   A -->|"Rolle app"| P
   A -->|"Datei und Ergebnis über Volume"| S
   A -->|"kurzlebige Credentials per Zertifikat"| BR
+  A -->|"kurzlebiges Token per Zertifikat"| VX
   A -->|"Bot- und App-Token"| SL
 ```
 
@@ -147,6 +151,7 @@ Geheimnisse stehen nie im Repo und nie in `.env`. Sie liegen als Dateien in eige
 | `bedrock_secrets` | Bedrock-API-Key, lokal | `api` | `bedrock-key` |
 | `aws_ca` | Schlüssel der eigenen CA | nur `aws-identity` | `aws-identity` |
 | `aws_secrets` | Zertifikat, Schlüssel und Profil des Servers | `api` | `aws-identity` |
+| `vertex_secrets` | lokal die Zugangsdaten deines Google-Kontos (ADC) oder der Schlüssel eines Dienstkontos, auf dem Server die Konfiguration für das Zertifikat (ohne Schlüssel) | `api` | `vertex-login`, `vertex-key`, `aws-identity` |
 | `slack_secrets` | Bot- und App-Level-Token | `api` | `slack-key` |
 | `sipgate_secrets` | Token des Telefon-Webhooks | `api`, `e2e` | `sipgate-key`, `e2e` |
 | `tailscale_secrets` | Auth-Key des Telefon-Tunnels | `phone-tunnel` | `tailscale-key` |
@@ -177,7 +182,7 @@ sequenceDiagram
   API->>BR: Modellaufruf mit EU-Profil oder in Frankfurt
 ```
 
-**Abbildung 4:** IAM Roles Anywhere · auf dem Server `BEDROCK_AUTH=roles_anywhere`, lokal ein Bedrock-API-Key (Entscheidung 0045).
+**Abbildung 4:** IAM Roles Anywhere · auf dem Server `BEDROCK_AUTH=roles_anywhere`, lokal ein Bedrock-API-Key (Entscheidung 0045). Für Vertex AI tauscht google-auth dasselbe Zertifikat per mTLS gegen ein kurzlebiges Token (`VERTEX_AUTH=workload_identity`, Entscheidung 0062); lokal gelten die Zugangsdaten deines Google-Kontos (ADC, `vertex-login`).
 
 - Die CA erzeugt `aws-identity` ohne Netz; ihr Schlüssel bleibt im Volume `aws_ca`, das `api` nie einbindet. Das Zertifikat des Servers gilt ein Jahr und wird mit `aws-identity renew` erneuert.
 - Erlaubt sind nur Modelle mit EU-Inferenzprofil (`eu.`) oder Modelle der Anbieter in `IN_REGION_PROVIDERS` direkt in Frankfurt (Entscheidung 0052). `api` startet im Modus `bedrock` nur mit einer Tagesgrenze für die Modellkosten.
@@ -251,6 +256,7 @@ flowchart LR
   PG[("App-Datenbank<br/>channels, workflows, approvals,<br/>knowledge, auth, config, dashboard")]
   EV[("audit.case_events<br/>nur IDs, Codes, Kosten")]
   BR["Bedrock<br/>Verarbeitung im Lauf, EU"]
+  VX["Vertex AI<br/>Verarbeitung im Lauf, EU"]
   N8["n8n<br/>Ausführungen 7 Tage"]
   FS["Fremdsysteme<br/>Tickets, Buchungen, Entwürfe"]
   BK[("Backup<br/>etwa 3 Monate, vorgesehen")]
@@ -260,6 +266,7 @@ flowchart LR
   TEL --> PG
   MAIL --> PG
   PG -->|"Daten des Vorgangs im Prompt"| BR
+  PG -->|"Daten des Vorgangs im Prompt"| VX
   PG -->|"nach Freigabe"| N8
   N8 --> FS
   PG -->|"täglicher Dump"| BK
@@ -270,7 +277,7 @@ flowchart LR
 
 **Abbildung 7:** Datenfluss · Inhalte liegen in löschbaren Tabellen, der Verlauf enthält nur IDs und Codes.
 
-- Prompts enthalten nur Daten des jeweiligen Vorgangs. Laut AWS gibt Bedrock Prompts und Antworten nicht an die Modellanbieter weiter (Entscheidung 0052).
+- Prompts enthalten nur Daten des jeweiligen Vorgangs. Laut AWS gibt Bedrock Prompts und Antworten nicht an die Modellanbieter weiter (Entscheidung 0052). Laut Google speichert Vertex AI Prompts der Claude-Modelle nicht zur Missbrauchsprüfung und trainiert nicht damit (Entscheidung 0062).
 - Was einmal in einem Fremdsystem steht (Ticket, Buchung, Slack-Nachricht), löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidungen 0024, 0033).
 - Eine Löschung wirkt in Backups erst, wenn der letzte Stand mit den Daten abgelaufen ist, also nach etwa 3 Monaten (Entscheidung 0043). Logs sind JSON-Zeilen ohne Inhalte und ohne Client-Adresse; Docker hält je Container höchstens 5 × 10 MB.
 

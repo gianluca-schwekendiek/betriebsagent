@@ -618,7 +618,7 @@ class PydanticModelClient:
     """Implements ModelClient. Tests replace the model and the reader.
 
     `spent_today` reads the model costs of the day; it is needed for the daily limit, which applies
-    in bedrock mode. `assignees` are the names the triage agent may propose for an assignment.
+    in live mode. `assignees` are the names the triage agent may propose for an assignment.
     `current` and `current_assignees` give the values an admin changed while the API runs
     (decision 0046): the daily limit, the ticket system and the names; they replace the fixed ones.
     """
@@ -674,8 +674,8 @@ class PydanticModelClient:
         return search
 
     async def _check_daily_limit(self) -> None:
-        """Only real models cost money: the limit applies in bedrock mode."""
-        if self._settings.agent_model_mode != "bedrock":
+        """Only real models cost money: the limit applies in live mode."""
+        if self._settings.agent_model_mode != "live":
             return
         limit = (await self._now()).agent_daily_cost_limit_usd
         if limit is None:

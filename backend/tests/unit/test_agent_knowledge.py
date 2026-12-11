@@ -225,16 +225,16 @@ async def test_the_query_embedding_is_recorded_in_the_case_history() -> None:
     ids=str,
 )
 def test_embedding_models_that_could_leave_the_eu_are_refused(changes: dict[str, Any]) -> None:
-    settings = Settings(agent_model_mode="bedrock").model_copy(update=changes)
+    settings = Settings(agent_model_mode="live").model_copy(update=changes)
     with pytest.raises(AgentConfigurationError):
         check_embedding_settings(settings)
 
 
 def test_allowed_embedding_models() -> None:
     assert {"amazon.titan-embed-text-v2:0"} == DEFAULT_ALLOWED_EMBEDDING_MODELS
-    check_embedding_settings(Settings(agent_model_mode="bedrock"))
+    check_embedding_settings(Settings(agent_model_mode="live"))
     allowed = Settings(
-        agent_model_mode="bedrock",
+        agent_model_mode="live",
         bedrock_allowed_embedding_models="eu.cohere.embed-v4:0,cohere.embed-multilingual-v3",
         bedrock_embedding_model="eu.cohere.embed-v4:0",
     )
@@ -244,7 +244,7 @@ def test_allowed_embedding_models() -> None:
 def test_the_mode_decides_the_embedder() -> None:
     assert create_embedder(Settings(agent_model_mode="disabled")) is None
     assert isinstance(create_embedder(Settings(agent_model_mode="scripted")), ScriptedEmbedder)
-    assert isinstance(create_embedder(Settings(agent_model_mode="bedrock")), BedrockEmbedder)
+    assert isinstance(create_embedder(Settings(agent_model_mode="live")), BedrockEmbedder)
 
 
 async def test_scripted_vectors_are_repeatable_and_similar_for_shared_words() -> None:
@@ -260,7 +260,7 @@ async def test_scripted_vectors_are_repeatable_and_similar_for_shared_words() ->
 async def test_bedrock_embedding_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The real Bedrock embedding model builds the request; only the call to AWS is replaced."""
     (tmp_path / "bedrock_api_key").write_text("test-key", encoding="utf-8")
-    embedder = BedrockEmbedder(Settings(agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path))
+    embedder = BedrockEmbedder(Settings(agent_model_mode="live", bedrock_secrets_dir=tmp_path))
     model: Any = embedder._model()
     sent: list[dict[str, Any]] = []
 
@@ -301,7 +301,7 @@ async def test_bedrock_embedding_request(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 async def test_bedrock_without_key_fails_without_calling_aws(tmp_path: Path) -> None:
-    embedder = BedrockEmbedder(Settings(agent_model_mode="bedrock", bedrock_secrets_dir=tmp_path))
+    embedder = BedrockEmbedder(Settings(agent_model_mode="live", bedrock_secrets_dir=tmp_path))
     steps: list[AgentStep] = []
 
     async def record(step: AgentStep) -> None:

@@ -34,3 +34,5 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0023
 - **Nach einem Einbruch in den Server:** eine neue CA mit `init --force` erzeugen, den Trust Anchor in AWS ersetzen und den alten löschen.
 - **Lokal** bleibt der Key, damit Entwicklung und Benchmark ohne Server gehen.
 - **Ungeprüft:** der Weg über AWS bis zum ersten echten Aufruf auf dem Server (Stopp 9). Lokal geprüft sind der Helfer im Image und die Kette `credential_process` mit einem Ersatz-Skript.
+
+**Nachtrag (10.12.2026, Entscheidung 0062):** Dasselbe Server-Zertifikat meldet die API auch bei Google an (Workload Identity Federation mit X.509). `aws-identity configure-google` schreibt die Konfiguration nach `vertex_secrets`. `renew` erneuert das Zertifikat für beide Anbieter.
