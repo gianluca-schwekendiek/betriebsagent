@@ -90,7 +90,8 @@ export function ActionValues({ args, before }: { args: ActionArgs; before?: Acti
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mx-auto mt-6 w-full max-w-3xl rounded-lg border border-line bg-card p-4 shadow-sm sm:p-6">
+    // Without an outline (decision 0051, 11.12.2026): the card stands out by its surface only.
+    <section className="mx-auto mt-6 w-full max-w-3xl rounded-lg bg-card p-4 sm:p-6">
       <h2 className="mb-3 text-lg font-semibold text-ink">{title}</h2>
       {children}
     </section>

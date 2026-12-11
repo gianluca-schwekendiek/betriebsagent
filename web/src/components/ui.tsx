@@ -3,7 +3,7 @@ import { INPUT } from '../work/styles'
 
 export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mx-auto mt-16 w-full max-w-md rounded-xl border border-line bg-card p-6 sm:p-8">
+    <section className="mx-auto mt-16 w-full max-w-md rounded-xl bg-card p-6 sm:p-8">
       <h1 className="mb-4 text-xl font-semibold text-ink">{title}</h1>
       {children}
     </section>
