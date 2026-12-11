@@ -1373,6 +1373,27 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
 
 PR #61 (`status-cleanup`, nur Doku) gemergt als `73f80ee` nach grünem Push-Lauf 48687664261 (`checks` 0:13, Tests übersprungen nach 0059). Der Lauf auf `main` (48687748611) war grün, die Images bauten in 1:27. Kein Deploy nötig.
 
+## Nachweis Frontend-Runde 2, PR 1: Optik (Entscheidung 0051)
+
+Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Benchmark, Dashboard, Handy, Passwort). Vorher eine Durchsicht im Browser als Testnutzer Leitung, angemeldet hast du dich selbst. Die Handy-Breite ließ sich im maximierten Fenster nicht einstellen; sie ist im Code geprüft und kommt mit PR 4.
+
+**Umgesetzt (Nachtrag 0051):**
+- Panels ohne Rahmen, auch die Anmeldekarte und die Bereichskacheln unter Wissen.
+- Einstellungen: ohne Karten, Infosymbol hinter dem Titel, ruhige Knöpfe, Verlauf in Schritten von 20.
+- „Nur zur Ansicht“ mit Modellnamen; dazu Namen für Sonnet und Opus 5.5 auf Bedrock, Nova Pro, gpt-oss-20b und Sonnet 5 über Vertex.
+- Mail-Reiter mit Abstand. Sie klebten aneinander, weil die Knöpfe keinen Innenabstand hatten.
+- Vorgangsseite: Antworten formatiert, Codes in Worten, Kosten in deutschen Zahlen.
+- Startseite: kompakte Kostenkachel; die erste Reihe der eingebauten Anordnung ist höher.
+
+**Korrektur der Durchsicht:** „Das Raster der Startseite ist nur etwa 700 px breit“ stimmte nicht. Dein Bildschirm ist 2560 px breit, das Raster hat wie vorgesehen 1152 px (`max-w-6xl`).
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web-Tests | `docker compose run --rm --no-deps dev web-test` | 174 passed; neu: Infosymbol hinter dem Titel, Verlauf in Schritten, Modellname mit ID als Tooltip, formatierte Antwort ohne rohes HTML, Codes und Kosten in Worten und Zahlen |
+| Betroffene Unit-Tests | `test_dashboard_tiles.py`, `test_agent.py`, `test_vertex.py` | 129 passed |
+| Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
+| Im Browser nach neuem Build | Einstellungen, Mail, Wissen, Startseite, ein Vorgang | wie oben beschrieben |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:

@@ -59,3 +59,16 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
 - Ein Slack-App-Manifest nach `docs/SLACK.md` heißt jetzt „Betriebs-Agent (Test)“; eine schon angelegte App behält ihren Namen, bis du ihn in Slack änderst.
 - Kommentare, die schon im Mock-Ticketsystem stehen, behalten den Autor `business-agent`.
 - Seiten, die erst in PR 2 bis 5 neu aufgebaut werden, haben bis dahin den neuen Look mit dem alten Aufbau.
+
+**Nachtrag (11.12.2026, Frontend-Runde 2, PR 1 `ui-polish`, per Dialog):**
+- **Panels:** Alle Panels und die Anmeldekarte haben keinen Rahmen mehr, die Fläche allein hebt sie ab. Ebenso die vier Bereichskacheln unter Wissen.
+- **Einstellungen:**
+  - Die einzelnen Einstellungen stehen ohne eigene Karte bündig unter der Überschrift.
+  - Das Infosymbol steht direkt hinter dem Titel.
+  - „Speichern“ und „Zurücksetzen“ sehen aus wie die Schnellaktionen.
+  - Der Verlauf zeigt die neuesten 20 Einträge und lädt auf Wunsch weitere.
+  - „Nur zur Ansicht“ nennt das Modell jeder Aufgabe mit Namen, die ID steht als Tooltip; im Modus `scripted` heißt es „Testmodell“.
+- **Vorgangsseite:** Die Antwort der KI ist formatiert wie im Chat (0035), rohes HTML bleibt Text. Codes stehen in Worten, unbekannte als „Code …“. Kosten haben deutsche Zahlen, kleine Beträge zwei gültige Stellen.
+- **Startseite:**
+  - Die erste Reihe der eingebauten Anordnung ist vier Zeilen hoch, die Kostenkachel ist kompakter.
+  - Eigene und von der Leitung festgelegte Anordnungen behalten ihre Größen.
