@@ -71,8 +71,8 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
    ```
 
    - `IMAGE_PREFIX` schreibst du klein.
-   - Die Modelle stehen in `BEDROCK_MODEL*` wie lokal (`docs/BEDROCK.md`).
-   - `APP_ENV=production`, den Modus `bedrock`, `BEDROCK_AUTH=roles_anywhere` und gVisor als Pflicht setzt `compose.prod.yml` selbst.
+   - Die Modelle stehen in `AGENT_MODEL*` und `AGENT_ALLOWED_MODELS` wie lokal (`docs/BEDROCK.md`, `docs/VERTEX.md`). Die alten Namen `BEDROCK_MODEL*` gelten weiter, solange die neuen leer sind (Entscheidung 0062). Für Modelle über Vertex AI kommt `VERTEX_PROJECT` dazu.
+   - `APP_ENV=production`, den Modus `live`, `BEDROCK_AUTH=roles_anywhere`, `VERTEX_AUTH=workload_identity` und gVisor als Pflicht setzt `compose.prod.yml` selbst.
 9. **Erster Deploy:** siehe Abschnitt 2. Danach Abschnitt 3 (AWS), Abschnitt 4 (Backup) und Abschnitt 5 (Überwachung).
 10. **Sofort nach dem ersten Deploy, n8n:** Den Editor öffnest du über einen SSH-Tunnel (Abschnitt 6) und legst das Owner-Konto an. n8n vergibt es beim ersten Aufruf; von außen ist der Editor nicht erreichbar.
 11. **Nutzer anlegen**, auf dem Server:
