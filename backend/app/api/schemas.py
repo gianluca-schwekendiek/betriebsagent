@@ -333,6 +333,10 @@ class DayCostResponse(BaseModel):
     estimated_usd: Decimal | None
     limit_usd: Decimal | None
     mode: Literal["disabled", "scripted", "live"]
+    # Euro for one US dollar (11.12.2026); None without a rate. `eur_per_usd_since`: when an admin
+    # set it, None for the start value of the configuration.
+    eur_per_usd: Decimal | None
+    eur_per_usd_since: datetime | None
 
 
 class OverviewResponse(BaseModel):
@@ -356,7 +360,13 @@ class LayoutRequest(_Strict):
     tiles: list[TileModel] = Field(max_length=20)
 
 
+class CurrencyRequest(_Strict):
+    currency: Literal["USD", "EUR"]
+
+
 class LayoutResponse(BaseModel):
+    # The currency this person chose for the model costs (11.12.2026).
+    currency: Literal["USD", "EUR"]
     tiles: list[TileModel]
     # The tiles this person may add; the server shows no data outside the own rights anyway.
     allowed: list[str]
@@ -386,6 +396,38 @@ class DayResponse(BaseModel):
     errors: int
     # Only for management, like the costs of the overview.
     costs_usd: Decimal | None
+
+
+class ModelUsageResponse(BaseModel):
+    """Calls of one model in the period; costs of the priced calls only."""
+
+    model: str
+    calls: int
+    failed_calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal
+    unpriced_calls: int
+    median_ms: int | None
+
+
+class TaskCostResponse(BaseModel):
+    """Model costs per task; `task` is "deleted" for cases that no longer exist."""
+
+    task: str
+    cases: int
+    cost_usd: Decimal
+    unpriced_calls: int
+
+
+class ApprovalBalanceResponse(BaseModel):
+    """How approvals in the own areas were decided in the period."""
+
+    days: int
+    approved: int
+    rejected: int
+    lapsed: int
+    median_minutes: float | None
 
 
 class SourceStatusResponse(BaseModel):

@@ -15,7 +15,17 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal, cast
 
-from sqlalchemy import Result, Select, and_, delete, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Result,
+    Select,
+    and_,
+    delete,
+    func,
+    literal_column,
+    or_,
+    select,
+)
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +50,7 @@ from app.approvals.types import (
     ApprovedAction,
     Decider,
     Decision,
+    DecisionTimes,
     DeletionBlockedError,
     ExecutionInfo,
     ExecutionNotAllowedError,
@@ -304,6 +315,23 @@ class ApprovalService:
         async with self._db.transaction() as s:
             pairs = _pairs(await s.execute(query))
             return [_approval_info(row, execution) for row, execution in pairs]
+
+    async def decision_times(self, decider: Decider, days: int) -> DecisionTimes:
+        """Decisions in the decider's areas during today (UTC) and the `days - 1` days before."""
+        utc: ColumnElement[str] = literal_column("'UTC'")
+        today = func.date_trunc("day", func.timezone(utc, func.now()))
+        start = func.timezone(utc, today - timedelta(days=days - 1))
+        minutes = func.extract("epoch", Approval.decided_at - Approval.created_at) / 60
+        query = select(func.count(), func.percentile_cont(0.5).within_group(minutes)).where(
+            Approval.area.in_(decider.areas),
+            Approval.decided_at.is_not(None),
+            Approval.decided_at >= start,
+        )
+        async with self._db.transaction() as s:
+            decided, median = (await s.execute(query)).one()
+        return DecisionTimes(
+            decided=int(decided), median_minutes=None if median is None else float(median)
+        )
 
     async def count_pending(self, decider: Decider) -> int:
         """Approvals in the decider's areas that wait for a decision (dashboard); no limit."""

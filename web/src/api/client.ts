@@ -357,6 +357,39 @@ export interface DayCosts {
   estimated_usd: string | null
   limit_usd: string | null
   mode: 'disabled' | 'scripted' | 'live'
+  /** Euro for one US dollar; null without a rate. */
+  eur_per_usd: string | null
+  /** When an admin set the rate; null for the start value. */
+  eur_per_usd_since: string | null
+}
+
+export type Currency = 'USD' | 'EUR'
+
+export interface ModelUsage {
+  model: string
+  calls: number
+  failed_calls: number
+  input_tokens: number
+  output_tokens: number
+  cost_usd: string
+  unpriced_calls: number
+  median_ms: number | null
+}
+
+export interface TaskCost {
+  /** "deleted" for cases that no longer exist */
+  task: string
+  cases: number
+  cost_usd: string
+  unpriced_calls: number
+}
+
+export interface ApprovalBalance {
+  days: number
+  approved: number
+  rejected: number
+  lapsed: number
+  median_minutes: number | null
 }
 
 export interface Overview {
@@ -595,6 +628,7 @@ export interface DashboardTile {
 
 /** allowed: the tiles this person may add; source: own layout, management's default or the built-in one. */
 export interface DashboardLayout {
+  currency: Currency
   tiles: DashboardTile[]
   allowed: string[]
   source: 'own' | 'role' | 'built_in'
@@ -720,6 +754,10 @@ export const api = {
   saveRoleDefault: (role: string, tiles: DashboardTile[], allowed: string[]) =>
     request<RoleDefault>(`/api/dashboard/roles/${encodeURIComponent(role)}`, 'PUT', { tiles, allowed }),
   dashboardHistory: (days: number) => request<DayHistory[]>(`/api/dashboard/history?days=${days}`),
+  setCurrency: (currency: Currency) => request<DashboardLayout>('/api/dashboard/currency', 'PUT', { currency }),
+  modelUsage: (days: number) => request<ModelUsage[]>(`/api/dashboard/models?days=${days}`),
+  taskCosts: (days: number) => request<TaskCost[]>(`/api/dashboard/task-costs?days=${days}`),
+  approvalBalance: (days: number) => request<ApprovalBalance>(`/api/dashboard/approvals?days=${days}`),
   knowledgeStatus: () => request<SourceStatus[]>('/api/knowledge/status'),
   pipelines: () => request<PipelineStatus[]>('/api/pipelines'),
   connectionTemplates: () => request<ConnectionTemplate[]>('/api/pipelines/templates'),

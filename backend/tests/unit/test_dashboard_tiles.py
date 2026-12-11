@@ -56,3 +56,12 @@ def test_each_tile_once_and_only_allowed_ones() -> None:
         checked_layout([tile, tile], {"waiting"})
     with pytest.raises(InvalidLayoutError, match="nicht erlaubt"):
         checked_layout([Tile(id="costs", x=0, y=0, w=3, h=3)], {"waiting"})
+
+
+def test_the_tiles_of_all_systems_and_costs_stay_with_management() -> None:
+    """The tiles of 11.12.2026: costs and the state of all systems concern every area."""
+    for tile in ("model_usage", "system_health", "task_costs"):
+        assert tile in permitted("management")
+        assert tile not in permitted("employee")
+        assert tile not in permitted("accounting")
+    assert "approval_balance" in permitted("employee")

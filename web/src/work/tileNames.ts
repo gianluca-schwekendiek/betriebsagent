@@ -11,4 +11,8 @@ export const TILE_TITLE: Record<string, string> = {
   errors_chart: 'Fehler je Tag',
   costs_chart: 'Modellkosten je Tag',
   actions: 'Schnellaktionen',
+  model_usage: 'Modelle im Einsatz',
+  system_health: 'Systemzustand',
+  approval_balance: 'Freigaben-Bilanz',
+  task_costs: 'Kosten je Aufgabe',
 }

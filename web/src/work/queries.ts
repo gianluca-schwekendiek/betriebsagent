@@ -49,6 +49,18 @@ export function useDashboardHistory(days: number) {
   return useWork(['dashboard-history', String(days)], () => api.dashboardHistory(days))
 }
 
+export function useModelUsage(days: number) {
+  return useWork(['dashboard-models', String(days)], () => api.modelUsage(days))
+}
+
+export function useTaskCosts(days: number) {
+  return useWork(['dashboard-task-costs', String(days)], () => api.taskCosts(days))
+}
+
+export function useApprovalBalance(days: number) {
+  return useWork(['dashboard-approvals', String(days)], () => api.approvalBalance(days))
+}
+
 export function useCases() {
   return useWork(['cases'], api.cases)
 }

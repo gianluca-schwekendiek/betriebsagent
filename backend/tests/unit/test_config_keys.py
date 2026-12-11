@@ -28,6 +28,11 @@ BEDROCK = Settings(app_env="test", agent_model_mode="live", agent_daily_cost_lim
         ("chat_history_messages", "0", "0"),
         ("chat_history_messages", "007", "7"),
         ("chat_history_chars", "8000", "8000"),
+        # Euro for one US dollar (11.12.2026); empty: costs only in dollars.
+        ("eur_per_usd", "0,9258", "0.9258"),
+        ("eur_per_usd", " 0.930 ", "0.93"),
+        ("eur_per_usd", "1", "1"),
+        ("eur_per_usd", "", ""),
     ],
 )
 def test_valid_values_are_stored_normalized(key: str, raw: str, stored: str) -> None:
@@ -53,6 +58,12 @@ def test_valid_values_are_stored_normalized(key: str, raw: str, stored: str) -> 
         ("chat_history_messages", "1.5"),
         ("chat_history_messages", "١٢"),
         ("chat_history_chars", "1234567890"),
+        ("eur_per_usd", "0"),
+        ("eur_per_usd", "-0.9"),
+        ("eur_per_usd", "neunzig"),
+        ("eur_per_usd", "NaN"),
+        ("eur_per_usd", "1000"),
+        ("eur_per_usd", "0.1234567"),
     ],
 )
 def test_invalid_values_are_refused(key: str, raw: str) -> None:

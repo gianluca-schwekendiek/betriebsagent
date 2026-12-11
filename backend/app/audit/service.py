@@ -120,6 +120,33 @@ class ModelCosts:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelUsage:
+    """The calls of one model in a period, for the tile "Modelle im Einsatz" (11.12.2026).
+
+    `cost_usd` sums the priced calls; `unpriced_calls` had tokens but no price. `failed_calls`
+    ended with an error code. Durations are the median and the 95th percentile of all calls.
+    """
+
+    model: str
+    calls: int
+    failed_calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal
+    unpriced_calls: int
+    median_ms: int | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseCost:
+    """The priced model costs of one case in a period, and its calls without a price."""
+
+    case_id: uuid.UUID
+    cost_usd: Decimal
+    unpriced_calls: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DayCount:
     """What happened on one day (UTC) in the given areas, for the charts of the dashboard.
 
@@ -180,6 +207,83 @@ class AuditService:
             unpriced_output_tokens=int(unpriced_out),
             unmeasured_calls=int(calls),
         )
+
+    @staticmethod
+    def _since_days(days: int) -> ColumnElement[datetime]:
+        """The start of the period: today (UTC, database clock) and the `days - 1` days before."""
+        utc: ColumnElement[str] = literal_column("'UTC'")
+        today = func.date_trunc("day", func.timezone(utc, func.now()))
+        return func.timezone(utc, today - timedelta(days=days - 1))
+
+    async def model_usage(self, days: int, free_models: Collection[str] = ()) -> list[ModelUsage]:
+        """Calls per model in the period, in all areas (management only), most expensive first.
+
+        A call of a model in `free_models` never counts as one without a price: it costs nothing.
+        """
+        calls = CaseEvent.kind == "model.called"
+        ok = CaseEvent.code == "ok"
+        unpriced = and_(
+            ok,
+            CaseEvent.cost_usd.is_(None),
+            CaseEvent.input_tokens.is_not(None),
+            CaseEvent.model.not_in(tuple(free_models) or ("",)),
+        )
+        query = (
+            select(
+                CaseEvent.model,
+                func.count(),
+                func.count().filter(or_(CaseEvent.code.is_(None), CaseEvent.code != "ok")),
+                func.coalesce(func.sum(CaseEvent.input_tokens), 0),
+                func.coalesce(func.sum(CaseEvent.output_tokens), 0),
+                func.coalesce(func.sum(CaseEvent.cost_usd).filter(ok), 0),
+                func.count().filter(unpriced),
+                func.percentile_cont(0.5).within_group(CaseEvent.duration_ms),
+            )
+            .where(
+                calls, CaseEvent.model.is_not(None), CaseEvent.created_at >= self._since_days(days)
+            )
+            .group_by(CaseEvent.model)
+        )
+        async with self._db.transaction() as s:
+            rows = (await s.execute(query)).all()
+        result = [
+            ModelUsage(
+                model=str(model),
+                calls=int(count),
+                failed_calls=int(failed),
+                input_tokens=int(tokens_in),
+                output_tokens=int(tokens_out),
+                cost_usd=Decimal(cost),
+                unpriced_calls=int(unknown),
+                median_ms=None if median is None else round(float(median)),
+            )
+            for model, count, failed, tokens_in, tokens_out, cost, unknown, median in rows
+        ]
+        return sorted(result, key=lambda usage: (-usage.cost_usd, -usage.calls, usage.model))
+
+    async def case_costs(self, days: int, free_models: Collection[str] = ()) -> list[CaseCost]:
+        """The priced model costs per case in the period, in all areas (management only).
+
+        Calls of a model in `free_models` cost nothing and are no calls without a price.
+        """
+        ok = and_(CaseEvent.kind == "model.called", CaseEvent.code == "ok")
+        paid = or_(CaseEvent.model.is_(None), CaseEvent.model.not_in(tuple(free_models) or ("",)))
+        query = (
+            select(
+                CaseEvent.case_id,
+                func.coalesce(func.sum(CaseEvent.cost_usd), 0),
+                func.count().filter(and_(CaseEvent.cost_usd.is_(None), paid)),
+            )
+            .where(ok, CaseEvent.created_at >= self._since_days(days))
+            .group_by(CaseEvent.case_id)
+        )
+        async with self._db.transaction() as s:
+            rows = (await s.execute(query)).all()
+        return [
+            # The sum is never NULL thanks to coalesce; the typing of SQLAlchemy cannot know.
+            CaseCost(case_id=case_id, cost_usd=Decimal(cost or 0), unpriced_calls=int(unknown))
+            for case_id, cost, unknown in rows
+        ]
 
     async def daily_counts(
         self, areas: Collection[str], days: int, free_models: Collection[str] = ()

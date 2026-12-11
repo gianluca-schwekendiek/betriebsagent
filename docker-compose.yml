@@ -214,6 +214,8 @@ services:
       VERTEX_AUTH: ${VERTEX_AUTH:-credentials_file}
       # Daily limit of the estimated model costs in USD; required in live mode (decision 0032).
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}
+      # Euro for one US dollar, start value for the costs in euro on the start page (11.12.2026).
+      EUR_PER_USD: ${EUR_PER_USD:-}
       # New ticket actions go to this system: mock-tickets (default, CI), jira or zammad.
       TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
       # name=id pairs, comma-separated, one list per ticket system. Empty: the mock team for

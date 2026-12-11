@@ -3,7 +3,14 @@
 Only the API (pages) and privacy (export and erasure per person) use it.
 """
 
-from app.dashboard.service import DashboardService, LayoutInfo, RoleDefaultInfo, Source
+from app.dashboard.service import (
+    DEFAULT_CURRENCY,
+    Currency,
+    DashboardService,
+    LayoutInfo,
+    RoleDefaultInfo,
+    Source,
+)
 from app.dashboard.tiles import (
     COLUMNS,
     DASHBOARD_ROLES,
@@ -17,8 +24,10 @@ from app.dashboard.tiles import (
 __all__ = [
     "COLUMNS",
     "DASHBOARD_ROLES",
+    "DEFAULT_CURRENCY",
     "MANAGEMENT_ONLY",
     "TILES",
+    "Currency",
     "DashboardService",
     "InvalidLayoutError",
     "LayoutInfo",

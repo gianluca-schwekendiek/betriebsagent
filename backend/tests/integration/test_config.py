@@ -226,6 +226,7 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
         "mail_system",
         "invoice_accounts_lexware",
         "agent_daily_cost_limit_usd",
+        "eur_per_usd",
         "chat_history_messages",
         "chat_history_chars",
         "retention_days",

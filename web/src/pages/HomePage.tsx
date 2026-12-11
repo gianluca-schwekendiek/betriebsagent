@@ -45,7 +45,10 @@ function byPosition(tiles: DashboardTile[]): DashboardTile[] {
 function added(tiles: DashboardTile[], id: string): DashboardTile[] {
   const bottom = tiles.reduce((max, tile) => Math.max(max, tile.y + tile.h), 0)
   const chart = id.endsWith('_chart')
-  return [...tiles, { id, x: 0, y: bottom, w: chart ? 6 : 3, h: chart ? 6 : 3 }]
+  // Lists of the tiles from 11.12.2026 need half a row and five rows.
+  const list = ['model_usage', 'system_health', 'task_costs'].includes(id)
+  const size = chart ? { w: 6, h: 6 } : list ? { w: 6, h: 5 } : { w: 3, h: id === 'approval_balance' ? 4 : 3 }
+  return [...tiles, { id, x: 0, y: bottom, ...size }]
 }
 
 /** Swaps a tile with its neighbour in reading order, for keyboard and screen readers. */

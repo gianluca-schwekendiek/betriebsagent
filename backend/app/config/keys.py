@@ -54,7 +54,7 @@ def typed(key: ConfigKey, text: str) -> object:
             | "invoice_accounts_lexware"
         ):
             return text
-        case "agent_daily_cost_limit_usd":
+        case "agent_daily_cost_limit_usd" | "eur_per_usd":
             return None if text == "" else Decimal(text)
         case "chat_history_messages" | "chat_history_chars":
             return int(text)
@@ -77,6 +77,27 @@ def _limit(text: str, settings: Settings) -> str:
         msg = "Tagesgrenze: Mit echten Modellen braucht die API einen Betrag über 0 USD."
         raise InvalidConfigValueError(msg) from exc
     return "" if limit is None else format(limit, "f")
+
+
+# A rate with more than six decimal places or above 1000 is a typing error, not a rate.
+_RATE_MAX: Final = Decimal(1000)
+_RATE_PLACES: Final = 6
+
+
+def _rate(text: str) -> str:
+    """Euro for one US dollar; empty: no rate, the start page shows USD only."""
+    if text == "":
+        return ""
+    try:
+        rate = Decimal(text.replace(",", "."))
+    except InvalidOperation:
+        rate = Decimal("NaN")
+    exponent = rate.as_tuple().exponent if rate.is_finite() else 0
+    places = -exponent if isinstance(exponent, int) else _RATE_PLACES + 1
+    if not rate.is_finite() or not 0 < rate < _RATE_MAX or places > _RATE_PLACES:
+        msg = "Kurs: Euro für 1 US-Dollar, zum Beispiel 0,93, höchstens sechs Nachkommastellen."
+        raise InvalidConfigValueError(msg)
+    return format(rate.normalize(), "f")
 
 
 def normalize(key: ConfigKey, raw: str, settings: Settings) -> str:
@@ -117,8 +138,9 @@ def normalize(key: ConfigKey, raw: str, settings: Settings) -> str:
                 )
                 raise InvalidConfigValueError(msg) from exc
             return ",".join(f"{number}={ref}" for number, ref in refs.items())
-        case "agent_daily_cost_limit_usd":
-            return _limit(text, settings)
+        case "agent_daily_cost_limit_usd" | "eur_per_usd":
+            # Amounts and rates: a decimal number or empty.
+            return _limit(text, settings) if key == "agent_daily_cost_limit_usd" else _rate(text)
         case "chat_history_messages" | "chat_history_chars":
             if not text.isascii() or not text.isdigit() or len(text) > _MAX_DIGITS:
                 msg = "Chat-Verlauf: eine ganze Zahl ab 0; 0 schaltet den Verlauf ab."
