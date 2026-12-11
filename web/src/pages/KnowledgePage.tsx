@@ -25,7 +25,7 @@ function Overview({ overview }: { overview: KnowledgeList['overview'] }) {
     <div>
       <ul aria-label="Übersicht" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (
-          <li key={tile.label} className="rounded-lg border border-line bg-raised/60 px-3 py-2">
+          <li key={tile.label} className="rounded-lg bg-raised/60 px-3 py-2">
             <span className="block text-xs text-muted">{tile.label}</span>
             <span className="text-lg font-semibold text-ink">{tile.value}</span>
           </li>

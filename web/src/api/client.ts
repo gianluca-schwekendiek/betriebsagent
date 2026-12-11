@@ -564,6 +564,7 @@ export interface ConfigPage {
     vertex_project: string
     vertex_location: string
     models: Record<string, string>
+    model_labels: Record<string, string>
   }
   /** Pending and approved, not yet executed approvals per system they write to (decisions 0030, 0055). */
   open_approvals: Record<string, number>

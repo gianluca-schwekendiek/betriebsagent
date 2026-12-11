@@ -7,7 +7,7 @@ from typing import Annotated, Final, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.agent.interface import AGENT_TASKS, VERTEX_LOCATION, model_id_for
+from app.agent.interface import AGENT_TASKS, VERTEX_LOCATION, model_label, model_name
 from app.api.routes.work import _names
 from app.api.schemas import (
     ConfigChangeRequest,
@@ -127,7 +127,8 @@ async def _response(state: AppState) -> ConfigResponse:
             region=cfg.bedrock_region,
             vertex_project=cfg.vertex_project,
             vertex_location=VERTEX_LOCATION,
-            models={task: model_id_for(cfg, task) for task in AGENT_TASKS},
+            models={task: model_name(cfg, task) for task in AGENT_TASKS},
+            model_labels={task: model_label(model_name(cfg, task)) for task in AGENT_TASKS},
         ),
         open_approvals={system: open_approvals.get(system, 0) for system in sorted(_WRITE_SYSTEMS)},
         usable_ticket_systems=sorted(await state.approvals.usable_ticket_systems()),

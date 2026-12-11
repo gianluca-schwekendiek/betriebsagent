@@ -14,6 +14,9 @@ export const LABEL = 'block text-sm text-ink'
 export const QUIET_BUTTON =
   'inline-flex items-center justify-center gap-2 rounded-md bg-raised text-ink hover:bg-field disabled:opacity-50'
 
+/** A small action like the quick actions of the start page; also "Speichern" in settings. */
+export const SMALL_ACTION = `${QUIET_BUTTON} px-3 py-1.5 text-sm`
+
 /** An action in a button group: inverted, white on hover (decision 0051). */
 export const GROUP_ACTION = 'bg-raised text-ink hover:bg-ink hover:text-ground'
 

@@ -2,11 +2,11 @@ import { useMutation } from '@tanstack/react-query'
 import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { api, type ConfigEntry } from '../api/client'
-import { Alert, Button } from '../components/ui'
+import { Alert } from '../components/ui'
 import { InfoTip, Panel } from '../work/components'
 import { formatTime } from '../work/labels'
 import { useConfig, useConfigHistory, useReloadWork } from '../work/queries'
-import { FIELD } from '../work/styles'
+import { FIELD, SMALL_ACTION } from '../work/styles'
 
 const LABEL: Record<string, string> = {
   ticket_system: 'Ticketsystem',
@@ -95,7 +95,8 @@ function Setting({
   const blocked = openApprovals[entry.value] ?? 0
   const error = save.error ?? reset.error
   return (
-    <li className="space-y-2 rounded-lg border border-line bg-raised/60 p-4">
+    // Without a card of its own: each setting stands flush with the heading of the page.
+    <li className="space-y-2 py-3">
       <form
         className="space-y-2"
         onSubmit={(event) => {
@@ -103,9 +104,17 @@ function Setting({
           save.mutate()
         }}
       >
-        <label htmlFor={id} className="block font-medium text-ink">
-          {labelOf(entry.key)}
-        </label>
+        <div>
+          <label htmlFor={id} className="font-medium text-ink">
+            {labelOf(entry.key)}
+          </label>
+          {HELP[entry.key] !== undefined && (
+            <>
+              {' '}
+              <InfoTip>{HELP[entry.key]}</InfoTip>
+            </>
+          )}
+        </div>
         {systems !== undefined ? (
           <select
             id={id}
@@ -129,7 +138,6 @@ function Setting({
             inputMode={TEXT_KEYS.has(entry.key) ? 'text' : 'decimal'}
           />
         )}
-        {HELP[entry.key] !== undefined && <InfoTip>{HELP[entry.key]}</InfoTip>}
         {switching && (
           <div className="space-y-1 rounded-md bg-warn/10 px-3 py-2 text-sm text-warn">
             <p>
@@ -143,14 +151,18 @@ function Setting({
           </div>
         )}
         <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-          <Button small type="submit" disabled={value === entry.value || (switching && !confirmed) || save.isPending}>
+          <button
+            type="submit"
+            className={SMALL_ACTION}
+            disabled={value === entry.value || (switching && !confirmed) || save.isPending}
+          >
             Speichern
-          </Button>
+          </button>
           {entry.changed && entry.start_value !== null && (
-            <Button small type="button" disabled={reset.isPending} onClick={() => reset.mutate()}>
+            <button type="button" className={SMALL_ACTION} disabled={reset.isPending} onClick={() => reset.mutate()}>
               <RotateCcw size={13} />
               Zurücksetzen auf {shown(entry.start_value)}
-            </Button>
+            </button>
           )}
           {entry.changed && entry.changed_at !== null && (
             <span>
@@ -166,14 +178,20 @@ function Setting({
   )
 }
 
+// The newest changes first; more on request, so the page stays short.
+const HISTORY_STEP = 20
+
 function History() {
   const history = useConfigHistory()
+  const [shownCount, setShownCount] = useState(HISTORY_STEP)
   if (history.error !== null) return <Alert>{history.error.message}</Alert>
   if (history.data === undefined) return <p className="text-sm text-muted">Lade …</p>
   if (history.data.length === 0) return <p className="text-sm text-muted">Noch keine Änderung.</p>
+  const rest = history.data.length - shownCount
   return (
+    <>
     <ul className="divide-y divide-line text-sm text-ink">
-      {history.data.map((change) => (
+      {history.data.slice(0, shownCount).map((change) => (
         <li key={change.id} className="py-2">
           <span className="font-medium text-ink">{labelOf(change.key)}</span>:{' '}
           {change.action === 'reset' ? 'zurückgesetzt' : 'geändert'} von {shown(change.old_value)} auf{' '}
@@ -185,6 +203,12 @@ function History() {
         </li>
       ))}
     </ul>
+    {rest > 0 && (
+      <button type="button" className={`${SMALL_ACTION} mt-3`} onClick={() => setShownCount(shownCount + HISTORY_STEP)}>
+        Mehr laden ({rest} weitere)
+      </button>
+    )}
+    </>
   )
 }
 
@@ -200,7 +224,7 @@ export function SettingsPage() {
         </p>
         {config.error !== null && <Alert>{config.error.message}</Alert>}
         {config.isPending && <p className="text-sm text-muted">Lade …</p>}
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-1">
           {config.data?.entries.map((entry) => (
             // A new key after every change: the field starts again from the stored value.
             <Setting
@@ -226,7 +250,9 @@ export function SettingsPage() {
             {Object.entries(config.data.info.models).map(([task, model]) => (
               <div key={task} className="contents">
                 <dt>{TASK[task] ?? task}</dt>
-                <dd className="break-all">{model}</dd>
+                <dd className="break-all" title={model}>
+                  {config.data.info.model_labels[task] ?? model}
+                </dd>
               </div>
             ))}
           </dl>

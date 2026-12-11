@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.agent.interface import AGENT_TASKS, model_label, model_name
 from app.api.interface import create_app
 from app.approvals.interface import (
     COMMENT_TICKET,
@@ -234,6 +235,11 @@ async def test_only_admins_see_and_change_the_settings(api: Api, migrated: Setti
     ]
     assert page["info"]["model_mode"] == migrated.agent_model_mode
     assert set(page["info"]["models"]) == {"support", "triage", "invoice", "phone", "mail"}
+    # The model each task uses in the mode of the tests, and its name instead of the ID.
+    for task in AGENT_TASKS:
+        model = page["info"]["models"][task]
+        assert model == model_name(migrated, task)
+        assert page["info"]["model_labels"][task] == model_label(model)
     assert (page["info"]["vertex_project"], page["info"]["vertex_location"]) == (
         migrated.vertex_project,
         "eu",

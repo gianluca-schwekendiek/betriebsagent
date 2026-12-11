@@ -227,3 +227,44 @@ const USD = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD',
 export function formatUsd(value: string): string {
   return USD.format(Number(value))
 }
+
+const SMALL_USD = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD', maximumSignificantDigits: 2 })
+const CENTS_USD = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
+
+/** Costs of model calls: small amounts with two significant digits, so 0,000044 $ is not 0,00 $. */
+export function formatCost(usd: number): string {
+  return usd > 0 && usd < 0.01 ? SMALL_USD.format(usd) : CENTS_USD.format(usd)
+}
+
+/** Codes of cases and their history in words; an unknown code stays as it is, so nothing is lost. */
+const CODE: Record<string, string> = {
+  answered: 'beantwortet',
+  executed: 'ausgeführt',
+  approved: 'freigegeben',
+  rejected: 'abgelehnt',
+  lapsed: 'abgelaufen',
+  proposal: 'Vorschlag',
+  model_authentication: 'Anmeldung beim Modell abgelehnt',
+  model_not_found: 'Modell nicht gefunden',
+  model_rate_limit: 'Kontingent des Modells erschöpft',
+  model_not_reachable: 'Modell nicht erreichbar',
+  model_api_error: 'Fehler beim Modell',
+  model_not_available: 'Modell nicht verfügbar',
+  limit_reached: 'Grenze des Laufs erreicht',
+  daily_limit_reached: 'Tagesgrenze der Kosten erreicht',
+  unexpected_model_behavior: 'Unerwartete Antwort des Modells',
+  write_tool_called: 'Schreibendes Tool aufgerufen',
+  not_found: 'nicht gefunden',
+  not_available: 'System nicht erreichbar',
+  invalid_request: 'Anfrage abgelehnt',
+  timeout: 'Zeitüberschreitung',
+  ...ACTION_TITLE,
+}
+
+/** Codes that only repeat what the event already says. */
+const SILENT_CODES = new Set(['ok', 'approval_requested'])
+
+export function codeText(code: string): string | null {
+  if (SILENT_CODES.has(code)) return null
+  return CODE[code] ?? `Code ${code}`
+}

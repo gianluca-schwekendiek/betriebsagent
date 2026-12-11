@@ -199,11 +199,11 @@ function NewMailView() {
   return (
     <div className="space-y-3">
       <ButtonGroup label="Wer schreibt">
-        <GroupButton type="button" onClick={() => setMode('form')} pressed={mode === 'form'}>
+        <GroupButton type="button" onClick={() => setMode('form')} pressed={mode === 'form'} className="px-3 py-1.5 text-sm">
           <PenLine size={16} />
           Selbst schreiben
         </GroupButton>
-        <GroupButton type="button" onClick={() => setMode('agent')} pressed={mode === 'agent'}>
+        <GroupButton type="button" onClick={() => setMode('agent')} pressed={mode === 'agent'} className="px-3 py-1.5 text-sm">
           <Sparkles size={16} />
           Von der KI schreiben lassen
         </GroupButton>
@@ -314,7 +314,13 @@ export function MailPage() {
       <div className="mb-4">
         <ButtonGroup label="Ansicht">
           {TABS.map(([key, label]) => (
-            <GroupButton key={key} type="button" onClick={() => setTab(key)} pressed={tab === key}>
+            <GroupButton
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              pressed={tab === key}
+              className="px-3 py-1.5 text-sm"
+            >
               {label}
             </GroupButton>
           ))}

@@ -48,6 +48,7 @@ function page(changes: Partial<ConfigPage> = {}): ConfigPage {
       vertex_project: 'vertex-testprojekt',
       vertex_location: 'eu',
       models: { triage: 'eu.anthropic.claude-haiku', invoice: 'vertex:eu:claude-sonnet-5-5' },
+      model_labels: { triage: 'Claude Haiku', invoice: 'Claude Sonnet 5.5 (Vertex)' },
     },
     open_approvals: { jira: 0, 'mock-tickets': 2 },
     usable_ticket_systems: ['jira', 'mock-tickets'],
@@ -104,7 +105,8 @@ it('shows admins the values, the fixed ones and the history', async () => {
   expect(within(adminNav).getByRole('link', { name: 'Einstellungen' })).toHaveAttribute('href', '/einstellungen')
   expect(await screen.findByLabelText('Chat-Verlauf: Anzahl Nachrichten')).toHaveValue('10')
   expect(screen.getByText('Nur zur Ansicht')).toBeInTheDocument()
-  expect(screen.getByText('eu.anthropic.claude-haiku')).toBeInTheDocument()
+  // The fixed values name the model, its ID is the tooltip.
+  expect(screen.getByText('Claude Haiku')).toHaveAttribute('title', 'eu.anthropic.claude-haiku')
   const history = screen.getByRole('heading', { name: 'Verlauf' }).closest('section') as HTMLElement
   expect(within(history).getByText(/geändert von leer auf Anna=a-1/)).toBeInTheDocument()
   // Without a person: changed on the command line (decision 0046).
@@ -252,8 +254,39 @@ it('shows the models of both providers and the Vertex project only for viewing',
   expect(within(view).getByText('eu-central-1')).toBeInTheDocument()
   expect(within(view).getByText('vertex-testprojekt')).toBeInTheDocument()
   expect(within(view).getByText('eu')).toBeInTheDocument()
-  expect(within(view).getByText('vertex:eu:claude-sonnet-5-5')).toBeInTheDocument()
+  // The name, with the ID as a tooltip.
+  expect(within(view).getByText('Claude Sonnet 5.5 (Vertex)')).toHaveAttribute('title', 'vertex:eu:claude-sonnet-5-5')
+  expect(within(view).queryByText('vertex:eu:claude-sonnet-5-5')).not.toBeInTheDocument()
   expect(within(view).queryByRole('textbox')).not.toBeInTheDocument()
+})
+
+it('puts the info icon right after the title of a setting', async () => {
+  renderApp('/einstellungen', answers(), ADMIN)
+  await screen.findByLabelText('Tagesgrenze der Modellkosten (USD)')
+  const item = setting('Tagesgrenze der Modellkosten (USD)')
+  const title = within(item).getByText('Tagesgrenze der Modellkosten (USD)')
+  const info = within(item).getByTitle('Mehr dazu')
+  // In the same line as the title, before the field.
+  expect(title.parentElement).toBe(info.closest('details')?.parentElement)
+  expect(within(item).getByRole('button', { name: 'Speichern' })).toBeInTheDocument()
+})
+
+it('shows the newest 20 changes and loads more on request', async () => {
+  const many: ConfigChange[] = Array.from({ length: 25 }, (_, index) => ({
+    id: `h${String(index)}`,
+    key: 'chat_history_messages',
+    action: 'set',
+    old_value: String(index),
+    new_value: String(index + 1),
+    changed_at: '2026-12-06T10:00:00Z',
+    changed_by_name: null,
+  }))
+  renderApp('/einstellungen', answers({ 'GET /api/config/history': () => ({ body: many }) }), ADMIN)
+  const more = await screen.findByRole('button', { name: 'Mehr laden (5 weitere)' })
+  expect(screen.getAllByText(/geändert von \d+ auf/)).toHaveLength(20)
+  await userEvent.click(more)
+  expect(screen.getAllByText(/geändert von \d+ auf/)).toHaveLength(25)
+  expect(screen.queryByRole('button', { name: /Mehr laden/ })).not.toBeInTheDocument()
 })
 
 it('says when no Vertex project is set', async () => {

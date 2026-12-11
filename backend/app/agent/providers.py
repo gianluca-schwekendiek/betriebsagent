@@ -345,12 +345,17 @@ _MODEL_LABELS: Final[dict[str, str]] = {
     SCRIPTED_MODEL_NAME: "Testmodell",
     "none": "Kein Modell",
     "eu.anthropic.claude-haiku-5-5": "Claude Haiku 5.5",
+    "eu.anthropic.claude-sonnet-5-5": "Claude Sonnet 5.5",
+    "eu.anthropic.claude-opus-5-5": "Claude Opus 5.5",
     "eu.anthropic.claude-haiku-4-5-20251001-v1:0": "Claude Haiku 4.5",
     "eu.amazon.nova-2-lite-v1:0": "Nova 2 Lite",
+    "eu.amazon.nova-pro-v1:0": "Nova Pro",
     "openai.gpt-oss-120b-1:0": "gpt-oss-120b",
+    "openai.gpt-oss-20b-1:0": "gpt-oss-20b",
     "vertex:eu:claude-opus-5-5": "Claude Opus 5.5 (Vertex)",
     "vertex:eu:claude-sonnet-5-5": "Claude Sonnet 5.5 (Vertex)",
     "vertex:eu:claude-haiku-5-5": "Claude Haiku 5.5 (Vertex)",
+    "vertex:eu:claude-sonnet-5": "Claude Sonnet 5 (Vertex)",
 }
 
 
