@@ -3,6 +3,8 @@ import { Alert } from '../components/ui'
 import { figure, RUN_STATUS } from '../work/benchmark'
 import { Panel, PlainText } from '../work/components'
 import { formatTime } from '../work/labels'
+import { ModelName } from '../work/modelName'
+import { modelParts } from '../work/modelParts'
 import { useBenchmarkRun } from '../work/queries'
 
 /** One run with every case and the answers to the test questions, for the sample by hand. */
@@ -16,8 +18,12 @@ export function BenchmarkRunPage() {
   const item = run.data
   return (
     <>
-      <Panel title={`Lauf ${item.test_set}: ${item.model}`}>
+      <Panel title={`Lauf ${item.test_set}: ${modelParts(item.model).name}`}>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
+          <dt>Modell</dt>
+          <dd className="min-w-0">
+            <ModelName id={item.model} />
+          </dd>
           <dt>Stand</dt>
           <dd>
             {RUN_STATUS[item.status]}
@@ -30,7 +36,7 @@ export function BenchmarkRunPage() {
             {item.task}, Version {item.prompt_version}
           </dd>
           <dt>Prüfmodell</dt>
-          <dd className="break-all">{item.judge_model ?? '–'}</dd>
+          <dd className="min-w-0">{item.judge_model === null ? '–' : <ModelName id={item.judge_model} />}</dd>
           <dt>Qualität</dt>
           <dd>{figure(item.quality_pct, ' %')}</dd>
           <dt>Tool-Erfolg</dt>
