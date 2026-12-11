@@ -1357,7 +1357,7 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
   - Die App bildet den Fehler auf `model_rate_limit` ab und sendet je Modell genau einmal.
   - Das Kontingent für Claude am Ort `eu` steht in deinem Projekt auf 0; die Standardwerte der Doku gelten dort nicht.
 - **Kosten:** Ungeprüft, abgelehnte Anfragen sollten nichts kosten.
-- **Nebenbei:** In `AGENT_ALLOWED_MODELS` steht zusätzlich `vertex:eu:claude-sonnet-5`, vermutlich ein Tippfehler.
+- **Außerdem erlaubt:** `vertex:eu:claude-sonnet-5` (Claude Sonnet 5), von dir bewusst eingetragen und nicht einzeln getestet. Ungeprüft: ob es am Ort `eu` angeboten wird und ob genai-prices seinen Preis kennt; ohne Preis gelten die Ersatzpreise.
 
 ## Offene Punkte
 
