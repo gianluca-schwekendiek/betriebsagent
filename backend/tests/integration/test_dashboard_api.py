@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
+from decimal import Decimal
 
 import httpx2
 import pyotp
@@ -11,12 +12,14 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.api.interface import create_app
+from app.approvals.interface import ApprovalService, Decider
 from app.audit.interface import AuditService, NewEvent, append_event
 from app.auth.service import AuthService
 from app.benchmark.interface import BenchmarkStore
 from app.connectors.interface import PipelineStatusStore
 from app.core.db import Database
 from app.core.settings import Settings
+from app.dashboard.interface import DashboardService
 from tests.integration.fakes import FakeEngine, FakeModel
 from tests.integration.helpers import ORIGIN, setup_code
 
@@ -169,7 +172,7 @@ async def test_only_problems_of_the_last_hours_count(database: Database) -> None
 async def test_only_management_sees_the_costs_of_the_day(api: Api) -> None:
     costs = (await (await api.user("management")).get("/overview")).json()["costs"]
     assert costs is not None
-    assert set(costs) == {"estimated_usd", "limit_usd", "mode"}
+    assert set(costs) == {"estimated_usd", "limit_usd", "mode", "eur_per_usd", "eur_per_usd_since"}
 
 
 @pytest.mark.parametrize("path", ["/knowledge/status", "/pipelines"])
@@ -395,3 +398,148 @@ async def test_the_daily_history_keeps_costs_for_management(api: Api) -> None:
     assert {d["costs_usd"] for d in days} == {None}
     assert None not in {d["costs_usd"] for d in (await management.get("/dashboard/history")).json()}
     assert (await employee.get("/dashboard/history?days=5")).status_code == 422
+
+
+async def _put(user: User, path: str, body: object) -> httpx2.Response:
+    return await user.http.put(f"/api{path}", json=body, headers=user.csrf)
+
+
+async def test_the_currency_is_kept_per_person_also_after_resetting_the_layout(api: Api) -> None:
+    """The choice of $ or € (11.12.2026) belongs to the person, apart from the layout."""
+    employee, other = await api.user(), await api.user()
+    assert (await employee.get("/dashboard/layout")).json()["currency"] == "USD"
+    chosen = await _put(employee, "/dashboard/currency", {"currency": "EUR"})
+    assert (chosen.status_code, chosen.json()["currency"]) == (200, "EUR")
+    assert (await employee.get("/dashboard/layout")).json()["currency"] == "EUR"
+    reset = await employee.http.delete("/api/dashboard/layout", headers=employee.csrf)
+    assert reset.json()["currency"] == "EUR"
+    assert (await _put(employee, "/dashboard/currency", {"currency": "GBP"})).status_code == 422
+    assert (await other.get("/dashboard/layout")).json()["currency"] == "USD"
+
+
+async def test_the_currency_is_part_of_the_export_and_the_erasure(database: Database) -> None:
+    service, person = DashboardService(database), uuid.uuid4()
+    assert await service.export_person(person) is None
+    await service.set_currency(person, "EUR")
+    assert await service.export_person(person) == {"currency": "EUR"}
+    await service.delete_person(person)
+    assert await service.export_person(person) is None
+    assert await service.currency_of(person) == "USD"
+
+
+async def _call(
+    database: Database, case_id: uuid.UUID, model: str, *, code: str, cost: str | None, ms: int
+) -> None:
+    async with database.transaction() as s:
+        await append_event(
+            s,
+            NewEvent(
+                id=uuid.uuid4(),
+                case_id=case_id,
+                area="support",
+                kind="model.called",
+                actor="agent",
+                code=code,
+                model=model,
+                duration_ms=ms,
+                input_tokens=100,
+                output_tokens=10,
+                cost_usd=None if cost is None else Decimal(cost),
+            ),
+        )
+
+
+async def _task_case(database: Database, task: str) -> uuid.UUID:
+    case_id = uuid.uuid4()
+    async with database.transaction() as s:
+        await s.execute(
+            text(
+                "INSERT INTO workflows.cases (id, requested_by, area, status, code, task,"
+                " request_text) VALUES (:id, :user, 'support', 'new', 'test', :task, 'Test')"
+            ),
+            {"id": case_id, "user": uuid.uuid4(), "task": task},
+        )
+    return case_id
+
+
+async def test_models_and_costs_per_task_are_for_management_and_sum_the_calls(
+    api: Api, database: Database
+) -> None:
+    employee, management = await api.user(), await api.user("management")
+    for path in ("/dashboard/models", "/dashboard/task-costs"):
+        assert (await employee.get(path)).status_code == 403
+    assert (await management.get("/dashboard/models?days=30")).status_code == 422
+    assert (await management.get("/dashboard/task-costs?days=1")).status_code == 422
+
+    async def invoice_costs() -> dict[str, object]:
+        rows = (await management.get("/dashboard/task-costs?days=7")).json()
+        found = next((row for row in rows if row["task"] == "invoice"), None)
+        return found if found is not None else {"cost_usd": "0", "cases": 0}
+
+    before = await invoice_costs()
+    model = f"test-model-{uuid.uuid4().hex[:8]}"
+    first, second = await _task_case(database, "invoice"), await _task_case(database, "invoice")
+    await _call(database, first, model, code="ok", cost="0.010000", ms=1000)
+    await _call(database, first, model, code="ok", cost=None, ms=3000)
+    await _call(database, second, model, code="ok", cost="0.005000", ms=2000)
+    await _call(database, second, model, code="model_rate_limit", cost=None, ms=50)
+
+    usages = (await management.get("/dashboard/models")).json()
+    (usage,) = [u for u in usages if u["model"] == model]
+    assert (usage["calls"], usage["failed_calls"], usage["unpriced_calls"]) == (4, 1, 1)
+    assert (usage["input_tokens"], usage["output_tokens"]) == (400, 40)
+    assert Decimal(usage["cost_usd"]) == Decimal("0.015")
+    assert usage["median_ms"] == 1500
+    after = await invoice_costs()
+    assert Decimal(str(after["cost_usd"])) - Decimal(str(before["cost_usd"])) == Decimal("0.015")
+    assert int(str(after["cases"])) - int(str(before["cases"])) == 2
+
+
+async def test_decision_times_count_the_own_areas_only(
+    migrated: Settings, database: Database
+) -> None:
+    area, other = _area(), _area()
+    service = ApprovalService(database, migrated)
+
+    async def decided(where: str, minutes: int) -> None:
+        async with database.transaction() as s:
+            await s.execute(
+                text(
+                    "INSERT INTO approvals.approvals (id, case_id, run_no, area, action,"
+                    " action_version, system, proposed_args, fingerprint, reason, requested_by,"
+                    " created_at, expires_at, status, decided_by, decided_at) VALUES (:id, :case,"
+                    " 1, :area, 'create_ticket', 1, 'mock-tickets', '{}', 'f', 'Test', :user,"
+                    " now() - make_interval(mins => :minutes), now() + interval '1 day',"
+                    " 'rejected', :user, now())"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "case": uuid.uuid4(),
+                    "area": where,
+                    "user": uuid.uuid4(),
+                    "minutes": minutes,
+                },
+            )
+
+    for minutes in (10, 30, 50):
+        await decided(area, minutes)
+    await decided(other, 999)
+    roles = frozenset({"management"})
+    decider = Decider(user_id=uuid.uuid4(), roles=roles, areas=frozenset({area}))
+    times = await service.decision_times(decider, 7)
+    assert times.decided == 3
+    assert times.median_minutes is not None
+    assert round(times.median_minutes) == 30
+    nobody = Decider(user_id=uuid.uuid4(), roles=roles, areas=frozenset({_area()}))
+    assert (await service.decision_times(nobody, 7)).median_minutes is None
+
+
+async def test_the_approval_balance_and_the_rate_of_the_overview(api: Api) -> None:
+    employee, management = await api.user(), await api.user("management")
+    balance = (await employee.get("/dashboard/approvals?days=30")).json()
+    assert set(balance) == {"days", "approved", "rejected", "lapsed", "median_minutes"}
+    assert balance["days"] == 30
+    assert (await employee.get("/dashboard/approvals?days=2")).status_code == 422
+    costs = (await management.get("/overview")).json()["costs"]
+    # Without a rate in the configuration the start page shows dollars only.
+    assert (costs["eur_per_usd"], costs["eur_per_usd_since"]) == (None, None)

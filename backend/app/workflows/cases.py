@@ -410,6 +410,17 @@ class CaseService:
                 for task, status, count in rows
             ]
 
+    async def tasks_of(self, case_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """The task of each case, for the model costs per task (11.12.2026; management only).
+
+        Cases without a row any more, for example erased ones, are missing from the result.
+        """
+        if not case_ids:
+            return {}
+        async with self._db.transaction() as s:
+            rows = await s.execute(select(Case.id, Case.task).where(Case.id.in_(list(case_ids))))
+            return {case_id: str(task) for case_id, task in rows}
+
     async def get(self, case_id: uuid.UUID, areas: Collection[str]) -> CaseInfo:
         async with self._db.transaction() as s:
             row = await s.scalar(

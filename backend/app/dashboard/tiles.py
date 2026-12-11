@@ -28,8 +28,17 @@ TILES: Final = (
     "errors_chart",
     "costs_chart",
     "actions",
+    # Added on 11.12.2026: the models with calls, tokens and costs; pipelines and knowledge sync;
+    # how approvals were decided; the model costs per task.
+    "model_usage",
+    "system_health",
+    "approval_balance",
+    "task_costs",
 )
-MANAGEMENT_ONLY: Final = frozenset({"costs", "costs_chart"})
+# Costs, and the state of all systems, which concerns every area (decision 0040).
+MANAGEMENT_ONLY: Final = frozenset(
+    {"costs", "costs_chart", "model_usage", "system_health", "task_costs"}
+)
 # Roles with a start page of their own, strongest first: a person with several gets the first.
 DASHBOARD_ROLES: Final = (ROLE_MANAGEMENT, ROLE_ACCOUNTING, ROLE_EMPLOYEE)
 

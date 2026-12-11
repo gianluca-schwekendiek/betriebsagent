@@ -43,6 +43,15 @@ class DeletionBlockedError(ApprovalError):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DecisionTimes:
+    """How quickly people decided in a period (11.12.2026): the number of decisions and the median
+    time from the request to the decision; None without a decision."""
+
+    decided: int
+    median_minutes: float | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Decider:
     """A signed-in user with current rights. Never built from data sent by the client."""
 
