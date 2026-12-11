@@ -718,6 +718,8 @@ export const api = {
   verifyTotp: (input: { code: string } | { recovery_code: string }) =>
     request<{ stage: Stage }>('/api/auth/totp/verify', 'POST', input),
   logout: () => request<undefined>('/api/auth/logout', 'POST'),
+  changePassword: (current: string, next: string) =>
+    request<undefined>('/api/auth/password', 'POST', { current_password: current, new_password: next }),
   cases: () => request<CaseSummary[]>('/api/cases'),
   case: (id: string) => request<CaseDetail>(`/api/cases/${encodeURIComponent(id)}`),
   createCase: (requestId: string, text: string, model: string | null) =>

@@ -5,6 +5,7 @@ import {
   CircleCheck,
   ClipboardList,
   House,
+  KeyRound,
   LogOut,
   Mail,
   Menu,
@@ -186,6 +187,13 @@ function BottomBar() {
           </nav>
           <div className="mt-3 flex items-center gap-3 border-t border-line px-1 pt-3 text-sm">
             <span className="min-w-0 flex-1 truncate">{user?.display_name}</span>
+            <NavLink
+              to="/passwort"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-muted hover:bg-raised hover:text-ink"
+            >
+              <KeyRound size={16} />
+              Passwort
+            </NavLink>
             <button
               type="button"
               className="flex items-center gap-2 rounded-lg px-3 py-2 text-muted hover:bg-raised hover:text-ink disabled:opacity-50"
@@ -249,21 +257,32 @@ function Rail() {
             {initials(user?.display_name ?? '')}
           </span>
           {/* A fixed width: the lines wrap as in the open rail, also while it is closed. */}
-          <div className="rail-label rail-wrap w-[8.25rem] shrink-0">
+          <div className="rail-label rail-wrap w-[7.5rem] shrink-0">
             <div className="truncate text-sm">{user?.display_name}</div>
             <div className="text-xs leading-snug text-ink/80">{user?.roles.map((r) => ROLE_NAMES[r] ?? r).join(', ')}</div>
             <div className="text-xs leading-snug text-ink/80">{user?.areas.map((a) => AREA_NAMES[a] ?? a).join(', ')}</div>
           </div>
-          <button
-            type="button"
-            className="rail-label flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-ink disabled:opacity-50"
-            aria-label="Abmelden"
-            title="Abmelden"
-            onClick={() => logout.mutate()}
-            disabled={logout.isPending}
-          >
-            <LogOut size={16} />
-          </button>
+          {/* The own account: change the password (11.12.2026), log out; one above the other. */}
+          <div className="rail-label flex shrink-0 flex-col gap-1">
+            <NavLink
+              to="/passwort"
+              className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-ink"
+              aria-label="Passwort ändern"
+              title="Passwort ändern"
+            >
+              <KeyRound size={16} />
+            </NavLink>
+            <button
+              type="button"
+              className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-ink disabled:opacity-50"
+              aria-label="Abmelden"
+              title="Abmelden"
+              onClick={() => logout.mutate()}
+              disabled={logout.isPending}
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
         </div>
         {logout.isError && <Alert>{logout.error.message}</Alert>}
       </div>
