@@ -381,3 +381,66 @@ async def test_export_and_delete_person(service: AuthService, database: Database
     async with database.transaction() as s:
         assert await s.scalar(select(User.id).where(User.email == EMAIL)) is None
         assert await s.scalar(select(UserSession.id)) is None
+
+
+async def test_a_person_changes_the_own_password_and_the_other_sessions_end(
+    migrated: Settings, database: Database, service: AuthService
+) -> None:
+    """The own password (11.12.2026): the current one confirms it; other sessions end."""
+    app = create_app(settings=migrated, database=database, engine=lambda _settings: FakeEngine())
+    async with app.router.lifespan_context(app):
+        here, there = _from(app, "192.0.2.10"), _from(app, "192.0.2.11")
+        try:
+            secret, _ = await _enroll(here, await _create(service))
+            await _login(there)
+            second = await there.post(
+                "/api/auth/totp/verify",
+                json={"code": pyotp.TOTP(secret).at(time.time() + 30)},
+                headers=await _csrf(there),
+            )
+            assert second.json() == {"stage": "authenticated"}
+
+            async def change(current: str, new: str, *, csrf: bool = True) -> httpx2.Response:
+                headers = await _csrf(here) if csrf else {}
+                body = {"current_password": current, "new_password": new}
+                return await here.post("/api/auth/password", json=body, headers=headers)
+
+            new = "ein-ganz-neues-passwort"
+            assert (await change(PASSWORD, new, csrf=False)).status_code == 403
+            wrong = await change("falsch-falsch", new)
+            assert (wrong.status_code, wrong.json()["detail"]) == (
+                401,
+                "Das bisherige Passwort stimmt nicht.",
+            )
+            async with database.transaction() as s:
+                user = await s.scalar(select(User).where(User.email == EMAIL))
+                assert user is not None
+                assert user.failed_login_count == 1
+            short = await change(PASSWORD, "zu-kurz")
+            assert (short.status_code, "12 bis 128" in short.json()["detail"]) == (422, True)
+            same = await change(PASSWORD, PASSWORD)
+            assert (same.status_code, "unterscheiden" in same.json()["detail"]) == (422, True)
+
+            assert (await change(PASSWORD, new)).status_code == 204
+            # This session stays, the other one ends.
+            assert (await here.get("/api/auth/session")).json()["stage"] == "authenticated"
+            assert (await there.get("/api/auth/session")).json()["stage"] == "anonymous"
+            assert (await _login(there)).status_code == 401
+            assert (await _login(there, password=new)).json() == {"stage": "totp_required"}
+        finally:
+            await here.aclose()
+            await there.aclose()
+
+
+async def test_wrong_current_passwords_lock_the_account_like_logins(
+    client: httpx2.AsyncClient, service: AuthService
+) -> None:
+    await _enroll(client, await _create(service))
+    body = {"current_password": "falsch-falsch", "new_password": "ein-ganz-neues-passwort"}
+    for _ in range(5):
+        response = await client.post("/api/auth/password", json=body, headers=await _csrf(client))
+        assert response.status_code == 401
+    # Locked: now even the right current password is refused, as a login would be.
+    right = {**body, "current_password": PASSWORD}
+    locked = await client.post("/api/auth/password", json=right, headers=await _csrf(client))
+    assert locked.status_code == 401

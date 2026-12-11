@@ -23,6 +23,11 @@ class LoginRequest(_Strict):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class PasswordChangeRequest(_Strict):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=1, max_length=1024)
+
+
 class TotpCodeRequest(_Strict):
     code: str = Field(min_length=6, max_length=12)
 
