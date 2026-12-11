@@ -9,7 +9,7 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.db import Database
-from app.dashboard.models import RoleDefault, UserLayout
+from app.dashboard.models import RoleDefault, UserLayout, UserPreference
 from app.dashboard.tiles import (
     InvalidLayoutError,
     Tile,
@@ -22,6 +22,8 @@ from app.dashboard.tiles import (
 )
 
 Source = Literal["own", "role", "built_in"]
+Currency = Literal["USD", "EUR"]
+DEFAULT_CURRENCY: Currency = "USD"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -121,18 +123,40 @@ class DashboardService:
         return await self.layout_for(user_id, roles)
 
     async def reset_layout(self, user_id: uuid.UUID, roles: Collection[str]) -> LayoutInfo:
-        """Back to the default of the role."""
-        await self.delete_person(user_id)
+        """Back to the default of the role; the chosen currency stays."""
+        async with self._db.transaction() as s:
+            await s.execute(delete(UserLayout).where(UserLayout.user_id == user_id))
         return await self.layout_for(user_id, roles)
 
-    async def export_person(self, user_id: uuid.UUID) -> dict[str, Any] | None:
-        """The own layout for the export per person (privacy)."""
+    async def currency_of(self, user_id: uuid.UUID) -> Currency:
         async with self._db.transaction() as s:
-            row = await s.get(UserLayout, user_id)
-            if row is None:
-                return None
-            return {"tiles": row.tiles, "updated_at": row.updated_at.isoformat()}
+            row = await s.get(UserPreference, user_id)
+        return DEFAULT_CURRENCY if row is None else ("EUR" if row.currency == "EUR" else "USD")
+
+    async def set_currency(self, user_id: uuid.UUID, currency: Currency) -> Currency:
+        statement = insert(UserPreference).values(user_id=user_id, currency=currency)
+        statement = statement.on_conflict_do_update(
+            index_elements=[UserPreference.user_id], set_={"currency": statement.excluded.currency}
+        )
+        async with self._db.transaction() as s:
+            await s.execute(statement)
+        return currency
+
+    async def export_person(self, user_id: uuid.UUID) -> dict[str, Any] | None:
+        """The own layout and choices for the export per person (privacy)."""
+        async with self._db.transaction() as s:
+            layout = await s.get(UserLayout, user_id)
+            preference = await s.get(UserPreference, user_id)
+        if layout is None and preference is None:
+            return None
+        result: dict[str, Any] = {}
+        if layout is not None:
+            result |= {"tiles": layout.tiles, "updated_at": layout.updated_at.isoformat()}
+        if preference is not None:
+            result["currency"] = preference.currency
+        return result
 
     async def delete_person(self, user_id: uuid.UUID) -> None:
         async with self._db.transaction() as s:
             await s.execute(delete(UserLayout).where(UserLayout.user_id == user_id))
+            await s.execute(delete(UserPreference).where(UserPreference.user_id == user_id))
