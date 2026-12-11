@@ -9,3 +9,10 @@ Datum: 28.11.2026 · Status: angenommen · Meilenstein 1
 **Alternativen:** externer Identity Provider per OIDC (RAM, Betrieb); JWT-Bearer (kein Widerruf, XSS).
 
 **Folgen:** Bekannte Risiken für M9: Kontosperre als DoS (Limit je IP fehlt) und Trust on First Use bei der TOTP-Einrichtung (Einrichtungscode vor Echtbetrieb).
+
+**Nachtrag (11.12.2026, Frontend-Runde 2, PR 5 `password-change`, per Dialog):** Jede Person ändert ihr Passwort selbst auf der Seite „Passwort ändern“. Die Seite ist verlinkt mit dem Schlüssel neben „Abmelden“ und auf dem Handy unter „Mehr“.
+- **Bestätigung:** mit dem bisherigen Passwort (`POST /api/auth/password`), nur in einer vollständigen Sitzung, mit CSRF-Token und Origin.
+- **Fehlversuche:** Ein falsches bisheriges Passwort zählt wie ein falscher Login, für die Adresse und für das Konto, und sperrt das Konto ebenso.
+- **Regeln:** wie beim Anlegen, 12 bis 128 Zeichen; das neue muss sich vom bisherigen unterscheiden.
+- **Sitzungen:** Danach enden alle anderen Sitzungen der Person, die aktuelle bleibt.
+- **Weiter nur per CLI:** das Passwort einer anderen Person (`set-password`). Dabei enden alle Sitzungen.
