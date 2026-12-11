@@ -83,3 +83,12 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · setzt das Benchmark-
 - Die Kostenschätzung vor dem Lauf beruht auf angenommenen Tokens je Fall (Annahme). Die Preise kommen aus der Preistabelle von Pydantic AI (`genai-prices`), nicht von AWS.
 - Ein Prüfmodell kann sich irren. Deshalb gibt es die Stichprobe von Hand, und die Antworten sind gespeichert.
 - Neue Modelle kommen erst nach einem Lauf in `BEDROCK_ALLOWED_MODELS` (Plan: kein Modellwechsel ohne Benchmark-Lauf).
+
+**Nachtrag (11.12.2026, Frontend-Runde 2, PR 2 `benchmark-charts`, per Dialog):**
+- **Namen:** Die Seite Benchmark zeigt Modelle kurz.
+  - Aus „eu.“ wird ein kleines EU-Symbol, der Hersteller entfällt, Name und Version bleiben, dazu in Grau der Anbieter (Bedrock oder Vertex).
+  - Die volle ID steht im Tooltip.
+  - Das EU-Symbol bekommt jedes Modell, das in der EU bleibt, auch gpt-oss direkt in Frankfurt.
+- **Ranglisten:** Qualität und Kosten je Vorgang stehen als waagerechte Balken untereinander, jede für sich sortiert: die höchste Qualität und die niedrigsten Kosten oben.
+  - Die Tabelle folgt der Reihenfolge der Qualität, mit deutschen Zahlen.
+  - Gebaut aus HTML statt mit Chart.js, weil ein Diagramm seine Achsenbeschriftung nur als Text zeichnet und kein Symbol davor setzen kann.
