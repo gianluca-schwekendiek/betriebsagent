@@ -1394,6 +1394,25 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
 | Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
 | Im Browser nach neuem Build | Einstellungen, Mail, Wissen, Startseite, ein Vorgang | wie oben beschrieben |
 
+**PR #62** gemergt als `6c11968` nach grünem Push-Lauf 48697212224 (`checks` 0:11, `unit` 8:17, `stack` 16:40 Minuten). Der Lauf auf `main` (48699533974) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:21. Nicht deployt.
+
+## Nachweis Frontend-Runde 2, PR 2: Benchmark (Nachtrag 0041)
+
+- **Kurze Modellnamen** (neu `work/modelParts.ts`, `work/modelName.tsx`):
+  - EU-Symbol statt „eu.“, ohne Hersteller, mit grauem Anbieter.
+  - Die volle ID steht im Tooltip.
+  - Gilt in den Ranglisten, in der Tabelle, in „Alle Läufe“ und auf der Seite eines Laufs.
+- **Ranglisten:** Qualität und Kosten je Vorgang als waagerechte HTML-Balken untereinander, das Beste oben, ohne Wert zuletzt.
+  - Die Tabelle folgt der Qualität und zeigt deutsche Zahlen.
+  - Lange Namen brechen dort um, statt die Spalte Qualität zu überdecken.
+- **Titel:** „Telefon (nur Text)“ statt „Telefon (nur Text) (Telefon)“.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web-Tests | `docker compose run --rm --no-deps dev web-test` | 176 passed; neu: Kurznamen für Bedrock, Frankfurt, `global.`, Vertex und das Testmodell; Rangfolge mit fehlenden Werten zuletzt |
+| Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
+| Im Browser nach neuem Build | Seite Benchmark | Ranglisten, Tabelle und Namen wie beschrieben |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:

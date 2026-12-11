@@ -1,52 +1,82 @@
-import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip } from 'chart.js'
-import { Bar } from 'react-chartjs-2'
 import { Link } from 'react-router'
 import type { BenchmarkRun } from '../api/client'
 import { Alert } from '../components/ui'
-import { figure, latestPerModel, RUN_STATUS, TEST_SETS } from '../work/benchmark'
+import { byQuality, figure, latestPerModel, ranked, RUN_STATUS, TEST_SETS } from '../work/benchmark'
 import { InfoTip, Panel } from '../work/components'
 import { formatTime } from '../work/labels'
+import { ModelName } from '../work/modelName'
 import { useBenchmarkRuns } from '../work/queries'
 
-ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend)
-// Graphit (decision 0051): axis text in the muted grey, grid lines like the other lines.
-ChartJS.defaults.color = '#a1a1aa'
-ChartJS.defaults.borderColor = '#232327'
-
-function Chart({ runs, label, value }: { runs: BenchmarkRun[]; label: string; value: (run: BenchmarkRun) => number | null }) {
-  const data = {
-    labels: runs.map((run) => run.model),
-    datasets: [{ label, data: runs.map((run) => value(run)), backgroundColor: '#ececee' }],
-  }
-  return (
-    <div className="h-48">
-      <Bar
-        data={data}
-        options={{ maintainAspectRatio: false, plugins: { legend: { display: false } } }}
-        aria-label={label}
-        role="img"
-      />
-    </div>
-  )
-}
+const PERCENT = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const EUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumSignificantDigits: 2 })
 
 function number(value: string | number | null): number | null {
   return value === null ? null : Number(value)
+}
+
+function percent(value: string | null): string {
+  return value === null ? '–' : `${PERCENT.format(Number(value))} %`
+}
+
+function euro(value: string | null): string {
+  return value === null ? '–' : EUR.format(Number(value))
+}
+
+/**
+ * A ranking as horizontal bars from left to right (11.12.2026): the best model on top, the name with
+ * its EU badge in front. HTML instead of a chart, because a chart draws its labels as plain text.
+ */
+function RankBars(props: {
+  runs: BenchmarkRun[]
+  label: string
+  value: (run: BenchmarkRun) => number | null
+  format: (value: number) => string
+  best: 'high' | 'low'
+  scale?: number
+}) {
+  const rows = ranked(props.runs, props.value, props.best)
+  const max = props.scale ?? Math.max(0, ...rows.map((row) => row.value ?? 0))
+  return (
+    <figure aria-label={props.label}>
+      <figcaption className="text-sm font-medium text-ink">{props.label}</figcaption>
+      <ol className="mt-2 space-y-1.5">
+        {rows.map(({ run, value }) => (
+          <li key={run.id} className="grid grid-cols-[minmax(0,18rem)_minmax(0,1fr)_5rem] items-center gap-3 text-sm">
+            <ModelName id={run.model} />
+            <span aria-hidden="true" className="h-2.5 rounded bg-raised">
+              <span
+                className="block h-2.5 rounded bg-ink"
+                style={{ width: `${String(value === null || max <= 0 ? 0 : (value / max) * 100)}%` }}
+              />
+            </span>
+            <span className="text-right text-muted tabular-nums">{value === null ? '–' : props.format(value)}</span>
+          </li>
+        ))}
+      </ol>
+    </figure>
+  )
 }
 
 function Comparison({ runs }: { runs: BenchmarkRun[] }) {
   if (runs.length === 0) return <p className="text-sm text-muted">Noch kein abgeschlossener Lauf.</p>
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <p className="text-sm font-medium text-ink">Qualität in %</p>
-          <Chart runs={runs} label="Qualität in %" value={(run) => number(run.quality_pct)} />
-        </div>
-        <div>
-          <p className="text-sm font-medium text-ink">Kosten je Vorgang in EUR</p>
-          <Chart runs={runs} label="Kosten je Vorgang in EUR" value={(run) => number(run.cost_per_case_eur)} />
-        </div>
+      <div className="space-y-5">
+        <RankBars
+          runs={runs}
+          label="Qualität in %"
+          value={(run) => number(run.quality_pct)}
+          format={(value) => `${PERCENT.format(value)} %`}
+          best="high"
+          scale={100}
+        />
+        <RankBars
+          runs={runs}
+          label="Kosten je Vorgang in EUR"
+          value={(run) => number(run.cost_per_case_eur)}
+          format={(value) => EUR.format(value)}
+          best="low"
+        />
       </div>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full text-left text-sm text-ink">
@@ -62,15 +92,17 @@ function Comparison({ runs }: { runs: BenchmarkRun[] }) {
             </tr>
           </thead>
           <tbody>
-            {runs.map((run) => (
+            {byQuality(runs).map((run) => (
               <tr key={run.id} className="border-b border-line">
-                <td className="py-1 pr-3 break-all">{run.model}</td>
-                <td className="py-1 pr-3">{figure(run.quality_pct, ' %')}</td>
-                <td className="py-1 pr-3">{figure(run.tool_success_pct, ' %')}</td>
+                <td className="max-w-[15rem] py-1 pr-3">
+                  <ModelName id={run.model} wrap />
+                </td>
+                <td className="py-1 pr-3">{percent(run.quality_pct)}</td>
+                <td className="py-1 pr-3">{percent(run.tool_success_pct)}</td>
                 <td className="py-1 pr-3">
                   {figure(run.latency_p50_ms, ' ms')} / {figure(run.latency_p95_ms, ' ms')}
                 </td>
-                <td className="py-1 pr-3">{figure(run.cost_per_case_eur, ' EUR')}</td>
+                <td className="py-1 pr-3">{euro(run.cost_per_case_eur)}</td>
                 <td className="py-1 pr-3">
                   {figure(run.input_tokens)} / {figure(run.output_tokens)}
                 </td>
@@ -116,7 +148,7 @@ export function BenchmarkPage() {
             {runs.data.map((run) => (
               <li key={run.id} className="py-2">
                 <Link className="underline" to={`/benchmark/${run.id}`}>
-                  {formatTime(run.started_at)}: {run.test_set}, {run.model}
+                  {formatTime(run.started_at)}: {run.test_set}, <ModelName id={run.model} />
                 </Link>
                 <span>
                   {' '}
