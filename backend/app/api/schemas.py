@@ -554,7 +554,9 @@ class ConfigInfoResponse(BaseModel):
     # Google Vertex AI (decision 0062): the project, and the only allowed location.
     vertex_project: str
     vertex_location: str
+    # The model each task uses in the current mode ("scripted" for the test model), and its name.
     models: dict[str, str]
+    model_labels: dict[str, str]
 
 
 class ConfigResponse(BaseModel):
