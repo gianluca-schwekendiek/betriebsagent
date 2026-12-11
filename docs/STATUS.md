@@ -1434,6 +1434,21 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
 | Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
 | Im Browser nach neuem Build | Startseite der Leitung mit den vier Kacheln, danach deine Anordnung wiederhergestellt | wie beschrieben |
 
+**PR #64** gemergt als `b307e30` nach grünem Push-Lauf 48713183308 (`checks` 0:14, `unit` 11:45, `stack` 23:32 Minuten). Der Lauf auf `main` (48717341862) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:34. Nicht deployt; beim Deploy legt Migration 0031 die Tabelle `dashboard.user_preferences` an.
+
+## Nachweis Frontend-Runde 2, PR 4: Bedienung am Handy (Nachtrag 0051)
+
+- **Leiste unten:** Unter 768 px Start, Chats, Freigaben mit Zähler, Vorgänge und „Mehr“, statt der Leiste links.
+  - „Mehr“ zeigt die übrigen Seiten nach Rechten mit Namen, dazu den Namen der Person und „Abmelden“.
+- **Platz und Höhe:** Seiten und Chat bekommen Platz für die Leiste. Die Kacheln der Startseite stehen dort untereinander, Tabellen brechen um.
+- **Fund bei der Ansicht:** Unter „Mehr“ fehlten zuerst die Namen der Seiten, weil die Links die Beschriftung der Leiste links nutzten; behoben.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Web-Tests | `docker compose run --rm --no-deps dev web-test` | 181 passed; neu `MobileNav.test.tsx`: Leiste unten statt links auf schmalen Bildschirmen, Zähler, „Mehr“ nach Rechten mit sichtbaren Namen, Schließen mit Escape und beim Seitenwechsel, Leiste links auf breiten Bildschirmen |
+| Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
+| Im Browser, 580 px breit | Startseite, „Mehr“, Chat, Benchmark | wie beschrieben; die Eingabe des Chats erreicht man durch Scrollen, der KI-Hinweis steht über der Leiste |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
@@ -1450,7 +1465,7 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
   - Postfach: Gmail mit Google Workspace
 
   Lieferanten werden über die USt-IdNr. verknüpft (Entscheidung 0055).
-- M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
+- M3: Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat. Die Bedienung am Handy ist mit PR 4 der Frontend-Runde 2 umgesetzt.
 - Vertex AI (Entscheidung 0062):
   - Echter Test lokal: Anmeldung geht, aber das Kontingent für Claude am Ort `eu` steht auf 0. Du beantragst eine Erhöhung (`eu_multi_region_online_prediction_requests_per_base_model`, je `anthropic-claude-…`); danach die Testanfragen noch einmal.
   - Danach der Benchmark mit Opus, Sonnet und Haiku 5.5 über Vertex, nach deinem Ja.

@@ -80,7 +80,8 @@ export function SideLayout(props: {
           </>
         )}
       </aside>
-      <div className="flex h-[calc(100dvh-7rem)] min-h-[24rem] min-w-0 flex-col lg:h-auto lg:min-h-0">
+      {/* Below 768 px the bar at the bottom takes 4rem more (11.12.2026). */}
+      <div className="flex h-[calc(100dvh-11rem)] min-h-[24rem] min-w-0 flex-col md:h-[calc(100dvh-7rem)] lg:h-auto lg:min-h-0">
         {props.children}
       </div>
     </div>

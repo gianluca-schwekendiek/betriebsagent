@@ -84,3 +84,12 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
   - **Freigaben-Bilanz:** alle in den eigenen Bereichen, 7 oder 30 Tage. Freigegeben, abgelehnt, abgelaufen und der Median bis zur Entscheidung.
   - **Kosten je Aufgabe:** Leitung, 7 oder 30 Tage. Aufrufe des kostenlosen Testmodells zählen nicht als „ohne Preis“.
 - **„Vorgänge nach Ablauf“:** Hinter den Zahlen stehen die gewohnten Status-Symbole statt Wörtern; das Wort bleibt Name und Tooltip.
+
+**Nachtrag (11.12.2026, Frontend-Runde 2, PR 4 `mobile-nav`, per Dialog):**
+- **Leiste unten:** Unter 768 px Breite ersetzt sie die Leiste links, die sich nur bei Hover öffnet und auf Touch-Geräten schlecht geht.
+  - Unten stehen Start, Chats, Freigaben mit dem Zähler, Vorgänge und „Mehr“.
+  - „Mehr“ öffnet darüber die übrigen Seiten nach Rechten, den Namen und „Abmelden“.
+  - Escape oder eine neue Seite schließt die Liste.
+- **Platz:** Die Seiten bekommen unten Platz für die Leiste; der Chat rechnet sie in seine Höhe ein.
+- **Startseite:** Die Kacheln stehen dort schon untereinander (siehe oben), daran ändert sich nichts.
+- **Erkennung:** Die Breite erkennt die App über `matchMedia`. Auf breiten Bildschirmen gibt es nur die Leiste links, auf schmalen nur die unten.
