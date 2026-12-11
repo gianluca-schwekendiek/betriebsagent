@@ -241,7 +241,7 @@ def _period(days: int, allowed: tuple[int, ...]) -> int:
 @router.get("/dashboard/models")
 async def model_usage(state: StateDep, _: Management, days: int = 1) -> list[ModelUsageResponse]:
     """Calls, tokens and costs per model, in all areas (11.12.2026)."""
-    usage = await state.audit.model_usage(_period(days, USAGE_DAYS))
+    usage = await state.audit.model_usage(_period(days, USAGE_DAYS), FREE_MODELS)
     return [
         ModelUsageResponse(
             model=u.model,
@@ -260,7 +260,7 @@ async def model_usage(state: StateDep, _: Management, days: int = 1) -> list[Mod
 @router.get("/dashboard/task-costs")
 async def task_costs(state: StateDep, _: Management, days: int = 7) -> list[TaskCostResponse]:
     """Model costs per task, in all areas (11.12.2026); the most expensive first."""
-    costs = await state.audit.case_costs(_period(days, HISTORY_DAYS))
+    costs = await state.audit.case_costs(_period(days, HISTORY_DAYS), FREE_MODELS)
     tasks = await state.workflows.cases.tasks_of([c.case_id for c in costs])
     usd: dict[str, Decimal] = defaultdict(Decimal)
     cases: dict[str, int] = defaultdict(int)

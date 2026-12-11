@@ -215,11 +215,19 @@ class AuditService:
         today = func.date_trunc("day", func.timezone(utc, func.now()))
         return func.timezone(utc, today - timedelta(days=days - 1))
 
-    async def model_usage(self, days: int) -> list[ModelUsage]:
-        """Calls per model in the period, in all areas (management only), most expensive first."""
+    async def model_usage(self, days: int, free_models: Collection[str] = ()) -> list[ModelUsage]:
+        """Calls per model in the period, in all areas (management only), most expensive first.
+
+        A call of a model in `free_models` never counts as one without a price: it costs nothing.
+        """
         calls = CaseEvent.kind == "model.called"
         ok = CaseEvent.code == "ok"
-        unpriced = and_(ok, CaseEvent.cost_usd.is_(None), CaseEvent.input_tokens.is_not(None))
+        unpriced = and_(
+            ok,
+            CaseEvent.cost_usd.is_(None),
+            CaseEvent.input_tokens.is_not(None),
+            CaseEvent.model.not_in(tuple(free_models) or ("",)),
+        )
         query = (
             select(
                 CaseEvent.model,
@@ -253,14 +261,18 @@ class AuditService:
         ]
         return sorted(result, key=lambda usage: (-usage.cost_usd, -usage.calls, usage.model))
 
-    async def case_costs(self, days: int) -> list[CaseCost]:
-        """The priced model costs per case in the period, in all areas (management only)."""
+    async def case_costs(self, days: int, free_models: Collection[str] = ()) -> list[CaseCost]:
+        """The priced model costs per case in the period, in all areas (management only).
+
+        Calls of a model in `free_models` cost nothing and are no calls without a price.
+        """
         ok = and_(CaseEvent.kind == "model.called", CaseEvent.code == "ok")
+        paid = or_(CaseEvent.model.is_(None), CaseEvent.model.not_in(tuple(free_models) or ("",)))
         query = (
             select(
                 CaseEvent.case_id,
                 func.coalesce(func.sum(CaseEvent.cost_usd), 0),
-                func.count().filter(CaseEvent.cost_usd.is_(None)),
+                func.count().filter(and_(CaseEvent.cost_usd.is_(None), paid)),
             )
             .where(ok, CaseEvent.created_at >= self._since_days(days))
             .group_by(CaseEvent.case_id)

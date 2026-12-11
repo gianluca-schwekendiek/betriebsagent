@@ -474,7 +474,7 @@ async def test_models_and_costs_per_task_are_for_management_and_sum_the_calls(
     async def invoice_costs() -> dict[str, object]:
         rows = (await management.get("/dashboard/task-costs?days=7")).json()
         found = next((row for row in rows if row["task"] == "invoice"), None)
-        return found if found is not None else {"cost_usd": "0", "cases": 0}
+        return found if found is not None else {"cost_usd": "0", "cases": 0, "unpriced_calls": 0}
 
     before = await invoice_costs()
     model = f"test-model-{uuid.uuid4().hex[:8]}"
@@ -483,6 +483,8 @@ async def test_models_and_costs_per_task_are_for_management_and_sum_the_calls(
     await _call(database, first, model, code="ok", cost=None, ms=3000)
     await _call(database, second, model, code="ok", cost="0.005000", ms=2000)
     await _call(database, second, model, code="model_rate_limit", cost=None, ms=50)
+    # The test model costs nothing: never a call without a price.
+    await _call(database, first, "scripted", code="ok", cost=None, ms=1)
 
     usages = (await management.get("/dashboard/models")).json()
     (usage,) = [u for u in usages if u["model"] == model]
@@ -493,6 +495,9 @@ async def test_models_and_costs_per_task_are_for_management_and_sum_the_calls(
     after = await invoice_costs()
     assert Decimal(str(after["cost_usd"])) - Decimal(str(before["cost_usd"])) == Decimal("0.015")
     assert int(str(after["cases"])) - int(str(before["cases"])) == 2
+    assert int(str(after["unpriced_calls"])) - int(str(before["unpriced_calls"])) == 1
+    scripted = [u for u in usages if u["model"] == "scripted"]
+    assert all(u["unpriced_calls"] == 0 for u in scripted)
 
 
 async def test_decision_times_count_the_own_areas_only(
