@@ -175,8 +175,14 @@ it('shows request, answer and the complete history as plain text', async () => {
   const items = screen.getAllByRole('listitem').map((item) => item.textContent)
   expect(items).toHaveLength(4)
   expect(items[0]).toContain('Testnutzer Mitarbeiter')
-  expect(items[1]).toContain('1200 ms · Tokens 900 / 80 · geschätzt 0.000143 USD')
+  // German numbers and two significant digits, so a small amount does not read as zero.
+  expect(items[1]).toContain('1200 ms · Tokens 900 / 80 · geschätzt 0,00014\u00a0$')
+  expect(items[1]).not.toContain('Code ok')
+  // Codes in words; an unknown one would stay as it is.
+  expect(items[2]).toContain('Fehler beim Modell')
+  expect(items[2]).not.toContain('model_api_error')
   expect(items[2]).toContain('Tokens unbekannt / unbekannt · Kosten unbekannt')
+  expect(screen.getByText(/Abgeschlossen \(beantwortet\)/)).toBeInTheDocument()
   expect(items[3]).toContain('future.kind')
 })
 
@@ -334,4 +340,21 @@ it('offers only a new chat on the start page; everything else is in the navigati
   for (const text of ['Freigaben prüfen', 'Testanfrage senden und Vorgänge ansehen', 'Mit der KI chatten']) {
     expect(screen.queryByText(text)).toBeNull()
   }
+})
+
+it('shows the answer formatted like in the chat, raw HTML as text', async () => {
+  renderApp('/vorgaenge/c1', {
+    'GET /api/cases/c1': () => ({
+      body: caseDetail({
+        status: 'completed',
+        code: 'answered',
+        answer_text: '**Vierzehn Tage** ab Lieferung.\n\n- erstens\n- zweitens <i>kursiv</i>',
+      }),
+    }),
+  })
+  const bold = await screen.findByText('Vierzehn Tage')
+  expect(bold.tagName).toBe('STRONG')
+  expect(screen.getByText('erstens').tagName).toBe('LI')
+  expect(screen.getByText(/zweitens <i>kursiv<\/i>/)).toBeInTheDocument()
+  expect(document.querySelector('i')).toBeNull()
 })

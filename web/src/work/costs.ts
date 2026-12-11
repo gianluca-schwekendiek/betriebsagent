@@ -1,4 +1,5 @@
 import type { CaseEvent } from '../api/client'
+import { formatCost } from './labels'
 
 /** Sum of the model calls of a case; unknown costs are named, not counted as zero. */
 export function costSummary(events: CaseEvent[]): string | null {
@@ -11,7 +12,7 @@ export function costSummary(events: CaseEvent[]): string | null {
   const unknown = calls.length - priced.length
   const parts = [
     `${String(calls.length)} Modellaufrufe`,
-    `geschätzt ${usd.toFixed(6)} USD`,
+    `geschätzt ${formatCost(usd)}`,
     `${String(tokens)} Tokens`,
     `${String(ms)} ms`,
   ]

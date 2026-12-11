@@ -3,8 +3,9 @@ import type { CaseEvent } from '../api/client'
 import { Alert } from '../components/ui'
 import { actionSummary } from '../work/actions'
 import { Field, Panel, PlainText, TestDataNote } from '../work/components'
+import { MarkdownText } from '../work/markdown'
 import { InvoicePanel } from '../work/invoice'
-import { APPROVAL_STATUS, CASE_STATUS, eventLabel, formatTime } from '../work/labels'
+import { APPROVAL_STATUS, CASE_STATUS, codeText, eventLabel, formatCost, formatTime } from '../work/labels'
 import { costSummary } from '../work/costs'
 import { documentPath } from '../work/knowledge'
 import { useCase } from '../work/queries'
@@ -15,11 +16,12 @@ function details(event: CaseEvent): string[] {
   const result: string[] = []
   if (event.tool !== null) result.push(`Tool ${event.tool}`)
   if (event.model !== null) result.push(`Modell ${event.model}`)
-  if (event.code !== null) result.push(`Code ${event.code}`)
+  const code = event.code === null ? null : codeText(event.code)
+  if (code !== null) result.push(code)
   if (event.duration_ms !== null) result.push(`${event.duration_ms} ms`)
   if (event.kind === 'model.called') {
     result.push(`Tokens ${event.input_tokens ?? 'unbekannt'} / ${event.output_tokens ?? 'unbekannt'}`)
-    result.push(event.cost_usd === null ? 'Kosten unbekannt' : `geschätzt ${event.cost_usd} USD`)
+    result.push(event.cost_usd === null ? 'Kosten unbekannt' : `geschätzt ${formatCost(Number(event.cost_usd))}`)
   }
   return result
 }
@@ -45,7 +47,7 @@ export function CasePage() {
         <dl>
           <Field label="Status">
             {CASE_STATUS[item.status]}
-            {item.code !== null && ` (${item.code})`}
+            {item.code !== null && codeText(item.code) !== null && ` (${codeText(item.code) ?? ''})`}
           </Field>
           <Field label="Angefragt von">
             {item.requested_by}, {formatTime(item.created_at)}
@@ -55,7 +57,8 @@ export function CasePage() {
           </Field>
           {item.answer_text !== null && (
             <Field label="Antwort der KI">
-              <PlainText text={item.answer_text} />
+              {/* Formatted like in the chat (decision 0035); the request stays plain text. */}
+              <MarkdownText text={item.answer_text} />
             </Field>
           )}
           {item.answer_text !== null && (
