@@ -1369,6 +1369,10 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
 - Seit dem Deploy kein Fehler und keine Warnung im Log von `api`.
 - Google verlangt für die Erhöhung des Kontingents mindestens 48 Stunden Wartezeit. Danach probieren wir es erneut; klappt es dann nicht, ruht Vertex. Zurückzubauen ist nichts, weil die App ohne erlaubtes `vertex:`-Modell Vertex nie aufruft.
 
+## Nachweis STATUS aufgeräumt (PR #61)
+
+PR #61 (`status-cleanup`, nur Doku) gemergt als `73f80ee` nach grünem Push-Lauf 48687664261 (`checks` 0:13, Tests übersprungen nach 0059). Der Lauf auf `main` (48687748611) war grün, die Images bauten in 1:27. Kein Deploy nötig.
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
