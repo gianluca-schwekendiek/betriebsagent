@@ -1376,7 +1376,7 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
   2. ~~`TICKET_ASSIGNEES` ist eine Liste für alle Systeme~~: erledigt mit PR D, eine Liste je System.
   3. ~~Die Seite Einstellungen bietet auch nicht angeschlossene Ticketsysteme an~~: erledigt mit PR C.
   4. ~~Der Wissens-Sync liest Tickets nur aus `mock-tickets`~~: erledigt mit PR E, je eingerichtetes System eine Quelle.
-  5. Nur für Ticketsysteme gibt es Vorlagen; CRM, ERP, Buchhaltung und Postfach hängen fest an den Mocks.
+  5. ~~Nur für Ticketsysteme gibt es Vorlagen; CRM, ERP, Buchhaltung und Postfach hängen fest an den Mocks~~: erledigt mit PR #46 (`system-kinds`), #47 (ERPNext), #49 (HubSpot), #50 (Lexware Office) und dem Postfach (Gmail mit PR #57, IMAP und SMTP mit PR #58). Offen sind nur die echten Tests: HubSpot, ERPNext und Lexware Office mit deinen Testkonten, Gmail mit deinem Workspace.
 
   Für Punkt 5 hast du am 08.12.2026 die Zielsysteme gewählt:
   - CRM: HubSpot
@@ -1384,7 +1384,7 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
   - Buchhaltung: Lexware Office
   - Postfach: Gmail mit Google Workspace
 
-  Lieferanten werden über die USt-IdNr. verknüpft. Die Umsetzung kommt in fünf PRs, beginnend mit dem Branch `system-kinds`.
+  Lieferanten werden über die USt-IdNr. verknüpft (Entscheidung 0055).
 - M3: Bedienung am Handy und Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat.
 - Vertex AI (Entscheidung 0062):
   - Echter Test lokal: Anmeldung geht, aber das Kontingent für Claude am Ort `eu` steht auf 0. Du beantragst eine Erhöhung (`eu_multi_region_online_prediction_requests_per_base_model`, je `anthropic-claude-…`); danach die Testanfragen noch einmal.
@@ -1396,8 +1396,8 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
 - Modell je Aufgabe (Entscheidung 0028): umgesetzt, PR #4 gemergt. Am 02.12.2026 mit `BEDROCK_MODEL_TRIAGE` (Haiku 4.5) echt getestet (Nachweis Meilenstein 5).
 - Markdown: Der Web-Chat zeigt Antworten seit dem 02.12.2026 formatiert (Entscheidung 0035). Slack und die Vorgangsseite zeigen weiter reinen Text, die Sternchen bleiben dort sichtbar.
 - Prompt für `triage`: Ein Kommentartext, der wie eine Notiz über einen Test klingt, führt noch zu einer Rückfrage (Annahme, siehe Nachweis Meilenstein 5).
-- E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`. Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
-- Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `bedrock` gesetzt (`AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht.
+- E2E- und Neustart-Tests prüfen den Modell-Modus von `api` nicht, bevor sie Anfragen senden. Bis dahin gilt die Warnung in `docs/BEDROCK.md`; sie betrifft seit Entscheidung 0062 auch Modelle über Vertex AI (`docs/VERTEX.md`). Eine Prüfung bräuchte einen neuen, nur lesbaren Statuswert und damit eine eigene Freigabe.
+- Tägliche Kostengrenze: in M5 umgesetzt (Entscheidung 0032). Betrag: 2 USD je Tag, am 02.12.2026 von dir festgelegt. Er wird beim Umstellen auf `live` gesetzt (früher `bedrock`, `AGENT_DAILY_COST_LIMIT_USD=2`); ohne ihn startet `api` in diesem Modus nicht. Seit Entscheidung 0062 zählt er Bedrock und Vertex AI zusammen.
 - Ticket-Triage: Neue Jira-Tickets als Eingang (n8n-Trigger laut Plan) sind nicht Teil von M5, am 02.12.2026 von dir entschieden. Es fehlen eine Ereignis-Pipeline oder `ticket.list` in `jira/read`; Jira Cloud erreicht das lokale n8n nicht.
 - Geklärt am 06.12.2026: Die `400 Bad Request` von n8n kurz vor jedem Schreibaufruf an die Mock-Systeme ist die Bereitschaftsprüfung des Connectors (`N8nWriter.is_ready`, Entscheidungen 0021 und 0025). Sie sendet eine leere Anfrage, die n8n ohne Aufruf des Fremdsystems ablehnt; die Zeile schreibt der Logger `httpx2`. Keine Folgen für Audit, Dashboard oder Kosten. Auf deine Wahl (V0) nur in `pipelines/README.md` beschrieben, kein Code geändert.
 - Beobachtung vom 06.12.2026, nicht untersucht: `connectors.pipeline_status` zählte in 24 Stunden 2 Lesefehler bei `mock-mail/read` und einen bei `mock-tickets/read` (`pipeline_error`).
@@ -1409,10 +1409,10 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
   - Erledigt am 06.12.2026 (R1, Branch `retention-history`): Auch Änderungen der Löschfrist über die CLI stehen im Verlauf, ohne Person als „Kommandozeile“. PR #15 gemergt als `6550f08`. CI auf `main` (Lauf 47610139510) grün: „Lint, type check, tests, images“ (21:21 Min.), „Server images (arm64)“ (1:05 Min.), „No AI attribution“. Deploy durch dich; auf dem Server geprüft: alle Dienste gesund, keine Fehler im Log von `api`, `/api/health/ready` 200.
   - Erledigt (Entscheidung 0049): eigene Löschfrist für den Verlauf der Einstellungen, anfangs aus. Seit dem 07.12.2026 finden Export und Löschung auch die Zuständigen aus `TICKET_ASSIGNEES` (`--assignee`).
-- Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Der VPS-Host braucht in M9 die Einrichtung von gVisor.
+- Sandbox: gVisor als Docker-Runtime gewählt, nach Tests am 03.12.2026 unter Docker Desktop und Linux (Entscheidung 0036). Lokal läuft der Runner ohne gVisor; die Isolation prüfen nur CI und VPS. Auf dem Server ist gVisor seit M9 eingerichtet; der Selbsttest meldete dort `ok: gVisor` (Nachweis Meilenstein 9).
 - Sandbox: Bei vielen Rechnungen auf einmal wartet Docker vor jedem Neustart des Runners länger (9 Aufträge: bis 13,4 s). Für Phase 1 hingenommen; bei Bedarf neu entscheiden.
 - Code im Image gehört seit M9 `root`, die Container laufen nur lesbar (Entscheidung 0044).
-- Eingangsrechnungen (Entscheidung 0037): Vorgänge aus dem Postfach gehören der festen ID „Postfach des Agenten“ statt einem technischen Konto (Abweichung von der Stufe A). Ein echtes Postfach braucht eine Domain und eine IMAP-/SMTP-Pipeline. Kleinbetragsrechnungen werden wie volle geprüft. Aufbewahrungspflicht für Belege gegen die Löschung je Person vor dem Echtbetrieb klären. Der Rückbau der Migration 0012 löscht alle Rechnungsvorgänge.
+- Eingangsrechnungen (Entscheidung 0037): Vorgänge aus dem Postfach gehören der festen ID „Postfach des Agenten“ statt einem technischen Konto (Abweichung von der Stufe A). Ein echtes Postfach gibt es seit den Entscheidungen 0060 und 0061 über Gmail oder IMAP; Rechnungen kommen aus dem Label bzw. Ordner „Rechnungen“. Der echte Test steht noch aus. Kleinbetragsrechnungen werden wie volle geprüft. Aufbewahrungspflicht für Belege gegen die Löschung je Person vor dem Echtbetrieb klären. Der Rückbau der Migration 0012 löscht alle Rechnungsvorgänge.
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
 - Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
 - `.claude/settings.json` erlaubt ohne Rückfrage nur das Anlegen des Branches für M1.
@@ -1426,7 +1426,7 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
 - n8n: Ob die weiter aktiven Module, zum Beispiel `chat-hub` und `workflow-builder`, Modelle aufrufen können, ist nicht geklärt. Aus dem Repo entfernte Workflows bleiben in n8n aktiv; nur die Jira-Workflows gehen bei leerer `JIRA_SITE_URL` offline.
 - n8n: Dass `mock-token` für andere Hosts blockiert wird, ist nicht getestet.
 - Erledigt in M9 (Entscheidungen 0043 bis 0045): getrennte DB-Rollen, Backup von App-, DBOS-, n8n- und Mock-Datenbank, Umgang mit fehlenden Reservierungen nach dem Einspielen, Anmeldung bei AWS mit IAM Roles Anywhere. Offen: Löschung in Backups wirkt erst nach 3 Monaten, vor Echtdaten rechtlich klären.
-- Erledigt in M9 (Entscheidung 0044): Löschfrist und SSRF-Schutz in n8n, Image ohne Mocks, `CONNECT` je Datenbank, Größengrenze der Connectors, HSTS, Limit je IP, Einrichtungscode, `FORWARDED_ALLOW_IPS`. Offen bis Stopp 9: Domain, Geheimnisse und gVisor auf dem Server.
+- Erledigt in M9 (Entscheidung 0044): Löschfrist und SSRF-Schutz in n8n, Image ohne Mocks, `CONNECT` je Datenbank, Größengrenze der Connectors, HSTS, Limit je IP, Einrichtungscode, `FORWARDED_ALLOW_IPS`. Domain, Geheimnisse und gVisor auf dem Server sind seit dem 04.12.2026 eingerichtet (Nachweis Meilenstein 9).
 - Web-UI: Passwortänderung durch den Nutzer selbst (in M1 nur per CLI).
 - Telefon (Entscheidungen 0038, 0039):
   - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
@@ -1440,10 +1440,10 @@ Weil dein Projekt Schlüssel für Dienstkonten sperrt, meldet sich die App lokal
     - Nationale Nummern gelten als deutsche.
 
 - Benchmark (Entscheidung 0041):
-  - **Sonnet 5.5 und Opus 5.5:** Kontingent bei AWS beantragen (Service Quotas, Frankfurt); danach Sonnet 5.5 messen. Abo und Rechte stehen.
+  - **Sonnet 5.5 und Opus 5.5:** Kontingent bei AWS beantragen (Service Quotas, Frankfurt); danach Sonnet 5.5 messen. Abo und Rechte stehen. Der zweite Weg über Vertex AI (Entscheidung 0062) wartet auf das Kontingent bei Google, siehe „Nachweis Vertex AI“.
   - Haiku 5.5: Kontingent weiter 0. Am 06.12.2026 lehnte AWS Haiku 5.5, Sonnet 5.5 und Opus 5.5 auf dem Server weiter ab; die Erhöhung für Haiku 5.5 hat AWS am 07.12.2026 abgelehnt.
   - Ein Lauf ohne erfolgreichen Aufruf gilt seit dem 07.12.2026 als fehlgeschlagen. Die drei Läufe vom 06.12.2026 mit Haiku 5.5, Sonnet 5.5 und Opus 5.5 stehen noch als abgeschlossen mit 0 % in `benchmark.runs`; sie zu ändern, bräuchte deine Freigabe.
-  - Welches Modell welche Aufgabe übernimmt, entscheidest du anhand der Läufe; Nova Pro bräuchte vorher ein Entfernen der `<thinking>`-Blöcke.
+  - Welches Modell welche Aufgabe übernimmt, hast du am 07.12.2026 nach den Läufen entschieden (siehe „Modelle je Aufgabe auf dem Server“). Nova Pro bräuchte vorher ein Entfernen der `<thinking>`-Blöcke.
   - Embedding-Modell: Cohere Embed v4 und das lokale Modell liegen gleichauf vor Titan; die Entscheidung (0029) steht aus.
   - Telefon nur als Text; Hörtest, Stimmen und Spracherkennung folgen mit dem echten Anruf.
   - Aus dem Review, nicht behoben: Nach dem Ende der Sitzung (4401) baut die Seite erst nach der nächsten Eingabe neu auf; keine Grenze je Nutzer für Live-Verbindungen (100 je Prozess); die Aufzeichnung der Pipelines ist je Prozess global.
