@@ -136,6 +136,9 @@ class Settings(BaseSettings):
     agent_daily_cost_limit_usd: Decimal | None = None
     # Price per million tokens for calls without an estimate; default: Haiku 4.5 in the EU profile
     # as measured on 02.12.2026 (docs/STATUS.md).
+    # Euro for one US dollar, to show the model costs in euro on the start page (11.12.2026);
+    # an admin keeps it current on the settings page. None: costs only in USD.
+    eur_per_usd: Decimal | None = Field(default=None, gt=0)
     agent_fallback_input_usd_per_mtok: Decimal = Decimal("1.10")
     agent_fallback_output_usd_per_mtok: Decimal = Decimal("5.50")
     bedrock_region: str = "eu-central-1"
@@ -270,7 +273,7 @@ class Settings(BaseSettings):
         """The mode was called "bedrock" before decision 0062."""
         return "live" if value == "bedrock" else value
 
-    @field_validator("agent_daily_cost_limit_usd", mode="before")
+    @field_validator("agent_daily_cost_limit_usd", "eur_per_usd", mode="before")
     @classmethod
     def _empty_means_no_limit(cls, value: object) -> object:
         """Compose passes an unset variable as an empty text."""

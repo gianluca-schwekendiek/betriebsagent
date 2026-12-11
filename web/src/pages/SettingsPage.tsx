@@ -19,6 +19,7 @@ const LABEL: Record<string, string> = {
   mail_system: 'Postfach des Agenten',
   invoice_accounts_lexware: 'Konten für Lexware Office',
   agent_daily_cost_limit_usd: 'Tagesgrenze der Modellkosten (USD)',
+  eur_per_usd: 'Kurs: Euro je US-Dollar',
   chat_history_messages: 'Chat-Verlauf: Anzahl Nachrichten',
   chat_history_chars: 'Chat-Verlauf: Zeichen',
   retention_days: 'Löschfrist abgeschlossener Vorgänge (Tage)',
@@ -28,6 +29,8 @@ const LABEL: Record<string, string> = {
 }
 
 const HELP: Record<string, string> = {
+  eur_per_usd:
+    'Für die Anzeige der Modellkosten in Euro auf der Startseite, zum Beispiel der Referenzkurs der EZB. Leer: Kosten nur in US-Dollar.',
   ticket_assignees: 'Jede Person als Name=ID, durch Kommas getrennt. Leer: das Team des Testsystems.',
   ticket_assignees_jira: 'Jede Person als Name=ID mit der Account-ID aus Jira, durch Kommas getrennt. Leer: niemand.',
   ticket_assignees_zammad:

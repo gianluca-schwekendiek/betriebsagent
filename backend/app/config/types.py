@@ -18,6 +18,7 @@ ConfigKey = Literal[
     "mail_system",
     "invoice_accounts_lexware",
     "agent_daily_cost_limit_usd",
+    "eur_per_usd",
     "chat_history_messages",
     "chat_history_chars",
 ]
@@ -32,6 +33,7 @@ CONFIG_KEYS: Final[tuple[ConfigKey, ...]] = (
     "mail_system",
     "invoice_accounts_lexware",
     "agent_daily_cost_limit_usd",
+    "eur_per_usd",
     "chat_history_messages",
     "chat_history_chars",
 )
