@@ -150,16 +150,59 @@ class AuthService:
                     )
                     outcome = self._new_session(s, user.id, stage, now)
                 else:
-                    user.failed_login_count += 1
-                    if user.failed_login_count >= self._settings.login_max_failures:
-                        user.locked_until = now + timedelta(
-                            minutes=self._settings.login_lock_minutes
-                        )
-                        user.failed_login_count = 0
-                        log.warning("auth.account_locked user_id=%s", user.id)
+                    self._count_failed_login(user, now)
         if outcome is None:
             raise InvalidCredentialsError
         return outcome
+
+    def _count_failed_login(self, user: User, now: datetime) -> None:
+        """A wrong password: after too many, the account waits (also when changing it)."""
+        user.failed_login_count += 1
+        if user.failed_login_count >= self._settings.login_max_failures:
+            user.locked_until = now + timedelta(minutes=self._settings.login_lock_minutes)
+            user.failed_login_count = 0
+            log.warning("auth.account_locked user_id=%s", user.id)
+
+    async def change_password(self, session_id: uuid.UUID, current: str, new: str) -> int:
+        """A person changes their own password; the current one confirms it (11.12.2026).
+
+        Wrong current passwords count like failed logins and lock the account the same way. Every
+        other session of the person ends, this one stays. Returns the number of ended sessions.
+        Raises SessionStageError, InvalidCredentialsError or PasswordPolicyError.
+        """
+        passwords.validate_new_password(new)
+        now = _now()
+        ended: int | None = None
+        async with self._db.transaction() as s:
+            row = await self._session_in_stage(s, session_id, "authenticated")
+            user = await s.get(User, row.user_id, with_for_update=True)
+            if user is None or not user.is_active or self._is_locked(user, now):
+                await self._hash_work(passwords.spend_verification_time, current)
+            else:
+                valid, _ = await self._hash_work(
+                    passwords.verify_password, current, user.password_hash
+                )
+                if not valid:
+                    self._count_failed_login(user, now)
+                else:
+                    same, _ = await self._hash_work(
+                        passwords.verify_password, new, user.password_hash
+                    )
+                    if same:
+                        msg = "Das neue Passwort muss sich vom bisherigen unterscheiden."
+                        raise passwords.PasswordPolicyError(msg)
+                    user.password_hash = await self._hash_work(passwords.hash_password, new)
+                    user.failed_login_count = 0
+                    result = await s.execute(
+                        delete(UserSession).where(
+                            UserSession.user_id == user.id, UserSession.id != session_id
+                        )
+                    )
+                    ended = int(getattr(result, "rowcount", 0) or 0)
+                    log.info("auth.password_changed user_id=%s ended_sessions=%d", user.id, ended)
+        if ended is None:
+            raise InvalidCredentialsError
+        return ended
 
     # ----- sessions -------------------------------------------------------------------
 

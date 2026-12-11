@@ -15,6 +15,7 @@ import { KnowledgeDocumentPage, KnowledgeNewPage } from './pages/KnowledgeDocume
 import { KnowledgePage } from './pages/KnowledgePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { PasswordPage } from './pages/PasswordPage'
 import { PipelinesPage } from './pages/PipelinesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TotpSetupPage } from './pages/TotpSetupPage'
@@ -61,6 +62,7 @@ export const routes: RouteObject[] = [
       { path: '/pipelines', element: signedIn(<PipelinesPage />) },
       { path: '/benchmark', element: signedIn(<BenchmarkPage />) },
       { path: '/einstellungen', element: signedIn(<SettingsPage />) },
+      { path: '/passwort', element: signedIn(<PasswordPage />) },
       { path: '/benchmark/:id', element: signedIn(<BenchmarkRunPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],

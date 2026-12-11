@@ -189,6 +189,8 @@ export function renderApp(
       else if (url === '/api/dashboard/layout') result = { body: startPage(rights.roles) }
       // Connected systems (decision 0053): none, unless a test answers otherwise.
       else if (url === '/api/pipelines/templates' || url === '/api/pipelines/connections') result = { body: [] }
+      // A 204 has no content, as from the server; a Response with content and 204 is refused.
+      if (result.status === 204) return new Response(null, { status: 204 })
       return new Response(JSON.stringify(result.body), {
         status: result.status ?? 200,
         headers: { 'Content-Type': 'application/json' },

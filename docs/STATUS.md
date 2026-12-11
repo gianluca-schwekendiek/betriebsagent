@@ -1449,6 +1449,23 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
 | Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
 | Im Browser, 580 px breit | Startseite, „Mehr“, Chat, Benchmark | wie beschrieben; die Eingabe des Chats erreicht man durch Scrollen, der KI-Hinweis steht über der Leiste |
 
+## Nachweis Frontend-Runde 2, PR 5: Passwort selbst ändern (Nachtrag 0009)
+
+- **Seite „Passwort ändern“:** bisheriges Passwort, neues zweimal. Verlinkt mit dem Schlüssel neben „Abmelden“ in der Leiste links und auf dem Handy unter „Mehr“.
+- **Endpunkt `POST /api/auth/password`:**
+  - nur in einer vollständigen Sitzung, mit CSRF-Token und Origin
+  - ein falsches bisheriges Passwort zählt wie ein falscher Login und sperrt ebenso
+  - Regeln wie beim Anlegen, das neue muss sich unterscheiden
+  - danach enden die anderen Sitzungen
+- **Testhilfe der Web-Tests:** Sie liefert eine Antwort 204 jetzt ohne Inhalt, wie der Server. Vorher scheiterte sie an `Response` mit 204 und Inhalt.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Integration gegen die echte DB | `test_auth_flow.py` | 20 passed; neu: ohne CSRF 403, falsches bisheriges Passwort 401 und Zähler, Regeln 422, gleiches Passwort 422, Erfolg 204, die eigene Sitzung bleibt, die andere endet, altes Passwort abgelehnt, neues gilt; Sperre nach fünf Fehlversuchen |
+| Web-Tests | `docker compose run --rm --no-deps dev web-test` | 184 passed; neu `PasswordPage.test.tsx`: Senden, Felder danach leer, Prüfung von Länge und Wiederholung vor dem Senden, Ablehnung des Servers, Link in der Leiste |
+| Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
+| Im Browser | Seite „Passwort ändern“, Leiste links aufgeklappt | wie beschrieben; kein Passwort im Browser geändert |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
@@ -1507,7 +1524,7 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
 - n8n: Dass `mock-token` für andere Hosts blockiert wird, ist nicht getestet.
 - Erledigt in M9 (Entscheidungen 0043 bis 0045): getrennte DB-Rollen, Backup von App-, DBOS-, n8n- und Mock-Datenbank, Umgang mit fehlenden Reservierungen nach dem Einspielen, Anmeldung bei AWS mit IAM Roles Anywhere. Offen: Löschung in Backups wirkt erst nach 3 Monaten, vor Echtdaten rechtlich klären.
 - Erledigt in M9 (Entscheidung 0044): Löschfrist und SSRF-Schutz in n8n, Image ohne Mocks, `CONNECT` je Datenbank, Größengrenze der Connectors, HSTS, Limit je IP, Einrichtungscode, `FORWARDED_ALLOW_IPS`. Domain, Geheimnisse und gVisor auf dem Server sind seit dem 04.12.2026 eingerichtet (Nachweis Meilenstein 9).
-- Web-UI: Passwortänderung durch den Nutzer selbst (in M1 nur per CLI).
+- Web-UI: Passwortänderung durch den Nutzer selbst: umgesetzt mit PR 5 der Frontend-Runde 2 (Nachtrag 0009).
 - Telefon (Entscheidungen 0038, 0039):
   - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
   - **Echter Testanruf:** nachholen, sobald der sipgate-Zugang steht (Abnahme am 03.12.2026 auf deinen Wunsch geteilt).

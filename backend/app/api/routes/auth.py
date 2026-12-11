@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.schemas import (
     LoginRequest,
+    PasswordChangeRequest,
     RecoveryCodesResponse,
     SecondFactorRequest,
     SessionResponse,
@@ -33,7 +34,9 @@ from app.auth.interface import (
     InvalidCredentialsError,
     InvalidSecondFactorError,
     InvalidSetupCodeError,
+    PasswordPolicyError,
     SessionInfo,
+    SessionStageError,
 )
 
 router = APIRouter(tags=["auth"])
@@ -41,6 +44,7 @@ router = APIRouter(tags=["auth"])
 log = logging.getLogger("app.auth")
 
 SetupSession = Annotated[SessionInfo, Depends(require_stage("totp_setup_required"))]
+SignedIn = Annotated[SessionInfo, Depends(require_stage("authenticated"))]
 VerifySession = Annotated[SessionInfo, Depends(require_stage("totp_required"))]
 
 
@@ -158,6 +162,29 @@ async def totp_verify(
     state.auth.throttle.succeeded(address)
     set_session_cookie(response, new.token)
     return StageResponse(stage="authenticated")
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    body: PasswordChangeRequest, request: Request, state: StateDep, session: SignedIn
+) -> None:
+    """The own password (11.12.2026): the current one confirms the change, like a login.
+
+    Wrong attempts count for the address and the account; the other sessions end.
+    """
+    address = _address(request)
+    with _checked(state, address):
+        try:
+            await state.auth.change_password(session.id, body.current_password, body.new_password)
+        except PasswordPolicyError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+        except SessionStageError:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet.") from None
+        except InvalidCredentialsError:
+            state.auth.throttle.failed(address)
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED, "Das bisherige Passwort stimmt nicht."
+            ) from None
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

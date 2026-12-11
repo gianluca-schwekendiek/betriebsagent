@@ -4,6 +4,7 @@ Other modules use only this file: password login, second factor (TOTP), server-s
 roles and areas as well as export and erasure per person.
 """
 
+from app.auth.passwords import PasswordPolicyError
 from app.auth.service import AuthService
 from app.auth.types import (
     AREA_FINANCE,
@@ -41,6 +42,7 @@ __all__ = [
     "InvalidSecondFactorError",
     "InvalidSetupCodeError",
     "NewSession",
+    "PasswordPolicyError",
     "SessionInfo",
     "SessionStageError",
     "SetupCode",
