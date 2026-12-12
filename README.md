@@ -1,62 +1,120 @@
 # Betriebsagent
 
-KI-Agent, der betriebswirtschaftliche Abläufe mit menschlicher Freigabe erledigt. Phase 1 ist ein Prototyp mit Testdaten; Plan und Stand stehen in `docs/PLAN.md` und `docs/STATUS.md`, die Arbeitsregeln in `CLAUDE.md`.
+**Ein KI-Agent, der Tickets und Eingangsrechnungen bearbeitet. Er schlägt vor, ein Mensch gibt frei, erst dann schreibt er in ein anderes System.**
 
-Der Name „Betriebsagent“ gilt für alles, was Menschen sehen. Technische Namen heißen weiter `business-agent` oder `business_agent`: Compose-Projekt, Volumes, Datenbanken, Images, Pfade und Dienste auf dem Server. So bleiben bestehende Daten und Backups erreichbar (Entscheidung 0051).
+[English version](README.en.md) · [Doku-Wegweiser](docs/README.md) · [Architektur in Diagrammen](docs/architecture/README.md)
 
-## Voraussetzungen
+[![CI](https://github.com/gianluca-schwekendiek/betriebsagent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gianluca-schwekendiek/betriebsagent/actions/workflows/ci.yml)
 
-- Git für Windows
-- Docker mit Compose (Docker Desktop)
+![Eine Anfrage im Chat wird zum Vorschlag, ein Mensch gibt ihn frei, danach entsteht das Ticket](docs/images/ablauf.gif)
 
-Weitere Werkzeuge sind nicht nötig: Lint, Tests und Builds laufen in Containern.
+<sub>Echte Aufnahme mit Claude Haiku 4.5 und Testdaten. Den Kunden K-1001 hat der Agent selbst gefunden.</sub>
 
-## Schnellstart (PowerShell)
+## Was er kann
 
-```powershell
-git config core.hooksPath .githooks
-docker compose up -d --wait --build
+| Aufgabe | So läuft es |
+| --- | --- |
+| **Tickets** | Anfrage im Web-Chat oder in Slack. Der Agent sucht im Wissen, antwortet mit Quellen oder schlägt eine Ticket-Aktion vor. |
+| **Eingangsrechnungen** | Liest XRechnung, ZUGFeRD und PDF, prüft Pflichtangaben, Dubletten und Bestellung und schlägt die Buchung oder eine Rückfrage vor. |
+| **Wissen** | Findet Dokumente, Artikel und alte Tickets. Jede Person sieht nur, was ihre Rolle und ihr Bereich erlauben. |
+| **Telefon** | Nennt sich als KI, fragt nach der Einwilligung, antwortet aus öffentlichem Wissen und übergibt auf Wunsch an einen Menschen. |
+| **Überblick** | Dashboard mit Kosten, Freigaben und Systemzustand, dazu ein Benchmark der Modelle. |
+
+| Antwort mit Quelle | Rechnung geprüft, Dublette erkannt |
+| --- | --- |
+| ![Antwort im Chat mit Betrag, Regel und Link zur Quelle](docs/images/antwort-mit-quelle.png) | ![Geprüfte Rechnung mit dem Befund „liegt uns bereits vor“ und dem Verlauf mit Kosten](docs/images/rechnung-dublette.png) |
+
+<details>
+<summary>Startseite und Benchmark ansehen</summary>
+
+![Startseite mit offenen Freigaben, Modellkosten und Vorgängen](docs/images/startseite.png)
+
+![Benchmark mit Qualität und Kosten je Modell](docs/images/benchmark.png)
+
+</details>
+
+## Auf einen Blick
+
+Stand 12.12.2026:
+
+- **1.746 automatische Tests** (1.562 im Backend, 184 in der Web-Oberfläche), dazu End-to-End-Tests gegen den laufenden Stack
+- **7 Systeme zum Anschließen:** Jira, Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP
+- **62 Entscheidungen** mit Grund, Alternativen und Folgen in [`docs/decisions/`](docs/decisions)
+- **13 Import-Verträge**, die die Modulgrenzen bei jedem Push prüfen
+- **Im Betrieb** auf einem eigenen Server in Deutschland, mit Deploy per Befehl
+
+## So funktioniert es
+
+```mermaid
+flowchart LR
+  K["Web, Slack, Telefon,<br/>Postfach"] --> A["Agent<br/>(Pydantic AI)"]
+  A <--> W["Wissen<br/>(PostgreSQL, pgvector)"]
+  A <--> M["Sprachmodelle in der EU<br/>(AWS Bedrock)"]
+  A -- Vorschlag --> F{"Freigabe<br/>durch einen Menschen"}
+  F -- ja --> N["n8n-Pipelines"]
+  F -- nein --> H["Übergabe an<br/>einen Menschen"]
+  N --> S["Tickets, CRM, ERP,<br/>Buchhaltung"]
 ```
 
-Danach läuft die Web-Oberfläche unter https://localhost:8443. Die Zugangsdaten der drei Testnutzer zeigt:
+**Technik:** Python, FastAPI, Pydantic AI, DBOS, PostgreSQL mit pgvector · React, TypeScript, Vite · n8n · Docker Compose, Caddy · GitHub Actions
+
+## Was daran technisch interessant ist
+
+- **Höchstens einmal schreiben.** Eine freigegebene Aktion wird nie doppelt ausgeführt, auch nicht nach einem Absturz. Ist das Ergebnis unklar, versucht das System es nicht erneut, sondern fragt einen Menschen. In der CI wird der Server dafür zweimal hart beendet. → [0021](docs/decisions/0021-approval-and-execution.md)
+- **Eingaben sind Daten, keine Befehle.** Nach dieser Regel behandelt der Agent Texte aus Dokumenten, Mails und Tickets. Präparierte Dokumente gehören fest zum Benchmark, und jede Schreibaktion braucht die Freigabe eines Menschen.
+- **Rechte in der Datenbank.** Der Rechtefilter ist Teil der Suchabfrage. Das Modell bekommt gesperrte Inhalte nie zu sehen und kann die Rechte nicht ändern. → [0029](docs/decisions/0029-knowledge-base.md)
+- **Fremde Dateien ohne Netz.** Rechnungen liest ein getrennter Container unter gVisor, ohne Netz und ohne Zugangsdaten. → [0036](docs/decisions/0036-sandbox-gvisor.md)
+- **Getestete Wiederherstellung.** Die CI macht ein Backup, löscht die Daten, spielt sie zurück und prüft das Ergebnis. → [0043](docs/decisions/0043-backup.md)
+
+## Welches Modell für welche Aufgabe?
+
+Das entscheidet ein eigener Benchmark, nicht das Gefühl. Auszug vom 04.12.2026:
+
+| Aufgabe | Modell | Qualität | Antwortzeit (Median) | Kosten je Fall |
+| --- | --- | --- | --- | --- |
+| Wissensfragen (50) | Claude Haiku 4.5 | 98,0 % | 2,0 s | 0,60 Cent |
+| | Amazon Nova 2 Lite | 88,0 % | 1,5 s | 0,17 Cent |
+| Ticket-Aktionen (30) | Claude Haiku 4.5 | 93,3 % | 1,8 s | 0,54 Cent |
+| | Amazon Nova 2 Lite | 93,3 % | 1,3 s | 0,16 Cent |
+| Rechnungsfelder (30) | Claude Haiku 4.5 | 99,5 % | 2,1 s | 0,53 Cent |
+| | Amazon Nova 2 Lite | 99,3 % | 1,5 s | 0,17 Cent |
+
+Je Modell ein Lauf mit erfundenen Testfällen. Alle Modelle und der Aufbau stehen in [0041](docs/decisions/0041-benchmark.md).
+
+## Arbeitsweise
+
+Dieses Projekt ist in zwei Wochen mit **Claude Code** entstanden. Der Code kommt überwiegend von der KI. Meine Arbeit war alles, was daraus ein verlässliches System macht:
+
+- **Planen:** Ziel, Umfang, Architekturregeln und Abnahmekriterien je Meilenstein
+- **Entscheiden:** zu jeder größeren Frage Varianten mit Vor- und Nachteilen, meine Wahl steht in den Entscheidungen
+- **Freigeben:** erst der Vorschlag, dann mein Ja, dann die Umsetzung; Push, Merge und Deploy einzeln
+- **Absichern:** Tests, Import-Verträge und CI prüfen jede Änderung, Abnahmen sind mit Befehl und Ergebnis belegt
+
+Die Regeln dafür stehen offen in [`CLAUDE.md`](CLAUDE.md).
+
+## Stand und Grenzen
+
+Ein Prototyp mit Testdaten, kein fertiges Produkt.
+
+- **Mit echten Systemen getestet:** Slack, Jira (Tickets lesen, anlegen und ändern) und Sprachmodelle über AWS Bedrock.
+- **Bisher nur gegen Nachbildungen getestet:** Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP und das Telefon.
+- **Offen:** ein echter Testanruf und Tests mit echten Konten der übrigen Systeme.
+
+## Selbst starten
+
+Nötig sind nur Git und Docker. Ohne weitere Einrichtung antwortet ein eingebautes Testmodell, es fallen keine Kosten an.
 
 ```powershell
+git clone https://github.com/gianluca-schwekendiek/betriebsagent.git
+cd betriebsagent
+docker compose up -d --wait --build
 docker compose run --rm dev test-logins
 ```
 
-Beim ersten Login richtest du den zweiten Faktor mit einer Authenticator-App ein (TOTP). Dafür fragt die Seite nach dem Einrichtungscode; bei den Testnutzern ist es ihr Passwort.
+Danach läuft die Oberfläche unter https://localhost:8443. Anmeldung, erste Anfrage und lokales Zertifikat erklärt [`docs/ENTWICKLUNG.md`](docs/ENTWICKLUNG.md).
 
-## Testanfrage und Freigabe
+## Kontakt und Rechte
 
-Melde dich mit einem Testnutzer aus dem Bereich Support an, der Mitarbeiter ist oder zur Leitung gehört. Gib nur Testdaten ein:
+**Gian Luca Schwekendiek** · [GitHub-Profil](https://github.com/gianluca-schwekendiek)
 
-1. Stelle unter **Vorgänge** eine Testanfrage. Endet sie mit einem Fragezeichen, antwortet das Testmodell. Sonst schlägt es ein Ticket vor.
-2. Prüfe den Vorschlag unter **Freigaben** und gib ihn frei, ändere ihn oder lehne ihn ab.
-3. Erst nach der Freigabe wird das Ticket angelegt, und zwar nur im Mock-Ticketsystem. Alle Schritte stehen im Verlauf des Vorgangs.
-
-Ist ein Ergebnis unklar, wird nicht noch einmal geschrieben. Dann prüft ein Mensch das Zielsystem und trägt das Ergebnis bei der Freigabe ein.
-
-Standardmäßig antwortet ein fest programmiertes Testmodell, und es werden keine Daten an AWS gesendet. Den Test mit Claude über AWS Bedrock beschreibt `docs/BEDROCK.md`, den Betrieb auf dem Server mit Deploy, Backup und Überwachung `docs/OPERATIONS.md`.
-
-## Wissensdatenbank
-
-Die fiktiven Beispieldokumente liegen in `data/knowledge`. Welche Rolle sie lesen darf, steht in `data/knowledge/zugriff.json`; eine Datei ohne Eintrag wird nicht eingelesen. Dazu kommt die Ticket-Historie des Mock-Ticketsystems.
-
-- `api` gleicht die Quellen alle fünf Minuten ab. Geänderte, gelöschte und nicht mehr freigegebene Dokumente sind danach aktuell.
-- Stellst du im Testformular eine Frage, die mit `?` endet, sucht der Agent im Wissen mit deinen Rechten und nennt seine Quellen ([Q1] usw.). Die Vorgangsseite listet sie auf.
-- Sofort abgleichen und ohne Modell suchen: `docker compose exec api python -m app.knowledge.cli sync` · `… sync --source tickets` · `… search "Toner" --role employee --area support`.
-
-## Lokale Zertifizierungsstelle vertrauen (optional)
-
-Caddy stellt für `localhost` ein Zertifikat seiner eigenen CA aus. Damit der Browser nicht warnt, vertraust du dieser CA im Benutzer-Speicher (ohne Adminrechte):
-
-```powershell
-docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$env:TEMP\business-agent-root.crt"
-Import-Certificate -FilePath "$env:TEMP\business-agent-root.crt" -CertStoreLocation Cert:\CurrentUser\Root
-```
-
-Firefox nutzt einen eigenen Zertifikatsspeicher; dort die Ausnahme im Browser bestätigen.
-
-## Weitere Befehle
-
-Siehe Abschnitt „Befehle“ in `CLAUDE.md`.
+© 2026 Gian Luca Schwekendiek. Alle Rechte vorbehalten: Ansehen ist ausdrücklich erwünscht, eine Nutzung des Codes braucht meine Zustimmung.
