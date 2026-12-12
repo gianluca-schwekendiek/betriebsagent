@@ -1449,6 +1449,8 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
 | Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
 | Im Browser, 580 px breit | Startseite, „Mehr“, Chat, Benchmark | wie beschrieben; die Eingabe des Chats erreicht man durch Scrollen, der KI-Hinweis steht über der Leiste |
 
+**PR #65** gemergt als `902d932` nach grünem Push-Lauf 48719184665 (`checks` 0:15, `unit` 11:02, `stack` 24:34 Minuten). Der Lauf auf `main` (48722366979) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:22.
+
 ## Nachweis Frontend-Runde 2, PR 5: Passwort selbst ändern (Nachtrag 0009)
 
 - **Seite „Passwort ändern“:** bisheriges Passwort, neues zweimal. Verlinkt mit dem Schlüssel neben „Abmelden“ in der Leiste links und auf dem Handy unter „Mehr“.
@@ -1465,6 +1467,26 @@ Stufe A per Dialog am 11.12.2026: fünf PRs, je mit Halt vor dem Push (Optik, Be
 | Web-Tests | `docker compose run --rm --no-deps dev web-test` | 184 passed; neu `PasswordPage.test.tsx`: Senden, Felder danach leer, Prüfung von Länge und Wiederholung vor dem Senden, Ablehnung des Servers, Link in der Leiste |
 | Lint und Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
 | Im Browser | Seite „Passwort ändern“, Leiste links aufgeklappt | wie beschrieben; kein Passwort im Browser geändert |
+
+**PR #66** gemergt als `77c317b` nach grünem Push-Lauf 48722393099 (`checks` 0:16, `unit` 11:24, `stack` 16:50 Minuten). Der Lauf auf `main` (48728992513) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:18.
+
+**Deploy der Frontend-Runde 2** (PR #62 bis #66) am 11.12.2026, 07:34 bis 07:35 Uhr, nach deinem Ja, Stand `77c317b`. Lesende Prüfungen auf dem Server:
+- alle Dienste gesund, `/api/health/ready` 200
+- ohne Anmeldung: `models`, `task-costs` und `approvals` unter `/api/dashboard` 401, Währung und Passwort 403
+- Tabelle `dashboard.user_preferences` aus Migration 0031 vorhanden, Seite „Passwort ändern“ im Web-Bundle
+- api-Log seit dem Deploy ohne Fehler und Warnungen
+
+## Nachweis CI: `claude[bot]` als Autor (Branch `attribution-bot`)
+
+Die CI erkannte `claude[bot]`, den Standardnamen der Claude-Action auf GitHub, nicht als KI-Attribution. `ops/git/check-commit-range.sh` lehnt ihn jetzt als Autor und Committer ab, auch wenn nur die Adresse so lautet.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Neuer Selbsttest | `sh ops/git/test-check-commit-range.sh` | vor der Korrektur 3 Fälle falsch, danach alle bestanden |
+| Vorhandene Selbsttests | `test-check-commit-message.sh`, `test-docs-only.sh` | bestanden |
+| Ganze Historie | `sh ops/git/check-commit-range.sh "" HEAD` | 543 Commits ohne Befund |
+
+Der neue Test braucht git und läuft deshalb nur im CI-Job `checks`, nicht in `dev lint`: Das `dev`-Image enthält kein git.
 
 ## Offene Punkte
 
