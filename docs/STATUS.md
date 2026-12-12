@@ -1510,6 +1510,12 @@ Der neue Test braucht git und läuft deshalb nur im CI-Job `checks`, nicht in `d
 - Hauptadresse 200; `www` und die frühere Domain leiten mit 308 und vollem Pfad um; alle drei Zertifikate gültig
 - `/api/health/ready` 200, alle Dienste gesund, api-Log ohne Fehler und Warnungen
 
+## Nachweis Name „Betriebsagent“ (Nachtrag 0051)
+
+Das Produkt heißt in Oberfläche, API, zweitem Faktor, Mock-Tickets und Doku „Betriebsagent“; die technischen Namen bleiben. `dev check` mit angehaltenem Stack: 1560 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund.
+
+**PR #68** gemergt als `d1d8c72` nach grünem Push-Lauf 49031830140 (`checks` 0:14, `unit` 11:07, `stack` 22:55 Minuten). Der Lauf auf `main` (49034283953) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:20. Nicht deployt.
+
 ## Nachweis Chat zeigt Antworten sofort (Nachtrag 0040)
 
 Gefunden am 12.12.2026 bei einer Aufnahme mit dem echten Modell: Im Chat stand „Die KI arbeitet …“ noch bis zu 30 s, obwohl die Antwort längst gespeichert war. Gemessen in der lokalen Datenbank: letztes Ereignis des Vorgangs 23:08:10,264 Uhr, Antwort im Chat 23:08:10,790 Uhr, sichtbar erst um 23:08:40 Uhr. Die Live-Verbindung meldet jetzt auch neue Nachrichten in den eigenen Chats.
