@@ -49,3 +49,9 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0013, 0018,
 - **Die Bauzeit auf dem ARM-Runner** zählt gegen die Inklusiv-Minuten von GitHub; den Preis je Minute habe ich nicht geprüft.
 - **Rückwege:** Ein Deploy zurück geht nur ohne Migration dazwischen; Migrationen laufen nur vorwärts.
 - **Der GitHub-Token** zum Ziehen liegt in `~/.docker/config.json` von `deploy` und muss vor seinem Ablauf erneuert werden.
+
+**Nachtrag (12.12.2026, per Dialog):** Weitere Namen des Servers, etwa `www.<domain>` oder eine frühere Domain, leitet Caddy auf `SITE_ADDRESS` um.
+- **Einstellung:** `REDIRECT_ADDRESSES` in der `.env` des Servers, optional, Namen durch Leerzeichen getrennt. Ohne Wert bleibt alles wie vorher.
+- **Grund:** Die App nimmt nur eine Herkunftsadresse an (`APP_PUBLIC_ORIGIN`).
+- **Form:** 308 mit vollem Pfad, damit auch POST-Anfragen erhalten bleiben. Browser merken sich die Weiterleitung nur eine Stunde; so entsteht keine Schleife, falls die Domain zurückwechselt.
+- **Alternativen:** keine Weiterleitung (alte Links und `www` zeigen einen Zertifikatsfehler); Weiterleitung bei Cloudflare (die Aufrufe liefen über einen weiteren Anbieter).

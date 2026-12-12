@@ -121,6 +121,8 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
       CADDY_HSTS: "on"
+      # Optional: further names that redirect to SITE_ADDRESS, separated by spaces (0042).
+      REDIRECT_ADDRESSES: ${REDIRECT_ADDRESSES:-http://localhost:8082}
     networks:
       default:
         ipv4_address: *caddy-ip

@@ -34,6 +34,7 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
    - Für `<domain>` einen A-Eintrag auf die IPv4-Adresse des Servers setzen.
    - **Keinen AAAA-Eintrag:** Der Server nimmt nur IPv4 an. Über IPv6 würde Dockers Proxy die Adresse des Clients verdecken, und das Limit je Adresse zählte alle IPv6-Clients als einen.
    - Einen Eintrag für n8n gibt es nicht.
+   - Liegt die Domain bei Cloudflare, bleibt der Proxy aus („DNS only“). Sonst sähe der Server nur Adressen von Cloudflare, und das Limit je Adresse träfe alle gemeinsam.
 4. **Einrichtung starten:** In PowerShell kopierst du das Skript auf den Server und startest es dort:
 
    ```powershell
@@ -71,6 +72,7 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
    ```
 
    - `IMAGE_PREFIX` schreibst du klein.
+   - Optional leitet `REDIRECT_ADDRESSES=<name1> <name2>` weitere Namen auf `<domain>` um, zum Beispiel `www.<domain>` oder eine frühere Domain (Abschnitt 8, „Adresse wechseln“).
    - Die Modelle stehen in `AGENT_MODEL*` und `AGENT_ALLOWED_MODELS` wie lokal (`docs/BEDROCK.md`, `docs/VERTEX.md`). Die alten Namen `BEDROCK_MODEL*` gelten weiter, solange die neuen leer sind (Entscheidung 0062). Für Modelle über Vertex AI kommt `VERTEX_PROJECT` dazu.
    - `APP_ENV=production`, den Modus `live`, `BEDROCK_AUTH=roles_anywhere`, `VERTEX_AUTH=workload_identity` und gVisor als Pflicht setzt `compose.prod.yml` selbst.
 9. **Erster Deploy:** siehe Abschnitt 2. Danach Abschnitt 3 (AWS), Abschnitt 4 (Backup) und Abschnitt 5 (Überwachung).
@@ -267,6 +269,12 @@ Den Ablauf prüft die CI bei jedem Push mit einem lokalen Repository (Schritt �
 - **Erneuern:**
   - das Zertifikat für AWS jährlich (Abschnitt 3)
   - den GitHub-Token vor seinem Ablauf, dann neu mit `docker login ghcr.io`
+- **Adresse wechseln** (Entscheidung 0042, Nachtrag vom 12.12.2026):
+  1. Für die neue Domain und jeden weiteren Namen einen A-Eintrag anlegen, wie in Abschnitt 1. Erst wenn er öffentlich sichtbar ist, geht es weiter: Ohne ihn gibt es kein Zertifikat.
+  2. In der `.env` auf dem Server `SITE_ADDRESS` ändern und die alte Domain in `REDIRECT_ADDRESSES` eintragen. Mehrere Namen trennt ein Leerzeichen, kein Komma. `SITE_ADDRESS` selbst darf dort nicht stehen, sonst startet Caddy nicht.
+  3. `docker compose up -d --wait --no-build --no-deps api caddy`
+  4. Danach melden sich alle neu an. Den Monitor bei UptimeRobot und die Rücksprungadresse bei Google (`docs/GMAIL.md`) stellst du um, falls eingerichtet.
+  - Die alte Domain behältst du, solange die Weiterleitung gebraucht wird.
 - **Telefon:**
   - Auf dem Server ist der Webhook `https://<domain>/api/phone/sipgate`, der Tunnel aus 0039 entfällt.
   - Es bleibt aus, bis du über sipgate entschieden hast (`docs/PHONE.md`).
