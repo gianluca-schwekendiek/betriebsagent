@@ -13,6 +13,7 @@ import pytest
 from app.agent.interface import AgentResult, SourceRef
 from app.api.interface import create_app
 from app.auth.service import AuthService
+from app.channels.interface import ConversationService
 from app.core.db import Database
 from app.core.settings import Settings
 from tests.integration.fakes import PROPOSAL, FakeEngine, FakeModel
@@ -173,6 +174,25 @@ async def test_only_the_owner_sees_the_conversation(chat: Chat) -> None:
     assert (await colleague.post(f"{path}/messages", again)).status_code == 404
     assert (await colleague.get("/conversations")).json() == []
     assert [c["id"] for c in (await owner.get("/conversations")).json()] == [started["id"]]
+
+
+async def test_recent_message_numbers_cover_a_window_of_the_own_chats(chat: Chat) -> None:
+    """The live connection looks for these (decision 0040): the reply counts, not only events."""
+    owner, colleague = await chat.person(), await chat.person("management")
+    conversations: ConversationService = chat.app.state.services.conversations
+
+    async def user_id(person: Person) -> uuid.UUID:
+        return uuid.UUID((await person.get("/auth/session")).json()["user"]["id"])
+
+    owner_id, colleague_id = await user_id(owner), await user_id(colleague)
+    assert await conversations.recent_message_numbers(owner_id, 120) == frozenset()
+    body = {"request_id": str(uuid.uuid4()), "text": "Hallo"}
+    started = (await owner.post("/conversations", body)).json()
+    shown = await _replied(owner, started["id"])
+    numbers = await conversations.recent_message_numbers(owner_id, 120)
+    assert len(numbers) == len(shown["messages"])
+    assert await conversations.recent_message_numbers(colleague_id, 120) == frozenset()
+    assert await conversations.recent_message_numbers(owner_id, 0) == frozenset()
 
 
 async def test_chat_cases_hide_their_content_from_others(chat: Chat) -> None:

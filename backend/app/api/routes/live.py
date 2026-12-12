@@ -9,7 +9,6 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Collection
 from typing import Final, cast
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
@@ -23,7 +22,7 @@ log = logging.getLogger("app.api")
 router = APIRouter(tags=["live"])
 
 POLL_SECONDS: Final = 1.0
-# Events that commit later than their creation time are still noticed within this window.
+# What commits later than its creation time is still noticed within this window.
 WINDOW_SECONDS: Final = 120
 SESSION_CHECK_SECONDS: Final = 30.0
 MAX_CONNECTIONS: Final = 100
@@ -56,27 +55,34 @@ async def _until_closed(websocket: WebSocket) -> None:
                 return
 
 
-async def _follow(
-    websocket: WebSocket, state: AppState, token: str, areas: Collection[str]
-) -> None:
+async def _recent(state: AppState, user: UserInfo) -> tuple[frozenset[int], frozenset[int]]:
+    """The events of the person's areas and the messages of their own chats. The reply in a chat is
+    stored shortly after the last event of its case, so events alone would reload too early."""
+    return (
+        await state.audit.recent_event_numbers(user.areas, WINDOW_SECONDS),
+        await state.conversations.recent_message_numbers(user.id, WINDOW_SECONDS),
+    )
+
+
+async def _follow(websocket: WebSocket, state: AppState, token: str, user: UserInfo) -> None:
     closed = asyncio.create_task(_until_closed(websocket))
     try:
-        seen = await state.audit.recent_event_numbers(areas, WINDOW_SECONDS)
+        seen_events, seen_messages = await _recent(state, user)
         checked = time.monotonic()
         while True:
             await asyncio.wait({closed}, timeout=POLL_SECONDS)
             if closed.done():
                 return
             if time.monotonic() - checked >= SESSION_CHECK_SECONDS:
-                user = await _user(state, token)
-                if user is None:
+                current = await _user(state, token)
+                if current is None:
                     await websocket.close(code=CLOSE_SESSION_ENDED)
                     return
-                areas, checked = user.areas, time.monotonic()
-            current = await state.audit.recent_event_numbers(areas, WINDOW_SECONDS)
-            if current - seen:
+                user, checked = current, time.monotonic()
+            events, messages = await _recent(state, user)
+            if events - seen_events or messages - seen_messages:
                 await websocket.send_json(CHANGED)
-            seen = current
+            seen_events, seen_messages = events, messages
     finally:
         closed.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -102,7 +108,7 @@ async def live(websocket: WebSocket) -> None:
     _Connections.count += 1
     try:
         await websocket.accept()
-        await _follow(websocket, state, token, user.areas)
+        await _follow(websocket, state, token, user)
     except WebSocketDisconnect, RuntimeError:
         # The page went away while a message was being sent.
         log.info("live connection ended while sending")

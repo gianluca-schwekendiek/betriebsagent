@@ -45,6 +45,9 @@ class FakeSocket:
         return {"type": "websocket.disconnect"}
 
 
+USER_ID = uuid.UUID("00000000-0000-4000-8000-000000000040")
+
+
 class FakeAuth:
     def __init__(self) -> None:
         self.valid = True
@@ -53,7 +56,7 @@ class FakeAuth:
     async def check_session(self, token: str) -> SessionInfo | None:
         if token != TOKEN or not self.valid:
             return None
-        return cast("SessionInfo", SimpleNamespace(stage="authenticated", user_id=uuid.uuid4()))
+        return cast("SessionInfo", SimpleNamespace(stage="authenticated", user_id=USER_ID))
 
     async def get_user_info(self, user_id: uuid.UUID) -> UserInfo:
         return cast("UserInfo", SimpleNamespace(id=user_id, areas=self.areas, roles=("employee",)))
@@ -70,9 +73,21 @@ class FakeAudit:
         return frozenset(n for area in areas for n in self.events[area])
 
 
+class FakeConversations:
+    def __init__(self) -> None:
+        self.messages: set[int] = set()
+
+    async def recent_message_numbers(self, owner_id: uuid.UUID, seconds: int) -> frozenset[int]:
+        assert (owner_id, seconds) == (USER_ID, live.WINDOW_SECONDS)
+        return frozenset(self.messages)
+
+
 def _state() -> SimpleNamespace:
     return SimpleNamespace(
-        settings=SimpleNamespace(app_public_origin=ORIGIN), auth=FakeAuth(), audit=FakeAudit()
+        settings=SimpleNamespace(app_public_origin=ORIGIN),
+        auth=FakeAuth(),
+        audit=FakeAudit(),
+        conversations=FakeConversations(),
     )
 
 
@@ -118,6 +133,22 @@ async def test_a_new_event_in_the_own_areas_sends_one_message_without_content() 
     await asyncio.sleep(0.05)
     assert socket.sent == [{"type": "changed"}]
     assert set(state.audit.asked) == {("support",)}
+    await _end(socket, task)
+
+
+async def test_a_chat_reply_after_the_last_event_sends_a_message_of_its_own() -> None:
+    """The reply is stored about half a second after the last event of its case (12.12.2026):
+    without a second message, the chat waited for the slow safety net."""
+    state = _state()
+    socket = FakeSocket(state)
+    task = await _run(socket)
+    state.audit.events["support"].add(1)
+    await asyncio.sleep(0.05)
+    assert socket.sent == [{"type": "changed"}]
+    # The same number as the event: the two sequences are independent.
+    state.conversations.messages.add(1)
+    await asyncio.sleep(0.05)
+    assert socket.sent == [{"type": "changed"}] * 2
     await _end(socket, task)
 
 

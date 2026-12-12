@@ -38,3 +38,10 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 8 · ergänzt 0026 · erw
 - Pipelines erscheinen erst nach ihrem ersten Aufruf durch die App. Aufrufe aus Kommandozeilen-Befehlen erscheinen nicht.
 - Die Zahl der Löschungen gilt nur für den letzten Lauf und wird nicht aufsummiert.
 - Ungeprüft: ob alle Ziel-Browser `wss:` unter `connect-src 'self'` erlauben. Der E2E-Test geht über Caddy, aber nicht über einen Browser.
+
+**Nachtrag (12.12.2026, per Dialog, Variante L1):** Die Live-Verbindung meldet auch neue Nachrichten in den eigenen Chats.
+- **Grund:** Die Antwort im Chat wird rund 0,5 s nach dem letzten Ereignis ihres Vorgangs gespeichert. Lud die Seite genau dazwischen neu, kam kein zweites Signal, und „Die KI arbeitet …“ blieb bis zum Nachladen nach 30 s stehen.
+- **Umsetzung:** Neben `audit.case_events` sieht der Server je Verbindung jede Sekunde nach den Nachrichten der Person (`ConversationService.recent_message_numbers`), mit demselben Fenster von 120 s. Die Meldung bleibt ohne Inhalt.
+- **Rechte:** Es zählen nur Chats, die der Person gehören.
+- **Alternative L2:** Die Seite lädt nach jedem Signal kurz darauf noch einmal. Das hängt von einer geschätzten Zeit ab.
+- **Folge:** eine zweite kleine Abfrage je Sekunde und Verbindung.
