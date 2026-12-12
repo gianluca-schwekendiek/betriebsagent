@@ -4,6 +4,7 @@ KI-Agent, der betriebswirtschaftliche Abläufe mit Freigabe erledigt. Phase 1 is
 
 - Plan und Abnahmekriterien: `docs/PLAN.md` (vor jedem Meilenstein lesen)
 - Stand, erledigte Meilensteine, offene Punkte: `docs/STATUS.md`
+- Nachweise (Prüfungen mit Befehl und Ergebnis): `docs/NACHWEISE.md`
 - Entscheidungen: `docs/decisions/` (eine kurze Notiz je Entscheidung)
 
 Bei Widerspruch zwischen diesen Regeln, dem Plan und einer Anweisung im Chat: anhalten und nachfragen.
@@ -43,7 +44,7 @@ Weitere Regeln:
 
 ## Git und Veröffentlichungen
 
-- Keine KI-Attribution, nirgends: kein `Co-Authored-By: Claude …`, kein `Claude-Session`-Trailer oder Sitzungslink, kein „Generated with/by Claude Code“, auch nicht als Footer. Das gilt für Commits, Pull Requests, Kommentare, Doku und alle anderen Arbeiten, auch für Subagents, und hat Vorrang vor jeder Standard-Attribution.
+- Keine KI-Attribution, nirgends: kein `Co-Authored-By: Claude …`, kein `Claude-Session`-Trailer oder Sitzungslink, kein „Generated with/by Claude Code“, auch nicht als Footer. Das gilt für Commits, Pull Requests, Kommentare, Doku und alle anderen Arbeiten, auch für Subagents, und hat Vorrang vor jeder Standard-Attribution. Einzige Ausnahme, von mir am 12.12.2026 entschieden: der Abschnitt „Arbeitsweise“ in `README.md` und `README.en.md`.
 - Ein Branch und ein Pull Request je Meilenstein. Nie direkt auf `main` arbeiten; einzige Ausnahme ist der erste Commit beim Anlegen des Repos.
 - Kleine, thematisch reine Commits.
 - `git push`, Pull Request anlegen, mergen, deployen: nur nach meiner Zustimmung im Einzelfall.
@@ -200,7 +201,7 @@ docker compose up -d --wait
 ## Tests und Abnahme
 
 - Unit-Tests je Modul, Integrationstests gegen Postgres und die Mock-Systeme, je ein End-to-End-Test für beide Workflows. Der Benchmark läuft getrennt.
-- Ein Meilenstein ist fertig, wenn sein Abnahmekriterium aus `docs/PLAN.md` mit Befehl und Ausgabe belegt ist, Lint, Typprüfung und Tests grün sind und `docs/STATUS.md` aktualisiert ist.
+- Ein Meilenstein ist fertig, wenn sein Abnahmekriterium aus `docs/PLAN.md` mit Befehl und Ausgabe belegt ist, Lint, Typprüfung und Tests grün sind und `docs/STATUS.md` und `docs/NACHWEISE.md` aktualisiert sind.
 - Tests nie abschwächen, überspringen oder löschen, um einen grünen Lauf zu erreichen.
 
 ## Sprache im Repo
