@@ -230,6 +230,20 @@ class ConversationService:
             model=row.model,
         )
 
+    async def recent_message_numbers(self, owner_id: uuid.UUID, seconds: int) -> frozenset[int]:
+        """Sequence numbers of the messages of the last seconds in the person's own conversations
+        (live data). A window for the same reason as `AuditService.recent_event_numbers`."""
+        async with self._db.transaction() as s:
+            rows = await s.scalars(
+                select(Message.seq)
+                .join(Conversation, Conversation.id == Message.conversation_id)
+                .where(
+                    Conversation.owner_id == owner_id,
+                    Message.created_at >= func.now() - timedelta(seconds=seconds),
+                )
+            )
+            return frozenset(rows)
+
     async def find_by_ref(self, external_ref: str) -> tuple[uuid.UUID, uuid.UUID] | None:
         """ID and owner of the conversation at this place in a channel, for example a thread."""
         async with self._db.transaction() as s:
