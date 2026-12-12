@@ -1525,3 +1525,5 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Relative Links und Anker in README, Doku und `CLAUDE.md` | 77 geprüft, keiner fehlerhaft |
 | Zahlen und Aussagen der README | je mit Quelle in Doku, Entscheidungen oder Testläufen abgeglichen |
 | Bilder | lokale Umgebung mit Testdaten, Modell Haiku 4.5 über Bedrock; das GIF ist auf den Chat zugeschnitten und um eine Zeile mit den vier Schritten ergänzt |
+
+**PR #70** gemergt als `fe9dfe9` nach grünem Push-Lauf 49040034450; die Tests entfielen, weil nur Doku geändert ist. Der Lauf auf `main` (49040213317) war grün, die Images bauten in 1:21. Nicht deployt.
