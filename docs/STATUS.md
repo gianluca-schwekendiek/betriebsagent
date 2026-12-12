@@ -1488,6 +1488,22 @@ Die CI erkannte `claude[bot]`, den Standardnamen der Claude-Action auf GitHub, n
 
 Der neue Test braucht git und läuft deshalb nur im CI-Job `checks`, nicht in `dev lint`: Das `dev`-Image enthält kein git.
 
+## Nachweis Adresse des Servers und Weiterleitung (Nachtrag 0042)
+
+**Umzug am 12.12.2026, gegen 03:56 Uhr:** Der Server läuft unter einer neuen Domain. Du hast den A-Eintrag und `SITE_ADDRESS` in der `.env` gesetzt und `api` und `caddy` neu gestartet. Lesende Prüfungen danach:
+- Zertifikat von Let's Encrypt, `/api/health/ready` 200, `http://` leitet mit 308 auf `https://` um
+- Login: neue Herkunftsadresse angenommen, alte mit 403 abgelehnt
+- api-Log seit dem Neustart ohne Fehler und Warnungen
+
+**Weiterleitung:** `www` und die frühere Domain zeigen seitdem einen Zertifikatsfehler. `REDIRECT_ADDRESSES` leitet sie auf `SITE_ADDRESS` um; auf dem Server wirkt das erst nach dem Deploy und dem Eintrag in der `.env`.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Konfiguration von Caddy | `caddy validate` im neuen Image | gültig ohne Wert und mit zwei Namen; abgelehnt bei Komma ohne Leerzeichen und bei `SITE_ADDRESS` in der Liste |
+| Weiterleitung | eigener Caddy-Container, zwei Namen | 308 mit vollem Pfad, auch für POST; die Hauptadresse antwortet mit 200 |
+| Neuer CI-Abschnitt | Schritt „Server configuration on localhost“, nur der Teil zur Weiterleitung | bestanden |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1560 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
