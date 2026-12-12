@@ -83,7 +83,7 @@ One run per model with invented test cases. All models and the setup are in [004
 
 ## How I worked
 
-This project was built in two weeks with **Claude Code**. Most of the code was written by the AI. My work was everything that turns it into a dependable system:
+This project was built with **Claude Code**. Most of the code was written by the AI. My work was everything that turns it into a dependable system:
 
 - **Planning:** goal, scope, architecture rules and acceptance criteria per milestone
 - **Deciding:** options with pros and cons for every larger question; my choices are in the decision records

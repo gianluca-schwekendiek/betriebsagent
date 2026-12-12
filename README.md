@@ -83,7 +83,7 @@ Je Modell ein Lauf mit erfundenen Testfällen. Alle Modelle und der Aufbau stehe
 
 ## Arbeitsweise
 
-Dieses Projekt ist in zwei Wochen mit **Claude Code** entstanden. Der Code kommt überwiegend von der KI. Meine Arbeit war alles, was daraus ein verlässliches System macht:
+Dieses Projekt ist mit **Claude Code** entstanden. Der Code kommt überwiegend von der KI. Meine Arbeit war alles, was daraus ein verlässliches System macht:
 
 - **Planen:** Ziel, Umfang, Architekturregeln und Abnahmekriterien je Meilenstein
 - **Entscheiden:** zu jeder größeren Frage Varianten mit Vor- und Nachteilen, meine Wahl steht in den Entscheidungen
