@@ -13,7 +13,7 @@ else
   range=$head
 fi
 
-identity_pattern='(noreply@anthropic\.com|copilot@github\.com|cursoragent@cursor\.com|aider@aider\.chat|noreply@openai\.com|\(aider\)|^(claude|copilot|cursor|cursor agent|aider|codex|devin-ai-integration\[bot\])[[:space:]]*<)'
+identity_pattern='(noreply@anthropic\.com|claude\[bot\]|copilot@github\.com|cursoragent@cursor\.com|aider@aider\.chat|noreply@openai\.com|\(aider\)|^(claude|copilot|cursor|cursor agent|aider|codex|devin-ai-integration\[bot\])[[:space:]]*<)'
 
 # An assignment keeps the exit status, so "set -e" aborts if rev-list fails
 # (a failing command substitution in a for word list would be ignored).

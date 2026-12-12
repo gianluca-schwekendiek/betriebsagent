@@ -29,8 +29,11 @@ jobs:
           # All history of all branches: for the commit range and for origin/main.
           fetch-depth: 0
           persist-credentials: false
-      - name: Self-tests of the message check and the docs rule
-        run: sh ops/git/test-check-commit-message.sh && sh ops/git/test-docs-only.sh
+      - name: Self-tests of the commit checks and the docs rule
+        run: |
+          sh ops/git/test-check-commit-message.sh
+          sh ops/git/test-check-commit-range.sh
+          sh ops/git/test-docs-only.sh
       - name: Check commits
         env:
           EVENT_NAME: ${{ github.event_name }}
