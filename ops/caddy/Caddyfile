@@ -63,6 +63,16 @@
 	}
 }
 
+# Further names of the same site, such as www or a former domain (decision 0042, 12.12.2026): the
+# app accepts only SITE_ADDRESS as origin, so they redirect there with the whole path. 308 keeps
+# the method; browsers keep it for an hour only, so a later change of the domain cannot loop.
+# Without REDIRECT_ADDRESSES, an unused listener inside the container.
+{$REDIRECT_ADDRESSES:http://localhost:8082} {
+	import hsts-{$CADDY_HSTS:off}
+	header Cache-Control "max-age=3600"
+	redir https://{$SITE_ADDRESS:localhost:8443}{uri} 308
+}
+
 # The only public path: sipgate Flow through the phone tunnel (decision 0039). The tunnel runs in
 # its own network namespace and reaches this listener as caddy:8081 over the network phone_edge;
 # containers on the default network reach it too. Tailscale sends the public name as Host, so the

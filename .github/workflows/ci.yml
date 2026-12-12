@@ -213,6 +213,7 @@ jobs:
         env:
           COMPOSE_FILE: docker-compose.yml:compose.prod.yml
           SITE_ADDRESS: localhost
+          REDIRECT_ADDRESSES: www.localhost old.localhost
           AGENT_DAILY_COST_LIMIT_USD: "1"
           BACKUP_REPOSITORY: /repository
         run: |
@@ -227,7 +228,17 @@ jobs:
               assert ready.headers["strict-transport-security"] == "max-age=31536000"
               assert http.get("/api/docs").status_code == 404
               assert http.get("http://localhost/", follow_redirects=False).status_code == 308
-          print("server configuration: HTTPS, HSTS, redirect, no API docs")
+              # Further names redirect with path and query, each with its own certificate (0042).
+              for name in ("www.localhost", "old.localhost"):
+                  moved = http.get(
+                      "/vorgaenge/1?a=b",
+                      headers={"Host": name},
+                      extensions={"sni_hostname": name},
+                      follow_redirects=False,
+                  )
+                  assert moved.status_code == 308, (name, moved.status_code)
+                  assert moved.headers["location"] == "https://localhost/vorgaenge/1?a=b"
+          print("server configuration: HTTPS, HSTS, redirects, no API docs")
           EOF
           # No test users in production; the runner refuses to work without gVisor.
           docker compose exec -T api python -m app.auth.cli test-logins && exit 1 || test $? -eq 2
