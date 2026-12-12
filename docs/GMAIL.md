@@ -16,7 +16,7 @@ Melde dich mit einem Konto deines Workspace an.
 3. **Zustimmungsbildschirm einrichten:** https://console.developers.google.com/auth/branding
    - Erscheint „Get Started“, gibst du App-Name und Support-Mail ein, wählst als **Audience** die Option **Internal**, trägst eine Kontakt-Mail ein und stimmst der Richtlinie zu. Dann **Create**.
    - Scopes musst du bei „Internal“ laut Doku nicht eintragen.
-4. **OAuth-Client anlegen:** https://console.developers.google.com/auth/clients → **Create Client** → **Web application**, als Name etwa „Betriebs-Agent“.
+4. **OAuth-Client anlegen:** https://console.developers.google.com/auth/clients → **Create Client** → **Web application**, als Name etwa „Betriebsagent“.
    - Unter **Authorized redirect URIs** stehen genau diese Adressen, mit Port und ohne Schrägstrich am Ende:
      - `https://<deine Domain>/api/pipelines/oauth/google/callback`
      - `https://localhost:8443/api/pipelines/oauth/google/callback`

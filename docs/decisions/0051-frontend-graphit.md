@@ -93,3 +93,8 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
 - **Platz:** Die Seiten bekommen unten Platz für die Leiste; der Chat rechnet sie in seine Höhe ein.
 - **Startseite:** Die Kacheln stehen dort schon untereinander (siehe oben), daran ändert sich nichts.
 - **Erkennung:** Die Breite erkennt die App über `matchMedia`. Auf breiten Bildschirmen gibt es nur die Leiste links, auf schmalen nur die unten.
+
+**Nachtrag (12.12.2026, PR `rename-betriebsagent`, per Chat):** Das Produkt heißt überall „Betriebsagent“, in einem Wort. Das ersetzt die Schreibweise „Betriebs-Agent“ aus dieser Entscheidung.
+- **Geändert:** Web, Titel der API, Herausgeber beim zweiten Faktor, Kommentar-Autor im Mock-Ticketsystem (`betriebsagent`), Doku.
+- **Bleibt:** die technischen Namen `business-agent` und `business_agent`, aus demselben Grund wie oben.
+- **Folgen:** Bestehende Einträge in Authenticator-Apps, vorhandene Kommentare und eine schon angelegte Slack-App behalten den alten Namen. Eingeklappte Bereiche im Chat öffnen sich einmal wieder, weil der Schlüssel im Browser mit umbenannt ist.

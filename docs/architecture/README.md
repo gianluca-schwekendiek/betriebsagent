@@ -1,8 +1,8 @@
-# Architektur des Betriebs-Agenten
+# Architektur des Betriebsagenten
 
 Stand: 07.12.2026
 
-Diese Seiten zeigen den Betriebs-Agenten in Diagrammen: wer ihn nutzt, aus welchen Diensten und Modulen er besteht, wie Anfragen, Rechnungen, Anrufe und das Wissen durch das System laufen und wie Betrieb und Sicherheit geregelt sind. Alle Diagramme sind Mermaid und werden auf GitHub direkt dargestellt.
+Diese Seiten zeigen den Betriebsagenten in Diagrammen: wer ihn nutzt, aus welchen Diensten und Modulen er besteht, wie Anfragen, Rechnungen, Anrufe und das Wissen durch das System laufen und wie Betrieb und Sicherheit geregelt sind. Alle Diagramme sind Mermaid und werden auf GitHub direkt dargestellt.
 
 Grundlage ist der Stand des Repos: Code, Compose-Dateien, `ops/`, `docs/PLAN.md`, `docs/STATUS.md`, `docs/OPERATIONS.md` und die Entscheidungen 0001 bis 0053 in `docs/decisions/`. Bei Abweichungen gelten Code und Entscheidungen. Ungeprüftes ist mit „Annahme:“ gekennzeichnet.
 
