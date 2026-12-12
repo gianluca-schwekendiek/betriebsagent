@@ -1510,6 +1510,16 @@ Der neue Test braucht git und läuft deshalb nur im CI-Job `checks`, nicht in `d
 - Hauptadresse 200; `www` und die frühere Domain leiten mit 308 und vollem Pfad um; alle drei Zertifikate gültig
 - `/api/health/ready` 200, alle Dienste gesund, api-Log ohne Fehler und Warnungen
 
+## Nachweis Chat zeigt Antworten sofort (Nachtrag 0040)
+
+Gefunden am 12.12.2026 bei einer Aufnahme mit dem echten Modell: Im Chat stand „Die KI arbeitet …“ noch bis zu 30 s, obwohl die Antwort längst gespeichert war. Gemessen in der lokalen Datenbank: letztes Ereignis des Vorgangs 23:08:10,264 Uhr, Antwort im Chat 23:08:10,790 Uhr, sichtbar erst um 23:08:40 Uhr. Die Live-Verbindung meldet jetzt auch neue Nachrichten in den eigenen Chats.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Neuer Unit-Test | `test_live.py` | mit dem alten Code fehlgeschlagen, mit dem neuen bestanden: Eine Antwort nach dem letzten Ereignis löst ein eigenes Signal aus |
+| Integration gegen die echte DB | `test_chat_api.py` | bestanden; nur Nachrichten der eigenen Chats im Zeitfenster zählen |
+| Im Browser mit Haiku 4.5 über Bedrock, mit deinem Ja | neue Anfrage im Chat | Vorschlag gespeichert 23:16:18,703 Uhr, sichtbar 23:16:18,945 Uhr; nach der Freigabe stand das Ergebnis ebenfalls sofort da. Kosten aller Aufnahmen: 0,0262 EUR |
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
