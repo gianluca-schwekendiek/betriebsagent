@@ -75,7 +75,7 @@ def test_ticket_write_operations(http: httpx2.Client) -> None:
     assert (created["description"], created["urgency"], created["status"]) == (text, "high", "open")
 
     commented = call("write", "comment", {"id": ticket_id, "text": text})
-    assert [(c["author"], c["text"]) for c in commented["comments"]] == [("betriebs-agent", text)]
+    assert [(c["author"], c["text"]) for c in commented["comments"]] == [("betriebsagent", text)]
 
     assigned = call(
         "write", "update", {"id": ticket_id, "status": "in_progress", "assignee": "support-1"}

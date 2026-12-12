@@ -1,4 +1,4 @@
-# Betriebs-Agent: Regeln für Claude Code
+# Betriebsagent: Regeln für Claude Code
 
 KI-Agent, der betriebswirtschaftliche Abläufe mit Freigabe erledigt. Phase 1 ist ein Prototyp mit zwei Workflows (Ticket-Triage, Eingangsrechnungen) auf Testdaten.
 

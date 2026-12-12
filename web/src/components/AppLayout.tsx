@@ -238,7 +238,7 @@ function Rail() {
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink text-[13px] font-bold text-ground">
             BA
           </span>
-          <span className="rail-label font-semibold">Betriebs-Agent</span>
+          <span className="rail-label font-semibold">Betriebsagent</span>
         </div>
         <nav aria-label="Hauptnavigation" className="flex flex-col gap-0.5">
           {pages.map((page) => (
@@ -307,7 +307,7 @@ export function AppLayout() {
             >
               BA
             </span>
-            <span className="font-semibold">Betriebs-Agent</span>
+            <span className="font-semibold">Betriebsagent</span>
           </header>
         )}
         <main className="flex-1 px-4 pb-6">

@@ -2,7 +2,7 @@
 
 Stand: 07.12.2026 · Quellen: `docker-compose.yml`, `compose.prod.yml`, `ops/caddy/Caddyfile`, `backend/app/api/app.py`, `docs/PLAN.md`, `docs/OPERATIONS.md`, Entscheidungen 0013 bis 0053.
 
-Der Betriebs-Agent ist ein KI-Agent für betriebswirtschaftliche Abläufe. In Phase 1 erledigt er zwei Workflows mit Testdaten: Ticket-Triage und Eingangsrechnungen. Lesen und vorschlagen darf er allein, schreiben in fremde Systeme nur nach der Freigabe durch einen Menschen.
+Der Betriebsagent ist ein KI-Agent für betriebswirtschaftliche Abläufe. In Phase 1 erledigt er zwei Workflows mit Testdaten: Ticket-Triage und Eingangsrechnungen. Lesen und vorschlagen darf er allein, schreiben in fremde Systeme nur nach der Freigabe durch einen Menschen.
 
 ## 1. Systemkontext
 
@@ -17,7 +17,7 @@ flowchart LR
     AD["Admin<br/>Rolle admin"]
     AN["Anrufer<br/>extern"]
   end
-  BA["Betriebs-Agent<br/>Web-UI, API, Agent, Workflows,<br/>n8n, Mock-Systeme"]
+  BA["Betriebsagent<br/>Web-UI, API, Agent, Workflows,<br/>n8n, Mock-Systeme"]
   subgraph DIENSTE["Externe Dienste"]
     SL["Slack<br/>Direktnachrichten"]
     SG["sipgate Flow<br/>Sprache zu Text und zurück"]
