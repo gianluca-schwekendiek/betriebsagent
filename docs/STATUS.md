@@ -1504,6 +1504,12 @@ Der neue Test braucht git und läuft deshalb nur im CI-Job `checks`, nicht in `d
 | Neuer CI-Abschnitt | Schritt „Server configuration on localhost“, nur der Teil zur Weiterleitung | bestanden |
 | Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1560 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
 
+**PR #67** gemergt als `f60c1a9` nach grünem Push-Lauf 48925109513 (`checks` 0:14, `unit` 11:40, `stack` 23:17 Minuten). Der Lauf auf `main` (48927605422) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:21.
+
+**Deploy** am 12.12.2026, 04:56 bis 04:57 Uhr, nach deinem Ja, Stand `f60c1a9`; `REDIRECT_ADDRESSES` hast du vorher eingetragen. Prüfungen danach:
+- Hauptadresse 200; `www` und die frühere Domain leiten mit 308 und vollem Pfad um; alle drei Zertifikate gültig
+- `/api/health/ready` 200, alle Dienste gesund, api-Log ohne Fehler und Warnungen
+
 ## Offene Punkte
 
 - Systeme frei wechseln (dein Ziel vom 07.12.2026): Angeschlossene Systeme bleiben beim Wechsel des Ticketsystems angeschlossen. Noch nicht frei:
