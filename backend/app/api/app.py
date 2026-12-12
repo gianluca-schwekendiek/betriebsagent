@@ -304,7 +304,7 @@ def create_app(
 
     docs = cfg.app_env != "production"
     app = FastAPI(
-        title="Betriebs-Agent",
+        title="Betriebsagent",
         lifespan=lifespan,
         docs_url="/api/docs" if docs else None,
         redoc_url=None,

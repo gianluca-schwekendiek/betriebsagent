@@ -7,7 +7,7 @@ import pyotp
 import segno
 from pyotp.exceptions import OTPVerificationError
 
-ISSUER = "Betriebs-Agent"
+ISSUER = "Betriebsagent"
 VALID_WINDOW = 1  # tolerate one time step of clock drift (RFC 6238)
 CODE_DIGITS = 6
 RECOVERY_CODE_COUNT = 10

@@ -46,5 +46,5 @@ def test_recovery_codes_format() -> None:
 def test_provisioning_uri_and_qr() -> None:
     uri = totp.provisioning_uri(totp.new_secret(), "mitarbeiter@beispiel.test")
     assert uri.startswith("otpauth://totp/")
-    assert "issuer=Betriebs-Agent" in uri
+    assert "issuer=Betriebsagent" in uri
     assert totp.qr_svg_data_uri(uri).startswith("data:image/svg+xml")

@@ -28,7 +28,7 @@ function writeFolded(key: string, folded: boolean): void {
 
 /** Whether the list beside a chat is folded away. Kept in this browser only: a yes or no, nothing personal. */
 function useFolded(name: string): [boolean, (folded: boolean) => void] {
-  const key = `betriebs-agent.folded.${name}`
+  const key = `betriebsagent.folded.${name}`
   const [folded, setFolded] = useState(() => readFolded(key))
   return [
     folded,
