@@ -1525,6 +1525,7 @@ Gefunden am 12.12.2026 bei einer Aufnahme mit dem echten Modell: Im Chat stand �
 | Neuer Unit-Test | `test_live.py` | mit dem alten Code fehlgeschlagen, mit dem neuen bestanden: Eine Antwort nach dem letzten Ereignis löst ein eigenes Signal aus |
 | Integration gegen die echte DB | `test_chat_api.py` | bestanden; nur Nachrichten der eigenen Chats im Zeitfenster zählen |
 | Im Browser mit Haiku 4.5 über Bedrock, mit deinem Ja | neue Anfrage im Chat | Vorschlag gespeichert 23:16:18,703 Uhr, sichtbar 23:16:18,945 Uhr; nach der Freigabe stand das Ergebnis ebenfalls sofort da. Kosten aller Aufnahmen: 0,0262 EUR |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1562 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
 
 ## Offene Punkte
 
