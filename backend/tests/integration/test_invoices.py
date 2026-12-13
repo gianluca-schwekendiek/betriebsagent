@@ -4,6 +4,7 @@ The sandbox is replaced by the real parser in this process, the pipelines by a f
 writer with the seed data that matters here.
 """
 
+import asyncio
 import hashlib
 import uuid
 from collections.abc import AsyncIterator
@@ -677,6 +678,83 @@ async def test_the_proposed_answer_waits_for_management_in_support(stack: Stack)
     (info,) = await stack.approvals.list_for_case(case.id, MAIL_DECIDER)
     assert (info.action, info.system, info.area) == ("send_mail", "mock-mail", "support")
     assert info.proposed_args == args
+
+
+# ----- checks of the addendum of 0037 (13.12.2026) ------------------------------------------
+
+
+async def test_every_sample_for_a_booking_is_proposed_for_booking(stack: Stack) -> None:
+    """The samples data/invoices/README.md marks with "Buchungsvorschlag", one after the other."""
+    expected = [name for name in samples.SAMPLES if name.startswith("ok-")]
+    assert len(expected) == 4
+    for name in expected:
+        case_id = await stack.upload(samples.SAMPLES[name], name)
+        assert (await stack.intake(case_id))[-2:] == ["ok", "waiting"], name
+        assert (await stack.approval(case_id)).action == "book_invoice", name
+
+
+async def test_a_booking_proposal_says_that_bank_details_are_not_checked(stack: Stack) -> None:
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    await stack.intake(case_id)
+    info = await stack.approval(case_id)
+    assert "Die Bankverbindung ist nicht geprüft." in info.reason
+    # Only a note: the approved values stay the ones of the booking.
+    assert not any("bank" in key for key in info.proposed_args)
+
+
+async def test_an_order_without_a_total_leads_to_a_query(stack: Stack) -> None:
+    stack.systems.orders["PO-4007"] = _order("PO-4007", "L-2003", [])
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    assert await stack.intake(case_id) == ["structured", "skipped", "issues", "waiting"]
+    assert (await stack.invoice(case_id)).issues == ["order_without_total"]
+    info = await stack.approval(case_id)
+    assert info.action == "draft_query"
+    assert "Bestellwert" in info.proposed_args["text"]
+
+
+@pytest.mark.parametrize("booked", [False, True], ids=["proposed", "booked"])
+async def test_another_invoice_for_the_same_order_counts(stack: Stack, booked: bool) -> None:
+    first = await stack.upload(samples.ubl(samples.PO_4007))
+    await stack.intake(first)
+    if booked:
+        await stack.decide(first, "approve")
+        assert await stack.execute_and_settle(first) == "executed"
+    second = await stack.upload(samples.ubl(samples.with_number(samples.PO_4007, "RE-2003-1129")))
+    assert await stack.intake(second) == ["structured", "skipped", "issues", "waiting"]
+    assert (await stack.invoice(second)).issues == ["order_exceeded"]
+    assert (await stack.approval(second)).action == "draft_query"
+    # An invoice for another order is not affected.
+    other = await stack.upload(samples.ubl(samples.PO_4008))
+    await stack.intake(other)
+    assert (await stack.approval(other)).action == "book_invoice"
+
+
+async def test_a_rejected_invoice_for_the_same_order_does_not_count(stack: Stack) -> None:
+    first = await stack.upload(samples.ubl(samples.PO_4007))
+    await stack.intake(first)
+    await stack.decide(first, "reject")
+    await stack.settle()
+    second = await stack.upload(samples.ubl(samples.with_number(samples.PO_4007, "RE-2003-1129")))
+    assert await stack.intake(second) == ["structured", "skipped", "ok", "waiting"]
+    assert (await stack.approval(second)).action == "book_invoice"
+
+
+async def test_two_invoices_checked_at_the_same_time_are_not_both_proposed(stack: Stack) -> None:
+    """Both pass the check before either is proposed; the proposal compares once more, one after
+    the other for the same order."""
+    cases = [
+        await stack.upload(samples.ubl(samples.with_number(samples.PO_4007, number)))
+        for number in ("RE-2003-1128", "RE-2003-1129")
+    ]
+    for case_id in cases:
+        await stack.invoices.read(case_id)
+        assert await stack.invoices.check(case_id) == "ok"
+    results = await asyncio.gather(*(stack.invoices.propose(case_id) for case_id in cases))
+    assert results == ["waiting", "waiting"]
+    actions = sorted([(await stack.approval(case_id)).action for case_id in cases])
+    assert actions == ["book_invoice", "draft_query"]
+    issues = [(await stack.invoice(case_id)).issues for case_id in cases]
+    assert sorted(issues, key=str) == [["order_exceeded"], []]
 
 
 async def test_deleting_the_case_deletes_the_file(stack: Stack) -> None:

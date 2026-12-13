@@ -123,6 +123,14 @@ it('shows what was read as plain text and marks values from the AI as unchecked'
   expect(screen.getByText('Der Rechnungsbetrag weicht von unserer Bestellung ab.')).toBeInTheDocument()
 })
 
+it('says that the bank details of a proposed booking are not checked', async () => {
+  renderApp('/vorgaenge/c1', {
+    'GET /api/cases/c1': () => ({ body: caseDetail({ task: 'invoice' }) }),
+    'GET /api/invoices/c1': () => ({ body: invoice({ issues: [], proposal: 'book' }) }),
+  })
+  expect(await screen.findByText(/^Buchung vorgeschlagen\./)).toHaveTextContent('Die Bankverbindung ist nicht geprüft.')
+})
+
 it('does not ask for invoice data on other cases', async () => {
   renderApp('/vorgaenge/c1', { 'GET /api/cases/c1': () => ({ body: caseDetail() }) })
   expect(await screen.findByText('Verlauf')).toBeInTheDocument()

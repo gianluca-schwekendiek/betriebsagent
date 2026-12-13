@@ -13,6 +13,8 @@ CENT: Final = Decimal("0.01")
 # Invoice type codes (UNTDID 1001) that are booked as an invoice; 381 is a credit note.
 INVOICE_TYPES: Final = frozenset({"380", "384", "389", "326", "875", "876", "877"})
 ORDER_STATES: Final = frozenset({"open", "received"})
+# Tax rates in percent that need no second look; a person looks at any other one.
+USUAL_TAX_RATES: Final = frozenset({Decimal(0), Decimal(7), Decimal(19)})
 
 # Shown in the query to the supplier; one sentence per finding.
 ISSUE_TEXTS: Final[dict[str, str]] = {
@@ -26,6 +28,15 @@ ISSUE_TEXTS: Final[dict[str, str]] = {
     "sum_mismatch": "Nettobetrag und Umsatzsteuer ergeben nicht den Gesamtbetrag.",
     "tax_mismatch": "Der Steuerbetrag passt nicht zum Steuersatz.",
     "lines_mismatch": "Die Summe der Positionen weicht vom Nettobetrag ab.",
+    "unusual_tax_rate": "Die Rechnung nennt einen anderen Steuersatz als 0, 7 oder 19 Prozent.",
+    "tax_not_verifiable": (
+        "Die Rechnung nennt mehrere Steuersätze, und der Steuerbetrag lässt sich aus den "
+        "Positionen nicht nachrechnen."
+    ),
+    "line_mismatch": (
+        "Bei mindestens einer Position ergibt Menge mal Einzelpreis nicht den Nettobetrag, zum "
+        "Beispiel wegen einer Preisbasis oder eines Rabatts."
+    ),
     "duplicate": "Eine Rechnung mit dieser Nummer liegt uns bereits vor.",
     "unknown_supplier": "Wir können die Rechnung keinem uns bekannten Lieferanten zuordnen.",
     "missing_order": "Die Rechnung nennt keine Bestellnummer.",
@@ -33,9 +44,21 @@ ISSUE_TEXTS: Final[dict[str, str]] = {
     "order_other_supplier": "Die angegebene Bestellung stammt von einem anderen Lieferanten.",
     "order_closed": "Die angegebene Bestellung ist bereits abgeschlossen.",
     "amount_differs": "Der Rechnungsbetrag weicht von unserer Bestellung ab.",
+    "order_without_total": (
+        "Zur angegebenen Bestellung liegt uns kein Bestellwert vor, mit dem wir den "
+        "Rechnungsbetrag vergleichen können."
+    ),
+    "order_exceeded": (
+        "Zusammen mit anderen Rechnungen zu dieser Bestellung ist der Bestellwert überschritten."
+    ),
     "invalid_amounts": "Beträge sind mit mehr als zwei Nachkommastellen angegeben.",
     "invalid_number": "Die Rechnungsnummer ist länger als 50 Zeichen.",
 }
+# Shown to the person who decides about a booking.
+BOOKING_REASON: Final = (
+    "Automatische Prüfung: Pflichtangaben, Beträge, Lieferant und Bestellung passen. "
+    "Die Bankverbindung ist nicht geprüft."
+)
 REJECTED_TEXT: Final = (
     "Die Rechnung wurde bei der Prüfung nicht freigegeben. [Bitte den Grund vor dem Versand "
     "ergänzen.]"
@@ -138,6 +161,48 @@ def required_fields(fields: dict[str, Any]) -> list[str]:
     return issues
 
 
+def tax_rates(fields: dict[str, Any]) -> list[str]:
+    """Unusual rates, and the tax of an invoice with several rates: the lines give the expected
+    tax. It is rounded per rate, as on the invoice, so each taxed rate may differ by a cent."""
+    lines = [
+        (decimal(line.get("net")), decimal(line.get("tax_rate")))
+        for line in fields.get("lines") or ()
+    ]
+    named = {decimal(rate) for rate in fields.get("tax_rates") or ()}
+    named |= {rate for _, rate in lines if rate is not None}
+    issues = [] if named <= USUAL_TAX_RATES else ["unusual_tax_rate"]
+    if len(named) <= 1:
+        return issues
+    nets: dict[Decimal, Decimal] = {}
+    for net, rate in lines:
+        if net is None or rate is None:
+            return [*issues, "tax_not_verifiable"]
+        nets[rate] = nets.get(rate, Decimal(0)) + net
+    if nets.keys() != named:
+        # No lines, or a rate of the invoice that is on no line.
+        return [*issues, "tax_not_verifiable"]
+    tax = decimal(fields.get("tax_total"))
+    expected = sum((net * rate / 100).quantize(CENT) for rate, net in nets.items())
+    taxed = sum(1 for rate in nets if rate)
+    if tax is not None and abs(expected - tax) > CENT * taxed:
+        issues.append("tax_mismatch")
+    return issues
+
+
+def line_amounts(fields: dict[str, Any]) -> list[str]:
+    """Quantity times unit price is the net amount of a line, where all three are known. The
+    fields hold neither the base quantity of a price ("per 100") nor a discount of the line: a
+    person looks at such a line, because a booking sends quantity and unit price."""
+    for line in fields.get("lines") or ():
+        quantity, price = decimal(line.get("quantity")), decimal(line.get("unit_price"))
+        net = decimal(line.get("net"))
+        if quantity is None or price is None or net is None:
+            continue
+        if abs(quantity * price - net) > CENT:
+            return ["line_mismatch"]
+    return []
+
+
 def arithmetic(fields: dict[str, Any]) -> list[str]:
     net, tax, gross = (decimal(fields.get(k)) for k in ("net_total", "tax_total", "gross_total"))
     issues = []
@@ -146,11 +211,13 @@ def arithmetic(fields: dict[str, Any]) -> list[str]:
         issues.append("invalid_amounts")
     if net is not None and tax is not None and gross is not None and abs(net + tax - gross) > CENT:
         issues.append("sum_mismatch")
-    rates = [decimal(rate) for rate in fields.get("tax_rates") or ()]
+    # "19" and "19.00" are one rate.
+    rates = list({decimal(rate) for rate in fields.get("tax_rates") or ()})
     if net is not None and tax is not None and len(rates) == 1 and rates[0] is not None:
         expected = (net * rates[0] / 100).quantize(CENT)
         if abs(expected - tax) > CENT:
             issues.append("tax_mismatch")
+    issues += [code for code in tax_rates(fields) if code not in issues]
     line_nets = [decimal(line.get("net")) for line in fields.get("lines") or ()]
     known = [value for value in line_nets if value is not None]
     if (
@@ -160,7 +227,7 @@ def arithmetic(fields: dict[str, Any]) -> list[str]:
         and abs(sum(known) - net) > CENT
     ):
         issues.append("lines_mismatch")
-    return issues
+    return issues + line_amounts(fields)
 
 
 def order_issues(
@@ -176,9 +243,22 @@ def order_issues(
     if order.status not in ORDER_STATES:
         issues.append("order_closed")
     net = decimal(fields.get("net_total"))
-    if net is not None and order.total and abs(net - order.total) / order.total * 100 > tolerance:
+    if order.total is None or order.total <= 0:
+        issues.append("order_without_total")
+    elif net is not None and abs(net - order.total) / order.total * 100 > tolerance:
         issues.append("amount_differs")
     return issues
+
+
+def order_exceeded(net: Decimal, others: Decimal, total: Decimal, tolerance: Decimal) -> bool:
+    """`others`: the net totals of the other invoices for the same order. Without any, the
+    comparison of the invoice alone counts (`amount_differs`)."""
+    return bool(others) and (net + others - total) / total * 100 > tolerance
+
+
+def booking_key(supplier_id: str, number: Any) -> str:
+    """Supplier and number: the same for the same invoice, whatever the file."""
+    return f"{supplier_id}:{str(number).casefold()}"
 
 
 def due_date(fields: dict[str, Any], payment_days: int) -> date | None:

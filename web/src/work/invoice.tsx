@@ -5,7 +5,7 @@ import { FIELDS_SOURCE } from './labels'
 import { useInvoice } from './queries'
 
 const PROPOSAL: Record<string, string> = {
-  book: 'Buchung vorgeschlagen',
+  book: 'Buchung vorgeschlagen. Die Bankverbindung ist nicht geprüft.',
   query: 'Rückfrage an den Lieferanten vorgeschlagen',
 }
 
