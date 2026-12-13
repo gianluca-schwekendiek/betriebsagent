@@ -5,7 +5,9 @@
 
 # Betriebsagent
 
-**An AI agent that handles support tickets and incoming invoices. It proposes, a human approves, and only then does it write to another system.**
+**AI agent for business workflows: handles tickets, incoming invoices, mails and calls. It proposes, a human approves, only then is anything written. Under active development, more systems to follow.**
+
+**Stack:** Python, FastAPI, Pydantic AI, DBOS, PostgreSQL with pgvector · React, TypeScript, Vite · n8n · Docker Compose, Caddy · GitHub Actions
 
 [Deutsche Version](README.md) · [Architecture diagrams (German)](docs/architecture/README.md) · [Decisions (German)](docs/decisions)
 
@@ -48,12 +50,12 @@ It works where requests arrive: on the web, in Slack, on the phone and in the ma
 
 ## At a glance
 
-As of 12 December 2026:
+As of 13 December 2026:
 
-- **1,746 automated tests** (1,562 backend, 184 web UI), plus end-to-end tests against the running stack
+- **1,852 automated tests** (1,664 backend, 188 web UI), plus end-to-end tests against the running stack
 - **7 systems to connect:** Jira, Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP
-- **62 decision records** with reasons, alternatives and consequences in [`docs/decisions/`](docs/decisions)
-- **13 import contracts** that check the module boundaries on every push
+- **64 decision records** with reasons, alternatives and consequences in [`docs/decisions/`](docs/decisions)
+- **14 import contracts** that check the module boundaries on every push
 - **Running** on its own server in Germany, deployed with one command
 
 ## How it works
@@ -68,8 +70,6 @@ flowchart LR
   F -- no --> H["Hand-over<br/>to a human"]
   N --> S["Tickets, CRM, ERP,<br/>accounting"]
 ```
-
-**Stack:** Python, FastAPI, Pydantic AI, DBOS, PostgreSQL with pgvector · React, TypeScript, Vite · n8n · Docker Compose, Caddy · GitHub Actions
 
 ## What makes it interesting
 

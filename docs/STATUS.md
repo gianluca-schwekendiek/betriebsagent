@@ -18,8 +18,8 @@ Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 
 ## Aktueller Stand
 
-- **Auf dem Server:** `489e63b` (PR #71 bis #76) seit dem 13.12.2026, 07:08 Uhr; alle Dienste gesund, `ready` 200, api-Log ohne Fehler und Warnungen.
-- **Seit den Meilensteinen dazugekommen:** Wissensartikel, Admin-Einstellungen, weitere Anbindungen (Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP), Modellwahl im Chat, Vertex AI als zweiter Modellanbieter, überarbeitete Oberfläche.
+- **Auf dem Server:** `8dab4d2` (PR #71 bis #78) seit dem 13.12.2026, 08:46 Uhr; alle Dienste gesund, `ready` 200. Docker-Updates kommen seit dem 13.12.2026 automatisch mit den übrigen Updates.
+- **Seit den Meilensteinen dazugekommen:** Wissensartikel, Admin-Einstellungen, weitere Anbindungen (Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP), Modellwahl im Chat, Vertex AI als zweiter Modellanbieter, überarbeitete Oberfläche, Kontakte mit Stufen für Antworten auf Mails, Tagesgrenzen.
 - **Nächste Schritte:** siehe „Offene Punkte“.
 
 ## Offene Punkte

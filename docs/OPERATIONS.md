@@ -3,7 +3,7 @@
 Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0042 Betrieb und Deploy, 0043 Backup, 0044 Härtung, 0045 Anmeldung bei AWS.
 
 - **Server:** Hetzner CAX21 (arm64) in Falkenstein mit Ubuntu 26.04 LTS; `setup.sh` nimmt auch 24.04.
-- **Backup:** Storage Box BX11 in Finnland, also an einem zweiten Ort.
+- **Backup:** für den Echtbetrieb vorgesehen, mit einer Storage Box BX11 in Finnland, also an einem zweiten Ort. Während Entwicklung und Test ist keins eingerichtet; die Wiederherstellung prüft der Test in der CI.
 - **Platzhalter:** `<server>` ist die IPv4-Adresse des Servers, `<domain>` die Domain der Web-Oberfläche.
 - **Wo die Befehle laufen:** Befehle mit `ssh` oder `scp` laufen in PowerShell auf deinem PC. Alle anderen laufen auf dem Server, nach `ssh deploy@<server>`.
 - **Nie in den Chat, ins Repo oder in `.env`:**
@@ -166,6 +166,8 @@ Alles in der Region `eu-central-1`.
 8. **Google Vertex AI (0062):** Dasselbe Zertifikat meldet den Server bei Google an. Die Schritte stehen in [`VERTEX.md`](VERTEX.md), Abschnitt 4; `aws-identity configure-google` schreibt die Konfiguration.
 
 ## 4. Backup (0043)
+
+Dieser Abschnitt gilt erst für den Echtbetrieb; während Entwicklung und Test ist kein Backup eingerichtet.
 
 Gesichert wird täglich um etwa 03:15 Uhr:
 - die Dumps der Datenbanken: App, DBOS, n8n und Mock-Systeme
