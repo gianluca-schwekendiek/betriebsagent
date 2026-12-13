@@ -35,3 +35,18 @@ Datum: 03.12.2026 · Status: angenommen (Stufe A von M6) · Meilenstein 6 · erg
 - Ein echtes Postfach braucht eine Domain und eine IMAP-/SMTP-Pipeline in n8n (Phase 2 oder später).
 
 **Nachtrag (09.12.2026):** Das echte Postfach kommt mit 0060 als Gmail-Postfach des Agenten, ohne eigene Domain; IMAP/SMTP folgt später. Aus Gmail liest der Rechnungseingang nur Mails mit dem Label „Rechnungen“.
+
+**Nachtrag (13.12.2026): Steuersätze, Positionen und Bestellwert**
+
+Schritt 3 prüft zusätzlich, jeder Punkt ist ein Befund und führt wie bisher zur Rückfrage oder zur Übergabe:
+- **Steuersatz** (`unusual_tax_rate`): Üblich sind 0, 7 und 19 %. Jeden anderen Satz, auch auf einer einzelnen Position, sieht sich ein Mensch an.
+- **Mehrere Steuersätze** (`tax_mismatch`, `tax_not_verifiable`): Der erwartete Steuerbetrag ist je Satz die Summe der Netto-Positionen mal Satz, je Satz auf den Cent gerundet. Er darf um einen Cent je Satz über 0 % abweichen. Fehlen Netto oder Satz einer Position oder steht ein genannter Satz auf keiner Position, ist das ein eigener Befund. Bei genau einem Satz bleibt die bisherige Prüfung.
+- **Positionen** (`line_mismatch`): Menge mal Einzelpreis ergibt den Nettobetrag der Position, auf einen Cent genau, wenn alle drei Werte bekannt sind.
+- **Bestellung ohne Bestellwert** (`order_without_total`): Ohne Bestellwert über null gibt es keinen Vergleich, und der Vorgang sagt das.
+- **Mehrere Rechnungen zu einer Bestellung** (`order_exceeded`): Andere Rechnungen zur selben Bestellung zählen mit ihrem Nettobetrag, wenn sie zur Buchung vorgeschlagen oder gebucht sind. Zusammen dürfen sie den Bestellwert höchstens um `INVOICE_PO_TOLERANCE_PERCENT` überschreiten. Abgelehnte, abgelaufene und nicht ausgeführte zählen nicht. Der Schritt `propose` vergleicht erneut, je Bestellung nacheinander, damit zwei gleichzeitige Rechnungen nicht beide durchkommen.
+- **Bankverbindung:** Die Begründung des Buchungsvorschlags und die Seite des Vorgangs sagen, dass die Bankverbindung nicht geprüft ist. Die freigegebenen Werte, ihre Version und ihr Fingerabdruck bleiben gleich.
+
+**Grenzen dieser Prüfungen:**
+- Der Parser liest den Einzelpreis einer XRechnung ohne Preisbasis (`BaseQuantity`, `BasisQuantity`) und ohne Zu- und Abschläge der Position. Eine Rechnung mit „Preis je 100“ ist deshalb ein Befund; der Text der Rückfrage nennt Preisbasis und Rabatt als möglichen Grund.
+- Verglichen wird nur mit den Rechnungsvorgängen des Agenten. Belege, die anders in die Buchhaltung kamen, und gelöschte Vorgänge zählen nicht.
+- Teilrechnungen bleiben ein Befund (`amount_differs`), wie bisher.

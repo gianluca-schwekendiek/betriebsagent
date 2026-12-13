@@ -1555,3 +1555,17 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Web-Tests, Lint, Typprüfung | 184 passed, ohne Befund; die Tests auf „keine Bilder“ gelten unverändert |
 | Auslieferung über Caddy, lokal | `logo.svg`, `logo-light.svg`, `favicon.ico` und `apple-touch-icon.png` je 200 mit passendem Typ |
 | Im Browser | Anmeldeseite angesehen |
+
+## Nachweis Prüfungen der Eingangsrechnungen (Nachtrag 0037)
+
+| Prüfung | Test | Ergebnis |
+| --- | --- | --- |
+| Steuersätze, mehrere Sätze, Positionen, Preisbasis in UBL und CII, Bestellung ohne Bestellwert | `test_invoice_checks.py` | bestanden; die neuen Tests schlagen mit dem Stand davor fehl |
+| Mehrere Rechnungen zu einer Bestellung: vorgeschlagen, gebucht, abgelehnt, gleichzeitig | `test_invoices.py` gegen Postgres | bestanden; ohne die Sperre je Bestellung schlägt der Test mit zwei gleichzeitigen Rechnungen fehl (5 von 5 Läufen) |
+| Beispielrechnungen mit der Erwartung „Buchungsvorschlag“ | `test_invoices.py` | alle vier bekommen weiter einen Buchungsvorschlag |
+| 30 Rechnungen des Benchmarks | Sätze, Positionen und Summen aus den Texten mit den neuen Regeln gerechnet, ohne Modell | kein neuer Befund, auch nicht bei den drei mit zwei Steuersätzen. Der Positionsvergleich der R26 von Hand. Der Testsatz ist unverändert |
+| Hinweis zur Bankverbindung | `test_invoices.py`, `InvoicesPage.test.tsx` | in der Begründung und auf der Seite des Vorgangs |
+| Rechnungsnahe Unit- und Integrationstests | `pytest` mit zwölf Testdateien | 339 passed |
+| Web-Tests, Lint, Typprüfung | `docker compose run --rm dev web-test`, `lint`, `typecheck` | 185 passed, 13 Import-Verträge, ohne Befund |
+
+Ungeprüft: die E2E-Tests mit Buchungen. Sie legen im Mock-ERP jetzt je Lauf eine eigene Bestellung an, weil sich Rechnungen zur selben Bestellung zusammenzählen. Geprüft ist nur das Anlegen der Bestellung gegen das Mock-ERP.
