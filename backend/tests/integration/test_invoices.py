@@ -623,6 +623,15 @@ async def test_every_sample_for_a_booking_is_proposed_for_booking(stack: Stack) 
         assert (await stack.approval(case_id)).action == "book_invoice", name
 
 
+async def test_a_booking_proposal_says_that_bank_details_are_not_checked(stack: Stack) -> None:
+    case_id = await stack.upload(samples.ubl(samples.PO_4007))
+    await stack.intake(case_id)
+    info = await stack.approval(case_id)
+    assert "Die Bankverbindung ist nicht geprüft." in info.reason
+    # Only a note: the approved values stay the ones of the booking.
+    assert not any("bank" in key for key in info.proposed_args)
+
+
 async def test_an_order_without_a_total_leads_to_a_query(stack: Stack) -> None:
     stack.systems.orders["PO-4007"] = _order("PO-4007", "L-2003", [])
     case_id = await stack.upload(samples.ubl(samples.PO_4007))

@@ -705,8 +705,7 @@ class InvoiceService:
         invoice.booking_key = checks.booking_key(str(supplier.get("id")), fields.get("number"))
         invoice.proposal = "book"
         await session.flush()
-        reason = "Automatische Prüfung: Pflichtangaben, Beträge, Lieferant und Bestellung passen."
-        return await self._request(session, case, BOOK_INVOICE, args, reason)
+        return await self._request(session, case, BOOK_INVOICE, args, checks.BOOKING_REASON)
 
     async def _propose_query(
         self, session: AsyncSession, case: Case, invoice: Invoice, issues: list[str]

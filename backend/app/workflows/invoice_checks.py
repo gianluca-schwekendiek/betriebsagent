@@ -54,6 +54,11 @@ ISSUE_TEXTS: Final[dict[str, str]] = {
     "invalid_amounts": "Beträge sind mit mehr als zwei Nachkommastellen angegeben.",
     "invalid_number": "Die Rechnungsnummer ist länger als 50 Zeichen.",
 }
+# Shown to the person who decides about a booking.
+BOOKING_REASON: Final = (
+    "Automatische Prüfung: Pflichtangaben, Beträge, Lieferant und Bestellung passen. "
+    "Die Bankverbindung ist nicht geprüft."
+)
 REJECTED_TEXT: Final = (
     "Die Rechnung wurde bei der Prüfung nicht freigegeben. [Bitte den Grund vor dem Versand "
     "ergänzen.]"
