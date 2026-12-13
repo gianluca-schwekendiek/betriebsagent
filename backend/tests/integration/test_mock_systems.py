@@ -297,10 +297,13 @@ async def test_a_mailbox_from_before_decision_0060_is_upgraded_in_place() -> Non
             assert await upgrade_mailbox(connection)
             row = (
                 await connection.execute(
-                    text("SELECT recipients, cc, thread_no, in_reply_to, bulk FROM mail.messages")
+                    text(
+                        "SELECT recipients, cc, thread_no, in_reply_to, bulk, authenticated"
+                        " FROM mail.messages"
+                    )
                 )
             ).one()
-            assert tuple(row) == (["a@b.test"], [], "M-8001", None, False)
+            assert tuple(row) == (["a@b.test"], [], "M-8001", None, False, False)
             assert not await upgrade_mailbox(connection)
             await transaction.rollback()
     finally:

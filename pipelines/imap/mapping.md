@@ -14,6 +14,7 @@ Die Zuordnung macht `mail-bridge` (`mailbridge/mail_bridge/parse.py`). Die Pipel
 | `thread_id` | Hash der ersten Message-ID aus `References`, sonst aus `In-Reply-To`, sonst der eigenen |
 | `in_reply_to` | `null` |
 | `bulk` | `List-Unsubscribe` vorhanden oder `Precedence` ist `bulk`, `list`, `junk` |
+| `authenticated` | immer `false`: Der Adapter weiß nicht, welcher Server des Anbieters welches Prüfergebnis geschrieben hat. Für Absender über IMAP gilt deshalb höchstens „Nur Öffentliches“ (Entscheidung 0063). |
 | `labels` | Name des Rechnungsordners, wenn die Mail dort liegt; sonst leer |
 | `attachments[].name`, `.media_type`, `.size` | Dateiname, Inhaltstyp und Größe der dekodierten Anhänge |
 | `attachments[].sha256` | SHA-256 des dekodierten Anhangs |

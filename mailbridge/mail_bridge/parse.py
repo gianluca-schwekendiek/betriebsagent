@@ -170,6 +170,9 @@ def canonical(
         "in_reply_to": None,
         "bulk": message.get("list-unsubscribe") is not None
         or bool(_BULK.match(str(message.get("precedence", "")).strip())),
+        # The adapter does not know which server of the provider wrote which check result, so a
+        # header of the mail proves nothing: a contact's level `own` never applies (0063).
+        "authenticated": False,
         "labels": labels,
         "attachments": [] if note else _attachments(message, with_content=with_content),
     }

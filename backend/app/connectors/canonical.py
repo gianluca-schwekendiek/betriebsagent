@@ -206,6 +206,9 @@ class Message(CanonicalBase):
     # Labels or folders of the mailbox, e.g. Gmail's "Rechnungen"; empty if the system has none.
     labels: tuple[str, ...]
     attachments: tuple[Attachment, ...]
+    # The mailbox's own sender check (DMARC) passed for the domain of `sender` (decision 0063).
+    # Without it, a contact's level `own` does not apply. Missing counts as not passed.
+    authenticated: bool = False
 
 
 class Task(CanonicalBase):

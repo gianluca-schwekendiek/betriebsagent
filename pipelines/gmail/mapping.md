@@ -11,6 +11,7 @@
 | `created_at` | `internalDate` (Millisekunden) |
 | `in_reply_to` | `null` (Gmail kennt nur die Message-ID der anderen Mail) |
 | `bulk` | Kopf `List-Unsubscribe` vorhanden oder `Precedence` ist `bulk`, `list`, `junk` |
+| `authenticated` | Der oberste Kopf `Authentication-Results` stammt von `mx.google.com` und meldet `dmarc=pass` mit `header.from` gleich der Domain des Absenders; Kommentare in Klammern und Text in Anführungszeichen zählen nicht (Entscheidung 0063). Ungeprüft: an einer echten Mail. |
 | `labels` | Namen der `labelIds` aus `GET …/labels` |
 | `attachments[].name`, `.media_type`, `.size` | `filename`, `mimeType`, `body.size` der Teile mit `attachmentId` |
 | `attachments[].sha256` | leer |

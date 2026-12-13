@@ -229,6 +229,7 @@ class MessageOut(Out):
     thread_no: str
     in_reply_to: str | None
     bulk: bool
+    authenticated: bool
     labels: list[str]
     attachments: list[AttachmentOut]
 
@@ -249,6 +250,8 @@ class InboxMessageIn(In):
     body: str = Field(default="", max_length=20_000)
     in_reply_to: str | None = Field(default=None, max_length=20)
     bulk: bool = False
+    # The sender check of the mailbox passed for the sender's domain (decision 0063).
+    authenticated: bool = False
     labels: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(
         default_factory=list, max_length=20
     )

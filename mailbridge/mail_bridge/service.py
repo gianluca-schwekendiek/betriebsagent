@@ -346,6 +346,7 @@ def write(
         "thread_id": parse.thread_id(refs, message_id),
         "in_reply_to": draft.in_reply_to,
         "bulk": False,
+        "authenticated": False,
         "labels": [],
         "attachments": [],
     }
