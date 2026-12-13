@@ -20,6 +20,7 @@ from app.auth.service import AuthService
 from app.channels.interface import HMAC_KEY, ConversationRecords
 from app.channels.phone import (
     AFTER_CONSENT,
+    CALL_LIMIT,
     CONSENT_AGAIN,
     GOODBYE,
     HOLD_LINES,
@@ -81,9 +82,16 @@ class Line:
     (`agent_runs`), or not, to simulate a slow answer."""
 
     def __init__(
-        self, world: World, settings: Settings, *, agent_runs: bool = True, key: bytes = KEY
+        self,
+        world: World,
+        settings: Settings,
+        *,
+        agent_runs: bool = True,
+        key: bytes = KEY,
+        caller: str = CALLER,
     ) -> None:
         self.world = world
+        self.caller = caller
         self.key = key
         self.settings = settings
         self.agent_runs = agent_runs
@@ -120,7 +128,7 @@ class Line:
     async def send(self, kind: str, **fields: Any) -> list[dict[str, Any]] | None:
         session = {"id": self.session_id, "account_id": "test", "phone_number": "4921100000"}
         if kind in {"session_start", "user_input_timeout"}:
-            session |= {"direction": "inbound", "from_phone_number": CALLER}
+            session |= {"direction": "inbound", "from_phone_number": self.caller}
         return await self.calls.handle({"type": kind, "session": session, **fields})
 
     async def say(self, sentence: str) -> list[dict[str, Any]] | None:
@@ -394,6 +402,27 @@ async def test_the_number_of_questions_is_limited(world: World, migrated: Settin
     await line.agree()
     await line.say("Wie lange dauert die Lieferung?")
     assert _spoken(await line.say("Und der Versand?")) == [f"{QUESTION_LIMIT} {TRANSFER}"]
+
+
+async def test_a_number_over_the_daily_limit_gets_a_person_without_the_assistant(
+    world: World, migrated: Settings
+) -> None:
+    """Decision 0064: greeting and AI notice, then the transfer; no consent asked, nothing
+    stored, no model run. Another number is not affected."""
+    settings = _with_transfer(migrated, phone_calls_per_number_day=1)
+    number = f"4917{uuid.uuid4().int % 10**9:09d}"
+    await Line(world, settings, caller=number).agree()
+    second = Line(world, settings, caller=number)
+    spoken = _spoken(await second.send("session_start"))
+    assert len(spoken) == 1
+    assert spoken[0].startswith("Guten Tag")
+    assert "KI-Assistenten" in spoken[0]
+    assert spoken[0].endswith(f"{CALL_LIMIT} {TRANSFER}")
+    row = await second.row()
+    assert (row["outcome"], row["caller_hmac"], row["owner_id"]) == ("call_limit", None, None)
+    assert _types(await second.send("assistant_speech_ended")) == ["transfer"]
+    other = Line(world, settings, caller=f"4917{uuid.uuid4().int % 10**9:09d}")
+    await other.agree()
 
 
 async def test_the_next_question_sees_the_conversation(line: Line) -> None:

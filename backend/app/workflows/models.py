@@ -69,6 +69,8 @@ class Case(WorkflowsBase):
     history: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The case counts for the daily limit of the person who started it (decision 0064).
+    counted: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
 
 
 class Invoice(WorkflowsBase):

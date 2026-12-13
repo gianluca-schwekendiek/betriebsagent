@@ -759,6 +759,8 @@ class MailEntryResponse(BaseModel):
     received: str
     thread: str
     text: str
+    # No proposal: the sender had reached the daily limit that day (decision 0064).
+    sender_limit_reached: bool = False
 
 
 class MailTemplateResponse(BaseModel):

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import TypeAdapter
@@ -50,7 +51,7 @@ from app.connectors.interface import (
 from app.core.db import Database
 from app.core.settings import CurrentSettings, Settings
 from app.sandbox.interface import SandboxResult
-from app.workflows.cases import CaseService
+from app.workflows.cases import CaseService, DailyLimitReachedError
 from app.workflows.execution import ActionExecutor
 from app.workflows.invoices import MAILBOX_USER, InvalidInvoiceFileError, InvoiceService
 from app.workflows.mail import MailNotFoundError, MailService
@@ -713,6 +714,57 @@ async def test_an_answer_reads_with_the_rights_of_the_sender(stack: Stack) -> No
     assert (await stack.case(second.id)).code == "contact_blocked"
     assert asked == [(sender, False)]
     assert len(stack.model.accesses) == 1
+
+
+async def test_uploads_of_a_person_are_limited_per_day(
+    migrated: Settings, database: Database
+) -> None:
+    """Decision 0064: the second upload of the day is refused and stores nothing."""
+    stack = _stack(database, migrated.model_copy(update={"invoice_uploads_per_person_day": 1}))
+    person = uuid.uuid4()
+    await stack.invoices.create(
+        user_id=person,
+        request_id=uuid.uuid4(),
+        file_name="a.xml",
+        content=samples.ubl(samples.PO_4007),
+    )
+    with pytest.raises(DailyLimitReachedError) as reached:
+        await stack.invoices.create(
+            user_id=person,
+            request_id=uuid.uuid4(),
+            file_name="b.xml",
+            content=samples.ubl(samples.PO_4007),
+        )
+    assert reached.value.kind == "uploads"
+    async with stack.db.transaction() as s:
+        rows = (await s.scalars(select(Case).where(Case.requested_by == person))).all()
+    assert len(rows) == 1
+
+
+async def test_mails_of_a_sender_get_proposals_up_to_the_limit(
+    migrated: Settings, database: Database
+) -> None:
+    """Decision 0064: the third mail of the day gets no proposal; the page can say why. Numbers
+    of their own, see above."""
+    stack = _stack(database, migrated.model_copy(update={"agent_requests_per_sender_day": 2}))
+    sender = f"{uuid.uuid4().hex[:10]}@kunde.beispiel.test"
+    mails = [
+        _message(number, []).model_copy(update={"sender": sender, "text": "Frage?"})
+        for number in ("M-8601", "M-8602", "M-8603")
+    ]
+    stack.systems.inbox = mails
+    await stack.invoices.read_mailbox()
+    async with stack.db.transaction() as s:
+        answered = set(
+            await s.scalars(select(MailCase.message_id).where(MailCase.sender == sender))
+        )
+    assert answered == {"M-8601", "M-8602"}
+    today = datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
+    service = MailService(stack.cases, stack.settings, reader=stack.systems.open, db=stack.db)
+    listed = [("mock-mail", m.external_id, sender.upper(), today) for m in mails]
+    assert await service.limit_hits(listed) == {("mock-mail", "M-8603")}
+    # Answer per button still works: a person asks for it.
+    await service.reply(uuid.uuid4(), uuid.uuid4(), "mock-mail", "M-8603")
 
 
 async def test_deleting_the_case_deletes_the_file(stack: Stack) -> None:

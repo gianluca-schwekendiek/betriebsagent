@@ -174,6 +174,7 @@ async def create_case(body: CaseCreateRequest, state: StateDep, user: WritingUse
             area=AREA_SUPPORT,
             text=body.text,
             model=model,
+            limited=True,
         )
     state.workflows.wake()
     return _case(info, {user.id: user.display_name})

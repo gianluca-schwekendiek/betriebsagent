@@ -38,7 +38,7 @@ from app.channels.models import PhoneCall
 from app.channels.service import ConversationService
 from app.channels.speech import phone_reply_for
 from app.channels.types import Channel, ConversationBusyError, InvalidMessageError
-from app.core.db import Database
+from app.core.db import Database, day_start
 from app.core.settings import CurrentSettings, SecretNotFoundError, Settings
 from app.workflows.interface import CaseService
 
@@ -84,6 +84,9 @@ NOT_UNDERSTOOD: Final = "Das habe ich leider nicht verstanden. Was kann ich für
 QUESTION_LIMIT: Final = "Für weitere Fragen verbinde ich Sie gern weiter."
 SILENCE: Final = "Sind Sie noch da? Wie kann ich Ihnen helfen?"
 GOODBYE: Final = "Ich beende das Gespräch jetzt. Auf Wiederhören."
+CALL_LIMIT: Final = (
+    "Über diese Nummer sind heute keine weiteren Gespräche mit dem Assistenten möglich."
+)
 
 Consent = Literal["yes", "no", "unclear"]
 _YES: Final = frozenset(
@@ -106,11 +109,18 @@ class InvalidPhoneEventError(Exception):
     """The request is not an event of sipgate Flow as documented."""
 
 
+def greeting(settings: Settings) -> str:
+    """Greeting and AI notice: the start of every call (CLAUDE.md)."""
+    return (
+        f"Guten Tag, hier ist {settings.phone_company_name}. "
+        "Sie sprechen mit einem KI-Assistenten, nicht mit einem Menschen."
+    )
+
+
 def announcement(settings: Settings) -> str:
     """Greeting, AI notice, privacy notice, consent question: in this order (CLAUDE.md)."""
     return (
-        f"Guten Tag, hier ist {settings.phone_company_name}. "
-        "Sie sprechen mit einem KI-Assistenten, nicht mit einem Menschen. "
+        f"{greeting(settings)} "
         f"{settings.phone_privacy_reference.strip()} "
         "Damit ich Ihnen helfen kann, speichern wir unser Gespräch als Text, ohne Tonaufnahme. "
         "Sind Sie damit einverstanden? Sagen Sie bitte Ja oder Nein, oder drücken Sie die 1 für "
@@ -365,8 +375,18 @@ class PhoneCalls:
                 call = await s.get(PhoneCall, sid)
                 if call is None or call.state != "consent":
                     return None  # a repeated start of a call that is already further on
-        self._remember(sid, caller_hmac(self._hmac_key, event.caller))
+        number = caller_hmac(self._hmac_key, event.caller)
+        self._remember(sid, number)
         log.info("phone call started session=%s", sid)
+        if number is not None and await self._calls_reached_limit(number):
+            # Greeting and AI notice, then a person, without the assistant (decision 0064).
+            self._callers.pop(sid, None)
+            log.info("phone call over the daily limit of the number session=%s", sid)
+            async with self._db.transaction() as s:
+                call = await s.get_one(PhoneCall, sid)
+                return self._hand_over(
+                    call, f"{greeting(self._settings)} {CALL_LIMIT}", "call_limit"
+                )
         configure = {
             "type": "configure_transcription",
             "session_id": sid,
@@ -374,6 +394,19 @@ class PhoneCalls:
             "languages": [self._settings.phone_stt_language],
         }
         return [configure, self._speak(sid, announcement(self._settings), answer=True)]
+
+    async def _calls_reached_limit(self, number: str) -> bool:
+        """Calls with consent from this number today, against the daily limit (decision 0064)."""
+        limit = self._settings.phone_calls_per_number_day
+        if limit is None:
+            return False
+        async with self._db.transaction() as s:
+            count = await s.scalar(
+                select(func.count())
+                .select_from(PhoneCall)
+                .where(PhoneCall.caller_hmac == number, PhoneCall.created_at >= day_start())
+            )
+        return (count or 0) >= limit
 
     def _remember(self, session_id: str, value: str | None) -> None:
         self._callers[session_id] = value

@@ -47,6 +47,13 @@ def _answer(info: CaseInfo, user: UserInfo) -> CaseResponse:
 async def list_mails(state: StateDep, user: CurrentUser) -> list[MailEntryResponse]:
     """The mails of the index the person may see, newest first."""
     entries = await state.knowledge.mails(_reader(user))
+    hits = await state.workflows.mail.limit_hits(
+        [
+            (_SYSTEMS[e.source], e.external_id, e.sender, e.received)
+            for e in entries
+            if e.source in _SYSTEMS
+        ]
+    )
     return [
         MailEntryResponse(
             source=e.source,
@@ -58,6 +65,7 @@ async def list_mails(state: StateDep, user: CurrentUser) -> list[MailEntryRespon
             received=e.received,
             thread=e.thread,
             text=e.text,
+            sender_limit_reached=(_SYSTEMS.get(e.source), e.external_id) in hits,
         )
         for e in entries
     ]

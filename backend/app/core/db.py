@@ -2,9 +2,10 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Final
 
-from sqlalchemy import URL, MetaData, text
+from sqlalchemy import URL, ColumnElement, DateTime, MetaData, literal_column, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -28,6 +29,15 @@ NAMING_CONVENTION: Final[dict[str, str]] = {
 def module_metadata(schema: str) -> MetaData:
     """MetaData for the tables of one module; every module owns its own Postgres schema."""
     return MetaData(schema=schema, naming_convention=NAMING_CONVENTION)
+
+
+def day_start() -> ColumnElement[datetime]:
+    """Midnight of the current day in Germany, as a point in time: the daily limits count from
+    there (decision 0064)."""
+    return literal_column(
+        "(date_trunc('day', now() AT TIME ZONE 'Europe/Berlin') AT TIME ZONE 'Europe/Berlin')",
+        type_=DateTime(timezone=True),
+    )
 
 
 def database_url(settings: Settings, *, database: str | None = None) -> URL:

@@ -1,5 +1,6 @@
 """The only place that calls models: agents that read and propose, but never write."""
 
+import asyncio
 import re
 import time
 import unicodedata
@@ -682,6 +683,8 @@ class PydanticModelClient:
             msg = "agent_daily_cost_limit_usd needs the costs of the day"
             raise AgentConfigurationError(msg)
         self._settings = settings
+        # Model runs at the same time; more wait for a free place (decision 0064).
+        self._places = asyncio.Semaphore(settings.agent_parallel_runs)
         self._build = build
         self._open_reader = reader
         self._knowledge = knowledge
@@ -740,6 +743,19 @@ class PydanticModelClient:
         *,
         model: str | None = None,
     ) -> AgentResult:
+        async with self._places:
+            return await self._run(task, request, record, access, history, model=model)
+
+    async def _run(
+        self,
+        task: AgentTask,
+        request: str,
+        record: RecordStep,
+        access: AgentAccess,
+        history: Sequence[ChatTurn],
+        *,
+        model: str | None,
+    ) -> AgentResult:
         settings = with_chosen_model(self._settings, task, model)
         model_name = self.model_name(task, settings)
 
@@ -780,6 +796,10 @@ class PydanticModelClient:
         return self._result(task, model_name, result.output, result.response, deps.sources)
 
     async def extract_invoice(self, text: str, record: RecordStep) -> ExtractionResult:
+        async with self._places:
+            return await self._extract_invoice(text, record)
+
+    async def _extract_invoice(self, text: str, record: RecordStep) -> ExtractionResult:
         task: AgentTask = "invoice"
         model_name = self.model_name(task)
 
