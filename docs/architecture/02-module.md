@@ -58,6 +58,7 @@ flowchart TB
   PR["privacy<br/>Löschfristen, Export, Löschung"]
   CF["config<br/>Betriebswerte für Admins"]
   DA["dashboard<br/>Startseite je Person und Rolle"]
+  CT["contacts<br/>Stufen je Absender"]
   BM["benchmark<br/>Testsätze, Läufe"]
   AP["approvals"]
   AU["audit"]
@@ -69,6 +70,7 @@ flowchart TB
   API --> PR
   API --> CF
   API --> DA
+  API --> CT
   API --> BM
   PR --> AP
   PR --> AU
@@ -76,6 +78,7 @@ flowchart TB
   PR --> CH
   PR --> CF
   PR --> DA
+  PR --> CT
   PR --> KN
   PR --> WF
   CF --> AG
@@ -86,7 +89,7 @@ flowchart TB
   DA --> AUTH
 ```
 
-**Abbildung 2:** Querschnitt · `api` oben, `privacy` greift über acht Interfaces auf die anderen Module zu.
+**Abbildung 2:** Querschnitt · `api` oben, `privacy` greift über neun Interfaces auf die anderen Module zu.
 
 - `privacy` löscht und exportiert über die Interfaces der anderen Module, nie über deren Tabellen. Nur `api` darf es importieren.
 - `config` prüft geänderte Werte mit den Regeln von `agent` und `approvals`. Kein Fachmodul importiert `config`: `api` reicht die aktuellen Werte als Funktion `CurrentSettings` weiter (Entscheidung 0046).
@@ -107,16 +110,17 @@ flowchart TB
 | `sandbox` | gibt Rechnungsdateien an den Runner und prüft dessen Ergebnis | – |
 | `audit` | nur anfügbarer Verlauf `case_events`, Tageskosten | – |
 | `auth` | Nutzer, Rollen, Bereiche, Sitzungen, TOTP, Limits je Adresse | – |
-| `privacy` | Löschfristen, täglicher Löschlauf, Export und Löschung je Person | `approvals`, `audit`, `auth`, `channels`, `config`, `dashboard`, `knowledge`, `workflows` |
+| `privacy` | Löschfristen, täglicher Löschlauf, Export und Löschung je Person | `approvals`, `audit`, `auth`, `channels`, `config`, `contacts`, `dashboard`, `knowledge`, `workflows` |
 | `config` | Betriebswerte mit Verlauf, wirksam ohne Neustart | `agent`, `approvals` |
 | `dashboard` | Anordnung der Startseite je Person, Standard je Rolle | `auth` |
+| `contacts` | Stufen je Adresse oder Domain für Antworten auf Mails (Entscheidung 0063) | – |
 | `benchmark` | Testsätze, Läufe, Ergebnisse je Modell | `agent`, `approvals`, `knowledge` |
 
 Außerhalb von `app` liegen drei getrennte Pakete: `mock_systems` (Dienst `mocks`), `sandbox_runner` (Dienst `sandbox`) und `mail_bridge` (Dienst `mail-bridge`, Entscheidung 0061). Sie importieren `app` nicht und umgekehrt.
 
 ## 4. Import-Verträge
 
-Die Verträge stehen in `pyproject.toml` und laufen mit `docker compose run --rm dev lint`. Laut `docs/STATUS.md` sind es 13 von 13 eingehaltene Verträge.
+Die Verträge stehen in `pyproject.toml` und laufen mit `docker compose run --rm dev lint`. Laut `docs/NACHWEISE.md` sind es 14 von 14 eingehaltene Verträge.
 
 | ID | Regel |
 | --- | --- |
@@ -132,6 +136,7 @@ Die Verträge stehen in `pyproject.toml` und laufen mit `docker compose run --rm
 | `privacy-on-top` | `app.privacy` nur aus `api` |
 | `config-importers` | `app.config` nur aus `api` und `privacy` |
 | `dashboard-importers` | `app.dashboard` nur aus `api` und `privacy` |
+| `contacts-importers` | `app.contacts` nur aus `api` und `privacy`; die Workflows bekommen die Stufe eines Absenders als Funktion |
 | `no-module-cycles` | keine Zyklen zwischen den Modulen |
 
 Dazu kommen zwei Sperren in Ruff (`TID251`): `open_writer` ist nur in `backend/app/workflows/execution.py` erlaubt, also nur nach einer Freigabe. `pydantic_ai.durable_exec` ist im App-Code verboten, weil es `dbos` importieren würde. Dynamische Importe erkennt keine der Regeln (Entscheidung 0025).
@@ -145,13 +150,14 @@ Jedes Modul mit Tabellen hat eine eigene `MetaData` mit seinem Schema (`app/core
 | `auth` | `auth` | `users`, `roles`, `areas`, `user_roles`, `user_areas`, `sessions`, `recovery_codes` | Passwort als Argon2id, TOTP-Geheimnis verschlüsselt, Token nur als Hash |
 | `audit` | `audit` | `case_events` | nur anfügbar: Trigger und für `app` nur `INSERT`, `SELECT`; keine Inhalte |
 | `approvals` | `approvals` | `approvals`, `executions` | höchstens eine Ausführung je Freigabe |
-| `workflows` | `workflows` | `cases`, `invoices`, `mailbox_state` | Inhalte der Vorgänge und Rechnungsdateien |
+| `workflows` | `workflows` | `cases`, `invoices`, `mail_cases`, `mailbox_state` | Inhalte der Vorgänge und Rechnungsdateien |
 | `channels` | `channels` | `conversations`, `messages`, `slack_links`, `slack_link_codes`, `phone_calls` | Rufnummer nur als HMAC |
 | `knowledge` | `knowledge` | `documents`, `chunks`, `chunk_embeddings`, `sync_state`, `articles`, `article_versions` | `article_versions` nur anfügbar; Löschfunktion `delete_expired_articles` |
 | `connectors` | `connectors` | `pipeline_status`, `connections`, `connection_changes` | nur Zeiten, Codes, Zähler, Adressen; nie Zugangsdaten; `connection_changes` nur anfügbar |
 | `privacy` | `privacy` | `retention_rules`, `retention_runs`, `erasure_jobs` | Löschauftrag ohne E-Mail-Adresse |
 | `config` | `config` | `entries`, `changes` | `changes` nur anfügbar; Funktionen `delete_expired_changes`, `redact_assignee` |
 | `dashboard` | `dashboard` | `user_layouts`, `role_defaults` | |
+| `contacts` | `contacts` | `entries`, `changes` | Mail-Adressen; Export und Löschung je Adresse |
 | `benchmark` | `benchmark` | `runs`, `results` | |
 | `agent`, `api`, `sandbox` | – | keine | |
 

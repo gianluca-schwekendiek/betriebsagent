@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 12.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in [NACHWEISE.md](NACHWEISE.md).
+Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in [NACHWEISE.md](NACHWEISE.md).
 
 ## Meilensteine
 
@@ -18,7 +18,7 @@ Stand: 12.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 
 ## Aktueller Stand
 
-- **Auf dem Server:** `fe9dfe9` (PR #68 bis #70) seit dem 13.12.2026, 00:44 Uhr; alle Dienste gesund, `ready` 200, api-Log ohne Fehler und Warnungen.
+- **Auf dem Server:** `489e63b` (PR #71 bis #76) seit dem 13.12.2026, 07:08 Uhr; alle Dienste gesund, `ready` 200, api-Log ohne Fehler und Warnungen.
 - **Seit den Meilensteinen dazugekommen:** Wissensartikel, Admin-Einstellungen, weitere Anbindungen (Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP), Modellwahl im Chat, Vertex AI als zweiter Modellanbieter, überarbeitete Oberfläche.
 - **Nächste Schritte:** siehe „Offene Punkte“.
 
@@ -74,6 +74,7 @@ Stand: 12.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 - Prüfung auf bekannte Lücken in Abhängigkeiten: eingerichtet für `uv.lock` und `web/package-lock.json` (Entscheidung 0057). Nicht geprüft werden die Basis-Images und ihre Systempakete.
 - Postfach (Entscheidung 0060): Export, Löschung je Absender und die Löschfrist `mails` sind da. Mails in Gmail selbst löscht die App nicht; das bleibt ein Handgriff von dir. Vor dem Echtbetrieb klären: Aufbewahrungspflichten für Geschäftsmails gegen die Löschung je Person.
 - Kontakte (Entscheidung 0063): Stufen je Adresse oder Domain für Antworten auf Mails, Reiter „Kontakte“ auf der Seite Mail. Offen: ein auswertbares Prüfergebnis für IMAP (bis dahin höchstens „Nur Öffentliches“); die Regel für Gmail ist an einer echten Mail ungeprüft.
+- Tagesgrenzen (Entscheidung 0064): je Person, Mail-Absender und Rufnummer, für Uploads und Artikelfassungen, dazu höchstens 4 gleichzeitige Modellläufe. Die Werte sind Schätzungen für den Prototyp.
 - Jira: Seit M5 schreiben Aktionen nach Jira, wenn `TICKET_SYSTEM=jira` gesetzt ist (Entscheidung 0030). Kommentar, Zuweisung und Statuswechsel sind am 02.12.2026 mit dem echten Jira getestet (Nachweis Meilenstein 5). Für Zuweisungen braucht `TICKET_ASSIGNEES` die Account-IDs. Solange `TICKET_SYSTEM=jira` gilt, keine E2E- und Neustart-Tests starten: Sie würden Tickets in Jira anlegen. Typ, Prioritäten und Zielstatus stehen als IDs in den Workflows und müssen nach Änderungen in Jira mit `jira/meta` geprüft werden.
 - Slack: Nachrichten, die schon in Slack stehen, löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidung 0033).
 - Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.
