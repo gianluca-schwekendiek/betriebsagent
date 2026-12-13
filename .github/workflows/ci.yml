@@ -135,6 +135,10 @@ jobs:
           wait "$pull"
       - name: Known vulnerabilities in the locked packages (decision 0057)
         run: docker compose run --rm --no-deps dev audit
+      - name: Known vulnerabilities in our images (addendum 0057)
+        # Grype, pinned by digest. Fixable findings of severity high or critical fail the job; Caddy
+        # only reports until a release brings its Go modules up to date. The log shows counts only.
+        run: sh ops/ci/scan-images.sh
       - name: Start the stack
         run: docker compose up -d --wait --wait-timeout 300
       - name: Sandbox isolation (gVisor, no network, no secrets, read-only)

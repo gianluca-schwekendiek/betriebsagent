@@ -25,3 +25,25 @@ jobs:
         run: docker compose --profile tools build dev
       - name: Audit uv.lock and web/package-lock.json
         run: docker compose run --rm --no-deps dev audit
+
+  images:
+    name: Known vulnerabilities in the images
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build our images
+        run: docker compose build api mocks sandbox mail-bridge caddy
+      - name: Our images (addendum 0057)
+        run: sh ops/ci/scan-images.sh
+      - name: The images of others on the server, as a report only
+        # postgres, n8n and restic come pinned from docker-compose.yml; counts per severity only.
+        run: |
+          for ref in $(docker compose --profile ops config --images | grep -E '^(pgvector|n8nio|restic)/' | sort -u); do
+            name=$(echo "$ref" | cut -d@ -f1 | tr '/:' '__')
+            docker pull -q "$ref" >/dev/null
+            docker tag "$ref" "others/$name:scan"
+            IMAGE_PREFIX=others IMAGE_TAG=scan SCAN_IMAGES="$name" REPORT_ONLY="$name" sh ops/ci/scan-images.sh
+          done
