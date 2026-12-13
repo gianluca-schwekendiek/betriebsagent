@@ -9,13 +9,14 @@ import asyncio
 import hashlib
 import logging
 import uuid
+import zlib
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -82,6 +83,11 @@ _MAX_NUMBER: Final = 50
 _READ_PAUSE_SECONDS: Final = 10.0
 _MAILBOX_PAGE: Final = 20
 _MAX_FILE_NAME: Final = 200
+
+
+def _order_lock_key(reference: str) -> int:
+    """A stable advisory lock key per order: proposals for one order run one after the other."""
+    return zlib.crc32(f"invoice-order:{reference.lower()}".encode())
 
 
 class InvalidInvoiceFileError(Exception):
@@ -502,6 +508,33 @@ class InvoiceService:
             return False
         return any(document.partner_id == partner for document in found)
 
+    async def _order_exceeded(
+        self,
+        session: AsyncSession,
+        case_id: uuid.UUID,
+        fields: dict[str, Any],
+        supplier_id: str | None,
+        total: Decimal | None,
+    ) -> bool:
+        """Whether this invoice and the others for the same order exceed the order's total. The
+        others are those proposed for booking or booked: a rejected, expired or not executed one
+        has no booking key. The same supplier and number is no other invoice but a duplicate."""
+        reference, net = fields.get("order_reference"), checks.decimal(fields.get("net_total"))
+        if not reference or net is None or total is None or total <= 0:
+            return False  # Each of these is a finding of its own.
+        query = select(func.jsonb_extract_path_text(Invoice.fields, "net_total")).where(
+            Invoice.case_id != case_id,
+            Invoice.booking_key.is_not(None),
+            func.lower(func.jsonb_extract_path_text(Invoice.fields, "order_reference"))
+            == str(reference).lower(),
+        )
+        if supplier_id is not None:
+            key = checks.booking_key(supplier_id, fields.get("number"))
+            query = query.where(Invoice.booking_key != key)
+        others = [checks.decimal(value) for value in await session.scalars(query)]
+        known = sum((value for value in others if value is not None), Decimal(0))
+        return checks.order_exceeded(net, known, total, self._tolerance)
+
     async def check(self, case_id: uuid.UUID) -> str:
         """Step 3: the checks of the backend, with reads through the pipelines."""
         async with self._db.transaction() as s:
@@ -548,6 +581,10 @@ class InvoiceService:
             )
             if booked or same_file is not None:
                 issues.append("duplicate")
+            if order is not None and await self._order_exceeded(
+                s, case_id, fields, None if supplier is None else supplier.id, order.total
+            ):
+                issues.append("order_exceeded")
             invoice = await self._invoice(s, case_id)
             if invoice is None:
                 return "missing"
@@ -594,6 +631,9 @@ class InvoiceService:
 
     async def _propose(self, session: AsyncSession, case: Case, invoice: Invoice) -> str:
         issues = list(invoice.issues or ())
+        if not issues and await self._order_taken(session, invoice):
+            issues = ["order_exceeded"]
+            invoice.issues = issues
         if not issues:
             try:
                 async with session.begin_nested():
@@ -610,6 +650,16 @@ class InvoiceService:
                     invoice.booking_key = None
                 return code
         return await self._propose_query(session, case, invoice, issues)
+
+    async def _order_taken(self, session: AsyncSession, invoice: Invoice) -> bool:
+        """The comparison of `check` once more: another invoice for the order may have been
+        proposed since. The lock holds until this proposal is stored."""
+        fields = invoice.fields or {}
+        reference = str(fields.get("order_reference") or "")
+        await session.execute(select(func.pg_advisory_xact_lock(_order_lock_key(reference))))
+        supplier_id = (invoice.supplier or {}).get("id")
+        total = checks.decimal(invoice.order_total)
+        return await self._order_exceeded(session, invoice.case_id, fields, supplier_id, total)
 
     async def _propose_booking(self, session: AsyncSession, case: Case, invoice: Invoice) -> str:
         fields = invoice.fields or {}
@@ -652,7 +702,7 @@ class InvoiceService:
             "file_name": invoice.file_name,
             "file_sha256": invoice.sha256,
         }
-        invoice.booking_key = f"{supplier.get('id')}:{str(fields.get('number')).casefold()}"
+        invoice.booking_key = checks.booking_key(str(supplier.get("id")), fields.get("number"))
         invoice.proposal = "book"
         await session.flush()
         reason = "Automatische Prüfung: Pflichtangaben, Beträge, Lieferant und Bestellung passen."

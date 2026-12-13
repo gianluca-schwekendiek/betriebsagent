@@ -44,6 +44,13 @@ ISSUE_TEXTS: Final[dict[str, str]] = {
     "order_other_supplier": "Die angegebene Bestellung stammt von einem anderen Lieferanten.",
     "order_closed": "Die angegebene Bestellung ist bereits abgeschlossen.",
     "amount_differs": "Der Rechnungsbetrag weicht von unserer Bestellung ab.",
+    "order_without_total": (
+        "Zur angegebenen Bestellung liegt uns kein Bestellwert vor, mit dem wir den "
+        "Rechnungsbetrag vergleichen können."
+    ),
+    "order_exceeded": (
+        "Zusammen mit anderen Rechnungen zu dieser Bestellung ist der Bestellwert überschritten."
+    ),
     "invalid_amounts": "Beträge sind mit mehr als zwei Nachkommastellen angegeben.",
     "invalid_number": "Die Rechnungsnummer ist länger als 50 Zeichen.",
 }
@@ -231,9 +238,22 @@ def order_issues(
     if order.status not in ORDER_STATES:
         issues.append("order_closed")
     net = decimal(fields.get("net_total"))
-    if net is not None and order.total and abs(net - order.total) / order.total * 100 > tolerance:
+    if order.total is None or order.total <= 0:
+        issues.append("order_without_total")
+    elif net is not None and abs(net - order.total) / order.total * 100 > tolerance:
         issues.append("amount_differs")
     return issues
+
+
+def order_exceeded(net: Decimal, others: Decimal, total: Decimal, tolerance: Decimal) -> bool:
+    """`others`: the net totals of the other invoices for the same order. Without any, the
+    comparison of the invoice alone counts (`amount_differs`)."""
+    return bool(others) and (net + others - total) / total * 100 > tolerance
+
+
+def booking_key(supplier_id: str, number: Any) -> str:
+    """Supplier and number: the same for the same invoice, whatever the file."""
+    return f"{supplier_id}:{str(number).casefold()}"
 
 
 def due_date(fields: dict[str, Any], payment_days: int) -> date | None:

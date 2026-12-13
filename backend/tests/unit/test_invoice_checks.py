@@ -237,6 +237,33 @@ def test_order_findings() -> None:
     ]
 
 
+@pytest.mark.parametrize("total", [None, Decimal(0), Decimal("-740.00")])
+def test_an_order_without_a_usable_total_is_a_finding(total: Decimal | None) -> None:
+    order = checks.Order(id="PO-4007", supplier_id="L-2003", status="open", total=total)
+    assert checks.order_issues(_fields(), SUPPLIER, order, TOLERANCE) == ["order_without_total"]
+
+
+def test_all_invoices_for_an_order_together_stay_within_its_total() -> None:
+    total, net = Decimal("740.00"), Decimal("370.00")
+    assert not checks.order_exceeded(net, Decimal(0), total, TOLERANCE)
+    assert not checks.order_exceeded(net, Decimal("370.00"), total, TOLERANCE)
+    assert not checks.order_exceeded(net, Decimal("384.80"), total, TOLERANCE)  # +2.0 %
+    assert checks.order_exceeded(net, Decimal("384.81"), total, TOLERANCE)
+
+
+def test_every_finding_has_a_text_for_the_query() -> None:
+    codes = [
+        "unusual_tax_rate",
+        "tax_not_verifiable",
+        "line_mismatch",
+        "order_without_total",
+        "order_exceeded",
+    ]
+    _subject, text = checks.query_text(_fields(), codes)
+    assert checks.REJECTED_TEXT not in text
+    assert all(f"- {checks.ISSUE_TEXTS[code]}" in text for code in codes)
+
+
 def test_credit_notes_and_other_currencies_go_to_a_person() -> None:
     assert checks.gate(_fields() | {"type_code": "381"}) == "not_an_invoice_type"
     assert checks.gate(_fields() | {"currency": "USD"}) == "foreign_currency"

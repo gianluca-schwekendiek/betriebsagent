@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, select
 from mock_systems.config import MockSettings
 from mock_systems.models import LexwareVoucherFile
 from tests import invoice_samples as samples
-from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser
+from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser, own_order
 
 N8N_INTERNAL_URL = os.environ.get("E2E_N8N_INTERNAL_URL", "http://n8n:5678")
 SECRETS = Path(os.environ.get("APP_SECRETS_DIR", "/run/secrets"))
@@ -124,7 +124,8 @@ def test_an_invoice_is_booked_in_lexware_with_its_original_and_found_again(
             _send(admin, "POST", f"/api/config/{key}", {"value": value, "expected": start})
             changed.append((key, value))
         number = f"E2E-LEXW-{uuid.uuid4().hex[:6].upper()}"
-        content = samples.ubl(samples.with_number(samples.PO_4007, number))
+        invoice = own_order(samples.PO_4007, number)
+        content = samples.ubl(invoice)
         case_id = _upload(accountant, content, f"rechnung-{number}.xml")
         case = _wait_case(accountant, case_id, "waiting", "needs_human")
         assert case["status"] == "waiting", case["code"]
@@ -151,8 +152,7 @@ def test_an_invoice_is_booked_in_lexware_with_its_original_and_found_again(
         assert _filed(voucher_id) == [hashlib.sha256(content).hexdigest()]
 
         # The same number from another file: only Lexware's list of vouchers knows it.
-        other = samples.cii(samples.with_number(samples.PO_4007, number))
-        again_id = _upload(accountant, other, f"kopie-{number}.xml")
+        again_id = _upload(accountant, samples.cii(invoice), f"kopie-{number}.xml")
         again = _wait_case(accountant, again_id, "waiting", "needs_human")
         details = accountant.get(f"/api/invoices/{again_id}")
         assert "duplicate" in [issue["code"] for issue in details["issues"]]

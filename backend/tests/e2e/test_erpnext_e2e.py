@@ -15,7 +15,7 @@ import httpx2
 import pytest
 
 from tests import invoice_samples as samples
-from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser
+from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser, own_order
 
 N8N_INTERNAL_URL = os.environ.get("E2E_N8N_INTERNAL_URL", "http://n8n:5678")
 SECRETS = Path(os.environ.get("APP_SECRETS_DIR", "/run/secrets"))
@@ -106,7 +106,7 @@ def test_an_admin_connects_erpnext_and_invoices_are_checked_against_its_orders(
         _send(admin, "POST", "/api/config/erp_system", {"value": "erpnext", "expected": "mock-erp"})
         switched = True
         number = f"E2E-ERPN-{uuid.uuid4().hex[:6].upper()}"
-        content = samples.ubl(samples.with_number(samples.PO_4007, number))
+        content = samples.ubl(own_order(samples.PO_4007, number))
         case_id = _upload(accountant, content, f"rechnung-{number}.xml")
         case = _wait_case(accountant, case_id, "waiting", "needs_human")
         # The order names its supplier "Verpackung Testsee KG", the CRM L-2003: only the VAT ID
