@@ -333,14 +333,15 @@ class FailingSource:
         del cursor, known
         if self.error:
             raise KnowledgeError("listing failed")
-        return Changes(external_ids=("gut", "kaputt"), cursor="neu")
+        return Changes(external_ids=("a-unspeicherbar", "gut", "kaputt"), cursor="neu")
 
     async def fetch(self, external_id: str) -> SourceDocument | None:
         if external_id == "kaputt":
             raise ValueError("broken")
         return SourceDocument(
             external_id=external_id,
-            title="Gut",
+            # The database refuses this title: storing fails, not reading.
+            title="Un\x00speicherbar" if external_id == "a-unspeicherbar" else "Gut",
             version="1",
             access=AccessTags(public=True, roles=(), areas=()),
             text="Inhalt",
@@ -356,7 +357,8 @@ async def test_a_broken_document_keeps_the_cursor_and_the_others_are_indexed(
 ) -> None:
     service = _service(database, migrated)
     report = await service.sync(FailingSource())
-    assert (report.updated, report.failed) == (1, 1)
+    # One document fails while it is read, one while it is stored; the third is indexed anyway.
+    assert (report.updated, report.failed) == (1, 2)
     async with database.transaction() as s:
         state = await s.get_one(SyncState, "failing")
         assert (state.cursor, state.code, state.last_success_at) == (None, "fetch_failed", None)

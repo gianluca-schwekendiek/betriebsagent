@@ -95,7 +95,8 @@ async def test_new_mails_are_found_page_by_page_and_known_ones_are_kept() -> Non
     assert source.name == "mails"
     changes = await source.changes_since(None, {})
     assert len(changes.external_ids) == 150
-    assert reader.pages == [(None, 100), ("M-8100", 100)]
+    # Only an empty page ends the list: a mailbox may send short ones when mails are large.
+    assert reader.pages == [(None, 100), ("M-8100", 100), ("M-8150", 100)]
     first = await source.fetch("M-8001")
     assert first is not None
     known = {"M-8001": first.version}

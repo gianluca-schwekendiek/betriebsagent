@@ -1574,3 +1574,15 @@ Lokal am 13.12.2026 im eigenen Compose-Projekt `bwl-s6` mit eigenen Image-Namen;
 | Lint, Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
 
 Nicht gelaufen: `dev check` als Ganzes, die E2E-Tests sowie der Neustart- und der Wiederherstellungs-Test. Den neuen CI-Schritt zu `mocks` gab es nur als denselben Befehl gegen den eigenen Stack.
+
+## Nachweis Eingang des Postfachs (Nachträge 0060, 0061)
+
+| Prüfung | Test | Ergebnis |
+| --- | --- | --- |
+| Empfänger aus dem Code | `test_mail_addresses.py`, `test_invoices.py` | bestanden |
+| Eine Mail, die nicht übernommen werden kann | `test_invoices.py` | nach fünf Runden ein Vorgang für einen Menschen, die nächste Mail läuft weiter |
+| NUL-Zeichen | `test_canonical.py`, `test_knowledge.py` | entfernt; ein Dokument, das sich nicht speichern lässt, hält die anderen nicht auf |
+| Absender bei Gmail | `test_gmail_addresses.py`, mit node wie in n8n | bestanden |
+| Mail-Adapter | `test_mail_bridge.py` | Gruppen und Seiten mit Größengrenze, keine Mail geht verloren |
+| Alte Fassung | dieselben Tests gegen den Code vorher | 15 schlagen fehl |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1590 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |

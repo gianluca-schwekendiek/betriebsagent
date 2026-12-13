@@ -39,7 +39,7 @@ Stand: 12.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 
   Lieferanten werden über die USt-IdNr. verknüpft (Entscheidung 0055).
 - M3: Test mit Haiku 5.5, sobald AWS das Kontingent erhöht hat. Die Bedienung am Handy ist mit PR 4 der Frontend-Runde 2 umgesetzt.
-- Vertex AI (Entscheidung 0062):
+- Vertex AI (Entscheidung 0062) ruht seit dem 13.12.2026: Google hat die Erhöhung des Kontingents zweimal abgelehnt (`docs/VERTEX.md`). Die App läuft über Bedrock; ohne erlaubtes Vertex-Modell ruft sie Google nie auf. Falls es weitergeht:
   - Echter Test lokal: Anmeldung geht, aber das Kontingent für Claude am Ort `eu` steht auf 0. Du beantragst eine Erhöhung (`eu_multi_region_online_prediction_requests_per_base_model`, je `anthropic-claude-…`); danach die Testanfragen noch einmal.
   - Danach der Benchmark mit Opus, Sonnet und Haiku 5.5 über Vertex, nach deinem Ja.
   - Auf dem Server der Pool mit dem CA-Zertifikat (`docs/VERTEX.md`, Abschnitt 4).

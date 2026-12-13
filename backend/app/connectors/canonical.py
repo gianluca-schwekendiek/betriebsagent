@@ -9,7 +9,7 @@ import base64
 import binascii
 import datetime as dt
 from decimal import Decimal
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -69,8 +69,25 @@ FileContent = Annotated[
 ]
 
 
+def _without_nul(value: object) -> object:
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, list | tuple):
+        return [_without_nul(item) for item in value]
+    return value
+
+
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _storable(cls, data: Any) -> Any:
+        """Text without NUL characters: the database stores none. Objects inside have their own
+        check."""
+        if not isinstance(data, dict):
+            return data
+        return {name: _without_nul(value) for name, value in data.items()}
 
 
 class CanonicalBase(_Model):
