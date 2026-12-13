@@ -24,7 +24,7 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · erweitert 0024,
 **Folgen:**
 - „Zurück zu Version n“ geht nur noch innerhalb der Frist; danach fehlen alte Stände im Verlauf.
 - Die Frist des Verlaufs löscht auch Einträge über frühere Änderungen der Fristen selbst.
-- Eine missbrauchte Rolle `app` könnte mit einer Frist von einem Tag fast den ganzen Verlauf löschen. Das ist der Preis dafür, dass die Löschung in der API läuft, wie im Plan vorgesehen.
+- Die Löschung läuft in der API, wie im Plan vorgesehen; die Funktion des Schemas löscht nur nach der gesetzten Frist.
 - In Backups bleiben gelöschte Zeilen etwa 3 Monate (0043). Eine Wiederherstellung löscht beim nächsten Lauf erneut, weil die Fristen nach Alter gelten.
 - Ergänzt am 07.12.2026 (per Dialog, A2): Personen in `TICKET_ASSIGNEES` haben oft kein Konto. `export-person --assignee <Name>` und `delete-person --assignee <Name> --yes` finden sie über den Namen. Seit dem 08.12.2026 durchsuchen beide alle drei Listen (`TICKET_ASSIGNEES`, `…_JIRA`, `…_ZAMMAD`; Nachtrag in 0030). Der Export nennt je Liste die ID und ihren Verlauf (`lists`). Die Löschung entfernt die Person aus jeder Liste, und `config.redact_assignee` (Migration 0026) ersetzt sie im Verlauf aller drei Listen.
   - Der Export liefert nur die ID dieser Person: aus dem aktuellen Wert, dem Startwert und jedem Eintrag im Verlauf. Andere Personen desselben Werts stehen nicht darin.

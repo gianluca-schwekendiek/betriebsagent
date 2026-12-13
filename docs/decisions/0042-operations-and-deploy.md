@@ -45,7 +45,7 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0013, 0018,
 - **Prüfung nur durch healthchecks.io:** ohne echten Blick von außen.
 
 **Folgen:**
-- **Getestet wird auf x86, betrieben auf arm64.** Ungeprüft, bis der Server steht: gVisor auf Hetzners ARM-VMs. Läuft es nicht, liest die Sandbox keine Dateien.
+- **Getestet und betrieben auf arm64:** Seit 0058 läuft die CI auf arm64; gVisor besteht dort und auf dem Server den Selbsttest des Runners.
 - **Die Bauzeit auf dem ARM-Runner** zählt gegen die Inklusiv-Minuten von GitHub; den Preis je Minute habe ich nicht geprüft.
 - **Rückwege:** Ein Deploy zurück geht nur ohne Migration dazwischen; Migrationen laufen nur vorwärts.
 - **Der GitHub-Token** zum Ziehen liegt in `~/.docker/config.json` von `deploy` und muss vor seinem Ablauf erneuert werden.

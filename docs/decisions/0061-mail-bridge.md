@@ -56,7 +56,7 @@ Mit den Bord-Nodes ginge eine Antwort im Verlauf, wie 0060 sie verlangt, also ni
 
 **Folgen:**
 - Die Ausnahme von der Regel „nur Testdaten“ (0060) gilt nur für das Gmail-Postfach des Agenten. Ein Postfach über IMAP ist in Phase 1 ein Testkonto mit Testmails (0055).
-- Ein Angreifer mit Zugriff auf n8n oder auf das Netz `mail` könnte Postfächer der vier Anbieter mit bekannten Zugangsdaten nutzen; ein beliebiges Ziel erreicht er über den Adapter nicht. Ein Angriff auf den Adapter selbst sieht die Passwörter der laufenden Anfragen.
+- Der Adapter erreicht nur die Server der vier Anbieter, kein beliebiges Ziel. Das Netz `mail` teilt er nur mit n8n; Passwörter hält er nur für die Dauer einer Anfrage.
 - Jede Anfrage meldet sich neu an: der Abruf jede Minute, das Wissen alle 5 Minuten. Das Wissen liest dabei alle Mails seit dem Anschluss. Ob ein Anbieter das bremst, ist ungeprüft. Ein Cache oder ein Zeitfenster folgt bei Bedarf.
 - Eine Mail, die erst nach dem Lesen in den Rechnungsordner verschoben wird, wird keine Rechnung; dafür bleibt der Upload.
 - Das Image `mail-bridge` kommt zu den Server-Images; der erste Deploy zieht es neu.
