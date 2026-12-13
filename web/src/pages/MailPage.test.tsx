@@ -85,7 +85,8 @@ it('lets the agent write a new mail from a short description', async () => {
 })
 
 it('shows drafts that wait for a decision and mails that were sent', async () => {
-  const args = { recipients: ['kunde@beispiel.test'], cc: [], subject: 'Re: Frage', text: 'Morgen.', in_reply_to: 'M-8001' }
+  const text = ['Morgen.', 'Zeile 2', 'Zeile 3', 'Zeile 4', 'Zeile 5 steht auch da'].join('\n')
+  const args = { recipients: ['kunde@beispiel.test'], cc: ['kopie@beispiel.test'], subject: 'Re: Frage', text, in_reply_to: 'M-8001' }
   const draft = changeApproval({ action: 'send_mail', proposed_args: args, approved_args: null })
   const done = changeApproval(
     { action: 'send_mail', proposed_args: { ...args, subject: 'Re: Alt' }, approved_args: null },
@@ -114,7 +115,12 @@ it('shows drafts that wait for a decision and mails that were sent', async () =>
   })
   await userEvent.click(await screen.findByRole('button', { name: 'Entwürfe' }))
   const drafts = await screen.findByRole('list', { name: 'Entwürfe' })
-  expect(within(drafts).getByText('Re: Frage')).toBeInTheDocument()
+  // Whoever approves here sees every value, the copy recipients and the end of the text, too.
+  expect(within(drafts).getAllByText('Re: Frage').length).toBeGreaterThan(0)
+  expect(within(drafts).getByText('kunde@beispiel.test')).toBeInTheDocument()
+  expect(within(drafts).getByText('kopie@beispiel.test')).toBeInTheDocument()
+  expect(within(drafts).getByText(/Zeile 5 steht auch da/)).toBeInTheDocument()
+  expect(drafts.querySelector('[class*="line-clamp"]')).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Gesendet' }))
   const sent = await screen.findByRole('list', { name: 'Gesendet' })
   expect(within(sent).getByText('Re: Alt')).toBeInTheDocument()

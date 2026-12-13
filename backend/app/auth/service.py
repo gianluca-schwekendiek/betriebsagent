@@ -138,13 +138,28 @@ class AuthService:
         outcome: NewSession | None = None
         async with self._db.transaction() as s:
             await s.execute(delete(UserSession).where(UserSession.absolute_expires_at < now))
+            user = await s.scalar(select(User).where(User.email == account))
+            blocked = closed or user is None or not user.is_active or self._is_locked(user, now)
+            checked_hash = None if blocked or user is None else user.password_hash
+        # Outside the transaction: no row stays locked while the password is checked, so parallel
+        # logins take the same time whether the account exists or not.
+        valid, new_hash = False, None
+        if checked_hash is None:
+            await self._hash_work(passwords.spend_verification_time, password)
+        else:
+            valid, new_hash = await self._hash_work(
+                passwords.verify_password, password, checked_hash
+            )
+        async with self._db.transaction() as s:
             user = await s.scalar(select(User).where(User.email == account).with_for_update())
-            if closed or user is None or not user.is_active or self._is_locked(user, now):
-                await self._hash_work(passwords.spend_verification_time, password)
-            else:
-                valid, new_hash = await self._hash_work(
-                    passwords.verify_password, password, user.password_hash
-                )
+            # What happened meanwhile counts: a lock, a deactivation or a new password.
+            if (
+                user is not None
+                and checked_hash is not None
+                and user.is_active
+                and not self._is_locked(user, now)
+                and user.password_hash == checked_hash
+            ):
                 if valid:
                     # failed_factor_count is reset only after a successful second factor.
                     user.failed_login_count = 0

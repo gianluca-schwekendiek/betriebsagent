@@ -291,12 +291,18 @@ class ArticleRecords:
             return _info(await self._visible(s, article_id, reader))
 
     async def history(self, article_id: uuid.UUID, reader: Reader) -> list[ArticleChange]:
-        """The newest first; only for those who see the article now."""
+        """The newest first; only for those who see the article now, and only versions whose own
+        rights let them in: what was internal then stays internal."""
         async with self._db.transaction() as s:
             await self._visible(s, article_id, reader)
             rows = await s.scalars(
                 select(ArticleVersion)
-                .where(ArticleVersion.article_id == article_id)
+                .where(
+                    ArticleVersion.article_id == article_id,
+                    visible_to(
+                        reader, ArticleVersion.public, ArticleVersion.roles, ArticleVersion.areas
+                    ),
+                )
                 .order_by(ArticleVersion.version.desc())
             )
             return [_change(row) for row in rows]
@@ -388,9 +394,21 @@ class ArticleRecords:
     async def revert(
         self, editor: Editor, article_id: uuid.UUID, to_version: int, expected_version: int
     ) -> ArticleInfo:
-        """Title and text of an earlier version as a new version; the rights stay."""
+        """Title and text of an earlier version as a new version; the rights stay. Only a version
+        the editor may see."""
         async with self._db.transaction() as s:
-            old = await s.get(ArticleVersion, (article_id, to_version))
+            old = await s.scalar(
+                select(ArticleVersion).where(
+                    ArticleVersion.article_id == article_id,
+                    ArticleVersion.version == to_version,
+                    visible_to(
+                        editor.reader,
+                        ArticleVersion.public,
+                        ArticleVersion.roles,
+                        ArticleVersion.areas,
+                    ),
+                )
+            )
         if old is None:
             raise ArticleNotFoundError
         values = {"title": old.title, "text": old.text}

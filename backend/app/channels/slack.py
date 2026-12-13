@@ -14,7 +14,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 from urllib.parse import quote
@@ -81,6 +81,23 @@ _SOURCE_BUTTONS: Final = 5
 _BUTTON_TEXT: Final = 75
 _URL_LIMIT: Final = 3_000
 _INPUT_LIMIT: Final = 3_000
+# Values of a proposal shown before the buttons; a message holds at most 50 blocks.
+_VALUE_BLOCKS: Final = 20
+_VALUE_LABEL: Final = {
+    "subject": "Betreff",
+    "description": "Beschreibung",
+    "category": "Kategorie",
+    "urgency": "Dringlichkeit",
+    "contact_id": "Kontakt",
+    "ticket_id": "Ticket",
+    "text": "Text",
+    "status": "Neuer Status",
+    "assignee_name": "Zuständig",
+    "assignee_id": "Kennung der zuständigen Person",
+    "recipients": "An",
+    "cc": "CC",
+    "in_reply_to": "Antwort auf",
+}
 _LINK_COMMAND: Final = re.compile(r"^\s*verbinden\s+([A-Za-z0-9 -]{8,12})\s*$", re.IGNORECASE)
 _KIND_LABEL: Final = {
     "notice": "Hinweis",
@@ -191,6 +208,20 @@ def message_blocks(
     return blocks
 
 
+def _value_blocks(args: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+    """Every value of a proposal, one section each and never folded: whoever decides here sees
+    what will be executed, as on the approval page (decision 0026). None if one does not fit."""
+    blocks: list[dict[str, Any]] = []
+    for name, value in args.items():
+        listed = ", ".join(map(str, value)) if isinstance(value, list) else value
+        shown = "(leer)" if listed is None or listed == "" else str(listed)
+        text = reveal_hidden(f"{_VALUE_LABEL.get(name, name)}: {shown}")
+        if len(text) > _SECTION_LIMIT:
+            return None
+        blocks.append({"type": "section", "text": _plain(text), "expand": True})
+    return blocks if len(blocks) <= _VALUE_BLOCKS else None
+
+
 def knowledge_url(origin: str, source: str, external_id: str) -> str:
     """The document on the knowledge page; each part of a file path is encoded on its own."""
     parts = "/".join(quote(part, safe="") for part in external_id.split("/"))
@@ -227,6 +258,10 @@ def _decision_blocks(
     if approval is None or approval.status != "pending":
         text = f"Entscheiden kannst du in der Web-UI. {link}"
         return [{"type": "context", "elements": [{"type": "mrkdwn", "text": text}]}]
+    values = _value_blocks(approval.proposed_args)
+    if values is None:
+        text = f"Der Vorschlag ist zu lang für Slack. Prüfen und entscheiden: {link}"
+        return [{"type": "context", "elements": [{"type": "mrkdwn", "text": text}]}]
     value = json.dumps({"a": str(approval.id), "f": approval.fingerprint})
     buttons = [
         {"type": "button", "action_id": APPROVE, "text": _plain("Freigeben"), "style": "primary"},
@@ -234,6 +269,7 @@ def _decision_blocks(
         {"type": "button", "action_id": REJECT, "text": _plain("Ablehnen"), "style": "danger"},
     ]
     return [
+        *values,
         {
             "type": "actions",
             "block_id": "decision",

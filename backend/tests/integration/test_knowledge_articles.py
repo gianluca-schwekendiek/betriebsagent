@@ -152,6 +152,19 @@ async def test_the_history_keeps_every_state_and_going_back_adds_one(
                 await s.execute(text(statement))
 
 
+async def test_versions_keep_the_rights_they_had(world: World) -> None:
+    """Opening an article shows its new readers what it says from then on, not what it said."""
+    internal = AccessTags(public=False, roles=("management",), areas=("support",))
+    created = await world.articles.create(MANAGEMENT, "Preise", "Intern: 12 %", internal)
+    await world.articles.edit(MANAGEMENT, created.id, "Preise", "Auf Anfrage", 1)
+    await world.articles.change_access(MANAGEMENT, created.id, SUPPORT, 2)
+    seen = await world.articles.history(created.id, EMPLOYEE.reader)
+    assert [(c.version, c.text) for c in seen] == [(3, "Auf Anfrage")]
+    with pytest.raises(ArticleNotFoundError):
+        await world.articles.revert(EMPLOYEE, created.id, 1, 3)
+    assert len(await world.articles.history(created.id, MANAGEMENT.reader)) == 3
+
+
 async def test_the_source_follows_new_changed_and_archived_articles(world: World) -> None:
     """The background run finds what the immediate indexing may have missed."""
     first = await world.articles.create(MANAGEMENT, "Eins", "Erster Text", SUPPORT)

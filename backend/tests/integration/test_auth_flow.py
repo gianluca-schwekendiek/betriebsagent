@@ -1,6 +1,7 @@
 """End-to-end flow of the auth module through the HTTP API (ASGI, without Caddy)."""
 
 import asyncio
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -13,6 +14,7 @@ from sqlalchemy import select, update
 
 from app.api.interface import create_app
 from app.api.security import require_roles
+from app.auth import passwords
 from app.auth.interface import UserInfo
 from app.auth.models import User, UserSession
 from app.auth.service import TEST_USERS, AuthService
@@ -185,6 +187,31 @@ async def test_very_many_failures_from_many_addresses_still_lock_the_account(
                 assert (await _login(guesser, password="falsch-falsch")).status_code == 401
         async with _from(app, "198.51.100.1") as person:
             assert (await _login(person)).status_code == 401
+
+
+async def test_no_row_stays_locked_while_a_password_is_checked(
+    database: Database, service: AuthService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Parallel logins take the same time whether the account exists or not."""
+    await _create(service)
+    started, go_on = threading.Event(), threading.Event()
+    real = passwords.verify_password
+
+    def slow(password: str, stored: str) -> tuple[bool, str | None]:
+        started.set()
+        go_on.wait(5)
+        return real(password, stored)
+
+    monkeypatch.setattr(passwords, "verify_password", slow)
+    login = asyncio.create_task(service.authenticate(EMAIL, PASSWORD))
+    assert await asyncio.to_thread(started.wait, 5)
+    try:
+        async with database.transaction() as s:
+            row = select(User.id).where(User.email == EMAIL).with_for_update(nowait=True)
+            assert await s.scalar(row) is not None
+    finally:
+        go_on.set()
+    assert (await login).session.stage == "totp_setup_required"
 
 
 async def test_a_burst_of_parallel_logins_does_not_pass_the_limit(

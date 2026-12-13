@@ -66,3 +66,4 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0009, 0018,
 - **Anmeldung:** 5 falsche Passwörter sperren ein Konto für 15 min nur für die Adresse, von der sie kamen. Das ganze Konto sperrt erst nach 50 (`login_account_max_failures`) oder nach 5 falschen zweiten Faktoren. Die Sperre je Konto und Adresse liegt nur im Speicher, das Konto als Hash.
 - **Live-Verbindungen:** höchstens 5 je Person; weitere Seiten laden wie ohne Verbindung alle 5 s nach.
 - **Alternative:** die Sperre je Konto und Adresse in der Datenbank. Dann stünden Adressen in Backups.
+- **Prüfung des Passworts:** Sie läuft außerhalb der Datenbank-Transaktion. Was sich währenddessen ändert (Sperre, neues Passwort, Deaktivierung), zählt beim Abschluss.

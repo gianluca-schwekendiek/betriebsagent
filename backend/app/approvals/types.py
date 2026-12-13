@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from app.approvals.actions import Action
 
@@ -12,6 +12,10 @@ ApprovalStatus = Literal["pending", "approved", "rejected", "expired", "cancelle
 DecisionKind = Literal["approve", "change", "reject"]
 Outcome = Literal["executed", "not_executed", "unknown"]
 Resolution = Literal["executed", "not_executed"]
+
+# Requests from the agent's mailbox belong to no person: this fixed ID has no account and cannot
+# sign in.
+MAILBOX_REQUESTER: Final = uuid.UUID("5e0b7a1e-0000-4000-8000-00000000ba11")
 
 
 class ApprovalError(Exception):

@@ -1537,3 +1537,13 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Live-Verbindungen | `test_live.py` | die Grenze je Person lässt andere unberührt |
 | Speichergrenzen | alle E2E-Tests lokal (96 passed, 1 übersprungen: Jira hängt hier an `JIRA_SITE_URL`), Spitzenwerte aus `memory.peak` | zusammen 6,9 GB, keine Grenze erreicht. Spitze je Dienst: `n8n` 659 von 1536 MB, `api` 323 von 1280, `n8n-connect` 314 von 768 (startet beim Anschließen die Kommandozeile von n8n), `postgres` 238 von 1280, `mocks` 101 und `mail-bridge` 64 von je 384, `caddy` 35 von 256 |
 | Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1568 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
+
+## Nachweis Rechte an Mail-Vorgängen und Artikelständen (Nachträge 0033, 0044, 0047, 0060)
+
+| Prüfung | Test | Ergebnis |
+| --- | --- | --- |
+| Inhalt eines Mail-Auftrags nur für die fragende Person | `test_work_api.py` | bestanden |
+| Vorschlag einer Mail nur für sie und die Entscheidenden; Vorgänge des Postfachs für den Bereich | `test_invoices.py` | bestanden, auch für Liste, Einzelabruf und Anzahl |
+| Artikelstände mit ihren eigenen Rechten | `test_knowledge_articles.py` | bestanden |
+| Alle Werte vor dem Entscheiden | `test_slack.py`, `MailPage.test.tsx` | bestanden, zu lange Vorschläge nur in der Web-UI |
+| Keine Sperre in der Datenbank während der Passwortprüfung | `test_auth_flow.py` | bestanden |

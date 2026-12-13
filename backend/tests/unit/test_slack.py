@@ -120,6 +120,37 @@ def test_a_proposal_has_buttons_only_while_pending() -> None:
     assert "Web-UI" in str(no_rights)
 
 
+def test_every_value_of_a_proposal_is_shown_before_the_buttons() -> None:
+    """Decision 0026: whoever decides sees what will be executed, here as on the web page."""
+    args = {
+        "subject": "Toner",
+        "description": "a" * 400 + " Ende",
+        "category": "technical",
+        "urgency": "normal",
+        "contact_id": None,
+    }
+    approval = _approval("create_ticket", args)
+    blocks = message_blocks(_outgoing("proposal", "Vorschlag", approval.id), approval, "https://a")
+    buttons = next(n for n, block in enumerate(blocks) if block["type"] == "actions")
+    values = [b for b in blocks[:buttons] if b.get("expand") is True]
+    shown = [b["text"]["text"] for b in values]
+    assert shown == [
+        "Betreff: Toner",
+        f"Beschreibung: {'a' * 400} Ende",
+        "Kategorie: technical",
+        "Dringlichkeit: normal",
+        "Kontakt: (leer)",
+    ]
+    assert {b["text"]["type"] for b in values} == {"plain_text"}
+
+
+def test_a_proposal_too_long_for_slack_is_decided_in_the_web_ui() -> None:
+    approval = _approval("comment_ticket", {"ticket_id": "T-1", "text": "x" * 3_001})
+    blocks = message_blocks(_outgoing("proposal", "Vorschlag", approval.id), approval, "https://a")
+    assert [block for block in blocks if block["type"] == "actions"] == []
+    assert f"https://a/freigaben/{approval.id}" in str(blocks)
+
+
 def test_an_answer_shows_its_sources_as_plain_text() -> None:
     blocks = message_blocks(_outgoing("answer", "Antwort [Q1]"), None, "https://a")
     assert blocks[-1] == {

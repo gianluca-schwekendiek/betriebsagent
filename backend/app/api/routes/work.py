@@ -44,19 +44,20 @@ CALLER = "Anrufer (Telefon)"
 _TITLE_LENGTH = 120
 _HIDDEN = "Chat-Nachricht, nur für die fragende Person sichtbar"
 _HIDDEN_CALL = "Anruf, nur für Mitarbeiter und Leitung im Support sichtbar"
-# Chat and test form cases are answered with all rights of the person who asked (decision 0031):
-# only they see request, answer and sources.
+# These cases are answered with all rights of the person who asked (decisions 0031 and 0060): only
+# they see request, answer and sources. Cases of the mailbox itself belong to the whole area.
 _HIDDEN_BY_TASK = {
     "triage": _HIDDEN,
     "support": "Anfrage aus dem Testformular, nur für die fragende Person sichtbar",
+    "mail": "Mail von der KI schreiben lassen, nur für die fragende Person sichtbar",
 }
 # Who reads what callers said (decision 0038); deciding follows the rules of the approval.
 _CALL_READERS = frozenset({ROLE_EMPLOYEE, ROLE_MANAGEMENT})
 
 
 def _for_viewer(info: CaseInfo, viewer: UserInfo) -> CaseInfo:
-    """Chat and test form cases are answered with the rights of the person who asked; only they
-    see the content. Calls are read by employees and management of the support area.
+    """Chat, test form and requested mails are answered with the rights of the person who asked;
+    only they see the content. Calls are read by employees and management of the support area.
 
     Others in the area see the state and the approval.
     """
@@ -64,7 +65,7 @@ def _for_viewer(info: CaseInfo, viewer: UserInfo) -> CaseInfo:
         if _CALL_READERS.intersection(viewer.roles):
             return info
         hidden = _HIDDEN_CALL
-    elif info.task not in _HIDDEN_BY_TASK or info.requested_by == viewer.id:
+    elif info.task not in _HIDDEN_BY_TASK or info.requested_by in {viewer.id, MAILBOX_USER}:
         return info
     else:
         hidden = _HIDDEN_BY_TASK[info.task]

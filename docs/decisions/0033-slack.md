@@ -40,3 +40,5 @@ Datum: 02.12.2026 · Status: angenommen (Stufe A von M5) · Meilenstein 5 · erg
 - In Slack gilt der zweite Faktor der App nicht; die Bindung entsteht einmal über den Code aus der Web-UI.
 - Nachrichten in Slack löscht die App nicht, auch nicht bei der Löschung einer Person (wie Tickets in Jira, 0024).
 - Die CI testet Slack ohne Slack (`async_dispatch` und ein nachgebildeter Web-API-Server). Der echte Test mit deinem Workspace folgt nach `docs/SLACK.md`.
+
+**Nachtrag (13.12.2026):** Ein Vorschlag zeigt in Slack vor den Knöpfen jeden Wert in einem eigenen, immer ausgeklappten Abschnitt (`expand`). Passt ein Wert nicht in die 3.000 Zeichen eines Abschnitts, gibt es keine Knöpfe, nur den Link zur Web-UI. So gilt auch hier die Regel aus 0026: Wer entscheidet, sieht alle Werte.
