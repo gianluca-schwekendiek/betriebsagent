@@ -96,7 +96,7 @@ async def login(
         if previous:
             await state.auth.end_session(previous)
         try:
-            new = await state.auth.authenticate(body.email, body.password)
+            new = await state.auth.authenticate(body.email, body.password, address)
         except InvalidCredentialsError:
             state.auth.throttle.failed(address)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Anmeldung fehlgeschlagen.") from None
@@ -175,7 +175,9 @@ async def change_password(
     address = _address(request)
     with _checked(state, address):
         try:
-            await state.auth.change_password(session.id, body.current_password, body.new_password)
+            await state.auth.change_password(
+                session.id, body.current_password, body.new_password, address
+            )
         except PasswordPolicyError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
         except SessionStageError:

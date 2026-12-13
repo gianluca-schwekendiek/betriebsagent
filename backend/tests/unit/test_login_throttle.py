@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.auth.throttle import LoginThrottle
+from app.auth.throttle import AccountAddressLock, LoginThrottle
 
 ADDRESS = "203.0.113.7"
 
@@ -139,3 +139,40 @@ def test_a_waiting_address_starts_no_check(clock: Clock) -> None:
     clock.now += 1
     with throttle.attempt(ADDRESS) as wait:
         assert wait == 0
+
+
+def _lock(clock: Clock, max_entries: int = 100) -> AccountAddressLock:
+    return AccountAddressLock(3, 900, 3_600, max_entries=max_entries, clock=clock)
+
+
+def test_an_account_closes_only_for_the_address_that_failed(clock: Clock) -> None:
+    lock = _lock(clock)
+    for _ in range(3):
+        assert not lock.is_locked("a@beispiel.test", ADDRESS)
+        lock.failed("a@beispiel.test", ADDRESS)
+    assert lock.is_locked("a@beispiel.test", ADDRESS)
+    assert not lock.is_locked("a@beispiel.test", "198.51.100.1")
+    assert not lock.is_locked("b@beispiel.test", ADDRESS)
+    clock.now += 900
+    assert not lock.is_locked("a@beispiel.test", ADDRESS)
+
+
+def test_a_success_and_a_long_pause_forget_the_failures_of_an_account(clock: Clock) -> None:
+    lock = _lock(clock)
+    for _ in range(2):
+        lock.failed("a", ADDRESS)
+    lock.succeeded("a", ADDRESS)
+    for _ in range(2):
+        lock.failed("a", ADDRESS)
+    assert not lock.is_locked("a", ADDRESS)
+    clock.now += 3_600
+    lock.failed("a", ADDRESS)
+    assert not lock.is_locked("a", ADDRESS)
+
+
+def test_the_lock_keeps_bounded_memory_and_no_readable_account(clock: Clock) -> None:
+    lock = _lock(clock, max_entries=5)
+    for n in range(50):
+        lock.failed(f"person-{n}@beispiel.test", ADDRESS)
+    assert len(lock._entries) == 5
+    assert "beispiel" not in str(list(lock._entries))

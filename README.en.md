@@ -10,6 +10,14 @@
 
 <sub>Real recording with Claude Haiku 4.5 and test data; the interface is in German. Steps: request, proposal, approval, ticket. The agent found customer K-1001 on its own.</sub>
 
+## What it is about
+
+In many companies, the same information is carried by hand through several programs: a mail becomes a ticket, an invoice becomes a booking, a query becomes a phone call. The Betriebsagent takes over these steps in between. It reads the request, finds the matching information in the knowledge base, tickets, CRM and purchase orders, and prepares the action ready to go.
+
+People still decide. Every change in another system needs an approval, shows all its values beforehand and can be traced in the history afterwards. The agent saves time without anyone giving up control.
+
+It works where requests arrive: on the web, in Slack, on the phone and in the mailbox.
+
 ## What it does
 
 | Task | How it works |
@@ -83,7 +91,7 @@ One run per model with invented test cases. All models and the setup are in [004
 
 ## How I worked
 
-This project was built in two weeks with **Claude Code**. Most of the code was written by the AI. My work was everything that turns it into a dependable system:
+This project was built with **Claude Code**. Most of the code was written by the AI. My work was everything that turns it into a dependable system:
 
 - **Planning:** goal, scope, architecture rules and acceptance criteria per milestone
 - **Deciding:** options with pros and cons for every larger question; my choices are in the decision records
@@ -91,6 +99,22 @@ This project was built in two weeks with **Claude Code**. Most of the code was w
 - **Safeguarding:** tests, import contracts and the CI check every change; acceptance is documented with command and result
 
 The rules for this are public in [`CLAUDE.md`](CLAUDE.md) (German).
+
+## Ongoing development
+
+The project is under continuous development. Every new system is connected to the agent through its own pipeline, without rebuilding the core. So there will be many more:
+
+| Area | Today | Planned, for example |
+| --- | --- | --- |
+| Tickets and projects | Jira, Zammad | Zendesk, Freshdesk, Asana, ClickUp, Trello, Linear |
+| CRM | HubSpot | Salesforce, Pipedrive, Zoho CRM |
+| ERP and inventory | ERPNext | Odoo, weclapp |
+| Accounting | Lexware Office | DATEV, sevDesk, Xero |
+| Mail and calendar | Gmail, IMAP/SMTP | Outlook, Google Calendar |
+| Chat and knowledge | Slack | Microsoft Teams, Notion, Confluence |
+| Shops | – | Shopify, WooCommerce, Shopware |
+
+New processes will follow as well, such as quote to invoice, dunning, scheduling and reporting.
 
 ## Status and limits
 

@@ -75,6 +75,16 @@ def test_web_ui_and_api_share_the_security_headers_without_hsts_locally() -> Non
             assert "strict-transport-security" not in response.headers
 
 
+def test_requests_have_a_size_limit_before_they_reach_the_api() -> None:
+    """Decision 0044: without a login, nobody makes the API read a huge request."""
+    with _client() as http:
+        small = http.post("/api/auth/login", json={"email": "x@beispiel.test", "password": "x"})
+        assert small.status_code == 401
+        headers = {"Content-Type": "application/json"}
+        huge = http.post("/api/auth/login", content=b"x" * 1_100_000, headers=headers)
+        assert huge.status_code == 413
+
+
 def test_login_with_totp_and_recovery_code(e2e_user: tuple[str, str, str]) -> None:
     email, password, setup_code = e2e_user
     credentials = {"email": email, "password": password}

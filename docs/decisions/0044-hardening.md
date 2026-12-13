@@ -59,3 +59,10 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0009, 0018,
   - Leeren der Tabellen, Schemaänderungen in DBOS-Tests und die Suche über alle Tabellen im E2E laufen als `app_owner`. Die Tests selbst laufen als `app`, wie die API.
   - `dev` und `e2e` binden dafür `owner_secrets` ein.
 - **Bestehende lokale Umgebungen** stellt das nächste `docker compose up` ohne Datenverlust um: Rolle anlegen, Objekte übergeben, Migration 0017.
+
+**Nachtrag (13.12.2026, per Dialog): Grenzen für Anfragen, Speicher und Anmeldung**
+- **Größe:** Caddy nimmt für `/api/*` höchstens 1 MB je Anfrage an und antwortet sonst mit 413. Rechnungen (6 MB) und Telefon (64 KB) behalten ihre eigenen Grenzen.
+- **Speicher und Prozesse:** Jeder dauerhaft laufende Dienst hat `mem_limit` und `pids_limit`. Zusammen bleiben sie unter den 8 GB des Servers.
+- **Anmeldung:** 5 falsche Passwörter sperren ein Konto für 15 min nur für die Adresse, von der sie kamen. Das ganze Konto sperrt erst nach 50 (`login_account_max_failures`) oder nach 5 falschen zweiten Faktoren. Die Sperre je Konto und Adresse liegt nur im Speicher, das Konto als Hash.
+- **Live-Verbindungen:** höchstens 5 je Person; weitere Seiten laden wie ohne Verbindung alle 5 s nach.
+- **Alternative:** die Sperre je Konto und Adresse in der Datenbank. Dann stünden Adressen in Backups.

@@ -84,6 +84,8 @@ x-n8n-env: &n8n-env
   GENERIC_TIMEZONE: Europe/Berlin
   TZ: Europe/Berlin
 
+# Every long-running service has mem_limit and pids_limit (decision 0044): together they stay below
+# the 8 GB of the server, and a flood on one service cannot take the memory of the others.
 services:
   init-secrets:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
@@ -117,6 +119,8 @@ services:
       timeout: 5s
       retries: 20
     restart: unless-stopped
+    mem_limit: 1280m
+    pids_limit: 256
 
   db-bootstrap:
     image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
@@ -278,6 +282,8 @@ services:
     # Open requests (10 s), a running external write (45 s) and the workflow engine.
     stop_grace_period: 90s
     restart: unless-stopped
+    mem_limit: 1280m
+    pids_limit: 256
 
   # Reads files of unknown origin (decision 0036): no network, no secrets, read-only, limits.
   # SANDBOX_RUNTIME=runsc in CI and on the server (gVisor); locally runc, WITHOUT gVisor: only for
@@ -337,6 +343,8 @@ services:
       retries: 10
       start_period: 10s
     restart: unless-stopped
+    mem_limit: 384m
+    pids_limit: 128
 
   # IMAP and SMTP for n8n (decision 0061): reachable only on the network mail, by n8n. The
   # address and password of a mailbox come with each request from n8n; nothing is stored.
@@ -359,6 +367,8 @@ services:
       retries: 10
       start_period: 10s
     restart: unless-stopped
+    mem_limit: 384m
+    pids_limit: 128
 
   # Test mail server for IMAP and SMTP (decision 0061): locally and in the CI, never on the
   # server (compose.prod.yml). GreenMail 2.1.17 (Apache-2.0), multi-arch index, queried
@@ -427,6 +437,8 @@ services:
       retries: 18
       start_period: 20s
     restart: unless-stopped
+    mem_limit: 1536m
+    pids_limit: 256
 
   # Connects systems from the page Pipelines (decision 0053): imports credentials and workflows
   # with the n8n CLI, like n8n-import. Only inside the compose network, only with its token.
@@ -458,6 +470,8 @@ services:
       retries: 12
       start_period: 10s
     restart: unless-stopped
+    mem_limit: 768m
+    pids_limit: 256
 
   caddy:
     image: ${IMAGE_PREFIX:-business-agent}/caddy:${IMAGE_TAG:-local}
@@ -484,6 +498,8 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 256
 
   # Public HTTPS address for sipgate Flow (decision 0039), only on demand and never in CI:
   # docker compose --profile phone-tunnel up -d --force-recreate phone-tunnel (after

@@ -50,6 +50,15 @@
 		max_size 64KB
 	}
 
+	# Everything else is JSON; the longest text of an article stays far below this (decision 0044).
+	@json {
+		path /api/*
+		not path /api/invoices /api/phone/*
+	}
+	request_body @json {
+		max_size 1MB
+	}
+
 	handle /api/* {
 		header Cache-Control "no-store"
 		reverse_proxy api:8000

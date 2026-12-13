@@ -151,6 +151,42 @@ async def test_an_address_with_too_many_failures_waits_without_locking_the_accou
         assert (await _login(person)).json() == {"stage": "totp_setup_required"}
 
 
+async def test_wrong_passwords_from_one_address_do_not_lock_out_the_person(
+    migrated: Settings, database: Database, service: AuthService
+) -> None:
+    """Decision 0044: an account closes for the address that guesses, not for its owner."""
+    await _create(service)
+    app = _limited_app(migrated, database, free_failures=100)
+    async with (
+        app.router.lifespan_context(app),
+        _from(app, "203.0.113.7") as guesser,
+        _from(app, "198.51.100.1") as person,
+    ):
+        for _ in range(12):
+            assert (await _login(guesser, password="falsch-falsch")).status_code == 401
+        # Closed for the guesser, even with the right password, and it looks like any failure.
+        right = await _login(guesser)
+        unknown = await guesser.post(
+            "/api/auth/login", json={"email": "x@beispiel.test", "password": PASSWORD}
+        )
+        assert (right.status_code, right.json()) == (401, unknown.json())
+        assert (await _login(person)).json() == {"stage": "totp_setup_required"}
+
+
+async def test_very_many_failures_from_many_addresses_still_lock_the_account(
+    migrated: Settings, database: Database, service: AuthService
+) -> None:
+    await _create(service)
+    settings = migrated.model_copy(update={"login_account_max_failures": 6})
+    app = create_app(settings=settings, database=database, engine=lambda _settings: FakeEngine())
+    async with app.router.lifespan_context(app):
+        for n in range(6):
+            async with _from(app, f"203.0.113.{n + 1}") as guesser:
+                assert (await _login(guesser, password="falsch-falsch")).status_code == 401
+        async with _from(app, "198.51.100.1") as person:
+            assert (await _login(person)).status_code == 401
+
+
 async def test_a_burst_of_parallel_logins_does_not_pass_the_limit(
     migrated: Settings, database: Database, service: AuthService
 ) -> None:

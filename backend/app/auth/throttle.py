@@ -1,13 +1,17 @@
-"""Login limit per client address (milestone 9): growing waits after repeated failures.
+"""Login limits in memory: per client address (milestone 9), and per account and address.
 
-The lock per account (decision 0009) stops guessing on one account, but anyone can trigger it on
-purpose. This limit slows down guessing from one address across all accounts, and an address that
-has to wait cannot count towards an account's lock either. It lives in memory only: no address is
-stored, and a restart of api forgets it. A complete login resets the address, so people behind one
-address are not held up by their own typing errors. IPv6 addresses count per /64, which one
+`AccountAddressLock` stops guessing on one account: after a few wrong passwords, the account is
+closed for that address only, so nobody can lock out its owner from elsewhere on purpose. The
+lock of the whole account (decision 0009) comes much later.
+
+`LoginThrottle` slows down guessing from one address across all accounts, and an address that has
+to wait cannot count towards an account's lock either. Both live in memory only: no address is
+stored, and a restart of api forgets them. A complete login resets the address, so people behind
+one address are not held up by their own typing errors. IPv6 addresses count per /64, which one
 connection usually gets whole.
 """
 
+import hashlib
 import ipaddress
 import math
 import time
@@ -108,6 +112,63 @@ class LoginThrottle:
             del self._entries[key]
             return None
         return entry
+
+
+class AccountAddressLock:
+    """Closes one account for one address after too many wrong passwords (decision 0044).
+
+    Unknown accounts count the same way, so the lock does not tell which ones exist. Accounts are
+    kept as a hash, and like the addresses only in memory.
+    """
+
+    def __init__(
+        self,
+        max_failures: int,
+        lock_seconds: float,
+        forget_seconds: float,
+        *,
+        max_entries: int = 10_000,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._max_failures = max_failures
+        self._lock = lock_seconds
+        self._forget = forget_seconds
+        self._max_entries = max_entries
+        self._clock = clock
+        self._entries: OrderedDict[tuple[str, str], _Failures] = OrderedDict()
+
+    def is_locked(self, account: str, address: str | None) -> bool:
+        entry = self._current(self._pair(account, address))
+        return entry is not None and entry.blocked_until > self._clock()
+
+    def failed(self, account: str, address: str | None) -> None:
+        key, now = self._pair(account, address), self._clock()
+        entry = self._current(key) or _Failures(count=0, last=now, blocked_until=now)
+        entry.count += 1
+        entry.last = now
+        if entry.count >= self._max_failures:
+            entry.count = 0
+            entry.blocked_until = now + self._lock
+        self._entries[key] = entry
+        self._entries.move_to_end(key)
+        while len(self._entries) > self._max_entries:
+            self._entries.popitem(last=False)
+
+    def succeeded(self, account: str, address: str | None) -> None:
+        self._entries.pop(self._pair(account, address), None)
+
+    def _current(self, key: tuple[str, str]) -> _Failures | None:
+        entry = self._entries.get(key)
+        if entry is not None and self._clock() >= max(
+            entry.last + self._forget, entry.blocked_until
+        ):
+            del self._entries[key]
+            return None
+        return entry
+
+    @staticmethod
+    def _pair(account: str, address: str | None) -> tuple[str, str]:
+        return hashlib.sha256(account.encode()).hexdigest(), _key(address)
 
 
 def _key(address: str | None) -> str:

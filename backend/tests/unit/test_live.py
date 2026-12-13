@@ -49,6 +49,8 @@ USER_ID = uuid.UUID("00000000-0000-4000-8000-000000000040")
 
 
 class FakeAuth:
+    user_id = USER_ID
+
     def __init__(self) -> None:
         self.valid = True
         self.areas = ("support",)
@@ -56,7 +58,7 @@ class FakeAuth:
     async def check_session(self, token: str) -> SessionInfo | None:
         if token != TOKEN or not self.valid:
             return None
-        return cast("SessionInfo", SimpleNamespace(stage="authenticated", user_id=USER_ID))
+        return cast("SessionInfo", SimpleNamespace(stage="authenticated", user_id=self.user_id))
 
     async def get_user_info(self, user_id: uuid.UUID) -> UserInfo:
         return cast("UserInfo", SimpleNamespace(id=user_id, areas=self.areas, roles=("employee",)))
@@ -78,7 +80,9 @@ class FakeConversations:
         self.messages: set[int] = set()
 
     async def recent_message_numbers(self, owner_id: uuid.UUID, seconds: int) -> frozenset[int]:
-        assert (owner_id, seconds) == (USER_ID, live.WINDOW_SECONDS)
+        assert seconds == live.WINDOW_SECONDS
+        if owner_id != USER_ID:
+            return frozenset()
         return frozenset(self.messages)
 
 
@@ -190,3 +194,23 @@ async def test_connections_above_the_limit_are_refused(monkeypatch: pytest.Monke
     task = await _run(third)
     assert third.accepted
     await _end(third, task)
+
+
+async def test_one_person_cannot_take_the_places_of_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live, "MAX_PER_PERSON", 2)
+    state = _state()
+    open_pages = [FakeSocket(state) for _ in range(2)]
+    tasks = [await _run(page) for page in open_pages]
+    third = FakeSocket(state)
+    await live.live(cast("WebSocket", third))
+    assert (third.accepted, third.closed) == (False, status.WS_1013_TRY_AGAIN_LATER)
+    other_state = _state()
+    other_state.auth.user_id = uuid.UUID("00000000-0000-4000-8000-000000000041")
+    other = FakeSocket(other_state)
+    tasks.append(await _run(other))
+    assert other.accepted
+    for page, task in zip([*open_pages, other], tasks, strict=True):
+        await _end(page, task)
+    assert not live._Connections.per_person

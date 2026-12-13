@@ -18,7 +18,7 @@ Stand: 12.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 
 ## Aktueller Stand
 
-- **Auf dem Server:** `f60c1a9` seit dem 12.12.2026, 04:57 Uhr. Die späteren PRs sind gemergt, aber noch nicht deployt.
+- **Auf dem Server:** `fe9dfe9` (PR #68 bis #70) seit dem 13.12.2026, 00:44 Uhr; alle Dienste gesund, `ready` 200, api-Log ohne Fehler und Warnungen.
 - **Seit den Meilensteinen dazugekommen:** Wissensartikel, Admin-Einstellungen, weitere Anbindungen (Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP), Modellwahl im Chat, Vertex AI als zweiter Modellanbieter, überarbeitete Oberfläche.
 - **Nächste Schritte:** siehe „Offene Punkte“.
 
@@ -99,7 +99,7 @@ Stand: 12.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
   - Welches Modell welche Aufgabe übernimmt, hast du am 07.12.2026 nach den Läufen entschieden (siehe „Modelle je Aufgabe auf dem Server“). Nova Pro bräuchte vorher ein Entfernen der `<thinking>`-Blöcke.
   - Embedding-Modell: Cohere Embed v4 und das lokale Modell liegen gleichauf vor Titan; die Entscheidung (0029) steht aus.
   - Telefon nur als Text; Hörtest, Stimmen und Spracherkennung folgen mit dem echten Anruf.
-  - Aus dem Review, nicht behoben: Nach dem Ende der Sitzung (4401) baut die Seite erst nach der nächsten Eingabe neu auf; keine Grenze je Nutzer für Live-Verbindungen (100 je Prozess); die Aufzeichnung der Pipelines ist je Prozess global.
+  - Aus dem Review, nicht behoben: Nach dem Ende der Sitzung (4401) baut die Seite erst nach der nächsten Eingabe neu auf; die Aufzeichnung der Pipelines ist je Prozess global.
   - Beobachtung der Subagents beim Schreiben der Testsätze, nicht behoben (außerhalb von M8): In `backend/tests/invoice_samples.py` hat `DUPLICATE` (PO-4006) „Kopierpapier A4“ zu 3,10 €, der Seed-Beleg D-6006 „Kopierpapier A3“ zu 6,50 €.
 
 ## Entscheidungen

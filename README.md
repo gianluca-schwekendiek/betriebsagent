@@ -10,6 +10,14 @@
 
 <sub>Echte Aufnahme mit Claude Haiku 4.5 und Testdaten. Den Kunden K-1001 hat der Agent selbst gefunden.</sub>
 
+## Worum es geht
+
+In vielen Betrieben wandern dieselben Informationen von Hand durch mehrere Programme: Eine Mail wird zum Ticket, eine Rechnung zur Buchung, eine Rückfrage zum Telefonat. Der Betriebsagent übernimmt diese Zwischenschritte. Er liest die Anfrage, sucht die passenden Informationen in Wissensdatenbank, Tickets, CRM und Bestellungen und bereitet die Aktion fertig vor.
+
+Entschieden wird weiter von Menschen. Jede Änderung in einem anderen System braucht eine Freigabe, zeigt vorher alle Werte und steht danach nachvollziehbar im Verlauf. So spart der Agent Zeit, ohne dass jemand die Kontrolle abgibt.
+
+Er arbeitet dort, wo die Anfragen ankommen: im Web, in Slack, am Telefon und im Postfach.
+
 ## Was er kann
 
 | Aufgabe | So läuft es |
@@ -83,7 +91,7 @@ Je Modell ein Lauf mit erfundenen Testfällen. Alle Modelle und der Aufbau stehe
 
 ## Arbeitsweise
 
-Dieses Projekt ist in zwei Wochen mit **Claude Code** entstanden. Der Code kommt überwiegend von der KI. Meine Arbeit war alles, was daraus ein verlässliches System macht:
+Dieses Projekt ist mit **Claude Code** entstanden. Der Code kommt überwiegend von der KI. Meine Arbeit war alles, was daraus ein verlässliches System macht:
 
 - **Planen:** Ziel, Umfang, Architekturregeln und Abnahmekriterien je Meilenstein
 - **Entscheiden:** zu jeder größeren Frage Varianten mit Vor- und Nachteilen, meine Wahl steht in den Entscheidungen
@@ -91,6 +99,22 @@ Dieses Projekt ist in zwei Wochen mit **Claude Code** entstanden. Der Code kommt
 - **Absichern:** Tests, Import-Verträge und CI prüfen jede Änderung, Abnahmen sind mit Befehl und Ergebnis belegt
 
 Die Regeln dafür stehen offen in [`CLAUDE.md`](CLAUDE.md).
+
+## Laufende Entwicklung
+
+Das Projekt wird laufend weiterentwickelt. Jedes neue System hängt über eine eigene Pipeline am Agenten, ohne dass der Kern umgebaut werden muss. Deshalb werden es deutlich mehr:
+
+| Bereich | Heute | Geplant, zum Beispiel |
+| --- | --- | --- |
+| Tickets und Projekte | Jira, Zammad | Zendesk, Freshdesk, Asana, ClickUp, Trello, Linear |
+| CRM | HubSpot | Salesforce, Pipedrive, Zoho CRM |
+| ERP und Warenwirtschaft | ERPNext | Odoo, weclapp |
+| Buchhaltung | Lexware Office | DATEV, sevDesk, Xero |
+| Mail und Kalender | Gmail, IMAP/SMTP | Outlook, Google Calendar |
+| Chat und Wissen | Slack | Microsoft Teams, Notion, Confluence |
+| Shops | – | Shopify, WooCommerce, Shopware |
+
+Auch neue Abläufe kommen dazu, etwa Angebot bis Rechnung, Mahnwesen, Terminvergabe und Reporting.
 
 ## Stand und Grenzen
 
