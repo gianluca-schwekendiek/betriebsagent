@@ -1620,3 +1620,17 @@ Stufe A am 13.12.2026 per Dialog: Kontakte als eigenes Modul (K2), drei Stufen, 
 - Neue Tests: `test_contacts.py` (Regeln, Vorrang der Adresse, Echtheit, Verlauf, Rechte der Seite), Tests der Lese-Tools je Stufe in `test_agent_mail.py`, Regel für Gmail mit node in `test_gmail_addresses.py`, Antwort mit den Rechten des Absenders und gesperrter Absender in `test_invoices.py`, Auskunft und Löschung des Kontakt-Eintrags in `test_privacy.py`, `test_daily_limits.py` und `test_agent_limits.py`, Grenzen für Uploads und Absender in `test_invoices.py`, Rufnummer in `test_phone_calls.py`, Hinweise auf der Seite Mail in `MailPage.test.tsx`.
 - Die neuen Tests nutzen neue Schnittstellen (`AgentAccess.customer_id`, `ContactService`, `per_person_day`, neue Einstellungen); mit dem alten Code schlagen sie schon beim Aufruf fehl. Ein Lauf gegen den alten Code mit `git stash` wurde diesmal nicht gemacht.
 - Die Testdatenbank wurde nach den lokalen Läufen auf `0031_user_preferences` zurückgesetzt, damit Checks auf anderen Branches nicht an den neuen Migrationen scheitern.
+
+## Nachweis Internes Netz (Nachtrag 0007)
+
+Stufe A am 13.12.2026 per Dialog: Variante V1.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Beide Konfigurationen | `docker compose config` und mit `compose.prod.yml` | gültig; mit `compose.prod.yml` hängt `caddy` nur in `default` (feste Adresse) und `phone_edge` |
+| Stack im eigenen Projekt `bwl-net` | `docker compose -p bwl-net up -d --wait --build` | alle Dienste gesund, auch die Einmal-Dienste nur in `backend` |
+| Kein Internet | Verbindung zu `1.1.1.1:443` aus `mocks` und `postgres` | `Network is unreachable`; aus `api` erreichbar |
+| Netzwege | E2E `test_login_e2e.py`, `test_chat_e2e.py`, `test_connector_e2e.py`, `test_mail_e2e.py`, `test_imap_e2e.py`, `test_invoice_e2e.py` | 30 passed |
+| Voller Check und Wiederherstellung | `dev check` mit angehaltenem Stack 1664 passed, Web 188 passed, 14 Import-Verträge, mypy ohne Befund; Wiederherstellungs-Test aus CLAUDE.md lokal: `RESTORE TEST PASSED` | grün |
+
+- Die Prüfung mit `compose.prod.yml`, dass Caddys Netz `postgres` und `mocks` nicht auflöst, läuft nur in der CI: lokal fehlt gVisor für den Server-Stack.
