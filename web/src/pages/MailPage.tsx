@@ -3,14 +3,16 @@ import { Inbox, PenLine, Send, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type Approval, type MailEntry, type SendMailArgs } from '../api/client'
+import { useSession } from '../auth/session'
 import { Alert, Button } from '../components/ui'
 import { ActionValues, ButtonGroup, GroupButton, ListCard, Panel, PlainText } from '../work/components'
 import { DecisionControls } from '../work/decision'
 import { formatTime } from '../work/labels'
 import { useApprovals, useReloadWork } from '../work/queries'
+import { ContactsView } from './ContactsView'
 import { INPUT, LABEL, LIST_TITLE } from '../work/styles'
 
-type Tab = 'inbox' | 'drafts' | 'sent' | 'new'
+type Tab = 'inbox' | 'drafts' | 'sent' | 'new' | 'contacts'
 
 const TABS: [Tab, string][] = [
   ['inbox', 'Posteingang'],
@@ -18,6 +20,9 @@ const TABS: [Tab, string][] = [
   ['sent', 'Gesendet'],
   ['new', 'Neue Mail'],
 ]
+
+/** Contacts with levels (decision 0063) are kept by management in support. */
+const CONTACTS_TAB: [Tab, string] = ['contacts', 'Kontakte']
 
 /** Addresses typed with commas, semicolons or spaces between them. */
 function addresses(text: string): string[] {
@@ -309,6 +314,8 @@ function NewMailView() {
 /** The page Mail (decision 0060): the agent's mailbox, its drafts and sent mails, and new mails. */
 export function MailPage() {
   const [tab, setTab] = useState<Tab>('inbox')
+  const user = useSession().data?.user
+  const tabs = user?.roles.includes('management') && user.areas.includes('support') ? [...TABS, CONTACTS_TAB] : TABS
   return (
     <Panel title="Mail">
       <p className="mb-3 text-sm text-ink">
@@ -317,7 +324,7 @@ export function MailPage() {
       </p>
       <div className="mb-4">
         <ButtonGroup label="Ansicht">
-          {TABS.map(([key, label]) => (
+          {tabs.map(([key, label]) => (
             <GroupButton
               key={key}
               type="button"
@@ -334,6 +341,7 @@ export function MailPage() {
       {tab === 'drafts' && <DraftsView />}
       {tab === 'sent' && <SentView />}
       {tab === 'new' && <NewMailView />}
+      {tab === 'contacts' && <ContactsView />}
     </Panel>
   )
 }

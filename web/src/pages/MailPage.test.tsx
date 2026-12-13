@@ -127,3 +127,57 @@ it('shows drafts that wait for a decision and mails that were sent', async () =>
   expect(within(sent).queryByText('Re: Frage')).not.toBeInTheDocument()
   expect(within(sent).getByText(/M-8002/)).toBeInTheDocument()
 })
+
+const CONTACTS = { entries: [], history: [] }
+
+it('shows contacts only to management in support', async () => {
+  renderMail()
+  await screen.findByRole('button', { name: 'Neue Mail' })
+  expect(screen.queryByRole('button', { name: 'Kontakte' })).not.toBeInTheDocument()
+})
+
+it('adds a contact with the level own and a customer chosen from the CRM', async () => {
+  const entry = {
+    id: 'k1',
+    pattern: 'anna@kunde.test',
+    level: 'own',
+    customer_id: 'K-1001',
+    customer_name: 'Firma Beispiel',
+    version: 1,
+    changed_at: '2026-12-13T06:00:00Z',
+    changed_by_name: 'Testnutzer Leitung',
+  }
+  const sent = renderApp(
+    '/mail',
+    {
+      'GET /api/mail/messages': () => ({ body: [] }),
+      'GET /api/approvals?scope=open': () => ({ body: [] }),
+      'GET /api/approvals?scope=all': () => ({ body: [] }),
+      'GET /api/contacts': () => ({ body: CONTACTS }),
+      'GET /api/contacts/customers?q=Firma': () => ({ body: [{ id: 'K-1001', name: 'Firma Beispiel' }] }),
+      'POST /api/contacts': () => ({
+        body: { entries: [entry], history: [{ ...entry, id: 'h1', action: 'create', old_level: null, new_level: 'own', old_customer_id: null, new_customer_id: 'K-1001' }] },
+      }),
+    },
+    { roles: ['management'], areas: ['support'] },
+  )
+  await userEvent.click(await screen.findByRole('button', { name: 'Kontakte' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Neuer Eintrag' }))
+  await userEvent.type(screen.getByLabelText('Adresse oder Domain'), 'anna@kunde.test')
+  await userEvent.click(screen.getByRole('button', { name: 'Eigene Vorgänge' }))
+  const save = screen.getByRole('button', { name: 'Speichern' })
+  expect(save).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Kunde im CRM'), 'Firma')
+  await userEvent.click(screen.getByRole('button', { name: /Suchen/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Firma Beispiel (K-1001)' }))
+  await userEvent.click(save)
+  await waitFor(() =>
+    expect(sent).toContainEqual({
+      path: '/api/contacts',
+      body: { pattern: 'anna@kunde.test', level: 'own', customer_id: 'K-1001' },
+    }),
+  )
+  const list = await screen.findByRole('list', { name: 'Kontakte' })
+  expect(within(list).getByText(/Firma Beispiel \(K-1001\)/)).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Verlauf' })).toHaveTextContent('anna@kunde.test angelegt: Eigene Vorgänge')
+})

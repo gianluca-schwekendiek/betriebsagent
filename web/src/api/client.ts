@@ -543,6 +543,42 @@ export interface MailEntry {
   text: string
 }
 
+/** What the agent may use when it answers a mail of this address or domain (decision 0063). */
+export type ContactLevel = 'blocked' | 'public' | 'own'
+
+export interface ContactEntry {
+  id: string
+  pattern: string
+  level: ContactLevel
+  customer_id: string | null
+  customer_name: string | null
+  version: number
+  changed_at: string
+  changed_by_name: string | null
+}
+
+export interface ContactChange {
+  id: string
+  pattern: string
+  action: 'create' | 'update' | 'delete'
+  old_level: ContactLevel | null
+  new_level: ContactLevel | null
+  old_customer_id: string | null
+  new_customer_id: string | null
+  changed_at: string
+  changed_by_name: string | null
+}
+
+export interface Contacts {
+  entries: ContactEntry[]
+  history: ContactChange[]
+}
+
+export interface CustomerOption {
+  id: string
+  name: string
+}
+
 export interface MailTemplate {
   id: string
   title: string
@@ -800,6 +836,14 @@ export const api = {
   writeMail: (requestId: string, input: NewMail) => requestOnce<CaseSummary>('/api/mail/new', requestId, input),
   draftMail: (requestId: string, input: { recipients: string[]; wish: string }) =>
     requestOnce<CaseSummary>('/api/mail/draft', requestId, input),
+  contacts: () => request<Contacts>('/api/contacts'),
+  customers: (query: string) => request<CustomerOption[]>(`/api/contacts/customers?q=${encodeURIComponent(query)}`),
+  createContact: (input: { pattern: string; level: ContactLevel; customer_id: string | null }) =>
+    request<Contacts>('/api/contacts', 'POST', input),
+  updateContact: (id: string, input: { level: ContactLevel; customer_id: string | null; version: number }) =>
+    request<Contacts>(`/api/contacts/${encodeURIComponent(id)}`, 'PUT', input),
+  deleteContact: (id: string, version: number) =>
+    request<Contacts>(`/api/contacts/${encodeURIComponent(id)}?version=${version}`, 'DELETE'),
   createArticle: (input: { title: string; text: string; kind?: Article['kind'] } & AccessTags) =>
     request<Article>('/api/knowledge/articles', 'POST', input),
   editArticle: (id: string, title: string, text: string, expectedVersion: number) =>
