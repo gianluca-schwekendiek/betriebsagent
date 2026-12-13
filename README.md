@@ -9,7 +9,7 @@
 
 **Technik:** Python, FastAPI, Pydantic AI, DBOS, PostgreSQL mit pgvector · React, TypeScript, Vite · n8n · Docker Compose, Caddy · GitHub Actions
 
-[English version](README.en.md) · [Doku-Wegweiser](docs/README.md) · [Architektur in Diagrammen](docs/architecture/README.md)
+[English version](README.en.md) · [Doku-Wegweiser](docs/README.md) · [Architektur in Diagrammen](docs/architecture/README.md) · [Datenschutz und Compliance](docs/DATENSCHUTZ.md)
 
 [![CI](https://github.com/gianluca-schwekendiek/betriebsagent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gianluca-schwekendiek/betriebsagent/actions/workflows/ci.yml)
 
