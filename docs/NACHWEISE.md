@@ -1577,6 +1577,8 @@ Nicht gelaufen: `dev check` als Ganzes, die E2E-Tests sowie der Neustart- und de
 
 Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehaltenem Stack 1592 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund; Wiederherstellungs-Test aus CLAUDE.md lokal mit `mocks_secrets` in der Liste: `RESTORE TEST PASSED`.
 
+Zusammen mit dem Stand von `main` (S5) und ohne den Job `unit` (Nachtrag 0056): `dev check` mit angehaltenem Stack 1630 passed, Web 185 passed, 13 Import-Verträge, mypy ohne Befund.
+
 ## Nachweis Prüfungen der Eingangsrechnungen (Nachtrag 0037)
 
 | Prüfung | Test | Ergebnis |
