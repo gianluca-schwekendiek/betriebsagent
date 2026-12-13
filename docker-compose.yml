@@ -119,7 +119,7 @@ services:
       timeout: 5s
       retries: 20
     restart: unless-stopped
-    mem_limit: 1536m
+    mem_limit: 1280m
     pids_limit: 256
 
   db-bootstrap:
@@ -282,7 +282,7 @@ services:
     # Open requests (10 s), a running external write (45 s) and the workflow engine.
     stop_grace_period: 90s
     restart: unless-stopped
-    mem_limit: 1536m
+    mem_limit: 1280m
     pids_limit: 256
 
   # Reads files of unknown origin (decision 0036): no network, no secrets, read-only, limits.
@@ -367,7 +367,7 @@ services:
       retries: 10
       start_period: 10s
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 384m
     pids_limit: 128
 
   # Test mail server for IMAP and SMTP (decision 0061): locally and in the CI, never on the
@@ -470,8 +470,8 @@ services:
       retries: 12
       start_period: 10s
     restart: unless-stopped
-    mem_limit: 128m
-    pids_limit: 64
+    mem_limit: 768m
+    pids_limit: 256
 
   caddy:
     image: ${IMAGE_PREFIX:-business-agent}/caddy:${IMAGE_TAG:-local}
