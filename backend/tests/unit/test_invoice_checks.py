@@ -70,6 +70,152 @@ def test_arithmetic() -> None:
     assert "lines_mismatch" in checks.arithmetic(fields | {"net_total": "700.00"})
 
 
+# ----- tax rates, several rates and line amounts (addendum of 0037, 13.12.2026) ---------------
+
+
+def _line(quantity: str | None, price: str | None, net: str | None, rate: str | None) -> Any:
+    return {
+        "description": "Ware",
+        "quantity": quantity,
+        "unit_price": price,
+        "net": net,
+        "tax_rate": rate,
+    }
+
+
+def _several_rates(tax: str, *lines: Any, rates: tuple[str, ...] = ("7", "19")) -> dict[str, Any]:
+    """An invoice with a 19 % line of 100.00 and a 7 % line of 50.00: 19.00 + 3.50 tax."""
+    chosen = lines or (_line("10", "10.00", "100.00", "19"), _line("5", "10.00", "50.00", "7"))
+    net = sum((Decimal(line["net"]) for line in chosen if line["net"]), Decimal(0))
+    return _fields() | {
+        "tax_rates": list(rates),
+        "lines": list(chosen),
+        "net_total": str(net),
+        "tax_total": tax,
+        "gross_total": str(net + Decimal(tax)),
+    }
+
+
+@pytest.mark.parametrize("rate", ["0", "0.00", "7", "7.00", "19", "19.00"])
+def test_usual_tax_rates_are_no_finding(rate: str) -> None:
+    tax = (Decimal(740) * Decimal(rate) / 100).quantize(checks.CENT)
+    fields = _fields() | {
+        "tax_rates": [rate],
+        "tax_total": str(tax),
+        "gross_total": str(740 + tax),
+    }
+    lines = [line | {"tax_rate": rate} for line in fields["lines"]]
+    assert checks.arithmetic(fields | {"lines": lines}) == []
+
+
+@pytest.mark.parametrize("rate", ["5", "16", "19.5", "20", "-19", "0.19"])
+def test_any_other_tax_rate_is_a_finding(rate: str) -> None:
+    tax = (Decimal(740) * Decimal(rate) / 100).quantize(checks.CENT)
+    fields = _fields() | {
+        "tax_rates": [rate],
+        "tax_total": str(tax),
+        "gross_total": str(740 + tax),
+    }
+    lines = [line | {"tax_rate": rate} for line in fields["lines"]]
+    assert checks.arithmetic(fields | {"lines": lines}) == ["unusual_tax_rate"]
+    # Also when only a line names it.
+    assert "unusual_tax_rate" in checks.arithmetic(_fields() | {"lines": lines})
+
+
+def test_the_tax_of_several_rates_is_the_sum_over_their_lines() -> None:
+    assert checks.arithmetic(_several_rates("22.50")) == []
+    assert checks.arithmetic(_several_rates("28.50")) == ["tax_mismatch"]  # 19 % of everything
+    assert checks.arithmetic(_several_rates("22.47")) == ["tax_mismatch"]
+    with_zero = (*_several_rates("22.50")["lines"], _line("1", "20.00", "20.00", "0"))
+    assert checks.arithmetic(_several_rates("22.50", *with_zero, rates=("0", "7", "19"))) == []
+
+
+def test_the_tax_of_several_rates_may_differ_by_a_cent_per_taxed_rate() -> None:
+    # 19 % of 0.50 is 0.095 and 7 % of 0.50 is 0.035: 0.12 to 0.14, however each one is rounded.
+    half_cents = (_line("1", "0.50", "0.50", "19"), _line("1", "0.50", "0.50", "7"))
+    for tax in ("0.12", "0.13", "0.14"):
+        assert checks.arithmetic(_several_rates(tax, *half_cents)) == []
+    # A rate of 0 % has nothing to round: one cent for the other rate, no more.
+    one_taxed = (_line("1", "100.00", "100.00", "19"), _line("1", "50.00", "50.00", "0"))
+    assert checks.arithmetic(_several_rates("19.01", *one_taxed, rates=("0", "19"))) == []
+    assert checks.arithmetic(_several_rates("19.02", *one_taxed, rates=("0", "19"))) == [
+        "tax_mismatch"
+    ]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [],
+        [_line("10", "10.00", "100.00", "19"), _line("5", "10.00", "50.00", None)],
+        [_line("10", "10.00", "100.00", "19"), _line("5", "10.00", None, "7")],
+        [_line("10", "10.00", "100.00", "19"), _line("5", "10.00", "50.00", "19")],
+    ],
+    ids=["no lines", "line without rate", "line without net amount", "rate on no line"],
+)
+def test_several_rates_that_the_lines_do_not_explain_are_a_finding(lines: list[Any]) -> None:
+    fields = _several_rates("22.50") | {"lines": lines}
+    assert checks.arithmetic(fields) == ["tax_not_verifiable"]
+
+
+def test_rates_named_only_on_the_lines_count_as_well() -> None:
+    # The invoice names 19 % for everything, one line 7 %.
+    fields = _several_rates("28.50", rates=("19",))
+    assert checks.arithmetic(fields) == ["tax_mismatch"]
+
+
+def test_the_same_rate_written_in_two_ways_is_one_rate() -> None:
+    fields = _fields() | {"tax_rates": ["19", "19.00"]}
+    assert checks.arithmetic(fields) == []
+    wrong = fields | {"tax_total": "100.00", "gross_total": "840.00"}
+    assert checks.arithmetic(wrong) == ["tax_mismatch"]
+
+
+def test_quantity_times_unit_price_is_the_net_amount_of_a_line() -> None:
+    fields = _fields()
+    first, second = fields["lines"]
+    # The sum of the lines is right, the first line is not.
+    wrong = fields | {"lines": [first | {"unit_price": "1.50"}, second]}
+    assert checks.arithmetic(wrong) == ["line_mismatch"]
+    # Rounded to the cent: 3 x 0.3333 = 0.9999, and 7 x 1.005 = 7.035.
+    rounded = [_line("3", "0.3333", "1.00", "19"), _line("7", "1.005", "7.04", "19")]
+    single = _several_rates("1.53", *rounded, rates=("19",))
+    assert checks.arithmetic(single) == []
+
+
+@pytest.mark.parametrize("missing", ["quantity", "unit_price", "net"])
+def test_a_line_is_only_compared_if_all_three_values_are_known(missing: str) -> None:
+    fields = _fields()
+    first, second = fields["lines"]
+    lines = [first | {"unit_price": "1.50"} | {missing: None}, second]
+    assert "line_mismatch" not in checks.arithmetic(fields | {"lines": lines})
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        # 400 boxes at 105.00 per 100: the parser reads the price without its base quantity.
+        samples.ubl(samples.PO_4007).replace(
+            b'<cbc:PriceAmount currencyID="EUR">1.05</cbc:PriceAmount>',
+            b'<cbc:PriceAmount currencyID="EUR">105.00</cbc:PriceAmount>'
+            b'<cbc:BaseQuantity unitCode="C62">100</cbc:BaseQuantity>',
+        ),
+        samples.cii(samples.PO_4007).replace(
+            b"<ram:ChargeAmount>1.05</ram:ChargeAmount>",
+            b"<ram:ChargeAmount>105.00</ram:ChargeAmount>"
+            b'<ram:BasisQuantity unitCode="C62">100</ram:BasisQuantity>',
+        ),
+    ],
+    ids=["ubl", "cii"],
+)
+def test_a_price_per_base_quantity_goes_to_a_person(content: bytes) -> None:
+    """The fields hold no base quantity, and a booking sends quantity and unit price."""
+    fields: dict[str, Any] = parse(content)["invoice"]
+    assert fields["lines"][0]["unit_price"] == "105.00"
+    assert checks.arithmetic(fields) == ["line_mismatch"]
+    assert "Preisbasis" in checks.ISSUE_TEXTS["line_mismatch"]
+
+
 def test_order_tolerance_is_two_percent() -> None:
     fields = _fields()
     inside = fields | {"net_total": "754.80"}  # +2.0 %
