@@ -1569,3 +1569,15 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Web-Tests, Lint, Typprüfung | `docker compose run --rm dev web-test`, `lint`, `typecheck` | 185 passed, 13 Import-Verträge, ohne Befund |
 
 Ungeprüft: die E2E-Tests mit Buchungen. Sie legen im Mock-ERP jetzt je Lauf eine eigene Bestellung an, weil sich Rechnungen zur selben Bestellung zusammenzählen. Geprüft ist nur das Anlegen der Bestellung gegen das Mock-ERP.
+
+## Nachweis Eingang des Postfachs (Nachträge 0060, 0061)
+
+| Prüfung | Test | Ergebnis |
+| --- | --- | --- |
+| Empfänger aus dem Code | `test_mail_addresses.py`, `test_invoices.py` | bestanden |
+| Eine Mail, die nicht übernommen werden kann | `test_invoices.py` | nach fünf Runden ein Vorgang für einen Menschen, die nächste Mail läuft weiter |
+| NUL-Zeichen | `test_canonical.py`, `test_knowledge.py` | entfernt; ein Dokument, das sich nicht speichern lässt, hält die anderen nicht auf |
+| Absender bei Gmail | `test_gmail_addresses.py`, mit node wie in n8n | bestanden |
+| Mail-Adapter | `test_mail_bridge.py` | Gruppen und Seiten mit Größengrenze, keine Mail geht verloren |
+| Alte Fassung | dieselben Tests gegen den Code vorher | 15 schlagen fehl |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1590 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |

@@ -637,3 +637,43 @@ async def test_server_errors_are_answered_without_their_text(
     assert "agent@example.net" not in caplog.text
     assert "secret" not in caplog.text
     assert "RuntimeError" in caplog.text
+
+
+class CountingStore(FakeStore):
+    """Notes how much is read at once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.read: list[int] = []
+
+    def bodies(self, uids: list[int], *, header_only: bool = False) -> dict[int, bytes]:
+        found = super().bodies(uids, header_only=header_only)
+        self.read.append(sum(map(len, found.values())))
+        return found
+
+
+def test_large_mails_are_read_in_small_groups_and_end_a_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(service, "_BATCH_BYTES", 3_000)
+    monkeypatch.setattr(service, "_PAGE_BYTES", 5_000)
+    store = CountingStore()
+    for uid in range(1, 9):
+        store.add("INBOX", uid, _at(uid), _mail(message_id=f"<{uid}@x>", text="x" * 1_200))
+    first = _list(store, limit=8)
+    assert max(store.read) <= 3_000
+    assert 0 < len(first) < 8
+    # The next page goes on behind it, so no mail is lost.
+    found, pointer = list(first), parse_id(first[-1])
+    while pointer is not None and (page := _list(store, after=pointer, limit=8)):
+        found += page
+        pointer = parse_id(page[-1])
+    assert [i.split("-")[-1] for i in found] == [str(uid) for uid in range(1, 9)]
+
+
+def test_one_mail_above_every_limit_still_gets_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service, "_BATCH_BYTES", 100)
+    monkeypatch.setattr(service, "_PAGE_BYTES", 100)
+    store = FakeStore()
+    store.add("INBOX", 1, _at(1), _mail(message_id="<1@x>", text="x" * 5_000))
+    assert len(_list(store, limit=5)) == 1

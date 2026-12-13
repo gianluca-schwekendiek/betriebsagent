@@ -14,6 +14,7 @@ Neben AWS Bedrock kann die App Claude-Modelle über Google Vertex AI aufrufen. J
 3. **Kontingente** unter IAM & Admin → Quotas (https://console.cloud.google.com/iam-admin/quotas):
    - Am 11.12.2026 stand in deinem Projekt `eu_multi_region_online_prediction_requests_per_base_model` für `anthropic-claude-haiku`, `-sonnet` und `-opus` auf 0. Jeder Aufruf kam als 429 zurück, die App meldete `model_rate_limit`. Die Standardwerte der Doku (etwa 1.000 Anfragen je Minute für Opus 5.5) galten dort nicht.
    - Eine Erhöhung beantragst du mit **Edit quotas** für diese Zeilen.
+   - **Stand 13.12.2026:** Google hat die Erhöhung auf 10 Anfragen je Minute zweimal sofort abgelehnt, weil dem Abrechnungskonto die Historie fehlt. Der Weg über Vertex AI ruht deshalb. Ein neuer Antrag lohnt sich mit mehr Historie oder über den Vertrieb von Google.
    - Ungeprüft: ob auch Kontingente für Tokens je Minute auf 0 stehen.
 4. **Datenschutz:**
    - Das Protokoll von Anfragen und Antworten bleibt aus (Standard).

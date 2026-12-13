@@ -91,3 +91,10 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
 - Lässt eine Person die KI eine Mail schreiben oder beantworten, sieht nur sie den Inhalt des Vorgangs, wie beim Chat (0031). Den Vorschlag sehen sie und alle, die über Mails entscheiden dürfen.
 - Vorgänge und Vorschläge, die das Postfach selbst auslöst, gehören weiter dem ganzen Bereich.
 - Die Seite „Mail“ zeigt unter „Entwürfe“ alle Werte samt CC und vollem Text, wie die Freigabeseite (0026).
+
+**Nachtrag (13.12.2026): Eingang und Empfänger**
+- **Empfänger aus dem Code:** Eine Antwort geht an den Absender der beantworteten Mail, ohne CC und mit ihr als `in_reply_to`. Eine bestellte Mail geht an die Adressen aus dem Feld „An“; ist es leer, nur an Adressen, die im Auftrag selbst stehen. Was das Modell anders vorschlägt, wird ersetzt oder, im letzten Fall, einem Menschen übergeben (`invalid_proposal`).
+- **Eine Mail hält das Postfach nicht auf:** Lässt sich eine Mail nicht übernehmen, versucht es die nächste Runde wieder. Nach fünf Runden bekommt sie ein Mensch als Vorgang mit dem Code `mail_unreadable`, und es geht mit der nächsten weiter. Eine Mail, die es nicht mehr gibt oder deren Vorgang gelöscht ist, wird übergangen.
+- **Text ohne NUL-Zeichen:** Alle Objekte aus den Pipelines kommen ohne NUL-Zeichen an, weil die Datenbank keine speichert.
+- **Wissen:** Ein Dokument, das sich nicht speichern lässt, zählt als fehlgeschlagen; die übrigen werden trotzdem eingelesen.
+- **Gmail:** Der Absender ist die Adresse hinter dem Anzeigenamen, auch wenn der Name selbst eine Adresse enthält.
