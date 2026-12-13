@@ -34,6 +34,7 @@ jobs:
           sh ops/git/test-check-commit-message.sh
           sh ops/git/test-check-commit-range.sh
           sh ops/git/test-docs-only.sh
+          sh ops/git/test-select-tests.sh
       - name: Check commits
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -84,9 +85,11 @@ jobs:
               && green "$(git rev-parse 'HEAD^1')"; then
               reason=docs-only
             fi
-          # On a branch, all commits since main count, not only those of this push (0059).
-          elif git diff --no-renames --name-only "$(git merge-base origin/main HEAD)" HEAD \
-            | sh ops/git/docs-only.sh; then
+          # On a branch, all commits since main count, not only those of this push, and the main
+          # commit they start from needs a green run as well (0059).
+          elif base=$(git merge-base origin/main HEAD) \
+            && git diff --no-renames --name-only "$base" HEAD | sh ops/git/docs-only.sh \
+            && green "$base"; then
             reason=docs-only
           fi
           if [ "$reason" = changes ]; then skip=false; else skip=true; fi
