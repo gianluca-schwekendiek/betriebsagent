@@ -52,7 +52,7 @@ Weitere Regeln:
 
 ## Architektur
 
-Modularer Monolith. Backend-Module unter `backend/app/`: `api`, `channels`, `agent`, `workflows`, `approvals`, `knowledge`, `connectors`, `benchmark`, `audit`, `auth`, `privacy`, `sandbox`, `config`, `dashboard`. Die Web-Oberfläche liegt in `web/`. Dateien unbekannter Herkunft liest nur der getrennte Runner in `sandbox/` (gVisor, ohne Netz, Entscheidung 0036).
+Modularer Monolith. Backend-Module unter `backend/app/`: `api`, `channels`, `agent`, `workflows`, `approvals`, `knowledge`, `connectors`, `benchmark`, `audit`, `auth`, `privacy`, `sandbox`, `config`, `dashboard`, `contacts` (Entscheidung 0063). Die Web-Oberfläche liegt in `web/`. Dateien unbekannter Herkunft liest nur der getrennte Runner in `sandbox/` (gVisor, ohne Netz, Entscheidung 0036).
 Gemeinsame Infrastruktur ohne Tabellen und ohne Fachlogik liegt in `backend/app/core` (Settings, Datenbank, Logging); `core` importiert keine Module.
 
 Diese Regeln gelten ohne Ausnahme; eine Abweichung braucht meine Entscheidung:
