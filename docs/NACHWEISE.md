@@ -1575,6 +1575,8 @@ Lokal am 13.12.2026 im eigenen Compose-Projekt `bwl-s6` mit eigenen Image-Namen;
 
 Nicht gelaufen: `dev check` als Ganzes, die E2E-Tests sowie der Neustart- und der Wiederherstellungs-Test. Den neuen CI-Schritt zu `mocks` gab es nur als denselben Befehl gegen den eigenen Stack.
 
+Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehaltenem Stack 1592 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund; Wiederherstellungs-Test aus CLAUDE.md lokal mit `mocks_secrets` in der Liste: `RESTORE TEST PASSED`.
+
 ## Nachweis Eingang des Postfachs (Nachträge 0060, 0061)
 
 | Prüfung | Test | Ergebnis |
