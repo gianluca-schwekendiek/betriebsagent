@@ -1570,6 +1570,8 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 
 Ungeprüft: die E2E-Tests mit Buchungen. Sie legen im Mock-ERP jetzt je Lauf eine eigene Bestellung an, weil sich Rechnungen zur selben Bestellung zusammenzählen. Geprüft ist nur das Anlegen der Bestellung gegen das Mock-ERP.
 
+Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehaltenem Stack 1628 passed, Web 185 passed, 13 Import-Verträge, mypy ohne Befund; alle E2E-Tests lokal 96 passed, 1 übersprungen (Jira hängt lokal an `JIRA_SITE_URL`).
+
 ## Nachweis Eingang des Postfachs (Nachträge 0060, 0061)
 
 | Prüfung | Test | Ergebnis |
