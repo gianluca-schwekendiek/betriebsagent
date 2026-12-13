@@ -159,6 +159,8 @@ jobs:
         run: docker compose up -d --wait --wait-timeout 300
       - name: Sandbox isolation (gVisor, no network, no secrets, read-only)
         run: docker compose exec -T sandbox python -m sandbox_runner.selfcheck
+      - name: The mock systems see only their own two secrets (decision 0007)
+        run: test "$(docker compose exec -T mocks ls /run/secrets | xargs)" = "mocks_api_token mocks_db_password"
       - name: End-to-end test through Caddy
         run: docker compose run --rm e2e
       - name: Restart test (an approval survives two hard restarts)
@@ -198,7 +200,7 @@ jobs:
           docker compose --profile ops run --rm backup
           # With the profiles: backup-dump stays as a stopped container and holds the volumes.
           docker compose --profile ops --profile tools down
-          for volume in secrets owner_secrets pgdata n8n_data caddy_data caddy_config \
+          for volume in secrets owner_secrets mocks_secrets pgdata n8n_data caddy_data caddy_config \
             bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets vertex_secrets sandbox_jobs \
             knowledge_test backup_staging; do
             docker volume rm "business-agent_$volume"
