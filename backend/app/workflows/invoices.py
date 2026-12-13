@@ -52,7 +52,7 @@ from app.sandbox.interface import (
     TextResult,
 )
 from app.workflows import invoice_checks as checks
-from app.workflows.cases import CaseInfo, CaseService, CaseStatus
+from app.workflows.cases import CaseConflictError, CaseInfo, CaseService, CaseStatus
 from app.workflows.mail import (
     LABELED_MAILBOXES,
     MAIL_AREA,
@@ -81,6 +81,8 @@ _SANDBOX_ATTEMPTS: Final = 3
 _MAX_NUMBER: Final = 50
 _READ_PAUSE_SECONDS: Final = 10.0
 _MAILBOX_PAGE: Final = 20
+# Rounds in which a mail may fail before a person takes it over.
+_MAIL_ATTEMPTS: Final = 5
 _MAX_FILE_NAME: Final = 200
 
 
@@ -221,6 +223,8 @@ class InvoiceService:
         self._model_client = model_client
         self._sandbox = sandbox
         self._open_reader = reader
+        # Mails of the mailbox that could not be taken, with the rounds they failed in.
+        self._failed_mails: dict[tuple[str, str], int] = {}
         self._tolerance = settings.invoice_po_tolerance_percent
 
     async def _now(self) -> Settings:
@@ -336,18 +340,65 @@ class InvoiceService:
         taken = 0
         async with self._open_reader(self._settings) as reader:
             for listed in await reader.list_messages(system, after, _MAILBOX_PAGE):
-                message = await reader.get_message(system, listed.external_id)
-                invoices = await self.take_mail(message)
-                # A mail with an invoice is the invoice's case; any other may need an answer.
-                replies = 0 if invoices else int(await self.suggest_reply(message))
-                taken += invoices + replies
+                taken += await self._take_listed(reader, system, listed)
                 async with self._db.transaction() as s:
                     row = await s.get(MailboxState, system, with_for_update=True)
                     if row is None:
-                        s.add(MailboxState(system=system, last_message_id=message.external_id))
+                        s.add(MailboxState(system=system, last_message_id=listed.external_id))
                     else:
-                        row.last_message_id = message.external_id
+                        row.last_message_id = listed.external_id
         return taken
+
+    async def _take_listed(
+        self, reader: SystemReader, system: SourceSystem, listed: Message
+    ) -> int:
+        """One mail of the list. If it cannot be taken, the next rounds try again; after some,
+        a person gets it, so the mails behind it are not held up."""
+        key = (system, listed.external_id)
+        try:
+            message = await reader.get_message(system, listed.external_id)
+            invoices = await self.take_mail(message)
+            # A mail with an invoice is the invoice's case; any other may need an answer.
+            taken = invoices or int(await self.suggest_reply(message))
+        except NotFoundError, CaseConflictError:
+            # Gone meanwhile, or its case was erased: there is nothing left to take.
+            log.info("mail passed over message=%r", listed.external_id)
+            taken = 0
+        except Exception as exc:
+            attempts = self._failed_mails.get(key, 0) + 1
+            self._failed_mails[key] = attempts
+            log.warning(
+                "mail not taken message=%r attempt=%d error=%s",
+                listed.external_id,
+                attempts,
+                type(exc).__name__,
+            )
+            if attempts < _MAIL_ATTEMPTS:
+                raise
+            taken = int(await self._hand_over_mail(listed))
+        self._failed_mails.pop(key, None)
+        return taken
+
+    async def _hand_over_mail(self, listed: Message) -> bool:
+        """A case without the agent, from what the list says about the mail."""
+        if reply_skip(listed) is not None and not listed.attachments:
+            return False
+        key = f"unreadable:{listed.source_system}:{listed.external_id}"
+        subject = " ".join(listed.subject.split())[:100] or "(ohne Betreff)"
+        await self._cases.create_handed_over(
+            user_id=MAILBOX_USER,
+            request_id=uuid.uuid5(MAILBOX_USER, key),
+            area=MAIL_AREA,
+            text=(
+                f"Neue Mail: {subject}\nNachricht: {listed.external_id[:100]}\n"
+                f"Von: {listed.sender[:254]}\n\n"
+                "Diese Mail ließ sich nicht verarbeiten. Bitte sieh sie im Postfach an."
+            ),
+            task=MAIL_TASK,
+            code="mail_unreadable",
+            on_created=store_sender(listed),
+        )
+        return True
 
     # ----- steps of the INTAKE process -------------------------------------------------
 

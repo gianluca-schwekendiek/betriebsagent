@@ -261,6 +261,7 @@ const CODE: Record<string, string> = {
   model_not_available: 'Modell nicht verfügbar',
   limit_reached: 'Grenze des Laufs erreicht',
   daily_limit_reached: 'Tagesgrenze der Kosten erreicht',
+  mail_unreadable: 'Mail nicht lesbar',
   unexpected_model_behavior: 'Unerwartete Antwort des Modells',
   write_tool_called: 'Schreibendes Tool aufgerufen',
   not_found: 'nicht gefunden',
