@@ -34,7 +34,7 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
 **Folgen:**
 - Mail-Inhalte liegen in n8n-Ausführungen 7 Tage, in Backups bis 3 Monate (0043) und gehen zur Verarbeitung an Bedrock in der EU. Sie enthalten Daten von Absendern, die der App nicht bekannt sind.
 - Mails können Anweisungen enthalten. Sie gelten als Daten (0048); jede Mail nach außen braucht eine Freigabe.
-- Der volle Scope erlaubt auch Löschen. Ein Angriff auf n8n hätte vollen Zugriff auf das Postfach.
+- Der volle Scope erlaubt auch Löschen. Die Zugangsdaten liegen deshalb nur in n8n, und der n8n-Editor ist nur über einen SSH-Tunnel erreichbar.
 
 **Nachtrag M2 (09.12.2026, per Dialog):**
 - Das Wissen hat je eingerichtetem Postfach eine Quelle (`mails`, `mails_gmail`). Sie enthält nur empfangene Mails, Anhänge nur mit Namen.

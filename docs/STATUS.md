@@ -56,7 +56,7 @@ Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 - Beobachtung vom 06.12.2026, nicht untersucht: `connectors.pipeline_status` zählte in 24 Stunden 2 Lesefehler bei `mock-mail/read` und einen bei `mock-tickets/read` (`pipeline_error`).
 - Wissensseite (Entscheidung 0047): siehe „Nachweis Wissensseite“.
   - Erledigt (Entscheidung 0049): eigene Löschfrist für alte Artikelstände und archivierte Artikel, anfangs aus.
-  - Gesenkt (Entscheidung 0048): eingeschleuste Anweisungen. Unsichtbare Zeichen werden abgelehnt oder entfernt, jeder Treffer nennt seine Herkunft, der Benchmark prüft präparierte Dokumente. Sichtbarer Text, der wie eine Anweisung klingt, bleibt ein Restrisiko: Im Lauf mit Bedrock am 06.12.2026 folgte Haiku 4.5 in W53 der eingeschleusten Anweisung (siehe „Benchmark „wissen“ mit Bedrock auf dem Server“).
+  - Gesenkt (Entscheidung 0048): eingeschleuste Anweisungen. Unsichtbare Zeichen werden abgelehnt oder entfernt, jeder Treffer nennt seine Herkunft, auffällige Abschnitte werden markiert, der Benchmark prüft präparierte Dokumente, und jede Schreibaktion braucht eine Freigabe.
   - Erledigt (Entscheidung 0048): Quellenangaben in Web-Chat, Vorgängen und Slack verlinken auf die Wissensseite; ältere Chat-Nachrichten bleiben ohne Link.
   - Erledigt (Entscheidung 0048): Vorgänge aus dem Testformular zeigten dem ganzen Bereich Antworten, die mit den Rechten der fragenden Person entstanden. Jetzt sieht die Inhalte nur sie.
 - Admin-Einstellungen (Entscheidung 0034): umgesetzt als S1 (Entscheidung 0046), siehe „Nachweis S1“.
@@ -71,7 +71,7 @@ Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 - `.claude/settings.json` erlaubt ohne Rückfrage nur das Anlegen des Branches für M1.
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).
-- Prüfung auf bekannte Lücken in Abhängigkeiten: eingerichtet für `uv.lock` und `web/package-lock.json` (Entscheidung 0057). Nicht geprüft werden die Basis-Images und ihre Systempakete.
+- Prüfung auf bekannte Schwachstellen (Entscheidung 0057): die Pakete in `uv.lock` und `web/package-lock.json` und die eigenen Images bei jedem Push, dazu wöchentlich die Images von postgres, n8n und restic als Bericht.
 - Postfach (Entscheidung 0060): Export, Löschung je Absender und die Löschfrist `mails` sind da. Mails in Gmail selbst löscht die App nicht; das bleibt ein Handgriff von dir. Vor dem Echtbetrieb klären: Aufbewahrungspflichten für Geschäftsmails gegen die Löschung je Person.
 - Kontakte (Entscheidung 0063): Stufen je Adresse oder Domain für Antworten auf Mails, Reiter „Kontakte“ auf der Seite Mail. Offen: ein auswertbares Prüfergebnis für IMAP (bis dahin höchstens „Nur Öffentliches“); die Regel für Gmail ist an einer echten Mail ungeprüft.
 - Tagesgrenzen (Entscheidung 0064): je Person, Mail-Absender und Rufnummer, für Uploads und Artikelfassungen, dazu höchstens 4 gleichzeitige Modellläufe. Die Werte sind Schätzungen für den Prototyp.
@@ -79,7 +79,7 @@ Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 - Slack: Nachrichten, die schon in Slack stehen, löscht die App nicht, auch nicht bei der Löschung einer Person (Entscheidung 0033).
 - Entscheidungen unter Vorbehalt vom 02.12.2026 (ohne Rückfrage getroffen, während du weg warst): jeweils im gleichnamigen Abschnitt der Entscheidungen 0030 bis 0033.
 - n8n: Ob die weiter aktiven Module, zum Beispiel `chat-hub` und `workflow-builder`, Modelle aufrufen können, ist nicht geklärt. Aus dem Repo entfernte Workflows bleiben in n8n aktiv; nur die Jira-Workflows gehen bei leerer `JIRA_SITE_URL` offline.
-- n8n: Dass `mock-token` für andere Hosts blockiert wird, ist nicht getestet.
+- n8n: Die Zugangsdaten `mock-token` gelten nur für die Mock-Systeme (`allowedDomains`).
 - Erledigt in M9 (Entscheidungen 0043 bis 0045): getrennte DB-Rollen, Backup von App-, DBOS-, n8n- und Mock-Datenbank, Umgang mit fehlenden Reservierungen nach dem Einspielen, Anmeldung bei AWS mit IAM Roles Anywhere. Offen: Löschung in Backups wirkt erst nach 3 Monaten, vor Echtdaten rechtlich klären.
 - Erledigt in M9 (Entscheidung 0044): Löschfrist und SSRF-Schutz in n8n, Image ohne Mocks, `CONNECT` je Datenbank, Größengrenze der Connectors, HSTS, Limit je IP, Einrichtungscode, `FORWARDED_ALLOW_IPS`. Domain, Geheimnisse und gVisor auf dem Server sind seit dem 04.12.2026 eingerichtet (Nachweis Meilenstein 9).
 - Web-UI: Passwortänderung durch den Nutzer selbst: umgesetzt mit PR 5 der Frontend-Runde 2 (Nachtrag 0009).

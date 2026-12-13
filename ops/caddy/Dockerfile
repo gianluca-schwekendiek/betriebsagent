@@ -12,5 +12,7 @@ COPY web/ ./
 RUN npm run build
 
 FROM ${CADDY_IMAGE} AS runtime
+# The Alpine packages of the base image with the fixes released since (addendum 0057).
+RUN apk upgrade --no-cache
 COPY ops/caddy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=web-build /web/dist /srv/web

@@ -23,6 +23,7 @@ Zurück zur [Projektseite](../README.md). „Du“ meint in diesen Dokumenten de
 | [NACHWEISE.md](NACHWEISE.md) | Prüfungen mit Befehl und Ergebnis, je Meilenstein und PR |
 | [PLAN.md](PLAN.md) | Ziel, Umfang, Architektur und Abnahmekriterien |
 | [decisions/](decisions) | 64 Entscheidungen mit Grund, Alternativen und Folgen |
+| [DATENSCHUTZ.md](DATENSCHUTZ.md) | Datenschutz und Compliance: Datenorte, Löschung, Transparenz, menschliche Aufsicht ([English](DATENSCHUTZ.en.md)) |
 | [ENTWICKLUNG.md](ENTWICKLUNG.md) | Lokal starten, anmelden, ausprobieren |
 | [OPERATIONS.md](OPERATIONS.md) | Server, Deploy, Backup, Überwachung |
 | [BEDROCK.md](BEDROCK.md), [VERTEX.md](VERTEX.md) | Zugang zu den Modellen |

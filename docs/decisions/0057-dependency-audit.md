@@ -26,3 +26,11 @@ Datum: 09.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0001 u
 **Korrektur (09.12.2026, nach dem Einschalten der Alerts):** Der Abhängigkeitsgraph liest auch `uv.lock`. GitHub baut ihn dafür in einem eigenen Lauf („Graph Update: uv in /.“). Die SBOM des Repos enthält 106 Pakete aus PyPI, 312 aus npm und `actions/checkout` mit seinem SHA. Die Dependabot-Alerts gelten damit auch für die Python-Pakete. Ungeprüft: ob ein Alert auf einen per SHA fixierten Stand einer Action anspringt.
 
 **Nachtrag (13.12.2026):** Seit dem Nachtrag in 0056 gibt es den Job `unit` nicht mehr. Die Prüfung läuft im Job `stack` direkt nach dem Bau der Images; ein Fund macht den Push-Lauf weiter rot.
+
+**Nachtrag (13.12.2026, per Dialog, Variante V1): Prüfung der Images mit Grype**
+- `ops/ci/scan-images.sh` prüft die eigenen Images `api`, `mocks`, `sandbox`, `mail-bridge` und `caddy` mit Grype 0.122.1 (Apache-2.0), als Container per Digest fixiert. Es läuft im Job `stack` nach dem Bau und wöchentlich in `audit.yml`.
+- **Sperre:** behebbare Funde der Stufe hoch oder kritisch (`--only-fixed`). `caddy` meldet nur, bis ein Caddy-Release die Go-Module im Programm aktualisiert.
+- **Fremde Images:** postgres, n8n und restic prüft der wöchentliche Lauf nur als Bericht; ein Fund dort soll keinen Merge sperren.
+- **Ausgabe:** nur Zahlen je Stufe. Die einzelnen Funde zeigt derselbe Aufruf lokal.
+- Für einen sauberen Stand wurden das Python-Basis-Image auf 3.14.11 gehoben und im Caddy-Image die Alpine-Pakete beim Bau aktualisiert (`apk upgrade`).
+- **Alternativen:** Trivy (im März 2026 waren Action-Tags und ein Release kompromittiert, [GitHub-Advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)); Docker Scout (braucht ein Konto und ein Token in der CI).
