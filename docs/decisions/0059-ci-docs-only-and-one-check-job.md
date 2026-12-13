@@ -33,3 +33,5 @@ Datum: 09.12.2026 · Status: angenommen · nach Meilenstein 9 · ändert 0050, e
   - Kann der Schritt die Läufe nicht lesen, laufen die Tests ebenso.
 - **Selbsttest:** `ops/git/test-select-tests.sh` im Job `checks` führt das Skript des Schritts aus `ci.yml` in einem temporären Repository aus, mit einem Ersatz für `gh`.
 - **Alternative:** die Doku-Regel auf Branches streichen. Dann kostete jeder Doku-PR wieder rund 35 Minuten.
+
+**Nachtrag (13.12.2026):** Seit dem Nachtrag in 0056 heißt „die Tests“ nur noch der Job `stack`. „Getestet“ bedeutet: `dev check` lokal vor dem Push und `stack` in der CI.

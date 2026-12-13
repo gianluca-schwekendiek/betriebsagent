@@ -96,34 +96,9 @@ jobs:
           echo "skip_tests=$skip" >> "$GITHUB_OUTPUT"
           echo "tests skipped: $skip ($reason)"
 
-  # The tests run in two jobs side by side (decision 0056): `unit` needs only Postgres, `stack`
-  # the whole stack. Both must pass before the images build. Both run on arm64 like the server,
-  # where a minute costs less (decision 0058).
-  unit:
-    name: Lint, type check, unit and integration tests
-    needs: checks
-    if: github.event_name == 'push' && needs.checks.outputs.skip_tests != 'true'
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Tool versions
-        run: docker version && docker compose version
-      - name: Build images (dev, and api for the secrets)
-        run: docker compose --profile tools build init-secrets dev
-      - name: Lint, type check, unit and integration tests
-        run: docker compose run --rm dev check
-      - name: Known vulnerabilities in the locked packages (decision 0057)
-        run: docker compose run --rm --no-deps dev audit
-      - name: Logs on failure
-        if: failure()
-        run: docker compose logs --no-color
-      - name: Clean up
-        if: always()
-        run: docker compose --profile ops --profile tools down -v
-
+  # Lint, type check, unit and integration tests run before every push on the developer's machine
+  # with `dev check` (decision 0059, addendum of 13.12.2026); the CI does not repeat them. It runs
+  # what that check does not cover: the whole stack, on arm64 like the server (decision 0058).
   stack:
     name: Stack, end-to-end and acceptance tests
     needs: checks
@@ -158,6 +133,8 @@ jobs:
           pull=$!
           docker compose --profile tools build
           wait "$pull"
+      - name: Known vulnerabilities in the locked packages (decision 0057)
+        run: docker compose run --rm --no-deps dev audit
       - name: Start the stack
         run: docker compose up -d --wait --wait-timeout 300
       - name: Sandbox isolation (gVisor, no network, no secrets, read-only)
@@ -263,11 +240,11 @@ jobs:
   # runner, tagged with the commit. Deploying stays a person's step (ops/server/deploy.sh).
   images:
     name: Server images (arm64)
-    needs: [checks, unit, stack]
+    needs: [checks, stack]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.checks.result == 'success' &&
-      ((needs.unit.result == 'success' && needs.stack.result == 'success') ||
+      (needs.stack.result == 'success' ||
       needs.checks.outputs.skip_tests == 'true') }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
