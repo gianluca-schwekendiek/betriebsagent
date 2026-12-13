@@ -128,6 +128,14 @@ it('shows drafts that wait for a decision and mails that were sent', async () =>
   expect(within(sent).getByText(/M-8002/)).toBeInTheDocument()
 })
 
+it('says when a mail got no proposal because its sender reached the daily limit', async () => {
+  renderMail({
+    'GET /api/mail/messages': () => ({ body: [{ ...QUESTION, sender_limit_reached: true }, FOLLOW_UP] }),
+  })
+  expect(await screen.findByText(/Tagesgrenze des Absenders erreicht/)).toBeInTheDocument()
+  expect(screen.getAllByText(/Tagesgrenze des Absenders erreicht/)).toHaveLength(1)
+})
+
 const CONTACTS = { entries: [], history: [] }
 
 it('shows contacts only to management in support', async () => {

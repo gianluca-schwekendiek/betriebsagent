@@ -541,6 +541,8 @@ export interface MailEntry {
   received: string
   thread: string
   text: string
+  /** No proposal: the sender had reached the daily limit that day (decision 0064). */
+  sender_limit_reached?: boolean
 }
 
 /** What the agent may use when it answers a mail of this address or domain (decision 0063). */

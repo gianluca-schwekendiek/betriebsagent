@@ -54,6 +54,7 @@ function InboxView() {
               </span>
               <span className="block text-xs text-muted">
                 {mail.sender} · {mail.received} · {mail.external_id}
+                {mail.sender_limit_reached === true && ' · Tagesgrenze des Absenders erreicht'}
               </span>
             </button>
           </ListCard>
