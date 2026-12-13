@@ -2,7 +2,7 @@
 approval in the web API, booking with the filed original in the mock accounting system.
 
 Runs against the whole stack through Caddy with the scripted model. Every run uses its own invoice
-numbers, so it can be repeated without resetting the mock systems.
+numbers and orders, so it can be repeated without resetting the mock systems.
 """
 
 import base64
@@ -21,7 +21,7 @@ from sqlalchemy import create_engine, func, select
 from mock_systems.config import MockSettings
 from mock_systems.models import AccountingDocument, AccountingDocumentFile, MailMessage
 from tests import invoice_samples as samples
-from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser
+from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser, own_order
 
 MOCKS_URL = "http://mocks:8100"
 TOKEN_FILE = Path("/run/secrets/mocks_api_token")
@@ -127,7 +127,7 @@ def test_upload_is_checked_approved_and_booked_once(
     accountant: TestUser, build: Any, invoice: samples.Invoice, suffix: str, source: str
 ) -> None:
     number = f"E2E-{_run()}"
-    content = build(samples.with_number(invoice, number))
+    content = build(own_order(invoice, number))
     created = _upload(accountant, content, f"rechnung-{number}.{suffix}")
     assert created.status_code == 201, created.text
     case_id = created.json()["case"]["id"]
@@ -142,7 +142,7 @@ def test_upload_is_checked_approved_and_booked_once(
 
 def test_mail_from_outside_is_booked(accountant: TestUser) -> None:
     number = f"E2E-{_run()}"
-    content = samples.zugferd_pdf(samples.with_number(samples.PO_4009, number))
+    content = samples.zugferd_pdf(own_order(samples.PO_4009, number))
     name = f"mail-{number}.pdf"
     message = {
         "sender": "l2001@lieferanten.beispiel.test",
@@ -192,7 +192,7 @@ def test_a_duplicate_becomes_a_query_draft(accountant: TestUser) -> None:
 
 def test_a_rejected_booking_leads_to_a_follow_up_query(accountant: TestUser) -> None:
     number = f"E2E-{_run()}"
-    content = samples.cii(samples.with_number(samples.PO_4008, number))
+    content = samples.cii(own_order(samples.PO_4008, number))
     case_id = _upload(accountant, content, f"abgelehnt-{number}.xml").json()["case"]["id"]
     case = _wait(accountant, case_id, "waiting", "needs_human")
     _decide(accountant, case, "reject")

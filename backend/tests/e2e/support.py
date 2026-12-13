@@ -7,16 +7,24 @@ import subprocess
 import sys
 import time
 import uuid
+from dataclasses import replace
 from typing import Any
 
 import httpx2
 import pyotp
 from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.orm import Session
 
 from app.core.db import owner_database_url
 from app.core.settings import Settings
 from mock_systems.config import MockSettings
-from mock_systems.models import SupportTicket, TicketComment
+from mock_systems.models import (
+    ErpPurchaseOrder,
+    ErpPurchaseOrderLine,
+    SupportTicket,
+    TicketComment,
+)
+from tests.invoice_samples import Invoice
 
 BASE_URL = os.environ.get("E2E_BASE_URL", "https://localhost:8443")
 CA_FILE = os.environ.get("E2E_CA_FILE", "")
@@ -83,6 +91,38 @@ def comment_authors(ticket_no: str, marker: str) -> list[str]:
             return list(connection.execute(query).scalars())
     finally:
         engine.dispose()
+
+
+def own_order(invoice: Invoice, number: str) -> Invoice:
+    """The invoice with this number for an order of its own, a copy of the seed order in the mock
+    ERP. All invoices for one order count together (decision 0037), so tests that expect a
+    booking never share an order."""
+    order_no = f"E2E-{uuid.uuid4().hex[:8].upper()}"
+    engine = create_engine(MockSettings().database_url())
+    try:
+        with Session(engine) as session, session.begin():
+            seed = session.get_one(ErpPurchaseOrder, invoice.order)
+            session.add(
+                ErpPurchaseOrder(
+                    po_number=order_no,
+                    supplier_no=seed.supplier_no,
+                    order_date=seed.order_date,
+                    order_state=seed.order_state,
+                    currency=seed.currency,
+                    lines=[
+                        ErpPurchaseOrderLine(
+                            line_no=line.line_no,
+                            sku=line.sku,
+                            quantity=line.quantity,
+                            purchase_price=line.purchase_price,
+                        )
+                        for line in seed.lines
+                    ],
+                )
+            )
+    finally:
+        engine.dispose()
+    return replace(invoice, number=number, order=order_no)
 
 
 def tables_containing(database: str, value: str) -> list[str]:
