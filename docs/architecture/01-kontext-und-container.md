@@ -71,12 +71,14 @@ flowchart TB
   subgraph EDGE["Netz phone_edge"]
     TUN["phone-tunnel<br/>Tailscale Funnel<br/>nur lokal, Profil phone-tunnel"]
   end
-  subgraph DEFAULT["Netz default"]
+  subgraph DEFAULT["Netz default, mit Internet"]
     CADDY["caddy<br/>TLS, Reverse Proxy,<br/>liefert die React-Web-UI aus"]
     API["api<br/>FastAPI, Agent, DBOS-Workflows,<br/>Hintergrund-Schleifen"]
-    PG[("postgres<br/>PostgreSQL 18 mit pgvector")]
     N8N["n8n<br/>Pipelines ohne Modelle"]
     CONNECT["n8n-connect<br/>legt angeschlossene Pipelines<br/>mit der n8n-Kommandozeile an"]
+  end
+  subgraph BACKEND["Netz backend, intern, ohne Internet"]
+    PG[("postgres<br/>PostgreSQL 18 mit pgvector")]
     MOCKS["mocks<br/>CRM, ERP, Buchhaltung,<br/>Tickets, Postfach, Zammad"]
   end
   subgraph MAILNET["Netz mail"]
@@ -110,6 +112,9 @@ flowchart TB
 ```
 
 **Abbildung 2:** Laufende Dienste · 9 Container (lokal und in der CI dazu `greenmail`), 6 externe Gegenstellen.
+
+- `postgres` und `mocks` hängen nur im internen Netz `backend` und erreichen das Internet nicht. `api`, `n8n` und `n8n-connect` sind zusätzlich in `backend`, um sie zu erreichen (Nachtrag 0007 vom 13.12.2026).
+- `caddy` ist auf dem Server nicht in `backend`. Lokal und in der CI hängt es zusätzlich dort, weil `e2e` in seinem Netz läuft und Datenbank und Mocks direkt prüft.
 
 - `caddy` ist der einzige Dienst mit veröffentlichten Ports. Lokal nur `127.0.0.1:8443`; auf dem Server 80 und 443 (TCP und UDP) öffentlich, 8443 weiter nur auf `127.0.0.1` für den n8n-Editor über einen SSH-Tunnel.
 - `api` enthält Agent, Workflow-Engine (DBOS) und alle Hintergrund-Schleifen in einem Prozess. Fremdsysteme erreicht es nur über n8n-Webhooks im Compose-Netz; die Webhook-Pfade sperrt Caddy nach außen.
@@ -170,11 +175,11 @@ Diese Dienste starten nur auf Befehl. Sie stehen in den Profilen `tools` und `op
 | --- | --- | --- | --- |
 | `bedrock-key`, `slack-key`, `sipgate-key`, `tailscale-key` | `tools` | verdeckte Eingabe oder Erzeugung eines Geheimnisses, nur für Menschen | keins |
 | `aws-identity` | `tools` | eigene CA und Zertifikat des Servers für IAM Roles Anywhere | keins |
-| `backup-key` | `tools` | Passwort und SSH-Schlüssel des Backups | Compose-Netz |
-| `dev` | `tools` | Lint, Typprüfung, Tests, Migrationen, Lockfiles | Compose-Netz |
+| `backup-key` | `tools` | Passwort und SSH-Schlüssel des Backups | `default` |
+| `dev` | `tools` | Lint, Typprüfung, Tests, Migrationen, Lockfiles | `default`, `backend` |
 | `e2e` | `tools` | End-to-End-Tests über Caddy, im Netz-Namespace von `caddy` | wie `caddy` |
-| `benchmark` | `tools` | Embedding-Benchmark mit lokalem Modell, ohne Bedrock-Schlüssel | Compose-Netz |
-| `backup-dump`, `backup` | `ops` | Dumps der Datenbanken, dann verschlüsseltes Backup mit restic | Compose-Netz |
-| `restore-files`, `restore-db`, `restore-migrate`, `restore-approvals` | `ops` | Wiederherstellung in eine frische Umgebung | Compose-Netz |
+| `benchmark` | `tools` | Embedding-Benchmark mit lokalem Modell, ohne Bedrock-Schlüssel | `default`, `backend` |
+| `backup-dump`, `backup` | `ops` | Dumps der Datenbanken, dann verschlüsseltes Backup mit restic | `backup-dump` in `backend`, `backup` in `default` |
+| `restore-files`, `restore-db`, `restore-migrate`, `restore-approvals` | `ops` | Wiederherstellung in eine frische Umgebung | `restore-files` in `default`, die übrigen in `backend` |
 
-Die Spalte „Netz“ folgt `network_mode` in `docker-compose.yml`; ohne Angabe gilt das Standardnetz von Compose.
+Die Spalte „Netz“ folgt `networks` und `network_mode` in `docker-compose.yml`; ohne Angabe gilt `default`. Die Einmal-Dienste beim Start (`db-bootstrap`, Migrationen, Seeds, `n8n-import`) hängen nur in `backend`.

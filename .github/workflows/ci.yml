@@ -141,6 +141,16 @@ jobs:
         run: docker compose exec -T sandbox python -m sandbox_runner.selfcheck
       - name: The mock systems see only their own two secrets (decision 0007)
         run: test "$(docker compose exec -T mocks ls /run/secrets | xargs)" = "mocks_api_token mocks_db_password"
+      - name: The mock systems have no way out to the internet (decision 0007)
+        run: |
+          docker compose exec -T mocks python - <<'EOF'
+          import socket, sys
+          try:
+              socket.create_connection(("1.1.1.1", 443), timeout=5).close()
+          except OSError:
+              sys.exit(0)
+          sys.exit("mocks reached the internet")
+          EOF
       - name: End-to-end test through Caddy
         run: docker compose run --rm e2e
       - name: Restart test (an approval survives two hard restarts)
@@ -228,6 +238,17 @@ jobs:
           # No test mail server either (decision 0061).
           docker compose config --services | grep -qx greenmail && exit 1
           docker compose exec -T sandbox python -m sandbox_runner.selfcheck
+          # On the server, Caddy is not in the internal network (decision 0007).
+          docker compose run --rm --no-deps -T --entrypoint python e2e - <<'EOF'
+          import socket
+          for name in ("postgres", "mocks"):
+              try:
+                  socket.getaddrinfo(name, 80)
+              except socket.gaierror:
+                  continue
+              raise SystemExit(f"{name} is reachable from Caddy")
+          print("server configuration: Caddy reaches neither the database nor the mock systems")
+          EOF
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color
