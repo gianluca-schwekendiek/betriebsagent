@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import passwords, totp
 from app.auth.crypto import SecretBox
 from app.auth.models import Area, RecoveryCode, Role, User, UserArea, UserRole, UserSession
-from app.auth.throttle import LoginThrottle
+from app.auth.throttle import AccountAddressLock, LoginThrottle
 from app.auth.types import (
     AREA_FINANCE,
     AREA_SUPPORT,
@@ -112,6 +112,11 @@ class AuthService:
             settings.login_ip_max_wait_seconds,
             settings.login_ip_forget_minutes * 60,
         )
+        self._address_lock = AccountAddressLock(
+            settings.login_max_failures,
+            settings.login_lock_minutes * 60,
+            settings.login_ip_forget_minutes * 60,
+        )
 
     async def _hash_work[**P, T](self, fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
         """Run Argon2 work in a thread, at most _HASH_CONCURRENCY at a time."""
@@ -123,16 +128,18 @@ class AuthService:
 
     # ----- password login -------------------------------------------------------------
 
-    async def authenticate(self, email: str, password: str) -> NewSession:
+    async def authenticate(
+        self, email: str, password: str, address: str | None = None
+    ) -> NewSession:
         """Check the password and open a pre-auth session for the second factor."""
         now = _now()
+        account = normalize_email(email)
+        closed = self._address_lock.is_locked(account, address)
         outcome: NewSession | None = None
         async with self._db.transaction() as s:
             await s.execute(delete(UserSession).where(UserSession.absolute_expires_at < now))
-            user = await s.scalar(
-                select(User).where(User.email == normalize_email(email)).with_for_update()
-            )
-            if user is None or not user.is_active or self._is_locked(user, now):
+            user = await s.scalar(select(User).where(User.email == account).with_for_update())
+            if closed or user is None or not user.is_active or self._is_locked(user, now):
                 await self._hash_work(passwords.spend_verification_time, password)
             else:
                 valid, new_hash = await self._hash_work(
@@ -152,18 +159,24 @@ class AuthService:
                 else:
                     self._count_failed_login(user, now)
         if outcome is None:
+            if not closed:
+                self._address_lock.failed(account, address)
             raise InvalidCredentialsError
+        self._address_lock.succeeded(account, address)
         return outcome
 
     def _count_failed_login(self, user: User, now: datetime) -> None:
-        """A wrong password: after too many, the account waits (also when changing it)."""
+        """A wrong password, also when changing it: after very many from all addresses together,
+        the whole account waits. One address alone is stopped much earlier."""
         user.failed_login_count += 1
-        if user.failed_login_count >= self._settings.login_max_failures:
+        if user.failed_login_count >= self._settings.login_account_max_failures:
             user.locked_until = now + timedelta(minutes=self._settings.login_lock_minutes)
             user.failed_login_count = 0
             log.warning("auth.account_locked user_id=%s", user.id)
 
-    async def change_password(self, session_id: uuid.UUID, current: str, new: str) -> int:
+    async def change_password(
+        self, session_id: uuid.UUID, current: str, new: str, address: str | None = None
+    ) -> int:
         """A person changes their own password; the current one confirms it (11.12.2026).
 
         Wrong current passwords count like failed logins and lock the account the same way. Every
@@ -173,12 +186,15 @@ class AuthService:
         passwords.validate_new_password(new)
         now = _now()
         ended: int | None = None
+        account: str | None = None
         async with self._db.transaction() as s:
             row = await self._session_in_stage(s, session_id, "authenticated")
             user = await s.get(User, row.user_id, with_for_update=True)
-            if user is None or not user.is_active or self._is_locked(user, now):
+            closed = user is not None and self._address_lock.is_locked(user.email, address)
+            if user is None or not user.is_active or closed or self._is_locked(user, now):
                 await self._hash_work(passwords.spend_verification_time, current)
             else:
+                account = user.email
                 valid, _ = await self._hash_work(
                     passwords.verify_password, current, user.password_hash
                 )
@@ -201,7 +217,11 @@ class AuthService:
                     ended = int(getattr(result, "rowcount", 0) or 0)
                     log.info("auth.password_changed user_id=%s ended_sessions=%d", user.id, ended)
         if ended is None:
+            if account is not None:
+                self._address_lock.failed(account, address)
             raise InvalidCredentialsError
+        if account is not None:
+            self._address_lock.succeeded(account, address)
         return ended
 
     # ----- sessions -------------------------------------------------------------------

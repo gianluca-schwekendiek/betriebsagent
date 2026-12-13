@@ -68,7 +68,10 @@ class Settings(BaseSettings):
     session_idle_minutes: int = 30
     session_absolute_hours: int = 8
     pre_auth_minutes: int = 10
+    # Wrong passwords for one account from one address, and wrong second factors of an account.
     login_max_failures: int = 5
+    # Wrong passwords for one account from all addresses together (decision 0044).
+    login_account_max_failures: int = 50
     login_lock_minutes: int = 15
     # Limit per client address (milestone 9, design values): failed passwords and codes that are
     # free, the longest wait after more, and when an address without new failures is forgotten.

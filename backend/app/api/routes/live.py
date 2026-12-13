@@ -9,7 +9,9 @@ import asyncio
 import contextlib
 import logging
 import time
-from typing import Final, cast
+import uuid
+from collections import Counter
+from typing import ClassVar, Final, cast
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
@@ -26,6 +28,8 @@ POLL_SECONDS: Final = 1.0
 WINDOW_SECONDS: Final = 120
 SESSION_CHECK_SECONDS: Final = 30.0
 MAX_CONNECTIONS: Final = 100
+# Open pages of one person; further ones poll instead, so nobody takes the places of the others.
+MAX_PER_PERSON: Final = 5
 # Private close code (4000-4999): the session has ended, the page shows the login.
 CLOSE_SESSION_ENDED: Final = 4401
 CHANGED: Final = {"type": "changed"}
@@ -35,6 +39,7 @@ class _Connections:
     """Open live connections of this process; a limit keeps the database load bounded."""
 
     count = 0
+    per_person: ClassVar[Counter[uuid.UUID]] = Counter()
 
 
 async def _user(state: AppState, token: str | None) -> UserInfo | None:
@@ -101,11 +106,13 @@ async def live(websocket: WebSocket) -> None:
     if user is None or token is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
-    if _Connections.count >= MAX_CONNECTIONS:
+    own = _Connections.per_person[user.id]
+    if _Connections.count >= MAX_CONNECTIONS or own >= MAX_PER_PERSON:
         log.warning("live connection refused: limit reached")
         await websocket.close(code=status.WS_1013_TRY_AGAIN_LATER)
         return
     _Connections.count += 1
+    _Connections.per_person[user.id] += 1
     try:
         await websocket.accept()
         await _follow(websocket, state, token, user)
@@ -114,3 +121,6 @@ async def live(websocket: WebSocket) -> None:
         log.info("live connection ended while sending")
     finally:
         _Connections.count -= 1
+        _Connections.per_person[user.id] -= 1
+        if not _Connections.per_person[user.id]:
+            del _Connections.per_person[user.id]
