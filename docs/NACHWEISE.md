@@ -1555,3 +1555,14 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Web-Tests, Lint, Typprüfung | 184 passed, ohne Befund; die Tests auf „keine Bilder“ gelten unverändert |
 | Auslieferung über Caddy, lokal | `logo.svg`, `logo-light.svg`, `favicon.ico` und `apple-touch-icon.png` je 200 mit passendem Typ |
 | Im Browser | Anmeldeseite angesehen |
+
+## Nachweis Eingang des Postfachs (Nachträge 0060, 0061)
+
+| Prüfung | Test | Ergebnis |
+| --- | --- | --- |
+| Empfänger aus dem Code | `test_mail_addresses.py`, `test_invoices.py` | bestanden |
+| Eine Mail, die nicht übernommen werden kann | `test_invoices.py` | nach fünf Runden ein Vorgang für einen Menschen, die nächste Mail läuft weiter |
+| NUL-Zeichen | `test_canonical.py`, `test_knowledge.py` | entfernt; ein Dokument, das sich nicht speichern lässt, hält die anderen nicht auf |
+| Absender bei Gmail | `test_gmail_addresses.py`, mit node wie in n8n | bestanden |
+| Mail-Adapter | `test_mail_bridge.py` | Gruppen und Seiten mit Größengrenze, keine Mail geht verloren |
+| Alte Fassung | dieselben Tests gegen den Code vorher | 15 schlagen fehl |

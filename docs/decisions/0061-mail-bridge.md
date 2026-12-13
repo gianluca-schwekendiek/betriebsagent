@@ -60,3 +60,5 @@ Mit den Bord-Nodes ginge eine Antwort im Verlauf, wie 0060 sie verlangt, also ni
 - Jede Anfrage meldet sich neu an: der Abruf jede Minute, das Wissen alle 5 Minuten. Das Wissen liest dabei alle Mails seit dem Anschluss. Ob ein Anbieter das bremst, ist ungeprüft. Ein Cache oder ein Zeitfenster folgt bei Bedarf.
 - Eine Mail, die erst nach dem Lesen in den Rechnungsordner verschoben wird, wird keine Rechnung; dafür bleibt der Upload.
 - Das Image `mail-bridge` kommt zu den Server-Images; der erste Deploy zieht es neu.
+
+**Nachtrag (13.12.2026):** Der Adapter liest Mails in Gruppen von höchstens 5 MB und eine Seite der Liste bis höchstens 30 MB, immer mindestens eine Mail. Eine Seite kann deshalb kürzer sein als verlangt; erst eine leere beendet die Liste.
