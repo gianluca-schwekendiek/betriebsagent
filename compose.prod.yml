@@ -129,7 +129,8 @@ services:
       CADDY_HSTS: "on"
       # Optional: further names that redirect to SITE_ADDRESS, separated by spaces (0042).
       REDIRECT_ADDRESSES: ${REDIRECT_ADDRESSES:-http://localhost:8082}
-    networks:
+    # Not in backend (decision 0007, addendum of 13.12.2026): Caddy reaches only api and n8n.
+    networks: !override
       default:
         ipv4_address: *caddy-ip
       phone_edge: {}

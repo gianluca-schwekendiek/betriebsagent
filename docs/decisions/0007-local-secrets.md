@@ -18,3 +18,13 @@ Datum: 28.11.2026 · Status: angenommen · Meilenstein 1
 - **Alternativen:**
   - die beiden Werte nur noch in `mocks_secrets`: `db-bootstrap` und `n8n-import` müssten es zusätzlich einbinden, und Backups von vorher enthielten es nicht
   - nur eine eigene Nutzer-ID mit passenden Dateirechten im gemeinsamen Volume: weniger Umbau, aber `mocks` sähe weiter alle Namen, und ein falscher Modus gäbe wieder alles frei
+
+**Nachtrag (13.12.2026, per Dialog, Variante V1): internes Netz `backend`**
+- `postgres` und `mocks` hängen nur im neuen Netz `backend` mit `internal: true` und erreichen das Internet nicht. Alle Dienste, die sie brauchen, hängen zusätzlich dort: `api`, `n8n`, `n8n-connect`, die Einmal-Dienste beim Start, `dev`, `benchmark`, `backup-dump` und die Dienste der Wiederherstellung, die die Datenbank schreiben.
+- Laut Docker-Doku erreicht ein Dienst in einem internen und einem normalen Netz das Internet weiter über das normale ([Docker-Doku](https://docs.docker.com/compose/how-tos/networking/)).
+- `caddy` ist auf dem Server nicht in `backend` (`networks: !override` in `compose.prod.yml`); es erreicht `api` weiter nur über `default` mit seiner festen Adresse. Lokal und in der CI hängt es zusätzlich dort, weil `e2e` in seinem Netz läuft und Datenbank und Mocks direkt prüft.
+- **Prüfungen in der CI:** `mocks` erreicht das Internet nicht; mit `compose.prod.yml` löst Caddys Netz `postgres` und `mocks` nicht auf.
+- **Alternativen:**
+  - V2: feine Netze je Paar (Datenbank, Mocks, Rand, Ausgang). Stärkste Trennung, aber `e2e` müsste aus Caddys Netz heraus, mit neuer Adressierung in allen Tests.
+  - V3: ein Netz, dazu `pg_hba` je Rolle und Quelle. Wenig Aufwand, schwächste Trennung.
+- **Folge:** Lokal und in der CI ist Caddy breiter angebunden als auf dem Server.

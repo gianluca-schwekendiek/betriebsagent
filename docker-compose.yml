@@ -103,6 +103,7 @@ services:
 
   postgres:
     image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+    networks: [backend]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
@@ -126,6 +127,7 @@ services:
 
   db-bootstrap:
     image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+    networks: [backend]
     entrypoint: ["sh", "/ops/bootstrap.sh"]
     environment:
       PGHOST: postgres
@@ -143,6 +145,7 @@ services:
 
   migrate:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    networks: [backend]
     build: *api-build
     command: ["alembic", "-c", "pyproject.toml", "upgrade", "head"]
     environment: *backend-env
@@ -158,6 +161,7 @@ services:
   # DBOS manages its own schema; the API only checks it at startup.
   migrate-workflows:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    networks: [backend]
     build: *api-build
     command: ["python", "-m", "app.workflows.cli", "migrate"]
     environment: *backend-env
@@ -171,6 +175,7 @@ services:
 
   seed-test-users:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    networks: [backend]
     build: *api-build
     command: ["python", "-m", "app.auth.cli", "seed-test-users"]
     environment: *backend-env
@@ -183,6 +188,7 @@ services:
 
   api:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    networks: [default, backend]
     build: *api-build
     <<: *hardened
     environment:
@@ -323,6 +329,7 @@ services:
 
   seed-mocks:
     image: ${IMAGE_PREFIX:-business-agent}/mocks:${IMAGE_TAG:-local}
+    networks: [backend]
     build: *mocks-build
     command: ["python", "-m", "mock_systems.seed"]
     volumes:
@@ -334,6 +341,7 @@ services:
 
   mocks:
     image: ${IMAGE_PREFIX:-business-agent}/mocks:${IMAGE_TAG:-local}
+    networks: [backend]
     build: *mocks-build
     <<: *hardened
     # No published port: only reachable inside the compose network.
@@ -404,6 +412,7 @@ services:
 
   n8n-import:
     image: *n8n-image
+    networks: [backend]
     user: "1000:1000"
     entrypoint: ["sh", "/ops/import.sh"]
     environment:
@@ -430,7 +439,7 @@ services:
     environment: *n8n-env
     # No published port: the editor goes through Caddy, webhooks stay inside the compose network.
     # On the network mail only for mail-bridge (decision 0061).
-    networks: [default, mail]
+    networks: [default, backend, mail]
     volumes:
       - n8n_data:/home/node/.n8n
       - secrets:/run/secrets:ro
@@ -455,6 +464,7 @@ services:
   # with the n8n CLI, like n8n-import. Only inside the compose network, only with its token.
   n8n-connect:
     image: *n8n-image
+    networks: [default, backend]
     <<: *hardened
     tmpfs:
       - /tmp:size=64m,mode=1777
@@ -497,6 +507,9 @@ services:
       - default
       # Shared only with phone-tunnel (decision 0039).
       - phone_edge
+      # Locally and in the CI only: e2e runs in Caddy's network and reaches the database and the
+      # mock systems. compose.prod.yml takes it out on the server.
+      - backend
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -667,6 +680,7 @@ services:
   # BACKUP_REPOSITORY, the repository is the local volume backup_local (tests only).
   backup-dump:
     image: *postgres-image
+    networks: [backend]
     profiles: ["ops"]
     entrypoint: ["sh", "/ops/dump.sh"]
     volumes:
@@ -736,6 +750,7 @@ services:
 
   restore-db:
     image: *postgres-image
+    networks: [backend]
     profiles: ["ops"]
     entrypoint: ["sh", "/ops/restore-db.sh"]
     volumes:
@@ -750,6 +765,7 @@ services:
   # The restored schema may be older than the images: migrate before the code reads it.
   restore-migrate:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    networks: [backend]
     build: *api-build
     profiles: ["ops"]
     command: ["alembic", "-c", "pyproject.toml", "upgrade", "head"]
@@ -764,6 +780,7 @@ services:
 
   restore-approvals:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    networks: [backend]
     build: *api-build
     profiles: ["ops"]
     command: ["python", "-m", "app.approvals.cli", "after-restore"]
@@ -788,6 +805,7 @@ services:
 
   dev:
     image: business-agent/dev:local
+    networks: [default, backend]
     build: *dev-build
     profiles: ["tools"]
     working_dir: /srv
@@ -813,6 +831,7 @@ services:
   # embeddings --embedder local. Never gets the Bedrock key; Titan runs in api.
   benchmark:
     image: business-agent/benchmark:local
+    networks: [default, backend]
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -865,6 +884,11 @@ services:
         condition: service_healthy
 
 networks:
+  # The database and the mock systems, and every service that needs them (decision 0007,
+  # addendum of 13.12.2026). Internal: no way out to the internet. Services that need the internet
+  # as well are also in default.
+  backend:
+    internal: true
   # Only Caddy and phone-tunnel (decision 0039). Not internal: the tunnel needs the internet.
   phone_edge: {}
   # Only n8n, mail-bridge and, in the tests, GreenMail (decision 0061). Not internal: mail-bridge
