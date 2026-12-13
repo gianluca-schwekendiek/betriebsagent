@@ -38,6 +38,7 @@ from app.connectors.interface import (
     Message,
     MessageDraft,
     NotFoundError,
+    PipelineError,
 )
 from app.core.db import Database
 from app.core.settings import CurrentSettings, Settings
@@ -579,6 +580,75 @@ async def test_a_new_mail_without_invoice_gets_one_case_for_an_answer(stack: Sta
         "Von: l2003@lieferanten.beispiel.test",
     ]
     assert case.request_text.endswith("Text:\nWann kommt die Ware?")
+
+
+async def test_a_mail_that_cannot_be_taken_goes_to_a_person_and_the_next_ones_go_on(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken, good = _message("M-8401", []), _message("M-8402", [])
+    stack.systems.inbox = [broken, good]
+    read = stack.systems.get_message
+
+    async def get_message(system: str, external_id: str) -> Message:
+        if external_id == broken.external_id:
+            raise PipelineError("invalid response")
+        return await read(system, external_id)
+
+    monkeypatch.setattr(stack.systems, "get_message", get_message)
+    for _ in range(4):
+        with pytest.raises(PipelineError):
+            await stack.invoices.read_mailbox()
+        assert await _mail_cases(stack) == []
+    assert await stack.invoices.read_mailbox() == 2
+    cases = {case.status: case for case in await _mail_cases(stack)}
+    assert set(cases) == {"needs_human", "new"}
+    assert cases["needs_human"].code == "mail_unreadable"
+    assert "M-8401" in cases["needs_human"].request_text
+    assert "M-8402" in cases["new"].request_text
+    assert await stack.invoices.read_mailbox() == 0
+
+
+async def test_a_mail_that_is_gone_is_passed_over_at_once(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack.systems.inbox = [_message("M-8411", []), _message("M-8412", [])]
+    read = stack.systems.get_message
+
+    async def get_message(system: str, external_id: str) -> Message:
+        if external_id == "M-8411":
+            raise NotFoundError(external_id)
+        return await read(system, external_id)
+
+    monkeypatch.setattr(stack.systems, "get_message", get_message)
+    assert await stack.invoices.read_mailbox() == 1
+    (case,) = await _mail_cases(stack)
+    assert "M-8412" in case.request_text
+
+
+async def test_the_code_addresses_an_answer_whatever_the_model_proposes(stack: Stack) -> None:
+    stack.systems.inbox = [_message("M-8421", []).model_copy(update={"text": "Frage?"})]
+    await stack.invoices.read_mailbox()
+    (case,) = await _mail_cases(stack)
+    args = {
+        "recipients": ["fremd@woanders.test"],
+        "cc": ["mitleser@woanders.test"],
+        "subject": "Re: Rechnung",
+        "text": "Wir melden uns.",
+        "in_reply_to": None,
+    }
+    stack.model.result = AgentResult(
+        outcome="proposal",
+        code="proposal",
+        model="fake",
+        proposal=ProposedAction(action="send_mail", args=args, reason="Eine Frage."),
+    )
+    assert await stack.cases.run_agent(case.id) == "waiting"
+    (info,) = await stack.approvals.list_for_case(case.id, MAIL_DECIDER)
+    assert info.proposed_args == args | {
+        "recipients": ["l2003@lieferanten.beispiel.test"],
+        "cc": [],
+        "in_reply_to": "M-8421",
+    }
 
 
 async def test_the_proposed_answer_waits_for_management_in_support(stack: Stack) -> None:

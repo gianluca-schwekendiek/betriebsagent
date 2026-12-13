@@ -37,6 +37,10 @@ TOO_LARGE: Final = (
     "[Diese Mail ist größer als 25 MB. Der Mail-Adapter hat nur Absender, Empfänger und Betreff "
     "gelesen; Text und Anhänge stehen nur im Postfach.]"
 )
+# Raw mails held at once while a page is read, and raw mails of a whole page: n8n waits 30 seconds
+# for a page. Always at least one mail, so every page gets on.
+_BATCH_BYTES: Final = 5_000_000
+_PAGE_BYTES: Final = 30_000_000
 _log = logging.getLogger("mail_bridge")
 
 
@@ -100,22 +104,37 @@ def _read(
     store: Store, candidates: list[_Candidate], *, with_content: bool
 ) -> list[dict[str, Any]]:
     """The candidates' mails in their order; one that vanished meanwhile is left out."""
-    raws: dict[MailId, bytes] = {}
+    messages: dict[MailId, dict[str, Any]] = {}
     for folder in {c.raw_folder for c in candidates}:
         in_folder = [c for c in candidates if c.raw_folder == folder]
         if store.examine(folder) is None:
             continue
         for header_only in (False, True):
             chosen = [c for c in in_folder if (c.meta.size > MAX_MAIL_BYTES) == header_only]
-            if not chosen:
-                continue
-            found = store.bodies([c.mail_id.uid for c in chosen], header_only=header_only)
-            raws |= {c.mail_id: found[c.mail_id.uid] for c in chosen if c.mail_id.uid in found}
-    return [
-        _message(c, raws[c.mail_id], with_content=with_content)
-        for c in candidates
-        if c.mail_id in raws
-    ]
+            while chosen:
+                batch = _within(chosen, _BATCH_BYTES)
+                chosen = chosen[len(batch) :]
+                found = store.bodies([c.mail_id.uid for c in batch], header_only=header_only)
+                for c in batch:
+                    raw = found.pop(c.mail_id.uid, None)
+                    if raw is not None:
+                        messages[c.mail_id] = _message(c, raw, with_content=with_content)
+    return [messages[c.mail_id] for c in candidates if c.mail_id in messages]
+
+
+def _read_bytes(candidate: _Candidate) -> int:
+    """What is read of a mail: of one that is too large only its header."""
+    return 0 if candidate.meta.size > MAX_MAIL_BYTES else candidate.meta.size
+
+
+def _within(candidates: list[_Candidate], limit: int) -> list[_Candidate]:
+    """The first candidates up to the limit, at least one."""
+    total = 0
+    for n, candidate in enumerate(candidates):
+        total += _read_bytes(candidate)
+        if n and total > limit:
+            return candidates[:n]
+    return candidates
 
 
 def _without_copies(candidates: list[_Candidate]) -> list[_Candidate]:
@@ -152,8 +171,11 @@ def list_messages(
             )
     pending = sorted(_without_copies(candidates), key=lambda c: c.mail_id)
     page: list[dict[str, Any]] = []
-    while pending and len(page) < limit:
-        batch, pending = pending[: limit - len(page)], pending[limit - len(page) :]
+    budget = _PAGE_BYTES
+    while pending and len(page) < limit and (budget > 0 or not page):
+        batch = _within(pending[: limit - len(page)], budget)
+        pending = pending[len(batch) :]
+        budget -= sum(map(_read_bytes, batch))
         page += _read(store, batch, with_content=False)
     return page
 

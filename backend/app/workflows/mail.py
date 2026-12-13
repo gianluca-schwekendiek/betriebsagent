@@ -20,6 +20,7 @@ from app.connectors.interface import (
 )
 from app.core.settings import Settings
 from app.workflows.cases import CaseInfo, CaseService, OnCreated
+from app.workflows.mail_addresses import order_text
 from app.workflows.models import MailCase
 
 MAIL_TASK: Final[AgentTask] = "mail"
@@ -73,10 +74,6 @@ class MailNotFoundError(Exception):
 
 class MailboxNotAvailableError(Exception):
     """The mailbox could not be read; nothing was created."""
-
-
-# How a person's request for a new mail reaches the agent; the prompt of the task `mail` knows it.
-_ORDER: Final = "Auftrag: Schreibe eine neue Mail."
 
 
 class MailService:
@@ -133,7 +130,10 @@ class MailService:
         self, user_id: uuid.UUID, request_id: uuid.UUID, recipients: list[str], wish: str
     ) -> CaseInfo:
         """A new mail the agent writes from a short description; a person approves it."""
-        text = "\n".join([_ORDER, f"An: {', '.join(recipients)}", "Anliegen:", wish.strip()])
         return await self._cases.create(
-            user_id=user_id, request_id=request_id, area=MAIL_AREA, text=text, task=MAIL_TASK
+            user_id=user_id,
+            request_id=request_id,
+            area=MAIL_AREA,
+            text=order_text(recipients, wish),
+            task=MAIL_TASK,
         )

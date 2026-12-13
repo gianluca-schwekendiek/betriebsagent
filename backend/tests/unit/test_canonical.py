@@ -239,3 +239,31 @@ def test_a_message_is_received_a_draft_or_sent() -> None:
     missing = {key: value for key, value in MESSAGE.items() if key != "bulk"}
     with pytest.raises(ValidationError):
         Message.model_validate(missing)
+
+
+def test_text_comes_in_without_nul_characters() -> None:
+    """The database stores none; nested objects and lists are cleaned, too."""
+    raw = {
+        "source_system": "mock-mail",
+        "external_id": "M-1",
+        "synced_at": "2026-12-13T08:00:00Z",
+        "status": "received",
+        "sender": "kunde\x00@beispiel.test",
+        "recipients": ["a\x00@beispiel.test"],
+        "cc": [],
+        "subject": "Fra\x00ge",
+        "text": "Wann\x00 kommt die Ware?",
+        "created_at": "2026-12-13T08:00:00Z",
+        "thread_id": None,
+        "in_reply_to": None,
+        "bulk": False,
+        "labels": ["Rech\x00nungen"],
+        "attachments": [
+            {"name": "a\x00.pdf", "media_type": "application/pdf", "size": 1, "sha256": "x"}
+            | {"content": None}
+        ],
+    }
+    message = Message.model_validate(raw)
+    assert "\x00" not in str(message.model_dump())
+    assert (message.subject, message.recipients) == ("Frage", ("a@beispiel.test",))
+    assert message.attachments[0].name == "a.pdf"

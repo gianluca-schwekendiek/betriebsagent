@@ -226,14 +226,14 @@ class KnowledgeService:
             for external_id in changes.external_ids:
                 try:
                     document = await source.fetch(external_id)
+                    if document is None:
+                        removed.append(external_id)
+                        continue
+                    await self._replace(name, document)
                 except Exception as exc:  # one broken document must not stop the others
                     log.error("knowledge fetch failed source=%s error=%s", name, type(exc).__name__)
                     failed += 1
                     continue
-                if document is None:
-                    removed.append(external_id)
-                    continue
-                await self._replace(name, document)
                 updated += 1
             await self._remove(name, removed)
             # With failures, the cursor stays, so the next run tries the same changes again.

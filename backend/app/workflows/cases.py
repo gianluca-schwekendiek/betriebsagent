@@ -32,6 +32,7 @@ from app.approvals.interface import (
 )
 from app.audit.interface import Actor, NewEvent, append_event, event_id
 from app.core.db import Database
+from app.workflows.mail_addresses import addressed
 from app.workflows.models import Case, Invoice, MailCase
 
 log = logging.getLogger("app.workflows")
@@ -386,6 +387,35 @@ class CaseService:
             on_created=propose,
         )
 
+    async def create_handed_over(
+        self,
+        *,
+        user_id: uuid.UUID,
+        request_id: uuid.UUID,
+        area: str,
+        text: str,
+        task: AgentTask,
+        code: str,
+        on_created: OnCreated | None = None,
+    ) -> CaseInfo:
+        """A case a person takes over at once, for something the agent cannot work on."""
+
+        async def hand_over(session: AsyncSession, case_id: uuid.UUID) -> None:
+            if on_created is not None:
+                await on_created(session, case_id)
+            row = await session.get_one(Case, case_id)
+            await self._set_status(session, row, "needs_human", code, key="result")
+
+        return await self.create(
+            user_id=user_id,
+            request_id=request_id,
+            area=area,
+            text=text,
+            task=task,
+            on_created=hand_over,
+            actor="system",
+        )
+
     async def list_cases(self, areas: Collection[str]) -> list[CaseInfo]:
         async with self._db.transaction() as s:
             rows = await s.scalars(
@@ -523,6 +553,12 @@ class CaseService:
             if row.task == PHONE_TASK:
                 args["description"] = _with_origin(args.get("description"), row.id)
             action = result.proposal.action
+            if action == SEND_MAIL:
+                answered = await session.get(MailCase, row.id)
+                bound = addressed(args, answered, row.request_text)
+                if bound is None:
+                    return "needs_human", "invalid_proposal"
+                args = bound
             try:
                 # From the configuration: the model cannot choose another system.
                 system = policy.system_for(action)

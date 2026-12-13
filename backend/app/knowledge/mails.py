@@ -217,9 +217,10 @@ class MailSource:
             async with self._open_reader() as reader:
                 for _ in range(_MAX_PAGES):
                     page = await reader.list_messages(self._system, after, _PAGE)
-                    mails.update((mail.external_id, mail) for mail in page)
-                    if len(page) < _PAGE:
+                    # A page may be shorter than asked for (large mails): only an empty one ends.
+                    if not page:
                         return mails
+                    mails.update((mail.external_id, mail) for mail in page)
                     after = page[-1].external_id
         except ConnectorError as exc:
             raise KnowledgeError("mailbox not available") from exc
