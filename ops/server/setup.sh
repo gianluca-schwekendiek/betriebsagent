@@ -39,6 +39,13 @@ cat > /etc/apt/apt.conf.d/52business-agent-reboot <<'EOF'
 Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-Time "04:30";
 EOF
+# Also the packages from Docker's repository: origin and suite as in its Release file. It has one
+# channel for all new versions; the containers restart with the engine (docs/OPERATIONS.md).
+cat > /etc/apt/apt.conf.d/52business-agent-docker <<'EOF'
+Unattended-Upgrade::Allowed-Origins {
+  "Docker:${distro_codename}";
+};
+EOF
 
 echo "== Docker from Docker's apt repository (docs.docker.com/engine/install/ubuntu)"
 install -m 0755 -d /etc/apt/keyrings
