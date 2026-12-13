@@ -1547,3 +1547,11 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Artikelstände mit ihren eigenen Rechten | `test_knowledge_articles.py` | bestanden |
 | Alle Werte vor dem Entscheiden | `test_slack.py`, `MailPage.test.tsx` | bestanden, zu lange Vorschläge nur in der Web-UI |
 | Keine Sperre in der Datenbank während der Passwortprüfung | `test_auth_flow.py` | bestanden |
+
+## Nachweis Logo (Nachtrag 0051)
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Web-Tests, Lint, Typprüfung | 184 passed, ohne Befund; die Tests auf „keine Bilder“ gelten unverändert |
+| Auslieferung über Caddy, lokal | `logo.svg`, `logo-light.svg`, `favicon.ico` und `apple-touch-icon.png` je 200 mit passendem Typ |
+| Im Browser | Anmeldeseite angesehen |

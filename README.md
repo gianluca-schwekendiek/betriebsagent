@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo.svg">
+  <img src="docs/images/logo-light.svg" alt="Logo: ein B als Roboter mit Haken" width="120">
+</picture>
+
 # Betriebsagent
 
 **Ein KI-Agent, der Tickets und Eingangsrechnungen bearbeitet. Er schlägt vor, ein Mensch gibt frei, erst dann schreibt er in ein anderes System.**
