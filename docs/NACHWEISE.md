@@ -1606,3 +1606,17 @@ Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehalte
 | Mail-Adapter | `test_mail_bridge.py` | Gruppen und Seiten mit Größengrenze, keine Mail geht verloren |
 | Alte Fassung | dieselben Tests gegen den Code vorher | 15 schlagen fehl |
 | Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1590 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
+
+## Nachweis Kontakte und Tagesgrenzen (Entscheidungen 0063, 0064)
+
+Stufe A am 13.12.2026 per Dialog: Kontakte als eigenes Modul (K2), drei Stufen, Adresse oder Domain, Kunde von Hand aus dem CRM, Pflege durch die Leitung; Tagesgrenzen 100 je Person, 10 je Absender, 5 Anrufe je Rufnummer, 100 Uploads und 500 Artikelfassungen je Person, 4 gleichzeitige Läufe.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Gezielte Tests während des Baus | `pytest` mit den neuen und betroffenen Dateien im Dienst `dev` | Kontakte: 196 und 145 passed; Tagesgrenzen: 102 passed |
+| Web | `docker compose run --rm dev web-test` | 187 passed |
+| Voller Check mit angehaltenem Stack | `docker compose run --rm dev check` | 1664 passed, Web 188 passed, 14 Import-Verträge, mypy ohne Befund (Stand `da5ffc0`, mit `main` nach PR #76) |
+
+- Neue Tests: `test_contacts.py` (Regeln, Vorrang der Adresse, Echtheit, Verlauf, Rechte der Seite), Tests der Lese-Tools je Stufe in `test_agent_mail.py`, Regel für Gmail mit node in `test_gmail_addresses.py`, Antwort mit den Rechten des Absenders und gesperrter Absender in `test_invoices.py`, Auskunft und Löschung des Kontakt-Eintrags in `test_privacy.py`, `test_daily_limits.py` und `test_agent_limits.py`, Grenzen für Uploads und Absender in `test_invoices.py`, Rufnummer in `test_phone_calls.py`, Hinweise auf der Seite Mail in `MailPage.test.tsx`.
+- Die neuen Tests nutzen neue Schnittstellen (`AgentAccess.customer_id`, `ContactService`, `per_person_day`, neue Einstellungen); mit dem alten Code schlagen sie schon beim Aufruf fehl. Ein Lauf gegen den alten Code mit `git stash` wurde diesmal nicht gemacht.
+- Die Testdatenbank wurde nach den lokalen Läufen auf `0031_user_preferences` zurückgesetzt, damit Checks auf anderen Branches nicht an den neuen Migrationen scheitern.
