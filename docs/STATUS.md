@@ -67,7 +67,7 @@ Stand: 12.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 - Code im Image gehört seit M9 `root`, die Container laufen nur lesbar (Entscheidung 0044).
 - Eingangsrechnungen (Entscheidung 0037): Vorgänge aus dem Postfach gehören der festen ID „Postfach des Agenten“ statt einem technischen Konto (Abweichung von der Stufe A). Ein echtes Postfach gibt es seit den Entscheidungen 0060 und 0061 über Gmail oder IMAP; Rechnungen kommen aus dem Label bzw. Ordner „Rechnungen“. Der echte Test steht noch aus. Kleinbetragsrechnungen werden wie volle geprüft. Aufbewahrungspflicht für Belege gegen die Löschung je Person vor dem Echtbetrieb klären. Der Rückbau der Migration 0012 löscht alle Rechnungsvorgänge.
 - Vor dem Echtbetrieb rechtlich klären: Nutzer-IDs in `case_events`, Löschfristen, ob der Export auch Werte enthalten muss, die jemand in fremden Vorgängen eingetragen hat (Entscheidung 0024), und ob die Anthropic-Bedingungen zur Nutzung passen.
-- Geheimnisse: `mocks` läuft mit derselben Nutzer-ID wie `api`, bindet dasselbe Secrets-Volume ein und kann deren Geheimnisse laut Konfiguration lesen. Der Bedrock-Schlüssel liegt deshalb in einem eigenen Volume, das `mocks` nicht einbindet.
+- Geheimnisse: Seit dem 13.12.2026 läuft `mocks` als eigener Nutzer und bindet nur das Volume `mocks_secrets` mit seinen zwei Geheimnissen ein (Nachtrag 0007).
 - `.claude/settings.json` erlaubt ohne Rückfrage nur das Anlegen des Branches für M1.
 
 - GitHub Free privat: Branch-Schutz und Pflicht-Checks sind nicht erzwingbar (Entscheidung 0001).

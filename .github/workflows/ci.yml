@@ -34,6 +34,7 @@ jobs:
           sh ops/git/test-check-commit-message.sh
           sh ops/git/test-check-commit-range.sh
           sh ops/git/test-docs-only.sh
+          sh ops/git/test-select-tests.sh
       - name: Check commits
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -84,43 +85,20 @@ jobs:
               && green "$(git rev-parse 'HEAD^1')"; then
               reason=docs-only
             fi
-          # On a branch, all commits since main count, not only those of this push (0059).
-          elif git diff --no-renames --name-only "$(git merge-base origin/main HEAD)" HEAD \
-            | sh ops/git/docs-only.sh; then
+          # On a branch, all commits since main count, not only those of this push, and the main
+          # commit they start from needs a green run as well (0059).
+          elif base=$(git merge-base origin/main HEAD) \
+            && git diff --no-renames --name-only "$base" HEAD | sh ops/git/docs-only.sh \
+            && green "$base"; then
             reason=docs-only
           fi
           if [ "$reason" = changes ]; then skip=false; else skip=true; fi
           echo "skip_tests=$skip" >> "$GITHUB_OUTPUT"
           echo "tests skipped: $skip ($reason)"
 
-  # The tests run in two jobs side by side (decision 0056): `unit` needs only Postgres, `stack`
-  # the whole stack. Both must pass before the images build. Both run on arm64 like the server,
-  # where a minute costs less (decision 0058).
-  unit:
-    name: Lint, type check, unit and integration tests
-    needs: checks
-    if: github.event_name == 'push' && needs.checks.outputs.skip_tests != 'true'
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Tool versions
-        run: docker version && docker compose version
-      - name: Build images (dev, and api for the secrets)
-        run: docker compose --profile tools build init-secrets dev
-      - name: Lint, type check, unit and integration tests
-        run: docker compose run --rm dev check
-      - name: Known vulnerabilities in the locked packages (decision 0057)
-        run: docker compose run --rm --no-deps dev audit
-      - name: Logs on failure
-        if: failure()
-        run: docker compose logs --no-color
-      - name: Clean up
-        if: always()
-        run: docker compose --profile ops --profile tools down -v
-
+  # Lint, type check, unit and integration tests run before every push on the developer's machine
+  # with `dev check` (decision 0059, addendum of 13.12.2026); the CI does not repeat them. It runs
+  # what that check does not cover: the whole stack, on arm64 like the server (decision 0058).
   stack:
     name: Stack, end-to-end and acceptance tests
     needs: checks
@@ -155,10 +133,14 @@ jobs:
           pull=$!
           docker compose --profile tools build
           wait "$pull"
+      - name: Known vulnerabilities in the locked packages (decision 0057)
+        run: docker compose run --rm --no-deps dev audit
       - name: Start the stack
         run: docker compose up -d --wait --wait-timeout 300
       - name: Sandbox isolation (gVisor, no network, no secrets, read-only)
         run: docker compose exec -T sandbox python -m sandbox_runner.selfcheck
+      - name: The mock systems see only their own two secrets (decision 0007)
+        run: test "$(docker compose exec -T mocks ls /run/secrets | xargs)" = "mocks_api_token mocks_db_password"
       - name: End-to-end test through Caddy
         run: docker compose run --rm e2e
       - name: Restart test (an approval survives two hard restarts)
@@ -198,7 +180,7 @@ jobs:
           docker compose --profile ops run --rm backup
           # With the profiles: backup-dump stays as a stopped container and holds the volumes.
           docker compose --profile ops --profile tools down
-          for volume in secrets owner_secrets pgdata n8n_data caddy_data caddy_config \
+          for volume in secrets owner_secrets mocks_secrets pgdata n8n_data caddy_data caddy_config \
             bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets vertex_secrets sandbox_jobs \
             knowledge_test backup_staging; do
             docker volume rm "business-agent_$volume"
@@ -258,11 +240,11 @@ jobs:
   # runner, tagged with the commit. Deploying stays a person's step (ops/server/deploy.sh).
   images:
     name: Server images (arm64)
-    needs: [checks, unit, stack]
+    needs: [checks, stack]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.checks.result == 'success' &&
-      ((needs.unit.result == 'success' && needs.stack.result == 'success') ||
+      (needs.stack.result == 'success' ||
       needs.checks.outputs.skip_tests == 'true') }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30

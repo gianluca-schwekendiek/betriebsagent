@@ -20,3 +20,10 @@ Datum: 09.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0001 u
 - Am längsten dauern danach `test_crash_recovery.py` (4:14) und das Anschließen von Systemen in den E2E-Tests, weil `n8n-connect` je Schritt die n8n-CLI startet. Beides wäre eine eigene Entscheidung.
 
 **Nachtrag (09.12.2026):** Beide Jobs laufen seit 0058 auf arm64. Seit 0059 hängen sie am Job `checks` statt an `tested`.
+
+**Nachtrag (13.12.2026, per Dialog): nur noch `stack`**
+- Der Job `unit` entfällt. Lint, Typprüfung, Unit- und Integrationstests laufen vor jedem Push lokal mit `docker compose run --rm dev check`, bei angehaltenem Stack. Die CI wiederholt sie nicht.
+- `stack` bleibt der einzige Testjob: End-to-End und Abnahmetests mit gVisor auf arm64, wie auf dem Server. Diese Tests laufen lokal nicht noch einmal vollständig, nur einzelne Dateien, die eine Änderung betrifft.
+- **Grund:** Jede Prüfung läuft genau einmal. Der Job `unit` kostete etwa 12 von 36 Minuten je Lauf.
+- **Alternative:** auch End-to-End nur lokal und in der CI nur Bau, gVisor-Selbsttest und Server-Konfiguration. Etwa 0,05 statt 0,14 USD je PR, aber End-to-End liefe dann nie mit gVisor; die Rechnungstests nutzen die Sandbox.
+- **Folge:** Ein grüner Push-Lauf belegt den lokalen Check nicht. Der Bericht jedes PRs nennt deshalb den Befehl und sein Ergebnis.

@@ -146,8 +146,9 @@ Geheimnisse stehen nie im Repo und nie in `.env`. Sie liegen als Dateien in eige
 
 | Volume | Inhalt | Liest | Schreibt |
 | --- | --- | --- | --- |
-| `secrets` | Passwörter der DB-Rollen `postgres`, `app`, `n8n`, `mocks`, TOTP-Schlüssel, Token für Webhooks und Mock-Systeme, HMAC-Schlüssel für Rufnummern | fast alle Dienste, jeweils nur lesend | `init-secrets` |
+| `secrets` | Passwörter der DB-Rollen `postgres`, `app`, `n8n`, `mocks`, TOTP-Schlüssel, Token für Webhooks und Mock-Systeme, HMAC-Schlüssel für Rufnummern | fast alle Dienste außer `mocks`, jeweils nur lesend | `init-secrets` |
 | `owner_secrets` | Passwort von `app_owner` | `db-bootstrap`, `migrate`, `migrate-workflows`, `restore-migrate`, `dev`, `e2e`; **nie `api`** | `init-secrets` |
+| `mocks_secrets` | Kopien von `mocks_db_password` und `mocks_api_token` (Nachtrag 0007) | `mocks`, `seed-mocks` als Nutzer `mocks` (uid 10002) | `init-secrets`, aus `secrets` |
 | `bedrock_secrets` | Bedrock-API-Key, lokal | `api` | `bedrock-key` |
 | `aws_ca` | Schlüssel der eigenen CA | nur `aws-identity` | `aws-identity` |
 | `aws_secrets` | Zertifikat, Schlüssel und Profil des Servers | `api` | `aws-identity` |
@@ -159,7 +160,7 @@ Geheimnisse stehen nie im Repo und nie in `.env`. Sie liegen als Dateien in eige
 
 - `init-secrets` erzeugt fehlende Zufallswerte beim Start, Modus 0400, je Datei der Nutzer, der sie braucht (Entscheidung 0007).
 - `bedrock-key`, `slack-key`, `sipgate-key`, `tailscale-key` und `aws-identity` laufen ohne Netz und nehmen Werte verdeckt an oder zeigen sie einmal. Sie sind nur für Menschen gedacht.
-- `backup` sichert alle Volumes oben außer `backup_secrets` und `tailscale_secrets`; das Passwort des Backups liegt zusätzlich beim Projektinhaber.
+- `backup` sichert alle Volumes oben außer `backup_secrets`, `tailscale_secrets` und `mocks_secrets`; das Passwort des Backups liegt zusätzlich beim Projektinhaber, `mocks_secrets` füllt `init-secrets` aus `secrets`.
 - Zugangsdaten zu Fremdsystemen (etwa Jira) liegen nur in n8n, im Volume `n8n_data` und in der Datenbank `n8n` (Entscheidung 0018). Den Schlüssel `n8n_encryption_key` für n8n erzeugt `init-secrets`.
 
 ### 4.1 Anmeldung bei AWS ohne langfristigen Schlüssel
