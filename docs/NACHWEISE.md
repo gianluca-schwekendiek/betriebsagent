@@ -1537,3 +1537,13 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Live-Verbindungen | `test_live.py` | die Grenze je Person lässt andere unberührt |
 | Speichergrenzen | `docker compose config`, `docker stats` | zusammen 6,9 GB; die Dienste brauchen im Leerlauf einen Bruchteil davon |
 | Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1568 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
+
+## Nachweis Rechte an Mail-Vorgängen und Artikelständen (Nachträge 0033, 0044, 0047, 0060)
+
+| Prüfung | Test | Ergebnis |
+| --- | --- | --- |
+| Inhalt eines Mail-Auftrags nur für die fragende Person | `test_work_api.py` | bestanden |
+| Vorschlag einer Mail nur für sie und die Entscheidenden; Vorgänge des Postfachs für den Bereich | `test_invoices.py` | bestanden, auch für Liste, Einzelabruf und Anzahl |
+| Artikelstände mit ihren eigenen Rechten | `test_knowledge_articles.py` | bestanden |
+| Alle Werte vor dem Entscheiden | `test_slack.py`, `MailPage.test.tsx` | bestanden, zu lange Vorschläge nur in der Web-UI |
+| Keine Sperre in der Datenbank während der Passwortprüfung | `test_auth_flow.py` | bestanden |

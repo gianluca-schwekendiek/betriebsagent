@@ -86,3 +86,8 @@ Datum: 09.12.2026 · Status: angenommen · ergänzt 0037 und 0055 · Ausnahme vo
 **Nachtrag nach M5 (09.12.2026, per Dialog):**
 - Die E2E- und Neustart-Tests prüfen das Postfach selbst. `/api/ticket-options` nennt dafür auch `mail_system`. Ist es nicht `mock-mail`, brechen sie vor der ersten Anfrage ab.
 - Eine fehlerhafte Anfrage an `/api` gibt ihre Eingaben nicht mehr zurück, auch keine Passwörter eines Anschlusses. Die Antwort 422 nennt je Fehler nur Ort, Art und Meldung.
+
+**Nachtrag (13.12.2026): Wer Mail-Vorgänge sieht**
+- Lässt eine Person die KI eine Mail schreiben oder beantworten, sieht nur sie den Inhalt des Vorgangs, wie beim Chat (0031). Den Vorschlag sehen sie und alle, die über Mails entscheiden dürfen.
+- Vorgänge und Vorschläge, die das Postfach selbst auslöst, gehören weiter dem ganzen Bereich.
+- Die Seite „Mail“ zeigt unter „Entwürfe“ alle Werte samt CC und vollem Text, wie die Freigabeseite (0026).
