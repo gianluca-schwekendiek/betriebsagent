@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type Approval, type MailEntry, type SendMailArgs } from '../api/client'
 import { Alert, Button } from '../components/ui'
-import { ButtonGroup, GroupButton, ListCard, Panel, PlainText } from '../work/components'
+import { ActionValues, ButtonGroup, GroupButton, ListCard, Panel, PlainText } from '../work/components'
 import { DecisionControls } from '../work/decision'
 import { formatTime } from '../work/labels'
 import { useApprovals, useReloadWork } from '../work/queries'
@@ -111,7 +111,10 @@ function MailView({ mail, all }: { mail: MailEntry; all: MailEntry[] }) {
   )
 }
 
-/** Mails of the agent that wait for a decision; deciding works as on the approval page. */
+/**
+ * Mails of the agent that wait for a decision; deciding works as on the approval page. Every value
+ * is on screen, with the copy recipients and the whole text: whoever approves sends exactly that.
+ */
 function DraftsView() {
   const approvals = useApprovals('open')
   if (approvals.error !== null) return <Alert>{approvals.error.message}</Alert>
@@ -126,11 +129,12 @@ function DraftsView() {
             <p className={LIST_TITLE}>
               <PlainText text={args?.subject ?? ''} />
             </p>
-            <p className="text-xs text-muted">
-              An {args?.recipients.join(', ')} · {formatTime(approval.created_at)}
-            </p>
-            <p className="mt-1 line-clamp-3 text-sm">
-              <PlainText text={args?.text ?? ''} />
+            <p className="text-xs text-muted">{formatTime(approval.created_at)}</p>
+            <div className="mt-2">
+              <ActionValues args={approval.proposed_args} />
+            </div>
+            <p className="mt-2 text-sm text-muted">
+              Begründung der KI (ungeprüft): <PlainText text={approval.reason} />
             </p>
             {approval.can_decide ? (
               <DecisionControls approval={approval} small editHref={`/freigaben/${approval.id}`} />

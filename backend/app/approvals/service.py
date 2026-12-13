@@ -33,6 +33,7 @@ from app.approvals.actions import (
     ACCOUNTING_SYSTEMS,
     ACTION_RULES,
     MAIL_SYSTEMS,
+    SEND_MAIL,
     TICKET_SYSTEMS,
     ActionPolicy,
     InvalidActionError,
@@ -43,6 +44,7 @@ from app.approvals.actions import (
 )
 from app.approvals.models import Approval, Execution
 from app.approvals.types import (
+    MAILBOX_REQUESTER,
     ApprovalConflictError,
     ApprovalInfo,
     ApprovalNotFoundError,
@@ -186,6 +188,16 @@ async def _record(
     await append_event(session, event)
 
 
+def _may_see(decider: Decider) -> ColumnElement[bool]:
+    """Approvals of the own areas. A mail a person had written was drafted with that person's
+    rights (decision 0060): besides them, only those who decide about mails see it."""
+    in_area = Approval.area.in_(decider.areas)
+    if decider.roles & ACTION_RULES[SEND_MAIL].roles:
+        return in_area
+    own = Approval.requested_by.in_((decider.user_id, MAILBOX_REQUESTER))
+    return and_(in_area, or_(Approval.action != SEND_MAIL, own))
+
+
 class ApprovalService:
     def __init__(
         self,
@@ -296,11 +308,11 @@ class ApprovalService:
             return {str(system): int(count) for system, count in rows.all()}
 
     def _visible(self, decider: Decider) -> Select[Approval, Execution]:
-        """The area filter is part of every query."""
+        """The filter by rights is part of every query."""
         return (
             select(Approval, Execution)
             .outerjoin(Execution, Execution.approval_id == Approval.id)
-            .where(Approval.area.in_(decider.areas))
+            .where(_may_see(decider))
         )
 
     async def list_approvals(
@@ -338,7 +350,7 @@ class ApprovalService:
         query = (
             select(func.count())
             .select_from(Approval)
-            .where(Approval.area.in_(decider.areas), Approval.status == "pending")
+            .where(_may_see(decider), Approval.status == "pending")
         )
         async with self._db.transaction() as s:
             return int(await s.scalar(query) or 0)
@@ -361,9 +373,7 @@ class ApprovalService:
         self, session: AsyncSession, approval_id: uuid.UUID, decider: Decider
     ) -> Approval:
         row = await session.scalar(
-            select(Approval)
-            .where(Approval.id == approval_id, Approval.area.in_(decider.areas))
-            .with_for_update()
+            select(Approval).where(Approval.id == approval_id, _may_see(decider)).with_for_update()
         )
         if row is None:
             raise ApprovalNotFoundError

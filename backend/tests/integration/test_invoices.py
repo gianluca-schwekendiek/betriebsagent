@@ -21,6 +21,7 @@ from app.agent.interface import AgentResult, AgentStep, ExtractionResult, Propos
 from app.agent.invoice import InvoiceOutput, scripted_fields, to_extracted
 from app.approvals.interface import (
     ApprovalInfo,
+    ApprovalNotFoundError,
     ApprovalService,
     Decider,
     Decision,
@@ -56,6 +57,9 @@ RESULT = TypeAdapter[SandboxResult](SandboxResult)
 NOW = datetime(2026, 12, 3, tzinfo=UTC)
 ACCOUNTANT = Decider(
     user_id=uuid.uuid4(), roles=frozenset({"accounting"}), areas=frozenset({"finance"})
+)
+EMPLOYEE = Decider(
+    user_id=uuid.uuid4(), roles=frozenset({"employee"}), areas=frozenset({"support"})
 )
 MAIL_DECIDER = Decider(
     user_id=uuid.uuid4(), roles=frozenset({"management"}), areas=frozenset({"support"})
@@ -596,8 +600,10 @@ async def test_the_proposed_answer_waits_for_management_in_support(stack: Stack)
     )
     assert await stack.cases.run_agent(case.id) == "waiting"
     assert stack.model.tasks == ["mail"]
-    # Accounting does not see it; management in support decides (decision 0060).
+    # Accounting does not see it; management in support decides (decision 0060). A draft of the
+    # mailbox belongs to no person: employees in support see it, too.
     assert await stack.approvals.list_for_case(case.id, ACCOUNTANT) == []
+    assert len(await stack.approvals.list_for_case(case.id, EMPLOYEE)) == 1
     (info,) = await stack.approvals.list_for_case(case.id, MAIL_DECIDER)
     assert (info.action, info.system, info.area) == ("send_mail", "mock-mail", "support")
     assert info.proposed_args == args
@@ -974,6 +980,14 @@ async def test_a_mail_from_the_form_waits_for_approval_without_a_model(stack: St
         "support",
     )
     assert approval.proposed_args == args | {"in_reply_to": None}
+    # Written with the rights of one person: besides them, only those who decide see it.
+    author = Decider(user_id=PERSON, roles=EMPLOYEE.roles, areas=EMPLOYEE.areas)
+    assert [a.id for a in await stack.approvals.list_approvals(author)] == [approval.id]
+    assert await stack.approvals.list_approvals(EMPLOYEE) == []
+    assert await stack.approvals.list_for_case(info.id, EMPLOYEE) == []
+    assert await stack.approvals.count_pending(EMPLOYEE) == 0
+    with pytest.raises(ApprovalNotFoundError):
+        await stack.approvals.get(approval.id, EMPLOYEE)
     # An address the rules refuse stores nothing.
     with pytest.raises(InvalidActionError):
         await _mail_service(stack).write(PERSON, uuid.uuid4(), args | {"recipients": ["kein"]})

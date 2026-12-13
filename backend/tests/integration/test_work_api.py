@@ -423,6 +423,27 @@ async def test_test_form_cases_hide_their_content_from_others(api: Api) -> None:
     assert all(marker not in title for title in titles)
 
 
+@pytest.mark.parametrize("api", [MANAGEMENT_ANSWER], indirect=True)
+async def test_requested_mails_hide_their_content_from_others(api: Api) -> None:
+    """The agent wrote with the rights of the person who asked (decision 0060)."""
+    requester, colleague = await api.user("management"), await api.user()
+    marker = uuid.uuid4().hex
+    created = await requester.http.post(
+        "/api/mail/draft",
+        json={"recipients": ["kunde@beispiel.test"], "wish": f"Vertraulich {marker}"},
+        headers=requester.csrf | {"X-Request-Id": str(uuid.uuid4())},
+    )
+    assert created.status_code == 200, created.text
+    own = await api.until(requester, created.json()["id"], "completed")
+    assert marker in own["request_text"]
+    other = await colleague.get(f"/cases/{own['id']}")
+    assert other.status_code == 200
+    for hidden in (marker, "Budget", "leitung/budget.md"):
+        assert hidden not in other.text
+    assert other.json()["request_text"].startswith("Mail von der KI")
+    assert marker not in (await colleague.get("/cases")).text
+
+
 async def test_wrong_role_may_look_but_not_act(api: Api) -> None:
     case = await api.waiting(await api.user())
     accountant = await api.user("accounting")

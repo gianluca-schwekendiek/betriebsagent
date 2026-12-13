@@ -45,6 +45,7 @@ from app.approvals.actions import (
 )
 from app.approvals.service import ApprovalService, approval_id_for, may_decide
 from app.approvals.types import (
+    MAILBOX_REQUESTER,
     ApprovalConflictError,
     ApprovalError,
     ApprovalInfo,
@@ -79,6 +80,7 @@ __all__ = [
     "COMMENT_TICKET",
     "CREATE_TICKET",
     "DRAFT_QUERY",
+    "MAILBOX_REQUESTER",
     "MAIL_SYSTEM",
     "MAIL_SYSTEMS",
     "SEND_MAIL",

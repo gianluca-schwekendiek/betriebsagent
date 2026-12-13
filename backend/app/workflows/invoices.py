@@ -24,6 +24,7 @@ from app.approvals.interface import (
     ACCOUNTING_SYSTEM,
     BOOK_INVOICE,
     DRAFT_QUERY,
+    MAILBOX_REQUESTER,
     ApprovalService,
     InvalidActionError,
     NewApproval,
@@ -67,8 +68,8 @@ OpenReader = Callable[[Settings], AbstractAsyncContextManager[SystemReader]]
 
 INVOICE_AREA: Final = "finance"
 INVOICE_TASK: Final = "invoice"
-# Cases from the mailbox belong to no person: this fixed ID has no account and cannot sign in.
-MAILBOX_USER: Final = uuid.UUID("5e0b7a1e-0000-4000-8000-00000000ba11")
+# Cases from the mailbox belong to no person.
+MAILBOX_USER: Final = MAILBOX_REQUESTER
 # The mock mailbox keeps the request IDs it had before other mailboxes existed (decision 0055).
 _FIRST_MAILBOX: Final[SourceSystem] = "mock-mail"
 # Before decision 0055 the supplier's ID in the CRM was its ID in the accounting mock as well.
