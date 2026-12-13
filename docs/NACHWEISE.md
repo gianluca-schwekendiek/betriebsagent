@@ -1538,6 +1538,8 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Speichergrenzen | alle E2E-Tests lokal (96 passed, 1 übersprungen: Jira hängt hier an `JIRA_SITE_URL`), Spitzenwerte aus `memory.peak` | zusammen 6,9 GB, keine Grenze erreicht. Spitze je Dienst: `n8n` 659 von 1536 MB, `api` 323 von 1280, `n8n-connect` 314 von 768 (startet beim Anschließen die Kommandozeile von n8n), `postgres` 238 von 1280, `mocks` 101 und `mail-bridge` 64 von je 384, `caddy` 35 von 256 |
 | Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1568 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
 
+**PR #71** gemergt als `79d3d34` nach grünem Push-Lauf 49049693249 (`checks` 0:06, `unit` 7:55, `stack` 23:30 Minuten). Der Lauf auf `main` (49051939502) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 2:16. Deployt am 13.12.2026 um 02:41 Uhr.
+
 ## Nachweis Rechte an Mail-Vorgängen und Artikelständen (Nachträge 0033, 0044, 0047, 0060)
 
 | Prüfung | Test | Ergebnis |
@@ -1548,6 +1550,8 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Alle Werte vor dem Entscheiden | `test_slack.py`, `MailPage.test.tsx` | bestanden, zu lange Vorschläge nur in der Web-UI |
 | Keine Sperre in der Datenbank während der Passwortprüfung | `test_auth_flow.py` | bestanden |
 
+**PR #72** gemergt als `da3675c` nach grünem Push-Lauf 49052823653 (`checks` 0:18, `unit` 11:12, `stack` 23:31 Minuten). Der Lauf auf `main` (49055482164) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:11. Deployt am 13.12.2026 um 03:26 Uhr.
+
 ## Nachweis Logo (Nachtrag 0051)
 
 | Prüfung | Ergebnis |
@@ -1555,6 +1559,8 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Web-Tests, Lint, Typprüfung | 184 passed, ohne Befund; die Tests auf „keine Bilder“ gelten unverändert |
 | Auslieferung über Caddy, lokal | `logo.svg`, `logo-light.svg`, `favicon.ico` und `apple-touch-icon.png` je 200 mit passendem Typ |
 | Im Browser | Anmeldeseite angesehen |
+
+**PR #73** gemergt als `cadc034` nach grünem Push-Lauf 49056792248 (`checks` 0:16, `unit` 10:53, `stack` 23:42 Minuten). Der Lauf auf `main` (49059695466) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:20. Deployt am 13.12.2026 um 04:13 Uhr.
 
 ## Nachweis Trennung der Dienste (Nachträge 0007, 0042, 0059)
 
@@ -1579,6 +1585,8 @@ Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehalte
 
 Zusammen mit dem Stand von `main` (S5) und ohne den Job `unit` (Nachtrag 0056): `dev check` mit angehaltenem Stack 1630 passed, Web 185 passed, 13 Import-Verträge, mypy ohne Befund.
 
+**PR #76** gemergt als `489e63b` nach grünem Push-Lauf 49072397146 (`checks` 0:07, `stack` 22:58 Minuten; ohne `unit`, Nachtrag 0056). Der Lauf auf `main` (49074723141) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:17. Deployt mit PR #75 am 13.12.2026 um 07:08 Uhr; danach sieht `mocks` nur `mocks_api_token` und `mocks_db_password`. Die Zeile für automatische Docker-Updates hast du am 13.12.2026 auf dem Server eingetragen; der Probelauf nennt `o=Docker,a=resolute`.
+
 ## Nachweis Prüfungen der Eingangsrechnungen (Nachtrag 0037)
 
 | Prüfung | Test | Ergebnis |
@@ -1595,6 +1603,8 @@ Ungeprüft: die E2E-Tests mit Buchungen. Sie legen im Mock-ERP jetzt je Lauf ein
 
 Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehaltenem Stack 1628 passed, Web 185 passed, 13 Import-Verträge, mypy ohne Befund; alle E2E-Tests lokal 96 passed, 1 übersprungen (Jira hängt lokal an `JIRA_SITE_URL`).
 
+**PR #75** gemergt als `ddfcd54` nach grünem Push-Lauf 49066896409 (`checks` 0:16, `unit` 12:06, `stack` 23:20 Minuten). Der Lauf auf `main` (49068939560) startete nicht, weil das Ausgabenlimit für Actions erreicht war; die Images baute der Lauf von PR #76. Deployt mit PR #76 am 13.12.2026 um 07:08 Uhr.
+
 ## Nachweis Eingang des Postfachs (Nachträge 0060, 0061)
 
 | Prüfung | Test | Ergebnis |
@@ -1606,6 +1616,8 @@ Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehalte
 | Mail-Adapter | `test_mail_bridge.py` | Gruppen und Seiten mit Größengrenze, keine Mail geht verloren |
 | Alte Fassung | dieselben Tests gegen den Code vorher | 15 schlagen fehl |
 | Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1590 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
+
+**PR #74** gemergt als `b1495a7` nach grünem Push-Lauf 49059597021 (`checks` 0:17, `unit` 11:32, `stack` 22:58 Minuten). Der Lauf auf `main` (49061842424) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:20. Deployt am 13.12.2026 um 04:34 Uhr.
 
 ## Nachweis Kontakte und Tagesgrenzen (Entscheidungen 0063, 0064)
 
@@ -1621,6 +1633,8 @@ Stufe A am 13.12.2026 per Dialog: Kontakte als eigenes Modul (K2), drei Stufen, 
 - Die neuen Tests nutzen neue Schnittstellen (`AgentAccess.customer_id`, `ContactService`, `per_person_day`, neue Einstellungen); mit dem alten Code schlagen sie schon beim Aufruf fehl. Ein Lauf gegen den alten Code mit `git stash` wurde diesmal nicht gemacht.
 - Die Testdatenbank wurde nach den lokalen Läufen auf `0031_user_preferences` zurückgesetzt, damit Checks auf anderen Branches nicht an den neuen Migrationen scheitern.
 
+**PR #77** gemergt als `c984d5e` nach grünem Push-Lauf 49076902835 (`checks` 0:18, `stack` 24:51 Minuten). Der Lauf auf `main` (49079387841) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:23. Deployt am 13.12.2026 um 08:02 Uhr: Migration `0033_daily_limits`, Grenzen 100, 10, 5, 100, 500 und 4 gleichzeitige Läufe.
+
 ## Nachweis Internes Netz (Nachtrag 0007)
 
 Stufe A am 13.12.2026 per Dialog: Variante V1.
@@ -1634,3 +1648,5 @@ Stufe A am 13.12.2026 per Dialog: Variante V1.
 | Voller Check und Wiederherstellung | `dev check` mit angehaltenem Stack 1664 passed, Web 188 passed, 14 Import-Verträge, mypy ohne Befund; Wiederherstellungs-Test aus CLAUDE.md lokal: `RESTORE TEST PASSED` | grün |
 
 - Die Prüfung mit `compose.prod.yml`, dass Caddys Netz `postgres` und `mocks` nicht auflöst, läuft nur in der CI: lokal fehlt gVisor für den Server-Stack.
+
+**PR #78** gemergt als `8dab4d2` nach grünem Push-Lauf 49081590699 (`checks` 0:13, `stack` 17:32 Minuten). Der Lauf auf `main` (49083274011) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:23. Deployt am 13.12.2026 um 08:46 Uhr. Auf dem Server: `caddy` nur in `default` und `phone_edge`, `postgres` und `mocks` nur in `backend`; `mocks` erreicht das Internet nicht, `api` schon; Caddy löst `postgres` und `mocks` nicht auf; alle Pipelines lesen danach mit `ok`.
