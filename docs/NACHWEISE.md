@@ -1536,3 +1536,4 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Anmeldung | `test_auth_flow.py`, `test_login_throttle.py` | eine Adresse sperrt ein Konto nur für sich; viele Adressen zusammen sperren es ganz; gesperrte, unbekannte und falsche Anmeldungen sehen gleich aus |
 | Live-Verbindungen | `test_live.py` | die Grenze je Person lässt andere unberührt |
 | Speichergrenzen | `docker compose config`, `docker stats` | zusammen 6,9 GB; die Dienste brauchen im Leerlauf einen Bruchteil davon |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1568 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
