@@ -50,11 +50,16 @@ from app.channels.types import (
     Outgoing,
 )
 from app.core.settings import SecretNotFoundError, Settings
+from app.workflows.interface import DailyLimitReachedError
 
 log = logging.getLogger("app.channels.slack")
 
 # File names in the secrets folder, not the tokens.
 BOT_TOKEN: Final = "slack_bot_token"  # noqa: S105
+# The daily limit of a person is reached (decision 0064).
+DAILY_LIMIT: Final = (
+    "Deine Tagesgrenze für Anfragen an die KI ist erreicht. Ab Mitternacht geht es wieder."
+)
 APP_TOKEN: Final = "slack_app_token"  # noqa: S105
 APPROVE: Final = "approval_approve"
 REJECT: Final = "approval_reject"
@@ -527,6 +532,8 @@ class SlackChannel:
             )
         except AccountNotActiveError:
             await self._say(place.channel, place.thread, "Dein Konto ist nicht aktiv.")
+        except DailyLimitReachedError:
+            await self._say(place.channel, place.thread, DAILY_LIMIT)
         except MessageConflictError, ConversationNotFoundError:
             log.warning("slack message not accepted")
 

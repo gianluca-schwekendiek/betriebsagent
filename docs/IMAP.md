@@ -52,6 +52,7 @@ Gelesen werden nur Mails, die ab diesem Zeitpunkt ankommen, aus dem Posteingang 
 Unter **Einstellungen → Postfach** wählst du `imap`. Ab dann gilt:
 - Neue Mails kommen auf die Seite **Mail** und ins Wissen (Quelle `mails_imap`).
 - Der Agent schlägt Antworten vor; gesendet wird erst nach der Freigabe durch `management`.
+- Was der Agent dabei nutzen darf, legt die Stufe des Absenders im Reiter **Kontakte** fest (Entscheidung 0063). Über IMAP gilt höchstens „Nur Öffentliches“: Die App kann die Absenderprüfung dieser Anbieter noch nicht auswerten.
 - Eine gesendete Mail bekommt `In-Reply-To` und `References` und steht beim Empfänger im selben Verlauf. Eine Kopie liegt in deinem Ordner „Gesendet“.
 - Der Status „gelesen“ deiner Mails ändert sich durch die App nie.
 
@@ -76,7 +77,7 @@ Der Adapter loggt je Anfrage nur Operation, Anbieter, Status, Zahl der Mails und
 ## Datenschutz
 
 - Mails dieses Postfachs liegen im Wissen, in Vorgängen und Freigaben, in n8n-Ausführungen 7 Tage und in Backups bis 3 Monate (Entscheidung 0060).
-- Auskunft und Löschung je Absender: `export-person --email` und `delete-person --email` (CLAUDE.md). Die Mails im Postfach selbst löschst du von Hand.
+- Auskunft und Löschung je Absender: `export-person --email` und `delete-person --email` (CLAUDE.md), samt Kontakt-Eintrag der Adresse. Die Mails im Postfach selbst löschst du von Hand.
 
 ## Quellen
 

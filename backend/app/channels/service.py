@@ -311,6 +311,7 @@ class ConversationService:
         """
         _valid(text)
         conversation_id = uuid.uuid5(owner_id, f"conversation:{request_id}")
+        await self._within_limit(owner_id, uuid.uuid5(owner_id, f"message:{request_id}"))
         async with self._keep_account(owner_id), self._db.transaction() as s:
             created = await s.scalar(
                 insert(Conversation)
@@ -372,6 +373,7 @@ class ConversationService:
         """
         _valid(text)
         message_id = uuid.uuid5(owner_id, f"message:{request_id}")
+        await self._within_limit(owner_id, message_id)
         async with self._keep_account(owner_id):
             async with self._db.transaction() as s:
                 conversation = await s.get(Conversation, conversation_id, with_for_update=True)
@@ -398,9 +400,17 @@ class ConversationService:
                     conversation.updated_at = await _db_now(s)
             inputs = await self._case_inputs(message_id)
             if inputs is not None:
-                await self._create_case(message_id, inputs)
+                await self._create_case(message_id, inputs, limited=True)
         self._wake()
         return await self.get(owner_id, conversation_id)
+
+    async def _within_limit(self, owner_id: uuid.UUID, message_id: uuid.UUID) -> None:
+        """A new message only while the person is within the daily limit (decision 0064); a
+        repeated one is answered as before. Raises DailyLimitReachedError."""
+        async with self._db.transaction() as s:
+            if await s.get(Message, message_id) is not None:
+                return
+        await self._cases.check_daily_limit(owner_id)
 
     async def _case_inputs(self, message_id: uuid.UUID) -> _CaseInputs | None:
         """Owner, text, history and chosen model for the case of a message; None if it needs no
@@ -420,8 +430,11 @@ class ConversationService:
                 model=conversation.model,
             )
 
-    async def _create_case(self, message_id: uuid.UUID, inputs: _CaseInputs) -> None:
-        """Creating is idempotent: the request ID of the case is the ID of the message."""
+    async def _create_case(
+        self, message_id: uuid.UUID, inputs: _CaseInputs, *, limited: bool = False
+    ) -> None:
+        """Creating is idempotent: the request ID of the case is the ID of the message. After a
+        crash, an accepted message gets its case without a new check of the daily limit."""
         info = await self._cases.create(
             user_id=inputs.owner_id,
             request_id=message_id,
@@ -430,6 +443,7 @@ class ConversationService:
             task=self._task,
             history=inputs.history,
             model=inputs.model,
+            limited=limited,
         )
         async with self._db.transaction() as s:
             await s.execute(update(Message).where(Message.id == message_id).values(case_id=info.id))

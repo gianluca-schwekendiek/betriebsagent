@@ -23,6 +23,12 @@ def settings() -> Settings:
         app_public_origin=ORIGIN,
         db_name=os.environ.get("DB_NAME_TEST", "business_agent_test"),
         knowledge_sync_enabled=False,
+        # All tests of a run share one day: only the tests of the limits switch them on (0064).
+        agent_requests_per_person_day=None,
+        agent_requests_per_sender_day=None,
+        phone_calls_per_number_day=None,
+        invoice_uploads_per_person_day=None,
+        article_versions_per_person_day=None,
     )
 
 

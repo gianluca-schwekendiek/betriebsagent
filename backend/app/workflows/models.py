@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    false,
     func,
     text,
 )
@@ -67,6 +69,8 @@ class Case(WorkflowsBase):
     history: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The case counts for the daily limit of the person who started it (decision 0064).
+    counted: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
 
 
 class Invoice(WorkflowsBase):
@@ -127,6 +131,9 @@ class MailCase(WorkflowsBase):
     system: Mapped[str] = mapped_column(String(32))
     message_id: Mapped[str] = mapped_column(String(100))
     sender: Mapped[str] = mapped_column(String(254), index=True)
+    # The sender check of the mailbox passed (decision 0063); only then a contact's level
+    # `own` applies.
+    authenticated: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
 
 
 class MailboxState(WorkflowsBase):

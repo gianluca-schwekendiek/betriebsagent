@@ -56,12 +56,16 @@ class ProposedAction:
 class AgentAccess:
     """Rights of the person who asked. The code sets them, never the model.
 
-    External readers (callers on the phone) see public knowledge only.
+    External readers (callers on the phone, senders of mails) see public knowledge only. A sender
+    with the contact level `own` (decision 0063) also sees the tickets, master data and mails of
+    exactly the customer `customer_id`; mails only where `correspondent` wrote or got them.
     """
 
     roles: tuple[str, ...] = ()
     areas: tuple[str, ...] = ()
     external: bool = False
+    customer_id: str | None = None
+    correspondent: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -20,13 +20,25 @@ from app.channels.interface import (
     InvalidMessageError,
     MessageConflictError,
 )
+from app.knowledge.interface import ArticleLimitReachedError
 from app.privacy.interface import AccountNotAvailableError
 from app.workflows.interface import (
     CaseConflictError,
     CaseNotFoundError,
+    DailyLimitReachedError,
     InvalidInvoiceFileError,
     InvalidRequestTextError,
 )
+
+# The daily limits of a person (decision 0064).
+_DAILY_LIMITS: Final[dict[str, str]] = {
+    "person": (
+        "Deine Tagesgrenze für Anfragen an die KI ist erreicht. Ab Mitternacht geht es wieder."
+    ),
+    "uploads": (
+        "Deine Tagesgrenze für hochgeladene Rechnungen ist erreicht. Ab Mitternacht geht es wieder."
+    ),
+}
 
 _CONFLICTS: Final[dict[str, str]] = {
     "outdated": "Der Vorschlag hat sich geändert. Bitte die Seite neu laden.",
@@ -95,6 +107,18 @@ def add_error_handlers(app: FastAPI) -> None:
     async def invalid_file(_: Request, __: InvalidInvoiceFileError) -> JSONResponse:
         detail = "Nur PDF- oder XML-Dateien bis 5 MB."
         return _response(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
+
+    @app.exception_handler(DailyLimitReachedError)
+    async def daily_limit(_: Request, error: DailyLimitReachedError) -> JSONResponse:
+        return _response(status.HTTP_429_TOO_MANY_REQUESTS, _DAILY_LIMITS[error.kind])
+
+    @app.exception_handler(ArticleLimitReachedError)
+    async def article_limit(_: Request, __: ArticleLimitReachedError) -> JSONResponse:
+        detail = (
+            "Deine Tagesgrenze für gespeicherte Fassungen von Artikeln ist erreicht. "
+            "Ab Mitternacht geht es wieder."
+        )
+        return _response(status.HTTP_429_TOO_MANY_REQUESTS, detail)
 
     @app.exception_handler(InvalidRequestTextError)
     async def invalid_text(_: Request, __: InvalidRequestTextError) -> JSONResponse:

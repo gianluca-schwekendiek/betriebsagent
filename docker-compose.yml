@@ -228,6 +228,14 @@ services:
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:-}
       # Euro for one US dollar, start value for the costs in euro on the start page (11.12.2026).
       EUR_PER_USD: ${EUR_PER_USD:-}
+      # Limits per day (decision 0064): locally and in the CI off unless set in .env, so that
+      # repeated test runs of a day never meet them; compose.prod.yml sets them on the server.
+      AGENT_REQUESTS_PER_PERSON_DAY: ${AGENT_REQUESTS_PER_PERSON_DAY:-}
+      AGENT_REQUESTS_PER_SENDER_DAY: ${AGENT_REQUESTS_PER_SENDER_DAY:-}
+      PHONE_CALLS_PER_NUMBER_DAY: ${PHONE_CALLS_PER_NUMBER_DAY:-}
+      INVOICE_UPLOADS_PER_PERSON_DAY: ${INVOICE_UPLOADS_PER_PERSON_DAY:-}
+      ARTICLE_VERSIONS_PER_PERSON_DAY: ${ARTICLE_VERSIONS_PER_PERSON_DAY:-}
+      AGENT_PARALLEL_RUNS: ${AGENT_PARALLEL_RUNS:-4}
       # New ticket actions go to this system: mock-tickets (default, CI), jira or zammad.
       TICKET_SYSTEM: ${TICKET_SYSTEM:-mock-tickets}
       # name=id pairs, comma-separated, one list per ticket system. Empty: the mock team for

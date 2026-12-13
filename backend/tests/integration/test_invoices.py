@@ -13,12 +13,20 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import TypeAdapter
 from sqlalchemy import select, text
 
-from app.agent.interface import AgentResult, AgentStep, ExtractionResult, ProposedAction, RecordStep
+from app.agent.interface import (
+    AgentAccess,
+    AgentResult,
+    AgentStep,
+    ExtractionResult,
+    ProposedAction,
+    RecordStep,
+)
 from app.agent.invoice import InvoiceOutput, scripted_fields, to_extracted
 from app.approvals.interface import (
     ApprovalInfo,
@@ -44,7 +52,7 @@ from app.connectors.interface import (
 from app.core.db import Database
 from app.core.settings import CurrentSettings, Settings
 from app.sandbox.interface import SandboxResult
-from app.workflows.cases import CaseService
+from app.workflows.cases import CaseService, DailyLimitReachedError
 from app.workflows.execution import ActionExecutor
 from app.workflows.invoices import MAILBOX_USER, InvalidInvoiceFileError, InvoiceService
 from app.workflows.mail import MailNotFoundError, MailService
@@ -678,6 +686,86 @@ async def test_the_proposed_answer_waits_for_management_in_support(stack: Stack)
     (info,) = await stack.approvals.list_for_case(case.id, MAIL_DECIDER)
     assert (info.action, info.system, info.area) == ("send_mail", "mock-mail", "support")
     assert info.proposed_args == args
+
+
+async def test_an_answer_reads_with_the_rights_of_the_sender(stack: Stack) -> None:
+    """Decision 0063: an answer reads with the sender's rights, not with those of the mailbox;
+    without contacts, public knowledge only. A blocked sender gets no model run at all."""
+    sender = "l2003@lieferanten.beispiel.test"
+    first = _message("M-8501", []).model_copy(update={"text": "Frage?", "authenticated": True})
+    stack.systems.inbox = [first]
+    await stack.invoices.read_mailbox()
+    (case,) = await _mail_cases(stack)
+    async with stack.db.transaction() as s:
+        assert (await s.get_one(MailCase, case.id)).authenticated is True
+    await stack.cases.run_agent(case.id)
+    assert stack.model.accesses == [AgentAccess(external=True, correspondent=sender)]
+
+    asked: list[tuple[str, bool]] = []
+
+    async def blocked(address: str, authenticated: bool) -> AgentAccess | None:
+        asked.append((address, authenticated))
+        return None
+
+    cases = CaseService(stack.db, stack.approvals, stack.model, mail_access_of=blocked)
+    stack.systems.inbox = [_message("M-8502", []).model_copy(update={"text": "Frage?"})]
+    await stack.invoices.read_mailbox()
+    (second,) = [c for c in await _mail_cases(stack) if c.id != case.id]
+    assert await cases.run_agent(second.id) == "needs_human"
+    assert (await stack.case(second.id)).code == "contact_blocked"
+    assert asked == [(sender, False)]
+    assert len(stack.model.accesses) == 1
+
+
+async def test_uploads_of_a_person_are_limited_per_day(
+    migrated: Settings, database: Database
+) -> None:
+    """Decision 0064: the second upload of the day is refused and stores nothing."""
+    stack = _stack(database, migrated.model_copy(update={"invoice_uploads_per_person_day": 1}))
+    person = uuid.uuid4()
+    await stack.invoices.create(
+        user_id=person,
+        request_id=uuid.uuid4(),
+        file_name="a.xml",
+        content=samples.ubl(samples.PO_4007),
+    )
+    with pytest.raises(DailyLimitReachedError) as reached:
+        await stack.invoices.create(
+            user_id=person,
+            request_id=uuid.uuid4(),
+            file_name="b.xml",
+            content=samples.ubl(samples.PO_4007),
+        )
+    assert reached.value.kind == "uploads"
+    async with stack.db.transaction() as s:
+        rows = (await s.scalars(select(Case).where(Case.requested_by == person))).all()
+    assert len(rows) == 1
+
+
+async def test_mails_of_a_sender_get_proposals_up_to_the_limit(
+    migrated: Settings, database: Database
+) -> None:
+    """Decision 0064: the third mail of the day gets no proposal; the page can say why. Numbers
+    of their own, see above."""
+    stack = _stack(database, migrated.model_copy(update={"agent_requests_per_sender_day": 2}))
+    sender = f"{uuid.uuid4().hex[:10]}@kunde.beispiel.test"
+    mails = [
+        _message(number, []).model_copy(update={"sender": sender, "text": "Frage?"})
+        for number in ("M-8601", "M-8602", "M-8603")
+    ]
+    stack.systems.inbox = mails
+    await stack.invoices.read_mailbox()
+    async with stack.db.transaction() as s:
+        answered = set(
+            await s.scalars(select(MailCase.message_id).where(MailCase.sender == sender))
+        )
+    assert answered == {"M-8601", "M-8602"}
+    today = datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
+    service = MailService(stack.cases, stack.settings, reader=stack.systems.open, db=stack.db)
+    listed = [("mock-mail", m.external_id, sender.upper(), today) for m in mails]
+    assert await service.limit_hits(listed) == {("mock-mail", "M-8603")}
+    # Answer per button still works: a person asks for it.
+    await service.reply(uuid.uuid4(), uuid.uuid4(), "mock-mail", "M-8603")
 
 
 # ----- checks of the addendum of 0037 (13.12.2026) ------------------------------------------

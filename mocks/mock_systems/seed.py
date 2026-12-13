@@ -98,6 +98,11 @@ def load_seed(seed_dir: Path) -> SeedData:
 MAILBOX_LABELS: Final = (
     "ALTER TABLE mail.messages ADD COLUMN IF NOT EXISTS labels json NOT NULL DEFAULT '[]'"
 )
+# The result of the sender check (decision 0063), for a mailbox from before it.
+MAILBOX_AUTHENTICATED: Final = (
+    "ALTER TABLE mail.messages ADD COLUMN IF NOT EXISTS authenticated boolean NOT NULL"
+    " DEFAULT false"
+)
 
 
 async def upgrade_mailbox(connection: AsyncConnection) -> bool:
@@ -109,6 +114,7 @@ async def upgrade_mailbox(connection: AsyncConnection) -> bool:
         )
     ):
         await connection.execute(text(MAILBOX_LABELS))
+        await connection.execute(text(MAILBOX_AUTHENTICATED))
     legacy = await connection.scalar(
         text(
             "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'mail'"

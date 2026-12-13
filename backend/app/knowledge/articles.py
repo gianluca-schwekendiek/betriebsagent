@@ -10,7 +10,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, Literal, cast
 
-from sqlalchemy import Boolean, ColumnElement, String, and_, literal, or_, select, text
+from sqlalchemy import Boolean, ColumnElement, String, and_, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -22,7 +22,7 @@ from app.auth.interface import (
     ROLE_EMPLOYEE,
     ROLE_MANAGEMENT,
 )
-from app.core.db import Database
+from app.core.db import Database, day_start
 from app.core.settings import Settings
 from app.knowledge.models import Article, ArticleVersion
 from app.knowledge.types import (
@@ -32,6 +32,7 @@ from app.knowledge.types import (
     ArticleConflictError,
     ArticleForbiddenError,
     ArticleInfo,
+    ArticleLimitReachedError,
     ArticleNotFoundError,
     Changes,
     Editor,
@@ -343,12 +344,31 @@ class ArticleRecords:
             updated_by=editor.user_id,
         )
         async with self._db.transaction() as s:
+            await self._within_limit(s, editor.user_id)
             s.add(row)
             await s.flush()
             s.add(_snapshot(row, "create", editor))
             await s.flush()
             await s.refresh(row)
             return _info(row)
+
+    async def _within_limit(self, s: AsyncSession, user_id: uuid.UUID) -> None:
+        """Every save is a version; a person may save as many per day as the limit allows
+        (decision 0064). Raises ArticleLimitReachedError."""
+        limit = self._settings.article_versions_per_person_day
+        if limit is None:
+            return
+        await s.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"article-versions:{user_id}"},
+        )
+        count = await s.scalar(
+            select(func.count())
+            .select_from(ArticleVersion)
+            .where(ArticleVersion.changed_by == user_id, ArticleVersion.changed_at >= day_start())
+        )
+        if (count or 0) >= limit:
+            raise ArticleLimitReachedError
 
     async def _change_one(
         self,
@@ -369,6 +389,7 @@ class ArticleRecords:
                 raise ArticleForbiddenError
             if row.version != expected_version:
                 raise ArticleConflictError
+            await self._within_limit(s, editor.user_id)
             for name, value in values.items():
                 setattr(row, name, value)
             row.version += 1

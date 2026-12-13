@@ -137,6 +137,16 @@ class Settings(BaseSettings):
     # Estimated model costs per day (UTC) in USD. Required in live mode: the API does not start
     # without it. Reached: no further model call that day, a person takes over.
     agent_daily_cost_limit_usd: Decimal | None = None
+    # Limits per day from midnight German time (decision 0064); None (empty in .env): no limit.
+    # Cases with a model of one person; answer proposals and invoices from the mails of one sender;
+    # calls with consent from one number; uploaded invoices and saved article versions of a person.
+    agent_requests_per_person_day: int | None = Field(default=100, ge=1)
+    agent_requests_per_sender_day: int | None = Field(default=10, ge=1)
+    phone_calls_per_number_day: int | None = Field(default=5, ge=1)
+    invoice_uploads_per_person_day: int | None = Field(default=100, ge=1)
+    article_versions_per_person_day: int | None = Field(default=500, ge=1)
+    # Model runs at the same time in the API; more wait for a free place (decision 0064).
+    agent_parallel_runs: int = Field(default=4, ge=1)
     # Price per million tokens for calls without an estimate; default: Haiku 4.5 in the EU profile
     # as measured on 02.12.2026 (docs/STATUS.md).
     # Euro for one US dollar, to show the model costs in euro on the start page (11.12.2026);
@@ -276,7 +286,16 @@ class Settings(BaseSettings):
         """The mode was called "bedrock" before decision 0062."""
         return "live" if value == "bedrock" else value
 
-    @field_validator("agent_daily_cost_limit_usd", "eur_per_usd", mode="before")
+    @field_validator(
+        "agent_daily_cost_limit_usd",
+        "eur_per_usd",
+        "agent_requests_per_person_day",
+        "agent_requests_per_sender_day",
+        "phone_calls_per_number_day",
+        "invoice_uploads_per_person_day",
+        "article_versions_per_person_day",
+        mode="before",
+    )
     @classmethod
     def _empty_means_no_limit(cls, value: object) -> object:
         """Compose passes an unset variable as an empty text."""

@@ -26,7 +26,7 @@ from app.connectors.interface import (
 from app.core.db import Database
 from app.core.settings import CurrentSettings, Settings
 from app.sandbox.interface import SandboxError, SandboxResult, SandboxRunner
-from app.workflows.cases import AccessOf, CaseService, approval_ids
+from app.workflows.cases import AccessOf, CaseService, MailAccessOf, approval_ids
 from app.workflows.engine import ProcessDefinition, RunStep, Step, WorkflowEngine
 from app.workflows.execution import ActionExecutor
 from app.workflows.invoices import InvoiceService
@@ -97,11 +97,19 @@ class WorkflowRuntime:
         *,
         executor: ActionExecutor | None = None,
         access_of: AccessOf | None = None,
+        mail_access_of: MailAccessOf | None = None,
         sandbox: SandboxRunner | None = None,
         read_mailbox: bool = False,
         current: CurrentSettings | None = None,
     ) -> None:
-        self.cases = CaseService(db, approvals, model_client, access_of)
+        self.cases = CaseService(
+            db,
+            approvals,
+            model_client,
+            access_of,
+            mail_access_of=mail_access_of,
+            per_person_day=settings.agent_requests_per_person_day,
+        )
         # `current`: the systems an admin chose (decision 0055).
         self.invoices = InvoiceService(
             db,
@@ -114,7 +122,7 @@ class WorkflowRuntime:
         )
         self.cases.after_settle = self.invoices.after_settle
         # The page Mail (decision 0060).
-        self.mail = MailService(self.cases, settings)
+        self.mail = MailService(self.cases, settings, db=db)
         # Every pipeline call of this process is recorded while the runtime runs (dashboard).
         self.pipelines = PipelineStatusStore(db)
         # Systems an admin connects on the page Pipelines (decision 0053).

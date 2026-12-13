@@ -51,6 +51,12 @@ services:
       BEDROCK_AUTH: roles_anywhere
       VERTEX_AUTH: workload_identity
       AGENT_DAILY_COST_LIMIT_USD: ${AGENT_DAILY_COST_LIMIT_USD:?set AGENT_DAILY_COST_LIMIT_USD in .env}
+      # Limits per day (decision 0064): unset, the value after the dash; empty in .env: no limit.
+      AGENT_REQUESTS_PER_PERSON_DAY: ${AGENT_REQUESTS_PER_PERSON_DAY-100}
+      AGENT_REQUESTS_PER_SENDER_DAY: ${AGENT_REQUESTS_PER_SENDER_DAY-10}
+      PHONE_CALLS_PER_NUMBER_DAY: ${PHONE_CALLS_PER_NUMBER_DAY-5}
+      INVOICE_UPLOADS_PER_PERSON_DAY: ${INVOICE_UPLOADS_PER_PERSON_DAY-100}
+      ARTICLE_VERSIONS_PER_PERSON_DAY: ${ARTICLE_VERSIONS_PER_PERSON_DAY-500}
     # Without seed-test-users: the API waits for the migrations directly.
     depends_on: !override
       migrate:
