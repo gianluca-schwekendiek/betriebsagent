@@ -8,6 +8,10 @@ Root-run tools (db-bootstrap, dev, e2e) can read all of them.
 
 The password of the owner role app_owner goes to a second folder (milestone 9): only migrate,
 migrate-workflows, db-bootstrap and dev mount it, never api, which runs as the same user.
+
+A third folder holds copies of the two secrets of the mock systems for their own user (uid 10002),
+the only ones that mocks and seed-mocks mount (decision 0007). The first folder stays the source:
+every run brings the copies in line with it, also for an existing volume and after a restore.
 """
 
 import base64
@@ -20,6 +24,7 @@ from pathlib import Path
 POSTGRES_UID = 999  # user "postgres" in the official postgres/pgvector images
 APP_UID = 10001  # user "app" in backend/Dockerfile
 N8N_UID = 1000  # user "node" in the n8nio/n8n image
+MOCKS_UID = 10002  # user "mocks" in backend/Dockerfile
 
 
 def _token() -> str:
@@ -45,7 +50,7 @@ SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
     # The API sends it; n8n-import stores it as the credential of the webhook header auth.
     "n8n_webhook_token": (_token, APP_UID, N8N_UID),
     "mocks_db_password": (_token, APP_UID, APP_UID),
-    # The mock service checks it; n8n-import stores it as a credential (step 3).
+    # The mock service checks it (its copy); n8n-import stores it as a credential (step 3).
     "mocks_api_token": (_token, APP_UID, N8N_UID),
     # The API sends it to n8n-connect, which checks it (decision 0053).
     "n8n_connect_token": (_token, APP_UID, N8N_UID),
@@ -58,11 +63,16 @@ OWNER_SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
     "app_owner_db_password": (_token, APP_UID, APP_UID),
 }
 
+# Copied from the first folder for the mock systems.
+MOCKS_SECRETS = ("mocks_db_password", "mocks_api_token")
 
-def main(target: Path, owner_target: Path | None = None) -> int:
+
+def main(target: Path, owner_target: Path | None = None, mocks_target: Path | None = None) -> int:
     _create(target, SECRETS)
     if owner_target is not None:
         _create(owner_target, OWNER_SECRETS)
+    if mocks_target is not None:
+        _copy(target, mocks_target, MOCKS_SECRETS, MOCKS_UID)
     return 0
 
 
@@ -80,6 +90,21 @@ def _create(target: Path, wanted: dict[str, tuple[Callable[[], str], int, int]])
         path.chmod(0o400 if owner == group else 0o440)
 
 
+def _copy(source: Path, target: Path, names: tuple[str, ...], owner: int) -> None:
+    target.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        value = (source / name).read_bytes()
+        path = target / name
+        if not path.exists() or path.read_bytes() != value:
+            tmp = path.with_name(f".{name}.tmp")
+            tmp.write_bytes(value)
+            tmp.replace(path)
+            sys.stdout.write(f"copied secret: {name}\n")
+        # Enforce owner and mode on every run (idempotent).
+        os.chown(path, owner, owner)
+        path.chmod(0o400)
+
+
 if __name__ == "__main__":
-    targets = [Path(arg) for arg in sys.argv[1:3]]
+    targets = [Path(arg) for arg in sys.argv[1:4]]
     sys.exit(main(*targets) if targets else main(Path("/run/secrets")))

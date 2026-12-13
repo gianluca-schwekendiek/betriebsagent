@@ -1556,6 +1556,45 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Auslieferung über Caddy, lokal | `logo.svg`, `logo-light.svg`, `favicon.ico` und `apple-touch-icon.png` je 200 mit passendem Typ |
 | Im Browser | Anmeldeseite angesehen |
 
+## Nachweis Trennung der Dienste (Nachträge 0007, 0042, 0059)
+
+Lokal am 13.12.2026 im eigenen Compose-Projekt `bwl-s6` mit eigenen Image-Namen; gestartet wurden nur `init-secrets`, `postgres`, `db-bootstrap`, `seed-mocks` und `mocks`. Verglichen wurden nur SHA-256-Werte, nie die Geheimnisse selbst.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Bestehende Installation | Stand vorher gestartet, dann der neue Stand mit `up -d --wait mocks` | `secrets`: alle 11 Dateien mit gleichem Hash, Eigentümer und Modus. `mocks_secrets`: die zwei Dateien, Hash gleich dem Wert von vorher, `10002:10002`, Modus 0400 |
+| Frische Installation | `down -v`, dann `up -d --wait mocks` | 12 Geheimnisse erzeugt, die zwei kopiert, `mocks` gesund |
+| Was `mocks` sieht | `exec mocks` | uid 10002; nur die zwei Dateien, andere Namen fehlen, der Ordner ist nur lesbar |
+| Token passt | Aufruf an `mocks` mit dem Token aus `secrets` | 200; ein falscher Token 401 |
+| Wiederherstellung nachgestellt | andere Werte in `secrets`, `mocks_secrets` bleibt stehen, dann Start | beide Kopien angeglichen, `mocks` gesund; ein zweiter Lauf ändert nichts |
+| Unit- und Integrationstests | `test_init_secrets.py`, `test_database_roles.py`, `test_mock_systems.py` | 80 passed |
+| Test-Auswahl | `sh ops/git/test-select-tests.sh` | 14 Fälle bestanden; mit dem Schritt von vorher 4 Fälle falsch |
+| Updates für Docker | Wegwerf-Builds mit Ubuntu 24.04 und 26.04, die Zeilen aus `setup.sh` | ohne die Einstellung übergeht der Probelauf eine ältere `docker-ce-cli`, mit ihr aktualisiert er sie; ebenso mit der Zeile aus `OPERATIONS.md`; `apt-mark hold` hält sie zurück. Die Pakete starten `docker.service` und `containerd.service` neu |
+| Frontend der Dockerfiles | `docker buildx imagetools inspect docker/dockerfile:1` | Digest `sha256:572cebbc…f19183`, gleich `1.29`, mit amd64 und arm64; alle Images bauen damit |
+| Lint, Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
+
+Nicht gelaufen: `dev check` als Ganzes, die E2E-Tests sowie der Neustart- und der Wiederherstellungs-Test. Den neuen CI-Schritt zu `mocks` gab es nur als denselben Befehl gegen den eigenen Stack.
+
+Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehaltenem Stack 1592 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund; Wiederherstellungs-Test aus CLAUDE.md lokal mit `mocks_secrets` in der Liste: `RESTORE TEST PASSED`.
+
+Zusammen mit dem Stand von `main` (S5) und ohne den Job `unit` (Nachtrag 0056): `dev check` mit angehaltenem Stack 1630 passed, Web 185 passed, 13 Import-Verträge, mypy ohne Befund.
+
+## Nachweis Prüfungen der Eingangsrechnungen (Nachtrag 0037)
+
+| Prüfung | Test | Ergebnis |
+| --- | --- | --- |
+| Steuersätze, mehrere Sätze, Positionen, Preisbasis in UBL und CII, Bestellung ohne Bestellwert | `test_invoice_checks.py` | bestanden; die neuen Tests schlagen mit dem Stand davor fehl |
+| Mehrere Rechnungen zu einer Bestellung: vorgeschlagen, gebucht, abgelehnt, gleichzeitig | `test_invoices.py` gegen Postgres | bestanden; ohne die Sperre je Bestellung schlägt der Test mit zwei gleichzeitigen Rechnungen fehl (5 von 5 Läufen) |
+| Beispielrechnungen mit der Erwartung „Buchungsvorschlag“ | `test_invoices.py` | alle vier bekommen weiter einen Buchungsvorschlag |
+| 30 Rechnungen des Benchmarks | Sätze, Positionen und Summen aus den Texten mit den neuen Regeln gerechnet, ohne Modell | kein neuer Befund, auch nicht bei den drei mit zwei Steuersätzen. Der Positionsvergleich der R26 von Hand. Der Testsatz ist unverändert |
+| Hinweis zur Bankverbindung | `test_invoices.py`, `InvoicesPage.test.tsx` | in der Begründung und auf der Seite des Vorgangs |
+| Rechnungsnahe Unit- und Integrationstests | `pytest` mit zwölf Testdateien | 339 passed |
+| Web-Tests, Lint, Typprüfung | `docker compose run --rm dev web-test`, `lint`, `typecheck` | 185 passed, 13 Import-Verträge, ohne Befund |
+
+Ungeprüft: die E2E-Tests mit Buchungen. Sie legen im Mock-ERP jetzt je Lauf eine eigene Bestellung an, weil sich Rechnungen zur selben Bestellung zusammenzählen. Geprüft ist nur das Anlegen der Bestellung gegen das Mock-ERP.
+
+Volle Prüfung nach dem Stand von `main` (13.12.2026): `dev check` mit angehaltenem Stack 1628 passed, Web 185 passed, 13 Import-Verträge, mypy ohne Befund; alle E2E-Tests lokal 96 passed, 1 übersprungen (Jira hängt lokal an `JIRA_SITE_URL`).
+
 ## Nachweis Eingang des Postfachs (Nachträge 0060, 0061)
 
 | Prüfung | Test | Ergebnis |

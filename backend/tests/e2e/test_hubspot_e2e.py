@@ -16,7 +16,7 @@ import httpx2
 import pytest
 
 from tests import invoice_samples as samples
-from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser
+from tests.e2e.support import STATUS_TIMEOUT_SECONDS, TestUser, own_order
 
 N8N_INTERNAL_URL = os.environ.get("E2E_N8N_INTERNAL_URL", "http://n8n:5678")
 SECRETS = Path(os.environ.get("APP_SECRETS_DIR", "/run/secrets"))
@@ -111,7 +111,7 @@ def test_hubspot_as_crm_with_erpnext_links_the_supplier_by_its_vat_id(
             _send(admin, "POST", f"/api/config/{key}", {"value": value, "expected": start})
             switched.append((key, value))
         number = f"E2E-HUBS-{uuid.uuid4().hex[:6].upper()}"
-        content = samples.ubl(samples.with_number(samples.PO_4007, number))
+        content = samples.ubl(own_order(samples.PO_4007, number))
         case_id = _upload(accountant, content, f"rechnung-{number}.xml")
         case = _wait_case(accountant, case_id, "waiting", "needs_human")
         assert case["status"] == "waiting", case["code"]

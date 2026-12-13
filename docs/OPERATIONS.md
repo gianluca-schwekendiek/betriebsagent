@@ -45,7 +45,7 @@ Stand: 04.12.2026. „Du“ meint den Projektinhaber. Die Entscheidungen dazu: 0
    Das Skript:
    - installiert Docker aus der Paketquelle von Docker
    - installiert gVisor `release-20261123.2`, geprüft mit SHA-512
-   - schaltet automatische Sicherheitsupdates ein, mit Neustart um 04:30 bei Bedarf
+   - schaltet automatische Updates ein: Sicherheitsupdates von Ubuntu und die Pakete aus der Paketquelle von Docker, mit Neustart um 04:30 bei Bedarf (Abschnitt 8, „Updates von Docker“)
    - erlaubt SSH nur noch mit Schlüssel
    - legt den Nutzer `deploy` an
    - gibt am Ende einen öffentlichen Schlüssel aus
@@ -169,7 +169,7 @@ Alles in der Region `eu-central-1`.
 
 Gesichert wird täglich um etwa 03:15 Uhr:
 - die Dumps der Datenbanken: App, DBOS, n8n und Mock-Systeme
-- die Volumes mit Geheimnissen: `secrets`, `owner_secrets`, Bedrock, Slack, sipgate und AWS
+- die Volumes mit Geheimnissen: `secrets`, `owner_secrets`, Bedrock, Slack, sipgate und AWS. Nicht `mocks_secrets`: `init-secrets` füllt es bei jedem Start aus `secrets` (Entscheidung 0007).
 - `n8n_data` und `caddy_data`
 
 Die Sicherung ist verschlüsselt mit restic 0.20.0 und geht an die Storage Box. Aufbewahrt werden 7 tägliche, 4 wöchentliche und 3 monatliche Stände.
@@ -193,7 +193,14 @@ Die Sicherung ist verschlüsselt mit restic 0.20.0 und geht an die Storage Box. 
    sh /opt/business-agent/ops/server/install-timer.sh https://hc-ping.com/<uuid>
    ```
 
-**DSGVO:** Eine Löschung (`delete-person`) wirkt in den Backups erst, wenn der letzte Stand mit den Daten abgelaufen ist, also nach etwa 3 Monaten. Das gehört vor Echtdaten in die rechtliche Prüfung.
+5. **Automatische Snapshots der Storage Box:** Sie halten frühere Stände der ganzen Box, auch wenn das Repository dort später geändert oder gelöscht wird. In der Hetzner Console unter **Storage Boxes** die Box wählen, dann den Reiter **Snapshots** und **Enable automatic snapshots** ([Hetzner-Doku](https://docs.hetzner.com/storage/storage-box/getting-started/creating-snapshots/)):
+   - **Zeitplan:** täglich, mit Abstand nach dem Backup um 03:15 Uhr, etwa um 06:00 Uhr (Annahme: Der Abstand reicht auch für einen langen Lauf).
+   - **Anzahl:** 7 (Annahme). Die BX11 hat bis zu 10 Plätze für automatische Snapshots. Sind alle belegt, löscht Hetzner mit jedem neuen den ältesten ([Hetzner-Doku](https://docs.hetzner.com/storage/storage-box/snapshots/)).
+   - **Platz:** Snapshots belegen Platz der Box. Was restic nach einem Snapshot ändert oder löscht, bleibt bis zu dessen Ablauf liegen.
+   - **Lesen:** Über SFTP auf Port 23 liegen sie nur lesbar unter `/home/.zfs/snapshot`. Einen Snapshot in der Console zurückzusetzen setzt die ganze Box auf seinen Stand und löscht alles Spätere, auch neuere Snapshots.
+   - Ungeprüft: die Beschriftungen in der Console, die Zeitzone der Uhrzeit dort und ob der SSH-Schlüssel des Servers Snapshots löschen kann.
+
+**DSGVO:** Eine Löschung (`delete-person`) wirkt in den Backups erst, wenn der letzte Stand mit den Daten abgelaufen ist, also nach etwa 3 Monaten. Die Snapshots der Storage Box verlängern das um ihre Laufzeit, bei 7 täglichen um eine Woche. Das gehört vor Echtdaten in die rechtliche Prüfung.
 
 ## 5. Überwachung
 
@@ -235,7 +242,7 @@ Nur in eine **frische Umgebung**: einen neuen Server nach Abschnitt 1, oder dies
 
    ```bash
    docker compose --profile ops --profile tools down
-   for v in secrets owner_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets vertex_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
+   for v in secrets owner_secrets mocks_secrets pgdata n8n_data caddy_data caddy_config bedrock_secrets slack_secrets google_secrets sipgate_secrets aws_ca aws_secrets vertex_secrets sandbox_jobs knowledge_test backup_staging; do docker volume rm "business-agent_$v"; done
    ```
 
 4. **Einspielen:**
@@ -248,6 +255,7 @@ Nur in eine **frische Umgebung**: einen neuen Server nach Abschnitt 1, oder dies
 
    - `restore-files` legt die Volumes und Dumps des Snapshots zurück; ohne Angabe nimmt es den neuesten.
    - `restore-approvals` lädt zuerst die Dumps (`restore-db`) und migriert sie auf den Stand des Codes (`restore-migrate`).
+   - Davor füllt `init-secrets` das Volume `mocks_secrets` mit den Werten aus dem eingespielten `secrets`. Ist `mocks_secrets` stehen geblieben, gleicht es die Werte ebenso an (Entscheidung 0007).
    - Danach behandelt es die Freigaben:
      - Offene Freigaben werden abgebrochen, denn sie können nach dem Backup schon ausgeführt worden sein.
      - Genehmigte ohne Ausführung gehen in die Klärung (Code `restored`).
@@ -269,6 +277,20 @@ Den Ablauf prüft die CI bei jedem Push mit einem lokalen Repository (Schritt �
 - **Erneuern:**
   - das Zertifikat für AWS jährlich (Abschnitt 3)
   - den GitHub-Token vor seinem Ablauf, dann neu mit `docker login ghcr.io`
+- **Updates von Docker** (Entscheidung 0042, Nachtrag vom 13.12.2026):
+  - `unattended-upgrades` installiert auch die Pakete aus der Paketquelle von Docker: Engine, CLI, containerd, Buildx und Compose. Die Paketquelle hat einen Kanal für alle neuen Versionen. Es kommen also auch neue Hauptversionen von selbst, nicht nur Sicherheitsupdates.
+  - **Zeitpunkt:** mit den übrigen Updates, täglich um 06:00 Uhr nach der Uhr des Servers, mit bis zu 60 Minuten Verzögerung (Timer `apt-daily-upgrade` von Ubuntu). Die Zeitzone des Servers zeigt `timedatectl`; steht sie auf UTC, ist das 07:00 bis 08:00 Uhr MEZ.
+  - **Folgen für die Container:** Die Pakete starten `docker.service` und `containerd.service` neu. Dabei hält Docker alle Container an ([Docker-Doku](https://docs.docker.com/engine/daemon/live-restore/)). Danach startet es die Dienste mit `restart: unless-stopped` oder `always` wieder, ohne die Reihenfolge aus `depends_on`; Einmal-Dienste wie `init-secrets` laufen dabei nicht ([Docker-Doku](https://docs.docker.com/engine/containers/start-containers-automatically/)). Das gleicht einem Neustart des Servers, wie ihn die Sicherheitsupdates um 04:30 Uhr schon auslösen können: Laufende Anfragen brechen ab, DBOS setzt Workflows fort. Ungeprüft: wie lange das auf dem Server dauert.
+  - **Danach prüfen,** nach einer Mail von UptimeRobot oder einer neuen Hauptversion: `docker compose ps` und `docker compose exec -T sandbox python -m sandbox_runner.selfcheck`. gVisor kommt nicht aus dieser Paketquelle und bleibt auf seinem Release. Die Version zeigt `docker version`, den Verlauf `/var/log/unattended-upgrades/unattended-upgrades.log`.
+  - **Zurückhalten,** etwa vor einer neuen Hauptversion: `apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`; wieder freigeben mit `apt-mark unhold` und denselben Namen.
+  - **Einmal von Hand** auf einem Server, der vor dem 13.12.2026 eingerichtet wurde. In PowerShell `ssh root@<server>`, dann auf dem Server:
+
+    ```bash
+    echo 'Unattended-Upgrade::Allowed-Origins { "Docker:${distro_codename}"; };' > /etc/apt/apt.conf.d/52business-agent-docker
+    unattended-upgrade --dry-run --debug 2>&1 | grep "Allowed origins"
+    ```
+
+    Die Zeile der Ausgabe endet mit `o=Docker,a=resolute`, unter Ubuntu 24.04 mit `o=Docker,a=noble`. Der Probelauf installiert nichts. Dieselbe Einstellung schreibt `setup.sh` auf einem neuen Server.
 - **Adresse wechseln** (Entscheidung 0042, Nachtrag vom 12.12.2026):
   1. Für die neue Domain und jeden weiteren Namen einen A-Eintrag anlegen, wie in Abschnitt 1. Erst wenn er öffentlich sichtbar ist, geht es weiter: Ohne ihn gibt es kein Zertifikat.
   2. In der `.env` auf dem Server `SITE_ADDRESS` ändern und die alte Domain in `REDIRECT_ADDRESSES` eintragen. Mehrere Namen trennt ein Leerzeichen, kein Komma. `SITE_ADDRESS` selbst darf dort nicht stehen, sonst startet Caddy nicht.

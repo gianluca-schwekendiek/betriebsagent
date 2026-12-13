@@ -1,4 +1,5 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# Dockerfile frontend 1.29, pinned by digest (multi-arch index, queried 2026-12-13).
 # Base images pinned by tag and digest (multi-arch index, queried 2026-11-28).
 ARG PYTHON_IMAGE=python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f
@@ -51,14 +52,15 @@ EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", "--proxy-headers", "--timeout-graceful-shutdown", "10", "--ws", "websockets-sansio", "--ws-max-size", "4096", "--log-config", "/srv/backend/app/core/logging.json"]
 
 # Mock systems with their test data (decision 0015), separate from the API image since milestone 9.
+# Its own user: init-secrets gives uid 10002 its own two secrets (decision 0007).
 FROM base AS mocks
-RUN groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+RUN groupadd --system --gid 10002 mocks \
+ && useradd --system --uid 10002 --gid mocks --no-create-home --shell /usr/sbin/nologin mocks
 COPY --from=deps /opt/venv /opt/venv
 # Owned by root, like the API's code.
 COPY mocks ./mocks
 COPY data/seed ./data/seed
-USER app
+USER mocks
 EXPOSE 8100
 CMD ["uvicorn", "--factory", "mock_systems.main:create_app", "--host", "0.0.0.0", "--port", "8100", "--loop", "asyncio"]
 

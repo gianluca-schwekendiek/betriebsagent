@@ -91,11 +91,13 @@ services:
     image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
     build: *api-build
     user: "0:0"
-    command: ["python", "/ops/init_secrets.py", "/run/secrets", "/run/owner-secrets"]
+    command: ["python", "/ops/init_secrets.py", "/run/secrets", "/run/owner-secrets", "/run/mocks-secrets"]
     volumes:
       - secrets:/run/secrets
       # Password of the schema owner app_owner (milestone 9): never mounted into api.
       - owner_secrets:/run/owner-secrets
+      # Copies of the two secrets of the mock systems, the only ones they mount (decision 0007).
+      - mocks_secrets:/run/mocks-secrets
       - ./ops/secretgen:/ops:ro
     restart: "no"
 
@@ -324,7 +326,7 @@ services:
     build: *mocks-build
     command: ["python", "-m", "mock_systems.seed"]
     volumes:
-      - secrets:/run/secrets:ro
+      - mocks_secrets:/run/secrets:ro
     depends_on:
       db-bootstrap:
         condition: service_completed_successfully
@@ -336,7 +338,8 @@ services:
     <<: *hardened
     # No published port: only reachable inside the compose network.
     volumes:
-      - secrets:/run/secrets:ro
+      # Only its own two secrets; init-secrets copies them from the volume secrets (decision 0007).
+      - mocks_secrets:/run/secrets:ro
     depends_on:
       seed-mocks:
         condition: service_completed_successfully
@@ -871,6 +874,8 @@ networks:
 volumes:
   secrets:
   owner_secrets:
+  # Not in the backup: init-secrets fills it again from secrets.
+  mocks_secrets:
   sandbox_jobs:
   bedrock_secrets:
   aws_ca:

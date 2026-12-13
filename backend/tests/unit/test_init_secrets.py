@@ -49,3 +49,35 @@ def test_the_owner_password_lies_only_in_its_own_folder(tmp_path: Path) -> None:
     # Without the second folder, nothing changes for the shared one.
     assert module.main(shared) == 0
     assert not (shared / "app_owner_db_password").exists()
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="chown needs root (dev container)")
+def test_the_mock_systems_get_copies_of_their_two_secrets(tmp_path: Path) -> None:
+    """mocks mounts only the third folder; an existing installation keeps its values."""
+    module = _load()
+    shared, owner, mocks = (tmp_path / name for name in ("secrets", "owner-secrets", "mocks"))
+    # An installation from before: the first two folders exist, the third does not.
+    assert module.main(shared, owner) == 0
+    before = {path.name: path.read_bytes() for path in shared.iterdir()}
+    for _ in range(2):
+        assert module.main(shared, owner, mocks) == 0
+        assert {path.name: path.read_bytes() for path in shared.iterdir()} == before
+        copies = sorted(path.name for path in mocks.iterdir())
+        assert copies == ["mocks_api_token", "mocks_db_password"]
+        for name in copies:
+            info = (mocks / name).stat()
+            assert (mocks / name).read_bytes() == before[name], name
+            assert (info.st_uid, info.st_gid) == (10002, 10002), name
+            assert stat.S_IMODE(info.st_mode) == 0o400, name
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="chown needs root (dev container)")
+def test_the_copies_follow_restored_secrets(tmp_path: Path) -> None:
+    """After a restore, the first folder may hold other values than the copies."""
+    module = _load()
+    shared, owner, mocks = (tmp_path / name for name in ("secrets", "owner-secrets", "mocks"))
+    assert module.main(shared, owner, mocks) == 0
+    (shared / "mocks_api_token").write_text("restored\n", encoding="utf-8")
+    assert module.main(shared, owner, mocks) == 0
+    for folder in (shared, mocks):
+        assert (folder / "mocks_api_token").read_text(encoding="utf-8") == "restored\n"
