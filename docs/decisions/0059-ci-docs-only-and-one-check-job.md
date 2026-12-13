@@ -24,3 +24,12 @@ Datum: 09.12.2026 · Status: angenommen · nach Meilenstein 9 · ändert 0050, e
 - Die Tests beginnen rund 20 Sekunden später, weil sie auf `checks` warten.
 - Doku-PRs überspringen auch die Prüfung der Abhängigkeiten; neue Meldungen findet der Lauf am Montag (0057).
 - Ein Dateiname mit Umlaut steht in der Ausgabe von git in Anführungszeichen und zählt deshalb als Code; dann laufen die Tests.
+
+**Nachtrag (13.12.2026, per Dialog): Doku-Branches nur von einem grünen Stand**
+- Die dritte Bedingung gilt nur noch, wenn auch der Commit auf `main`, von dem der Branch ausgeht (`git merge-base origin/main HEAD`), einen grünen Push-Lauf hat. Geprüft wird mit derselben Funktion `green` wie auf `main`.
+- **Grund:** Ein grüner Lauf heißt damit immer: getestet, oder nur Doku gegenüber einem Stand mit grünem Lauf. Das gilt dann auch für die erste Bedingung, die einen grünen Lauf vom Branch übernimmt („tested-on-branch“).
+- **Folgen:**
+  - Läuft der Lauf auf `main` noch, wurde er abgebrochen oder schlug ein Job fehl, auch der Bau der Images, dann testet ein Doku-Branch voll. Einen Doku-Branch deshalb erst pushen, wenn der Lauf auf `main` grün ist.
+  - Kann der Schritt die Läufe nicht lesen, laufen die Tests ebenso.
+- **Selbsttest:** `ops/git/test-select-tests.sh` im Job `checks` führt das Skript des Schritts aus `ci.yml` in einem temporären Repository aus, mit einem Ersatz für `gh`.
+- **Alternative:** die Doku-Regel auf Branches streichen. Dann kostete jeder Doku-PR wieder rund 35 Minuten.

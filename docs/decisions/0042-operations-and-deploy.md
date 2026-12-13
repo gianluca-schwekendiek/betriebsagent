@@ -55,3 +55,14 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0013, 0018,
 - **Grund:** Die App nimmt nur eine Herkunftsadresse an (`APP_PUBLIC_ORIGIN`).
 - **Form:** 308 mit vollem Pfad, damit auch POST-Anfragen erhalten bleiben. Browser merken sich die Weiterleitung nur eine Stunde; so entsteht keine Schleife, falls die Domain zurückwechselt.
 - **Alternativen:** keine Weiterleitung (alte Links und `www` zeigen einen Zertifikatsfehler); Weiterleitung bei Cloudflare (die Aufrufe liefen über einen weiteren Anbieter).
+
+**Nachtrag (13.12.2026, per Dialog): Updates auch für Docker**
+- `setup.sh` lässt `unattended-upgrades` auch die Pakete aus der Paketquelle von Docker installieren: `/etc/apt/apt.conf.d/52business-agent-docker` mit `"Docker:${distro_codename}"`.
+- Origin `Docker` und die Suite mit dem Codenamen der Ubuntu-Version stehen so in der `Release`-Datei der Paketquelle, gelesen am 13.12.2026 für `noble` und `resolute`. Nach der Ubuntu-Doku zählt eine Paketquelle erst mit ihrem Origin in `Allowed-Origins`.
+- **Folgen:**
+  - Die Paketquelle hat einen Kanal für alle neuen Versionen; auch Hauptversionen kommen von selbst.
+  - Bei jedem Update starten Docker und containerd neu und mit ihnen alle Container, wie bei einem Neustart des Servers.
+  - Server, die vorher eingerichtet wurden, brauchen die Einstellung einmal von Hand (`docs/OPERATIONS.md`, Abschnitt 8).
+- **Alternativen:**
+  - Docker weiter von Hand aktualisieren: Updates warten, bis jemand daran denkt.
+  - `live-restore` in Docker, damit Container weiterlaufen: laut Docker-Doku nur für Patch-Releases, nicht für Hauptversionen; nicht umgesetzt.

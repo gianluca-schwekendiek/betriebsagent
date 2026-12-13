@@ -1555,3 +1555,22 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Web-Tests, Lint, Typprüfung | 184 passed, ohne Befund; die Tests auf „keine Bilder“ gelten unverändert |
 | Auslieferung über Caddy, lokal | `logo.svg`, `logo-light.svg`, `favicon.ico` und `apple-touch-icon.png` je 200 mit passendem Typ |
 | Im Browser | Anmeldeseite angesehen |
+
+## Nachweis Trennung der Dienste (Nachträge 0007, 0042, 0059)
+
+Lokal am 13.12.2026 im eigenen Compose-Projekt `bwl-s6` mit eigenen Image-Namen; gestartet wurden nur `init-secrets`, `postgres`, `db-bootstrap`, `seed-mocks` und `mocks`. Verglichen wurden nur SHA-256-Werte, nie die Geheimnisse selbst.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Bestehende Installation | Stand vorher gestartet, dann der neue Stand mit `up -d --wait mocks` | `secrets`: alle 11 Dateien mit gleichem Hash, Eigentümer und Modus. `mocks_secrets`: die zwei Dateien, Hash gleich dem Wert von vorher, `10002:10002`, Modus 0400 |
+| Frische Installation | `down -v`, dann `up -d --wait mocks` | 12 Geheimnisse erzeugt, die zwei kopiert, `mocks` gesund |
+| Was `mocks` sieht | `exec mocks` | uid 10002; nur die zwei Dateien, andere Namen fehlen, der Ordner ist nur lesbar |
+| Token passt | Aufruf an `mocks` mit dem Token aus `secrets` | 200; ein falscher Token 401 |
+| Wiederherstellung nachgestellt | andere Werte in `secrets`, `mocks_secrets` bleibt stehen, dann Start | beide Kopien angeglichen, `mocks` gesund; ein zweiter Lauf ändert nichts |
+| Unit- und Integrationstests | `test_init_secrets.py`, `test_database_roles.py`, `test_mock_systems.py` | 80 passed |
+| Test-Auswahl | `sh ops/git/test-select-tests.sh` | 14 Fälle bestanden; mit dem Schritt von vorher 4 Fälle falsch |
+| Updates für Docker | Wegwerf-Builds mit Ubuntu 24.04 und 26.04, die Zeilen aus `setup.sh` | ohne die Einstellung übergeht der Probelauf eine ältere `docker-ce-cli`, mit ihr aktualisiert er sie; ebenso mit der Zeile aus `OPERATIONS.md`; `apt-mark hold` hält sie zurück. Die Pakete starten `docker.service` und `containerd.service` neu |
+| Frontend der Dockerfiles | `docker buildx imagetools inspect docker/dockerfile:1` | Digest `sha256:572cebbc…f19183`, gleich `1.29`, mit amd64 und arm64; alle Images bauen damit |
+| Lint, Typprüfung | `dev lint`, `dev typecheck` | ohne Befund |
+
+Nicht gelaufen: `dev check` als Ganzes, die E2E-Tests sowie der Neustart- und der Wiederherstellungs-Test. Den neuen CI-Schritt zu `mocks` gab es nur als denselben Befehl gegen den eigenen Stack.
