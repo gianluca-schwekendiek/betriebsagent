@@ -8,6 +8,7 @@ from app.auth.interface import AuthService
 from app.benchmark.interface import BenchmarkStore
 from app.channels.interface import ConversationService, PhoneCalls, SlackLinks
 from app.config.interface import ConfigService
+from app.contacts.interface import ContactService
 from app.core.db import Database
 from app.core.settings import CurrentSettings, Settings
 from app.knowledge.interface import ArticleRecords, ArticleSource, KnowledgeService
@@ -32,6 +33,8 @@ class AppState:
     article_source: ArticleSource
     benchmark: BenchmarkStore
     privacy: PrivacyService
+    # Levels per address or domain for answers to mails (decision 0063).
+    contacts: ContactService
     conversations: ConversationService
     slack_links: SlackLinks
     # Whether the Slack channel runs: both tokens are present.

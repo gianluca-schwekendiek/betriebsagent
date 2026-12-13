@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    false,
     func,
     text,
 )
@@ -127,6 +129,9 @@ class MailCase(WorkflowsBase):
     system: Mapped[str] = mapped_column(String(32))
     message_id: Mapped[str] = mapped_column(String(100))
     sender: Mapped[str] = mapped_column(String(254), index=True)
+    # The sender check of the mailbox passed (decision 0063); only then a contact's level
+    # `own` applies.
+    authenticated: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
 
 
 class MailboxState(WorkflowsBase):

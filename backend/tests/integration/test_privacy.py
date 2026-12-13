@@ -24,6 +24,7 @@ from app.approvals.interface import (
 from app.audit.interface import AuditService
 from app.auth.service import AuthService
 from app.connectors.interface import Message, WriteOutcomeUnknownError
+from app.contacts.interface import ContactService
 from app.core.db import Database
 from app.core.settings import Settings
 from app.dashboard.interface import DashboardService, Tile
@@ -943,6 +944,27 @@ async def test_a_sender_of_mails_is_exported_and_erased_without_an_account(
     case_id = await _mail_case(world, sender.upper())
     kept = await _mail_case(world, other)
     index.mails[sender] = [{"source": "mails", "external_id": "M-1", "text": "Wann?"}]
+    # The contact entry of the address and its history (decision 0063); the domain is no one's.
+    contacts = ContactService(world.database)
+    entry = await contacts.create(
+        pattern=sender.upper(),
+        level="public",
+        customer_id=None,
+        customer_name=None,
+        changed_by=None,
+    )
+    await contacts.update(
+        entry.id,
+        level="own",
+        customer_id="K-1001",
+        customer_name="Firma",
+        expected_version=1,
+        changed_by=None,
+    )
+    domain = f"@{uuid.uuid4().hex}.beispiel.test"
+    await contacts.create(
+        pattern=domain, level="blocked", customer_id=None, customer_name=None, changed_by=None
+    )
 
     exported = await world.service.export_person(sender)
     assert exported is not None
@@ -950,6 +972,8 @@ async def test_a_sender_of_mails_is_exported_and_erased_without_an_account(
     mailbox = cast("dict[str, Any]", exported["mailbox"])
     assert [case["id"] for case in mailbox["cases"]] == [case_id]
     assert mailbox["knowledge_mails"] == index.mails[sender]
+    assert mailbox["contact"]["entry"]["customer_id"] == "K-1001"
+    assert [c["action"] for c in mailbox["contact"]["history"]] == ["create", "update"]
 
     job = await world.service.request_mail_erasure(sender)
     assert job is not None
@@ -967,6 +991,27 @@ async def test_a_sender_of_mails_is_exported_and_erased_without_an_account(
     assert rows == [(None,)]
     assert await world.service.export_person(sender) is None
     assert await world.service.request_mail_erasure(sender) is None
+    patterns = {c.pattern for c in await contacts.entries()} | {
+        c.pattern for c in await contacts.history(500)
+    }
+    assert sender not in patterns
+    assert domain in patterns
+
+
+async def test_only_a_contact_entry_is_enough_for_export_and_erasure(world: Privacy) -> None:
+    _with_index(world)
+    sender = f"{uuid.uuid4().hex}@kunde.beispiel.test"
+    contacts = ContactService(world.database)
+    await contacts.create(
+        pattern=sender, level="blocked", customer_id=None, customer_name=None, changed_by=None
+    )
+    exported = await world.service.export_person(sender)
+    assert exported is not None
+    assert cast("dict[str, Any]", exported["mailbox"])["contact"]["entry"]["level"] == "blocked"
+    job = await world.service.request_mail_erasure(sender)
+    assert job is not None
+    assert (await world.process(job)).status == "done"
+    assert await world.service.export_person(sender) is None
 
 
 async def test_closed_mail_cases_follow_their_own_period(world: Privacy) -> None:

@@ -59,6 +59,7 @@ def store_sender(message: Message) -> OnCreated:
                 system=message.source_system,
                 message_id=message.external_id[:100],
                 sender=message.sender.strip()[:254],
+                authenticated=message.authenticated,
             )
         )
 

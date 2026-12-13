@@ -17,7 +17,14 @@ import pytest
 from pydantic import TypeAdapter
 from sqlalchemy import select, text
 
-from app.agent.interface import AgentResult, AgentStep, ExtractionResult, ProposedAction, RecordStep
+from app.agent.interface import (
+    AgentAccess,
+    AgentResult,
+    AgentStep,
+    ExtractionResult,
+    ProposedAction,
+    RecordStep,
+)
 from app.agent.invoice import InvoiceOutput, scripted_fields, to_extracted
 from app.approvals.interface import (
     ApprovalInfo,
@@ -677,6 +684,35 @@ async def test_the_proposed_answer_waits_for_management_in_support(stack: Stack)
     (info,) = await stack.approvals.list_for_case(case.id, MAIL_DECIDER)
     assert (info.action, info.system, info.area) == ("send_mail", "mock-mail", "support")
     assert info.proposed_args == args
+
+
+async def test_an_answer_reads_with_the_rights_of_the_sender(stack: Stack) -> None:
+    """Decision 0063: an answer reads with the sender's rights, not with those of the mailbox;
+    without contacts, public knowledge only. A blocked sender gets no model run at all."""
+    sender = "l2003@lieferanten.beispiel.test"
+    first = _message("M-8501", []).model_copy(update={"text": "Frage?", "authenticated": True})
+    stack.systems.inbox = [first]
+    await stack.invoices.read_mailbox()
+    (case,) = await _mail_cases(stack)
+    async with stack.db.transaction() as s:
+        assert (await s.get_one(MailCase, case.id)).authenticated is True
+    await stack.cases.run_agent(case.id)
+    assert stack.model.accesses == [AgentAccess(external=True, correspondent=sender)]
+
+    asked: list[tuple[str, bool]] = []
+
+    async def blocked(address: str, authenticated: bool) -> AgentAccess | None:
+        asked.append((address, authenticated))
+        return None
+
+    cases = CaseService(stack.db, stack.approvals, stack.model, mail_access_of=blocked)
+    stack.systems.inbox = [_message("M-8502", []).model_copy(update={"text": "Frage?"})]
+    await stack.invoices.read_mailbox()
+    (second,) = [c for c in await _mail_cases(stack) if c.id != case.id]
+    assert await cases.run_agent(second.id) == "needs_human"
+    assert (await stack.case(second.id)).code == "contact_blocked"
+    assert asked == [(sender, False)]
+    assert len(stack.model.accesses) == 1
 
 
 async def test_deleting_the_case_deletes_the_file(stack: Stack) -> None:

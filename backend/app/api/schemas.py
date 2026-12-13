@@ -781,3 +781,57 @@ class MailDraftRequest(_Strict):
 
     recipients: list[_MailAddress] = Field(default_factory=list, max_length=20)
     wish: str = Field(min_length=1, max_length=2_000)
+
+
+# ----- contacts (decision 0063) -------------------------------------------------------------
+
+ContactLevelName = Literal["blocked", "public", "own"]
+
+
+class ContactCreateRequest(_Strict):
+    # An address or a domain; the contacts module checks and normalizes it.
+    pattern: str = Field(min_length=1, max_length=254)
+    level: ContactLevelName
+    customer_id: str | None = Field(default=None, max_length=64)
+
+
+class ContactUpdateRequest(_Strict):
+    level: ContactLevelName
+    customer_id: str | None = Field(default=None, max_length=64)
+    # The version the page showed; another one means someone changed the entry meanwhile.
+    version: int = Field(ge=1)
+
+
+class ContactResponse(BaseModel):
+    id: uuid.UUID
+    pattern: str
+    level: str
+    customer_id: str | None
+    customer_name: str | None
+    version: int
+    changed_at: datetime
+    changed_by_name: str | None
+
+
+class ContactChangeResponse(BaseModel):
+    id: uuid.UUID
+    pattern: str
+    action: str
+    old_level: str | None
+    new_level: str | None
+    old_customer_id: str | None
+    new_customer_id: str | None
+    changed_at: datetime
+    changed_by_name: str | None
+
+
+class ContactsResponse(BaseModel):
+    entries: list[ContactResponse]
+    history: list[ContactChangeResponse]
+
+
+class CustomerOptionResponse(BaseModel):
+    """A customer of the current CRM to choose for the level `own`."""
+
+    id: str
+    name: str

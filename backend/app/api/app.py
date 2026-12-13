@@ -26,6 +26,7 @@ from app.api.routes import benchmark as benchmark_routes
 from app.api.routes import chat as chat_routes
 from app.api.routes import config as config_routes
 from app.api.routes import connections as connection_routes
+from app.api.routes import contacts as contact_routes
 from app.api.routes import dashboard as dashboard_routes
 from app.api.routes import health as health_routes
 from app.api.routes import invoices as invoice_routes
@@ -50,6 +51,7 @@ from app.channels.interface import (
     phone_conversations,
 )
 from app.config.interface import ConfigService
+from app.contacts.interface import ContactService
 from app.core.db import Database, database_url
 from app.core.logging import configure_logging
 from app.core.settings import CurrentSettings, SecretNotFoundError, Settings, get_settings
@@ -69,6 +71,7 @@ from app.privacy.interface import AccountNotAvailableError, PrivacyRuntime, Priv
 from app.sandbox.interface import create_sandbox
 from app.workflows.interface import (
     ConnectionService,
+    MailAccessOf,
     WorkflowEngine,
     WorkflowRuntime,
     create_engine,
@@ -167,9 +170,24 @@ _ROUTERS: Final = (
     (connection_routes.router, "/api"),
     (knowledge_routes.router, "/api"),
     (mail_routes.router, "/api"),
+    (contact_routes.router, "/api"),
     (live_routes.router, "/api"),
     (benchmark_routes.router, "/api/benchmark"),
 )
+
+
+def _mail_access(contacts: ContactService) -> MailAccessOf:
+    """An answer to a mail reads with the sender's rights (decision 0063); None: blocked."""
+
+    async def mail_access_of(sender: str, authenticated: bool) -> AgentAccess | None:
+        found = await contacts.access_for(sender, authenticated)
+        if found.level == "blocked":
+            return None
+        return AgentAccess(
+            external=True, customer_id=found.customer_id, correspondent=sender.strip().lower()
+        )
+
+    return mail_access_of
 
 
 def _phone_calls(cfg: Settings, db: Database, chats: ConversationService) -> PhoneCalls | None:
@@ -248,6 +266,8 @@ def create_app(
             user = await auth.get_user_info(user_id)
             return None if user is None else AgentAccess(roles=user.roles, areas=user.areas)
 
+        contacts = ContactService(db)
+
         workflows = WorkflowRuntime(
             db,
             cfg,
@@ -255,6 +275,7 @@ def create_app(
             client,
             engine(cfg),
             access_of=access_of,
+            mail_access_of=_mail_access(contacts),
             # Files of unknown origin go only to the separate runner (decision 0036).
             sandbox=create_sandbox(cfg),
             # Tests never reach the mailbox pipeline.
@@ -280,6 +301,7 @@ def create_app(
             article_source=articles,
             benchmark=BenchmarkStore(db),
             privacy=privacy_service,
+            contacts=contacts,
             conversations=chat.conversations,
             slack_links=chat.links,
             slack_enabled=chat.slack.enabled,

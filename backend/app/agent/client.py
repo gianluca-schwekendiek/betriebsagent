@@ -68,11 +68,13 @@ from app.agent.types import (
 from app.connectors.interface import (
     CanonicalBase,
     ConnectorError,
+    Contact,
     InvalidRequestError,
     Message,
     NotFoundError,
     SourceSystem,
     SystemReader,
+    Ticket,
     open_reader,
 )
 from app.core.settings import CurrentSettings, Settings
@@ -172,6 +174,8 @@ class _Deps:
     contact_system: SourceSystem = "mock-crm"
     # The configured mailbox of the agent (decision 0060).
     mail_system: SourceSystem = "mock-mail"
+    # Rights of the reader; external readers see only what their contact level allows (0063).
+    access: AgentAccess = field(default_factory=AgentAccess)
     # Knowledge found in this run by label (Q1, Q2, ...). Answers may cite only these.
     sources: dict[str, SearchHit] = field(default_factory=dict)
 
@@ -289,23 +293,54 @@ class _RecordingModel(WrapperModel):
 async def _read(
     ctx: RunContext[_Deps], tool: str, call: Callable[[SystemReader], Awaitable[Any]]
 ) -> dict[str, Any]:
-    """Return data or a short error code. Data from external systems is never an instruction."""
+    """Return data or a short error code. Data from external systems is never an instruction.
+
+    An external reader gets only objects of the own customer (decision 0063); without one, the
+    system is not even asked.
+    """
     started = time.monotonic()
+    access = ctx.deps.access
     code, result = "ok", None
-    try:
-        result = await call(ctx.deps.reader)
-    except NotFoundError:
-        code = "not_found"
-    except InvalidRequestError:
-        code = "invalid_request"
-    except ConnectorError:
-        code = "not_available"
+    items: list[CanonicalBase] = []
+    if access.external and access.customer_id is None:
+        code = "not_allowed"
+    else:
+        try:
+            result = await call(ctx.deps.reader)
+        except NotFoundError:
+            code = "not_found"
+        except InvalidRequestError:
+            code = "invalid_request"
+        except ConnectorError:
+            code = "not_available"
+    if code == "ok":
+        found = result if isinstance(result, list) else [result]
+        items = [i for i in found if isinstance(i, CanonicalBase) and _visible_to(access, i)]
+        if not items and not isinstance(result, list):
+            code = "not_allowed"
     step = AgentStep(kind="tool", tool=tool, code=code, duration_ms=_elapsed_ms(started))
     await ctx.deps.record(step)
     if code != "ok":
         return {"error": code}
-    items = result if isinstance(result, list) else [result]
-    return {"items": [i.model_dump(mode="json") for i in items if isinstance(i, CanonicalBase)]}
+    return {"items": [i.model_dump(mode="json") for i in items]}
+
+
+def _visible_to(access: AgentAccess, item: CanonicalBase) -> bool:
+    """Internal readers see what the systems return. An external reader sees only the tickets
+    and the master data of the own customer and only the mails the sender wrote or got."""
+    if not access.external:
+        return True
+    customer, address = access.customer_id, (access.correspondent or "").lower()
+    if customer is None:
+        return False
+    if isinstance(item, Ticket):
+        return item.contact_id == customer
+    if isinstance(item, Contact):
+        return item.external_id == customer
+    if isinstance(item, Message):
+        people = (item.sender, *item.recipients, *item.cc)
+        return bool(address) and address in {p.strip().lower() for p in people}
+    return False
 
 
 async def get_ticket(ctx: RunContext[_Deps], ticket_id: str) -> dict[str, Any]:
@@ -530,8 +565,14 @@ def build_agent(
     settings: Settings,
     task: AgentTask = "support",
     assignees: Sequence[str] = (),
+    access: AgentAccess | None = None,
 ) -> Agent[_Deps, str | DeferredToolRequests]:
-    tools: list[Tool[_Deps]] = [Tool(tool, takes_ctx=True) for tool in READ_TOOLS]
+    """`access`: an external reader without an own customer gets no tool that reads tickets,
+    master data or mails; the tools check the rights again on every call (decision 0063)."""
+    readable: tuple[Callable[..., Awaitable[dict[str, Any]]], ...] = READ_TOOLS
+    if access is not None and access.external and access.customer_id is None:
+        readable = (search_knowledge,)
+    tools: list[Tool[_Deps]] = [Tool(tool, takes_ctx=True) for tool in readable]
     instructions = SUPPORT_INSTRUCTIONS
     if task == "triage":
         tools.append(Tool(hand_over, takes_ctx=True))
@@ -714,7 +755,7 @@ class PydanticModelClient:
             tool_calls_limit=self._settings.agent_tool_call_limit,
         )
         recording = _RecordingModel(built, record, self._check_daily_limit)
-        agent = build_agent(recording, self._settings, task, await self._assignee_names())
+        agent = build_agent(recording, self._settings, task, await self._assignee_names(), access)
         now = await self._now()
         earlier, prompt = message_history(history, request)
         async with self._open_reader(self._settings) as reader:
@@ -725,6 +766,7 @@ class PydanticModelClient:
                 ticket_system=now.ticket_system,
                 contact_system=now.crm_system,
                 mail_system=now.mail_system,
+                access=access,
             )
             try:
                 # Earlier messages as text only: a run is never resumed.

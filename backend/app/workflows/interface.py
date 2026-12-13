@@ -28,6 +28,13 @@ from app.workflows.cases import (
     CaseSource,
     CaseStatus,
     InvalidRequestTextError,
+    MailAccessOf,
+)
+from app.workflows.customers import (
+    CrmNotAvailableError,
+    Customer,
+    CustomerDirectory,
+    CustomerNotFoundError,
 )
 from app.workflows.dbos_engine import DbosEngine
 from app.workflows.engine import (
@@ -80,12 +87,17 @@ __all__ = [
     "ConnectionNotOfferedError",
     "ConnectionRecords",
     "ConnectionService",
+    "CrmNotAvailableError",
+    "Customer",
+    "CustomerDirectory",
+    "CustomerNotFoundError",
     "FieldInfo",
     "InvalidConnectionError",
     "InvalidInvoiceFileError",
     "InvalidRequestTextError",
     "InvoiceDetails",
     "InvoiceService",
+    "MailAccessOf",
     "MailNotFoundError",
     "MailService",
     "MailboxNotAvailableError",
