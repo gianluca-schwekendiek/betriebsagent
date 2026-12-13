@@ -22,7 +22,7 @@ Zurück zur [Projektseite](../README.md). „Du“ meint in diesen Dokumenten de
 | [STATUS.md](STATUS.md) | Meilensteine, aktueller Stand, offene Punkte |
 | [NACHWEISE.md](NACHWEISE.md) | Prüfungen mit Befehl und Ergebnis, je Meilenstein und PR |
 | [PLAN.md](PLAN.md) | Ziel, Umfang, Architektur und Abnahmekriterien |
-| [decisions/](decisions) | 62 Entscheidungen mit Grund, Alternativen und Folgen |
+| [decisions/](decisions) | 64 Entscheidungen mit Grund, Alternativen und Folgen |
 | [ENTWICKLUNG.md](ENTWICKLUNG.md) | Lokal starten, anmelden, ausprobieren |
 | [OPERATIONS.md](OPERATIONS.md) | Server, Deploy, Backup, Überwachung |
 | [BEDROCK.md](BEDROCK.md), [VERTEX.md](VERTEX.md) | Zugang zu den Modellen |

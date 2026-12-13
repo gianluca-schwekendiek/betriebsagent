@@ -5,7 +5,9 @@
 
 # Betriebsagent
 
-**Ein KI-Agent, der Tickets und Eingangsrechnungen bearbeitet. Er schlägt vor, ein Mensch gibt frei, erst dann schreibt er in ein anderes System.**
+**KI-Agent für betriebliche Abläufe: bearbeitet Tickets, Eingangsrechnungen, Mails und Anrufe. Er schlägt vor, ein Mensch gibt frei, erst dann wird geschrieben. In laufender Entwicklung, weitere Systeme folgen.**
+
+**Technik:** Python, FastAPI, Pydantic AI, DBOS, PostgreSQL mit pgvector · React, TypeScript, Vite · n8n · Docker Compose, Caddy · GitHub Actions
 
 [English version](README.en.md) · [Doku-Wegweiser](docs/README.md) · [Architektur in Diagrammen](docs/architecture/README.md)
 
@@ -48,12 +50,12 @@ Er arbeitet dort, wo die Anfragen ankommen: im Web, in Slack, am Telefon und im 
 
 ## Auf einen Blick
 
-Stand 12.12.2026:
+Stand 13.12.2026:
 
-- **1.746 automatische Tests** (1.562 im Backend, 184 in der Web-Oberfläche), dazu End-to-End-Tests gegen den laufenden Stack
+- **1.852 automatische Tests** (1.664 im Backend, 188 in der Web-Oberfläche), dazu End-to-End-Tests gegen den laufenden Stack
 - **7 Systeme zum Anschließen:** Jira, Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP
-- **62 Entscheidungen** mit Grund, Alternativen und Folgen in [`docs/decisions/`](docs/decisions)
-- **13 Import-Verträge**, die die Modulgrenzen bei jedem Push prüfen
+- **64 Entscheidungen** mit Grund, Alternativen und Folgen in [`docs/decisions/`](docs/decisions)
+- **14 Import-Verträge**, die die Modulgrenzen bei jedem Push prüfen
 - **Im Betrieb** auf einem eigenen Server in Deutschland, mit Deploy per Befehl
 
 ## So funktioniert es
@@ -68,8 +70,6 @@ flowchart LR
   F -- nein --> H["Übergabe an<br/>einen Menschen"]
   N --> S["Tickets, CRM, ERP,<br/>Buchhaltung"]
 ```
-
-**Technik:** Python, FastAPI, Pydantic AI, DBOS, PostgreSQL mit pgvector · React, TypeScript, Vite · n8n · Docker Compose, Caddy · GitHub Actions
 
 ## Was daran technisch interessant ist
 
