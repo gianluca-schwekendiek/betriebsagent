@@ -2,14 +2,17 @@
 
 import re
 import uuid
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from typing import Final, cast
+from typing import Any, Final, cast
 
+from sqlalchemy import Date, func, literal_column, select
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.interface import AgentTask, ProposedAction, mail_request
-from app.approvals.interface import SEND_MAIL
+from app.approvals.interface import MAILBOX_REQUESTER, SEND_MAIL
 from app.connectors.interface import (
     ConnectorError,
     Message,
@@ -18,10 +21,11 @@ from app.connectors.interface import (
     SystemReader,
     open_reader,
 )
+from app.core.db import Database, day_start
 from app.core.settings import Settings
 from app.workflows.cases import CaseInfo, CaseService, OnCreated
 from app.workflows.mail_addresses import order_text
-from app.workflows.models import MailCase
+from app.workflows.models import Case, Invoice, MailCase
 
 MAIL_TASK: Final[AgentTask] = "mail"
 # Mailboxes with labels (decision 0060): there, invoices come only from mails with the label of
@@ -49,6 +53,84 @@ def reply_skip(message: Message) -> str | None:
     return None
 
 
+async def sender_count(db: Database, sender: str) -> int:
+    """Cases the mailbox started today for the mails of this sender: answer proposals and
+    invoices (decision 0064)."""
+    address = sender.strip().lower()
+    today = day_start()
+    async with db.transaction() as s:
+        replies = await s.scalar(
+            select(func.count())
+            .select_from(MailCase)
+            .join(Case, Case.id == MailCase.case_id)
+            .where(
+                func.lower(MailCase.sender) == address,
+                Case.requested_by == MAILBOX_REQUESTER,
+                Case.created_at >= today,
+            )
+        )
+        invoices = await s.scalar(
+            select(func.count())
+            .select_from(Invoice)
+            .join(Case, Case.id == Invoice.case_id)
+            .where(
+                func.lower(Invoice.mail_sender) == address,
+                Invoice.source == "mail",
+                Case.created_at >= today,
+            )
+        )
+    return (replies or 0) + (invoices or 0)
+
+
+def _german_day(column: Any) -> Any:
+    return sql_cast(func.timezone(literal_column("'Europe/Berlin'"), column), Date)
+
+
+async def limit_hits(
+    db: Database, mails: Sequence[tuple[str, str, str, str]], limit: int | None
+) -> set[tuple[str, str]]:
+    """Mails (system, number, sender, day received as YYYY-MM-DD) that got no case because
+    their sender had reached the daily limit that day (decision 0064)."""
+    if limit is None or not mails:
+        return set()
+    numbers = {number for _, number, _, _ in mails}
+    senders = {sender.strip().lower() for _, _, sender, _ in mails}
+    async with db.transaction() as s:
+        answered = {
+            (system, number)
+            for system, number in await s.execute(
+                select(MailCase.system, MailCase.message_id).where(MailCase.message_id.in_(numbers))
+            )
+        }
+        invoiced = set(
+            await s.scalars(
+                select(Invoice.mail_message_id).where(Invoice.mail_message_id.in_(numbers))
+            )
+        )
+        days: Counter[tuple[str, str]] = Counter()
+        for sender, day, count in await s.execute(
+            select(func.lower(MailCase.sender), _german_day(Case.created_at), func.count())
+            .join(Case, Case.id == MailCase.case_id)
+            .where(func.lower(MailCase.sender).in_(senders), Case.requested_by == MAILBOX_REQUESTER)
+            .group_by(func.lower(MailCase.sender), _german_day(Case.created_at))
+        ):
+            days[(sender, day.isoformat())] += count
+        for sender, day, count in await s.execute(
+            select(func.lower(Invoice.mail_sender), _german_day(Case.created_at), func.count())
+            .join(Case, Case.id == Invoice.case_id)
+            .where(func.lower(Invoice.mail_sender).in_(senders), Invoice.source == "mail")
+            .group_by(func.lower(Invoice.mail_sender), _german_day(Case.created_at))
+        ):
+            days[(sender, day.isoformat())] += count
+    return {
+        (system, number)
+        for system, number, sender, day in mails
+        if (system, number) not in answered
+        and number not in invoiced
+        and days[(sender.strip().lower(), day)] >= limit
+    }
+
+
 def store_sender(message: Message) -> OnCreated:
     """Keeps the sender of the mail a case answers, so export and erasure find the case."""
 
@@ -59,6 +141,7 @@ def store_sender(message: Message) -> OnCreated:
                 system=message.source_system,
                 message_id=message.external_id[:100],
                 sender=message.sender.strip()[:254],
+                authenticated=message.authenticated,
             )
         )
 
@@ -81,11 +164,23 @@ class MailService:
     model, or a new mail the agent writes. Every mail still goes out only after its approval."""
 
     def __init__(
-        self, cases: CaseService, settings: Settings, reader: OpenReader = open_reader
+        self,
+        cases: CaseService,
+        settings: Settings,
+        reader: OpenReader = open_reader,
+        db: Database | None = None,
     ) -> None:
+        """`db`: for the hint that a sender reached the daily limit (decision 0064)."""
         self._cases = cases
         self._settings = settings
         self._open_reader = reader
+        self._db = db
+
+    async def limit_hits(self, mails: Sequence[tuple[str, str, str, str]]) -> set[tuple[str, str]]:
+        """See `limit_hits`; without a database, none."""
+        if self._db is None:
+            return set()
+        return await limit_hits(self._db, mails, self._settings.agent_requests_per_sender_day)
 
     async def reply(
         self, user_id: uuid.UUID, request_id: uuid.UUID, system: str, message_id: str
@@ -106,6 +201,7 @@ class MailService:
             text=mail_request(message),
             task=MAIL_TASK,
             on_created=store_sender(message),
+            limited=True,
         )
 
     async def write(
@@ -136,4 +232,5 @@ class MailService:
             area=MAIL_AREA,
             text=order_text(recipients, wish),
             task=MAIL_TASK,
+            limited=True,
         )

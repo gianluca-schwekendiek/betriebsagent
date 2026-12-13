@@ -262,6 +262,8 @@ const CODE: Record<string, string> = {
   limit_reached: 'Grenze des Laufs erreicht',
   daily_limit_reached: 'Tagesgrenze der Kosten erreicht',
   mail_unreadable: 'Mail nicht lesbar',
+  contact_blocked: 'Absender gesperrt',
+  not_allowed: 'für diesen Absender nicht erlaubt',
   unexpected_model_behavior: 'Unerwartete Antwort des Modells',
   write_tool_called: 'Schreibendes Tool aufgerufen',
   not_found: 'nicht gefunden',

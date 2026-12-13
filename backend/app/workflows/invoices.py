@@ -43,7 +43,7 @@ from app.connectors.interface import (
     SystemReader,
     open_reader,
 )
-from app.core.db import Database
+from app.core.db import Database, day_start
 from app.core.settings import CurrentSettings, Settings
 from app.sandbox.interface import (
     RejectedResult,
@@ -53,12 +53,20 @@ from app.sandbox.interface import (
     TextResult,
 )
 from app.workflows import invoice_checks as checks
-from app.workflows.cases import CaseConflictError, CaseInfo, CaseService, CaseStatus
+from app.workflows.cases import (
+    CaseConflictError,
+    CaseInfo,
+    CaseService,
+    CaseStatus,
+    DailyLimitReachedError,
+    lock_person,
+)
 from app.workflows.mail import (
     LABELED_MAILBOXES,
     MAIL_AREA,
     MAIL_TASK,
     reply_skip,
+    sender_count,
     store_sender,
 )
 from app.workflows.models import Case, Invoice, MailboxState
@@ -257,8 +265,11 @@ class InvoiceService:
         if kind is None or not 0 < len(content) <= MAX_FILE_BYTES:
             raise InvalidInvoiceFileError
         name = _file_name(file_name)
+        upload = source == "upload"
 
         async def store(session: AsyncSession, case_id: uuid.UUID) -> None:
+            if upload:
+                await self._within_uploads(session, user_id)
             session.add(
                 Invoice(
                     case_id=case_id,
@@ -282,7 +293,36 @@ class InvoiceService:
             on_created=store,
             # A mail comes in without any person doing something.
             actor="system" if user_id == MAILBOX_USER else "user",
+            # An upload counts for the person's daily limit (decision 0064).
+            limited=upload,
         )
+
+    async def _within_uploads(self, session: AsyncSession, user_id: uuid.UUID) -> None:
+        """Raises DailyLimitReachedError when the person uploaded the daily number of files."""
+        limit = self._settings.invoice_uploads_per_person_day
+        if limit is None:
+            return
+        await lock_person(session, user_id)
+        count = await session.scalar(
+            select(func.count())
+            .select_from(Invoice)
+            .join(Case, Case.id == Invoice.case_id)
+            .where(
+                Case.requested_by == user_id,
+                Invoice.source == "upload",
+                Case.created_at >= day_start(),
+            )
+        )
+        if (count or 0) >= limit:
+            raise DailyLimitReachedError("uploads")
+
+    async def sender_reached_limit(self, sender: str) -> bool:
+        """Whether the answer proposals and invoices from the mails of this sender today reached
+        the daily limit (decision 0064)."""
+        limit = self._settings.agent_requests_per_sender_day
+        if limit is None:
+            return False
+        return await sender_count(self._db, sender) >= limit
 
     async def take_mail(self, message: Message) -> int:
         """One case per PDF or XML attachment; the text of the mail is never processed. From a
@@ -300,6 +340,11 @@ class InvoiceService:
                 # The numbers of two mailboxes may be the same (decision 0055).
                 key = f"{message.source_system}:{key}"
             request_id = uuid.uuid5(MAILBOX_USER, key)
+            if await self.sender_reached_limit(message.sender):
+                log.info(
+                    "invoice skipped: daily limit of the sender message=%r", message.external_id
+                )
+                break
             try:
                 await self.create(
                     user_id=MAILBOX_USER,
@@ -321,6 +366,11 @@ class InvoiceService:
         """A new mail gets one case of the task `mail`: the agent proposes an answer or none
         (decision 0060). The same mail never gets a second case."""
         if reply_skip(message) is not None:
+            return False
+        if await self.sender_reached_limit(message.sender):
+            log.info(
+                "mail without proposal: daily limit of the sender message=%r", message.external_id
+            )
             return False
         key = f"reply:{message.source_system}:{message.external_id}"
         await self._cases.create(

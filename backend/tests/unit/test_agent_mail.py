@@ -23,7 +23,7 @@ from app.agent.interface import AgentAccess, AgentResult, AgentStep, AgentTask, 
 from app.agent.prompts import MAIL_INSTRUCTIONS
 from app.agent.providers import scripted_model
 from app.approvals.interface import ACTION_RULES, SEND_MAIL, ActionPolicy, validate_action
-from app.connectors.interface import Attachment, Message
+from app.connectors.interface import Address, Attachment, Contact, Message, Ticket
 from app.core.settings import Settings
 from app.workflows.mail import reply_skip
 
@@ -201,3 +201,124 @@ async def test_the_test_model_writes_an_ordered_mail_to_the_given_addresses() ->
 def test_the_mail_prompt_knows_orders_and_templates() -> None:
     assert "Auftrag: Schreibe eine neue Mail." in MAIL_INSTRUCTIONS
     assert "Mailvorlage:" in MAIL_INSTRUCTIONS
+
+
+# ----- rights of the sender (decision 0063) ----------------------------------------------------
+
+OWN = "K-1001"
+SENDER = "kunde@beispiel.test"
+
+
+class _CrmReader(_Reader):
+    """Tickets of two customers and their master data; every read is recorded."""
+
+    async def get_ticket(self, system: str, external_id: str) -> Ticket:
+        self.calls.append((system, external_id))
+        owner = OWN if external_id == "T-1" else "K-2002"
+        return Ticket(
+            source_system="mock-tickets",
+            external_id=external_id,
+            synced_at=NOW,
+            subject=f"Ticket von {owner}",
+            description="Text",
+            category=None,
+            urgency="normal",
+            status="open",
+            contact_id=owner,
+            assignee=None,
+            comments=(),
+        )
+
+    async def get_contact(self, system: str, external_id: str) -> Contact:
+        self.calls.append((system, external_id))
+        return Contact(
+            source_system="mock-crm",
+            external_id=external_id,
+            synced_at=NOW,
+            name=f"Firma {external_id}",
+            type="customer",
+            address=Address(street="Weg 1", postal_code="12345", city="Ort", country="DE"),
+            vat_id=None,
+            default_account=None,
+        )
+
+    async def search_contacts(self, system: str, _query: str, _limit: int) -> list[Contact]:
+        return [await self.get_contact(system, OWN), await self.get_contact(system, "K-2002")]
+
+    async def get_message(self, system: str, external_id: str) -> Message:
+        self.calls.append((system, external_id))
+        sender = SENDER if external_id == "M-1" else "andere@beispiel.test"
+        return _message(external_id=external_id, sender=sender)
+
+
+def _ids(returned: list[Any]) -> list[Any]:
+    """Per tool result: the error code, or the IDs of the objects."""
+    return [item.get("error") or [i["external_id"] for i in item["items"]] for item in returned]
+
+
+async def _reads(access: AgentAccess, calls: list[ToolCallPart]) -> tuple[list[Any], _Run]:
+    """Runs the mail task with these tool calls in one response and returns what came back."""
+    returned: list[Any] = []
+
+    def model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        results = [
+            part.content
+            for message in messages
+            if isinstance(message, ModelRequest)
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not results:
+            return ModelResponse(parts=list(calls))
+        returned.extend(results)
+        return ModelResponse(parts=[TextPart("Keine Antwort nötig.")])
+
+    run = _Run()
+    run.reader = _CrmReader()
+    client = PydanticModelClient(
+        run.settings, lambda _settings, _task: FunctionModel(model, model_name="m"), run._open
+    )
+    await client.run("mail", mail_request(_message()), run._record, access)
+    return returned, run
+
+
+async def test_a_sender_with_level_own_reads_only_the_own_customer() -> None:
+    access = AgentAccess(external=True, customer_id=OWN, correspondent=SENDER)
+    calls = [
+        ToolCallPart("get_ticket", {"ticket_id": "T-1"}),
+        ToolCallPart("get_ticket", {"ticket_id": "T-2"}),
+        ToolCallPart("get_contact", {"contact_id": OWN}),
+        ToolCallPart("get_contact", {"contact_id": "K-2002"}),
+        ToolCallPart("search_contacts", {"query": "Firma"}),
+        ToolCallPart("get_mail", {"message_id": "M-1"}),
+        ToolCallPart("get_mail", {"message_id": "M-2"}),
+    ]
+    returned, run = await _reads(access, calls)
+    assert _ids(returned) == [
+        ["T-1"],
+        "not_allowed",
+        [OWN],
+        "not_allowed",
+        [OWN],
+        ["M-1"],
+        "not_allowed",
+    ]
+    codes = [step.code for step in run.steps if step.kind == "tool"]
+    assert codes == ["ok", "not_allowed", "ok", "not_allowed", "ok", "ok", "not_allowed"]
+
+
+async def test_a_sender_without_own_customer_reads_nothing_from_the_systems() -> None:
+    access = AgentAccess(external=True, correspondent=SENDER)
+    settings = Settings(app_env="test", agent_model_mode="scripted")
+    agent = build_agent(scripted_model("mail"), settings, "mail", access=access)
+    assert set(agent._function_toolset.tools) == {"search_knowledge", "send_mail"}
+    # A call the model makes up anyway reaches no system and returns no data.
+    returned, run = await _reads(access, [ToolCallPart("get_ticket", {"ticket_id": "T-1"})])
+    assert run.reader.calls == []
+    assert [item for item in returned if isinstance(item, dict) and "items" in item] == []
+
+
+async def test_people_inside_keep_every_read_tool() -> None:
+    returned, run = await _reads(AgentAccess(), [ToolCallPart("get_ticket", {"ticket_id": "T-2"})])
+    assert _ids(returned) == [["T-2"]]
+    assert run.reader.calls == [("mock-tickets", "T-2")]

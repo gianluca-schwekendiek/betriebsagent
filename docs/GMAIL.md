@@ -59,6 +59,7 @@ Andere Mails mit Anhängen werden nicht als Rechnung gelesen. Für sie schlägt 
 Unter **Einstellungen → Postfach** wählst du `gmail`. Ab dann gilt:
 - Neue Mails kommen in die Seite **Mail** und ins Wissen.
 - Der Agent schlägt Antworten vor; gesendet wird erst nach der Freigabe durch `management`.
+- Was der Agent dabei nutzen darf, legt die Stufe des Absenders im Reiter **Kontakte** fest (Entscheidung 0063). „Eigene Vorgänge“ gilt nur, wenn Gmail die Absenderprüfung (DMARC) als bestanden meldet.
 - Der Rechnungseingang liest Mails mit dem Label.
 
 Zurück auf das Mock-Postfach geht es mit `mock-mail`.
@@ -84,4 +85,4 @@ Zurück auf das Mock-Postfach geht es mit `mock-mail`.
 ## Datenschutz
 
 - Mails dieses Postfachs liegen im Wissen, in Vorgängen und Freigaben, in n8n-Ausführungen 7 Tage und in Backups bis 3 Monate (Entscheidung 0060).
-- Auskunft und Löschung je Absender: `export-person --email` und `delete-person --email` (CLAUDE.md). Die Mails in Gmail selbst löschst du von Hand.
+- Auskunft und Löschung je Absender: `export-person --email` und `delete-person --email` (CLAUDE.md), samt Kontakt-Eintrag der Adresse. Die Mails in Gmail selbst löschst du von Hand.

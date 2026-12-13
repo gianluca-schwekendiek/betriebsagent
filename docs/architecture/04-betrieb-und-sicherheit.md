@@ -254,7 +254,7 @@ flowchart LR
   SLI["Slack-Direktnachrichten"]
   TEL["Telefon<br/>Sätze erst nach dem Ja"]
   MAIL["Mock-Postfach<br/>Rechnungsanhänge"]
-  PG[("App-Datenbank<br/>channels, workflows, approvals,<br/>knowledge, auth, config, dashboard")]
+  PG[("App-Datenbank<br/>channels, workflows, approvals,<br/>knowledge, auth, config, dashboard, contacts")]
   EV[("audit.case_events<br/>nur IDs, Codes, Kosten")]
   BR["Bedrock<br/>Verarbeitung im Lauf, EU"]
   VX["Vertex AI<br/>Verarbeitung im Lauf, EU"]
@@ -296,6 +296,7 @@ flowchart LR
 | Artikel und ihre Stände | `knowledge.articles`, `knowledge.article_versions` | Frist `articles`; bei `delete-person` bleiben sie und zeigen „gelöschter Nutzer“ |
 | Verlauf der Einstellungen | `config.changes` | Frist `settings_history`; Zuständige per `--assignee` geschwärzt |
 | Anordnung der Startseite | `dashboard.user_layouts` | `delete-person` |
+| Kontakt-Eintrag einer Mail-Adresse und sein Verlauf | `contacts.entries`, `contacts.changes` | `delete-person --email`; Einträge für Domains gehören keiner Person |
 | Wissensindex | `knowledge.documents`, `chunks` | spiegelt die Quellen; nicht Teil von Export und Löschung (Entscheidung 0029) |
 | n8n-Ausführungen | Datenbank `n8n` | automatisch nach 7 Tagen |
 

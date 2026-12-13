@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal, cast
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,7 +31,7 @@ from app.approvals.interface import (
     approval_id_for,
 )
 from app.audit.interface import Actor, NewEvent, append_event, event_id
-from app.core.db import Database
+from app.core.db import Database, day_start
 from app.workflows.mail_addresses import addressed
 from app.workflows.models import Case, Invoice, MailCase
 
@@ -78,12 +78,33 @@ class CaseDeletionBlockedError(Exception):
     """An execution is running, or its outcome is unknown and not resolved."""
 
 
+class DailyLimitReachedError(Exception):
+    """A daily limit of decision 0064 is reached: `person` (cases with a model) or `uploads`
+    (uploaded invoices). Nothing was stored."""
+
+    def __init__(self, kind: Literal["person", "uploads"]) -> None:
+        super().__init__(kind)
+        self.kind = kind
+
+
+async def lock_person(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Counting and storing for one person happen one after the other, until the transaction
+    ends."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"daily-limit:{user_id}"},
+    )
+
+
 class InvalidRequestTextError(Exception):
     """The text is empty, too long or contains characters that cannot be stored."""
 
 
 # Reads the current rights of a person; None if the account is gone or inactive.
 AccessOf = Callable[[uuid.UUID], Awaitable[AgentAccess | None]]
+# The rights for an answer to a mail of this sender, by its contact level (decision 0063): the
+# address and whether the mailbox's sender check passed. None: the sender is blocked.
+MailAccessOf = Callable[[str, bool], Awaitable[AgentAccess | None]]
 # Stores what belongs to a new case, in the transaction that creates it.
 OnCreated = Callable[[AsyncSession, uuid.UUID], Awaitable[None]]
 # Follow-up work of a process when a case is brought in line with its approval (same transaction).
@@ -274,13 +295,42 @@ class CaseService:
         approvals: ApprovalService,
         model_client: ModelClient,
         access_of: AccessOf | None = None,
+        *,
+        mail_access_of: MailAccessOf | None = None,
+        per_person_day: int | None = None,
     ) -> None:
+        """`per_person_day`: cases with a model a person may start per day (decision 0064)."""
         self._db = db
         self._approvals = approvals
         self._model_client = model_client
         self._access_of = access_of
+        self._mail_access_of = mail_access_of
+        self._per_person_day = per_person_day
         # Set by the invoice process (milestone 6).
         self.after_settle: AfterSettle | None = None
+
+    async def _within_limit(self, s: AsyncSession, user_id: uuid.UUID) -> None:
+        if self._per_person_day is None:
+            return
+        count = await s.scalar(
+            select(func.count())
+            .select_from(Case)
+            .where(Case.requested_by == user_id, Case.counted, Case.created_at >= day_start())
+        )
+        if (count or 0) >= self._per_person_day:
+            raise DailyLimitReachedError("person")
+
+    async def check_daily_limit(self, user_id: uuid.UUID) -> None:
+        """Before a chat message is stored: raises DailyLimitReachedError if the person cannot
+        start another case today."""
+        async with self._db.transaction() as s:
+            await self._within_limit(s, user_id)
+
+    async def _sender_access(self, sender: str, authenticated: bool) -> AgentAccess | None:
+        """Without contacts, every sender sees public knowledge only."""
+        if self._mail_access_of is None:
+            return AgentAccess(external=True, correspondent=sender.strip().lower())
+        return await self._mail_access_of(sender, authenticated)
 
     async def _access(self, user_id: uuid.UUID) -> AgentAccess:
         """Read for every run; without an account, only public knowledge is visible."""
@@ -302,8 +352,12 @@ class CaseService:
         on_created: OnCreated | None = None,
         actor: Actor = "user",
         model: str | None = None,
+        limited: bool = False,
     ) -> CaseInfo:
         """Create a case. The same request ID of a user never creates a second case.
+
+        `limited`: the case counts for the daily limit of the person (decision 0064); reached,
+        DailyLimitReachedError is raised and nothing is stored. A repeated request never counts.
 
         `history` is a copy of the earlier messages of a conversation; it stays with the case.
         `on_created` stores what belongs to a new case, in the same transaction. `model` is the
@@ -314,6 +368,9 @@ class CaseService:
         stored = [{"role": turn.role, "text": turn.text.replace("\x00", "")} for turn in history]
         case_id = uuid.uuid5(user_id, str(request_id))
         async with self._db.transaction() as s:
+            if limited and await s.get(Case, case_id) is None:
+                await lock_person(s, user_id)
+                await self._within_limit(s, user_id)
             created = await s.scalar(
                 insert(Case)
                 .values(
@@ -325,6 +382,7 @@ class CaseService:
                     task=task,
                     history=stored or None,
                     requested_model=model,
+                    counted=limited,
                 )
                 .on_conflict_do_nothing(index_elements=[Case.id])
                 .returning(Case.id)
@@ -479,6 +537,9 @@ class CaseService:
             task = cast("AgentTask", row.task)
             history = _turns(row.history)
             chosen = row.requested_model
+            # An answer to a received mail: the sender is the reader, not the person (0063).
+            answered = await s.get(MailCase, case_id)
+            sender = None if answered is None else (answered.sender, answered.authenticated)
 
         async def record(step: AgentStep) -> None:
             await self._record_step(case_id, area, step)
@@ -486,10 +547,18 @@ class CaseService:
         try:
             if task == PHONE_TASK:
                 # Set by the task, never by the model or an account: public knowledge only.
-                access = AgentAccess(external=True)
+                access: AgentAccess | None = AgentAccess(external=True)
+            elif sender is not None:
+                access = await self._sender_access(*sender)
             else:
                 access = await self._access(requested_by)
-            result = await self._model_client.run(task, text, record, access, history, model=chosen)
+            if access is None:
+                # A blocked sender: no model run, a person takes the mail over.
+                result = AgentResult(outcome="needs_human", code="contact_blocked", model="unknown")
+            else:
+                result = await self._model_client.run(
+                    task, text, record, access, history, model=chosen
+                )
         except Exception as exc:  # whatever happens, a person takes over
             # Only the type: the message could contain content.
             log.error("agent run failed case_id=%s error=%s", case_id, type(exc).__name__)

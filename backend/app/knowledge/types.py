@@ -139,6 +139,10 @@ class ArticleConflictError(ArticleError):
     """Someone saved the article since the page showed it."""
 
 
+class ArticleLimitReachedError(ArticleError):
+    """The person saved as many versions today as the daily limit allows (decision 0064)."""
+
+
 class InvalidArticleError(ArticleError):
     """Title, text or rights break a rule. The message is for the person."""
 

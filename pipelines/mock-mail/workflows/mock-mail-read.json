@@ -247,7 +247,7 @@
         "mode": "raw",
         "includeOtherFields": false,
         "options": {},
-        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(m => ({ source_system: 'mock-mail', external_id: m.message_no, synced_at: $now.toUTC().toISO(), status: m.folder === 'drafts' ? 'draft' : m.folder === 'sent' ? 'sent' : 'received', sender: m.sender, recipients: m.recipients, cc: m.cc, subject: m.subject, text: m.body, created_at: m.created_at, thread_id: m.thread_no, in_reply_to: m.in_reply_to, bulk: m.bulk, labels: m.labels ?? [], attachments: m.attachments.map(a => ({ name: a.file_name, media_type: a.media_type, size: a.size, sha256: a.sha256, content: a.content ?? null })) })) } }}"
+        "jsonOutput": "={{ { items: ($json.body.items ?? [$json.body]).map(m => ({ source_system: 'mock-mail', external_id: m.message_no, synced_at: $now.toUTC().toISO(), status: m.folder === 'drafts' ? 'draft' : m.folder === 'sent' ? 'sent' : 'received', sender: m.sender, recipients: m.recipients, cc: m.cc, subject: m.subject, text: m.body, created_at: m.created_at, thread_id: m.thread_no, in_reply_to: m.in_reply_to, bulk: m.bulk, authenticated: m.authenticated === true, labels: m.labels ?? [], attachments: m.attachments.map(a => ({ name: a.file_name, media_type: a.media_type, size: a.size, sha256: a.sha256, content: a.content ?? null })) })) } }}"
       }
     },
     {
