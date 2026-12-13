@@ -1566,3 +1566,4 @@ Plan am 12.12.2026 freigegeben: neue README auf Deutsch und Englisch, Bilder, We
 | Absender bei Gmail | `test_gmail_addresses.py`, mit node wie in n8n | bestanden |
 | Mail-Adapter | `test_mail_bridge.py` | Gruppen und Seiten mit Größengrenze, keine Mail geht verloren |
 | Alte Fassung | dieselben Tests gegen den Code vorher | 15 schlagen fehl |
+| Lint, Typprüfung, Tests | `docker compose run --rm dev check` mit angehaltenem Stack | 1590 passed, Web 184 passed, 13 Import-Verträge, mypy ohne Befund |
