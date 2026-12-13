@@ -98,3 +98,8 @@ Datum: 06.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0008 u
 - **Geändert:** Web, Titel der API, Herausgeber beim zweiten Faktor, Kommentar-Autor im Mock-Ticketsystem (`betriebsagent`), Doku.
 - **Bleibt:** die technischen Namen `business-agent` und `business_agent`, aus demselben Grund wie oben.
 - **Folgen:** Bestehende Einträge in Authenticator-Apps, vorhandene Kommentare und eine schon angelegte Slack-App behalten den alten Namen. Eingeklappte Bereiche im Chat öffnen sich einmal wieder, weil der Schlüssel im Browser mit umbenannt ist.
+
+**Nachtrag (13.12.2026, per Chat): Logo**
+- Das Zeichen des Betriebsagenten, ein „B“ als Roboter mit Haken, ersetzt das Kästchen „BA“ in der Leiste und auf der Anmeldeseite. Es steht auch im Browser-Tab, auf dem Startbildschirm von Handys, in den READMEs und im Vorschaubild.
+- In der Oberfläche ist es als SVG direkt gezeichnet (`Logo.tsx`), nicht als Bild eingebunden. So gilt weiter ohne Ausnahme, dass Seiten mit fremden Inhalten keine Bilder enthalten; das prüfen die Web-Tests.
+- Im Tab wechselt es mit dem Farbschema: weiß auf dunkel, schwarz auf hell.

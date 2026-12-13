@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo.svg">
+  <img src="docs/images/logo-light.svg" alt="Logo: a B as a robot with a check mark" width="120">
+</picture>
+
 # Betriebsagent
 
 **An AI agent that handles support tickets and incoming invoices. It proposes, a human approves, and only then does it write to another system.**
