@@ -21,6 +21,7 @@ import { api } from '../api/client'
 import { SESSION_KEY, useSession } from '../auth/session'
 import { LiveUpdates } from '../work/live'
 import { useOverview } from '../work/queries'
+import { Logo } from './Logo'
 import { Alert } from './ui'
 
 interface Page {
@@ -235,9 +236,7 @@ function Rail() {
     <div className="rail sticky top-0 z-20 h-screen w-16 shrink-0">
       <div className="rail-nav absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-line bg-rail px-2.5 py-4">
         <div className="flex items-center gap-3 px-1.5 pb-5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink text-[13px] font-bold text-ground">
-            BA
-          </span>
+          <Logo className="size-8 shrink-0" />
           <span className="rail-label font-semibold">Betriebsagent</span>
         </div>
         <nav aria-label="Hauptnavigation" className="flex flex-col gap-0.5">
@@ -301,12 +300,7 @@ export function AppLayout() {
       <div className={`flex min-w-0 flex-1 flex-col ${signedIn && narrow ? 'pb-16' : ''}`}>
         {!signedIn && (
           <header className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-6">
-            <span
-              aria-hidden="true"
-              className="flex size-8 items-center justify-center rounded-lg bg-ink text-[13px] font-bold text-ground"
-            >
-              BA
-            </span>
+            <Logo className="size-8" />
             <span className="font-semibold">Betriebsagent</span>
           </header>
         )}
