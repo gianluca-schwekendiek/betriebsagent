@@ -83,7 +83,7 @@ Vier Regeln halten die Module austauschbar:
 - Module rufen einander nur über ihre Interfaces auf und lesen keine fremden Tabellen.
 - Modellaufrufe gibt es ausschließlich in `agent`; n8n-Workflows enthalten keine.
 - Jede Schreibaktion nach außen läuft über `approvals` und landet in `audit`.
-- Sprache zu Text und zurück erledigt sipgate Flow; der Core sieht nur Text-Ereignisse.
+- Sprache zu Text und zurück erledigt `voicegw` (eigener SIP-Trunk mit Asterisk, Entscheidung 0065) oder, umschaltbar, sipgate Flow; der Core sieht nur Text-Ereignisse.
 
 Das Interface `WorkflowEngine` ist der vorbereitete Weg zu Variante B: Temporal kann DBOS später ersetzen, ohne dass sich die Workflows selbst ändern.
 
@@ -226,6 +226,7 @@ Phase 1 startet mit drei Kanälen: Web-UI, Slack und eingehendes Telefon. Alle l
 | Web-UI | React, WebSocket | Chat, Upload, Freigaben, Dashboard | 1 |
 | Slack | Slack-App mit Bolt für Python | Fragen im Thread, Freigabe-Buttons, Benachrichtigungen | 1 |
 | Telefon eingehend | sipgate Flow per Webhook | Auskunft aus dem Wissen, Übergabe an einen Menschen | 1 |
+| Telefon eingehend, eigene Telefonie | SIP-Trunk, Asterisk und Voice-Gateway mit Pipecat (Entscheidung 0065) | wie oben, dazu eigene Stimme; sipgate Flow bleibt umschaltbar | 1 (M10) |
 | Telefon ausgehend | sipgate Flow per API-Aufruf | Rückrufe und Erinnerungen | 2 |
 | Teams | Teams SDK oder Microsoft 365 Agents SDK für Python | Wie Slack | 2 |
 | Voice im Browser | WebRTC, zum Beispiel LiveKit selbst gehostet | Sprechen mit dem Agenten in der Web-UI | 2 |
@@ -247,6 +248,16 @@ Stand 03.12.2026 (Entscheidungen 0038 und 0039):
 - Preis: nur Minutenpakete, ab 249,95 € netto im Monat ([sipgate.de/flow](https://www.sipgate.de/flow)).
 - Sprachdienste: Kugelaudio (Sprachausgabe) sowie SIPGATE_QWEN und SIPGATE_PARAKEET (Spracherkennung) laufen bei sipgate ohne Drittanbieter; Azure, Deepgram und ElevenLabs sind wählbar.
 - sipgate baut die Verbindung immer selbst auf. Bis zum VPS (M9) erreicht sipgate den lokalen Stack über Tailscale Funnel, nur unter `/api/phone/`.
+
+### Eigene Telefonie (Meilenstein 10)
+
+Entscheidung 0065 vom 15.12.2026:
+
+- Rufnummer über einen SIP-Trunk (für die Tests sipgate trunking), Telefonanlage Asterisk, Voice-Gateway `voicegw` mit Pipecat. `voicegw` spricht mit `api` dasselbe Text-Protokoll wie sipgate Flow; `PHONE_PROVIDER` wählt `sipgate-flow` oder `own`.
+- Spracherkennung mit Amazon Transcribe in Frankfurt, Sprachausgabe mit ElevenLabs in deiner Stimme, Amazon Polly als Rückfall. Sprechpausen und Sprecherwechsel erkennt `voicegw` lokal.
+- Die Übergabe an einen Menschen verbindet Asterisk selbst über den Trunk.
+- Asterisk und `voicegw` speichern kein Audio.
+- Erst ein Prototyp auf dem Server misst die Qualität gegen die Grenzen aus 0065 (Go/No-Go), danach folgt der Ausbau.
 
 ### Teams ab Phase 2
 
@@ -387,6 +398,7 @@ Phase 1 verarbeitet nur Testdaten. Die Schutzmaßnahmen werden trotzdem von Anfa
 
 - [ ] Vertrag zur Auftragsverarbeitung mit jedem Dienstleister: AWS, sipgate, Slack, Atlassian, Hosting
 - [ ] Dienste klären, die sipgate Flow für Spracherkennung und Sprachausgabe einsetzt
+- [ ] Eigene Telefonie (Entscheidung 0065): Vertrag zur Auftragsverarbeitung mit ElevenLabs und dem Trunk-Anbieter; Speicherort bei ElevenLabs (USA ohne Enterprise-Plan) mit dem Kunden abstimmen
 - [ ] Verarbeitungsverzeichnis und Löschfristen mit dem Kunden festlegen
 - [ ] Datenschutz-Folgenabschätzung prüfen, vor allem für Telefon und Mitarbeiterdaten
 - [ ] Datenschutzhinweise für Anrufer und Nutzer bereitstellen
@@ -404,6 +416,7 @@ Der Prototyp läuft auf einem einzelnen VPS in der EU mit Docker Compose. Mit de
 | Server | 8 vCPU, 16 GB RAM, 160 GB NVMe; Referenz Hetzner CX43 | 19,62 € inkl. MwSt. und IPv4 ([Hetzner](https://www.hetzner.com/de/cloud/cost-optimized/)) |
 | Modelle | Testbetrieb und Benchmark über Bedrock | 40 bis 100 €, Schätzung |
 | Telefon | sipgate-Konto, Rufnummer, Flow | ab 249,95 € netto (Minutenpaket, [sipgate.de/flow](https://www.sipgate.de/flow)); über dem Budget, Entscheidung offen |
+| Eigene Telefonie (M10, Entscheidung 0065) | SIP-Trunk, ElevenLabs ab Plan Creator, Transcribe und Polly je Minute | offen, der Prototyp ermittelt die Werte |
 | Slack und Jira | Kleinste Pläne für Tests | Bei der Einrichtung prüfen |
 | n8n, DBOS, Postgres | Selbst gehostet | Keine Lizenzkosten |
 
@@ -419,9 +432,11 @@ Ohne Telefon liegt die Summe bei geschätzt 60 bis 120 €. Am 25. November 2026
 | `n8n` | Pipelines zu Fremdprogrammen und Mock-Systemen |
 | `mocks` | Mock-ERP, -Buchhaltung, -CRM, -Ticketsystem und -Postfach |
 | `sandbox` | Liest Rechnungsdateien: ohne Netz und Secrets, unter gVisor auf dem Server und in der CI, ein Auftrag je Start (Entscheidung 0036) |
+| `pbx` | Ab Meilenstein 10: Asterisk, nimmt Anrufe vom SIP-Trunk an und verbindet die Übergabe (Entscheidung 0065) |
+| `voicegw` | Ab Meilenstein 10: Voice-Gateway, Audio zu Text und zurück, Text-Ereignisse an `api` (Entscheidung 0065) |
 
 - **Umgebungen:** lokal mit denselben Compose-Dateien, produktiv auf dem VPS.
-- **Erreichbarkeit:** Slack und sipgate brauchen öffentliche HTTPS-Endpunkte; alles andere bleibt hinter der Anmeldung.
+- **Erreichbarkeit:** Slack und sipgate brauchen öffentliche HTTPS-Endpunkte; alles andere bleibt hinter der Anmeldung. Die eigene Telefonie (Meilenstein 10) öffnet auf dem Server SIP und einen RTP-Bereich, nur für den Trunk-Anbieter.
 - **CI:** Bei jedem Push laufen Lint, Typprüfung, Tests und der Build der Images.
 - **Deploy:** Images ziehen, Migrationen ausführen, Dienste neu starten; ein Befehl, dokumentiert in `ops/`.
 - **Backups:** Täglicher verschlüsselter Dump an einen zweiten Ort, monatlicher Test der Wiederherstellung.
@@ -502,6 +517,7 @@ Phase 2 beginnt erst nach Abnahme 1. Der erste Echtbetrieb ist an Verträge und 
 7. **Telefon:** sipgate Flow eingehend mit Ansage, Einwilligung, Auskunft und Übergabe. Abnahme: Ein Testanruf beantwortet eine Wissensfrage und übergibt auf Wunsch. Am 03.12.2026 auf deinen Wunsch geteilt, weil der sipgate-Zugang noch nicht steht: M7 wird mit nachgebildeten sipgate-Ereignissen über Caddy abgenommen (E2E); der echte Testanruf folgt, sobald der Zugang steht.
 8. **Dashboard und Benchmark:** Alle Ansichten der Phase 1, Live-Daten per WebSocket, Benchmark-Läufe für drei Modelle. Abnahme: Der Modellvergleich steht im Dashboard.
 9. **Betrieb:** Deploy auf dem VPS, Backups, Überwachung, Doku. Abnahme: Die Wiederherstellung aus dem Backup ist getestet.
+10. **Eigene Telefonie:** SIP-Trunk, Asterisk und Voice-Gateway statt sipgate Flow, sipgate Flow bleibt umschaltbar (Entscheidung 0065, am 15.12.2026 ergänzt). Abnahme: Ein Messprotokoll über echte Anrufe hält die Qualitätsgrenzen aus 0065 ein; ein echter Anruf durchläuft Ansage, Einwilligung, Wissensfrage und Übergabe; ein End-to-End-Test mit SIP-Testclient läuft in der CI.
 
 Jeder Meilenstein endet mit einem Pull Request und deiner Freigabe.
 
@@ -520,6 +536,8 @@ Die zwei größten Unbekannten sind der Preis von sipgate Flow und die Verfügba
 | Community-Nodes für sevDesk und Lexware Office | Wartung und Sicherheit unklar | Vor Phase 2 prüfen, sonst HTTP-Request-Node |
 | Embedding-Modell | Suchqualität auf Deutsch | Titan V2 im Einsatz (0029). Im Benchmark schwächer als das lokale Modell und Cohere Embed v4 (0041); die Wahl ist offen |
 | Voice in Teams | Vermutlich der schwerste Kanal (ungeprüft) | Machbarkeit vor Phase 3 prüfen |
+| Qualität der eigenen Telefonie | Antwortzeit und Erkennung auf 8 kHz können die Grenzen aus 0065 verfehlen | Prototyp mit Go/No-Go vor dem Ausbau (M10) |
+| SIP offen im Internet | Scanner und Gebührenbetrug | Firewall nur für den Trunk-Anbieter, ausgehend nur zur Übergabenummer, Grenze für gleichzeitige Anrufe (0065) |
 | Verbrauch mit ultracode | Mehr Tokens beim Bauen | Prompt in Meilensteine mit Freigabe-Stopps schneiden |
 
 ### Offene Entscheidungen bei dir

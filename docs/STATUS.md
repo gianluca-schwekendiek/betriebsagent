@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in [NACHWEISE.md](NACHWEISE.md).
+Stand: 15.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in [NACHWEISE.md](NACHWEISE.md).
 
 ## Meilensteine
 
@@ -15,6 +15,7 @@ Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | [Nachweis](NACHWEISE.md#nachweis-meilenstein-7) |
 | 8 | Dashboard und Benchmark | abgenommen am 04.12.2026 mit echten Läufen (Haiku 4.5, Nova 2 Lite, Nova Pro), CI grün; PR #10 gemergt | [Nachweis](NACHWEISE.md#nachweis-meilenstein-8) |
 | 9 | Betrieb | abgenommen am 06.12.2026 (deine Wahl A1): Wiederherstellung mit dem Test in CI und lokal belegt; die Wiederherstellung aus dem echten Backup folgt, sobald das Backup eingerichtet ist. PR #11 und #12 gemergt, Server eingerichtet | [Nachweis](NACHWEISE.md#nachweis-meilenstein-9) |
+| 10 | Eigene Telefonie | geplant (Entscheidung 0065 vom 15.12.2026): Schritt 1 Doku und Regeln; als Nächstes der Prototyp auf dem Server mit Go/No-Go gegen die Qualitätsgrenzen | – |
 
 ## Aktueller Stand
 
@@ -84,6 +85,7 @@ Stand: 13.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 - Erledigt in M9 (Entscheidung 0044): Löschfrist und SSRF-Schutz in n8n, Image ohne Mocks, `CONNECT` je Datenbank, Größengrenze der Connectors, HSTS, Limit je IP, Einrichtungscode, `FORWARDED_ALLOW_IPS`. Domain, Geheimnisse und gVisor auf dem Server sind seit dem 04.12.2026 eingerichtet (Nachweis Meilenstein 9).
 - Web-UI: Passwortänderung durch den Nutzer selbst: umgesetzt mit PR 5 der Frontend-Runde 2 (Nachtrag 0009).
 - Telefon (Entscheidungen 0038, 0039):
+  - **Eigene Telefonie (Meilenstein 10, Entscheidung 0065):** SIP-Trunk, Asterisk und `voicegw` statt sipgate Flow, sipgate Flow bleibt umschaltbar. Nächster Schritt: Prototyp auf dem Server mit Test-Trunk (sipgate trunking, 30 Tage kostenlos), Transcribe und ElevenLabs; Kosten nur nach deiner Freigabe. Vorher klären: ElevenLabs-Plan (Professional Voice Clone ab Creator) und deine Aufnahmen.
   - **Kosten:** sipgate Flow ab 249,95 € netto im Monat liegt über dem Budget. Der Tailscale-Personal-Plan ist laut Tailscale nur für nicht kommerzielle Nutzung gedacht. Beides entscheidest du vor dem Echtbetrieb.
   - **Echter Testanruf:** nachholen, sobald der sipgate-Zugang steht (Abnahme am 03.12.2026 auf deinen Wunsch geteilt).
   - **Gerät `phone-webhook`:** bleibt im Tailnet für den echten Testanruf, bis du es unter Machines löschst.
