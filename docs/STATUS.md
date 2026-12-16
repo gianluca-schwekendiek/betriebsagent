@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Stand: 15.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in [NACHWEISE.md](NACHWEISE.md).
+Stand: 16.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in [NACHWEISE.md](NACHWEISE.md).
 
 ## Meilensteine
 
@@ -15,7 +15,7 @@ Stand: 15.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 | 7 | Telefon | auf deinen Wunsch vom 03.12.2026 mit nachgebildeten Anrufen abgenommen (E2E über Caddy), Tunnel am 04.12.2026 vom Tailnet getrennt (eigenes Netz), CI grün; PR #9 gemergt; der echte Testanruf folgt mit dem sipgate-Zugang | [Nachweis](NACHWEISE.md#nachweis-meilenstein-7) |
 | 8 | Dashboard und Benchmark | abgenommen am 04.12.2026 mit echten Läufen (Haiku 4.5, Nova 2 Lite, Nova Pro), CI grün; PR #10 gemergt | [Nachweis](NACHWEISE.md#nachweis-meilenstein-8) |
 | 9 | Betrieb | abgenommen am 06.12.2026 (deine Wahl A1): Wiederherstellung mit dem Test in CI und lokal belegt; die Wiederherstellung aus dem echten Backup folgt, sobald das Backup eingerichtet ist. PR #11 und #12 gemergt, Server eingerichtet | [Nachweis](NACHWEISE.md#nachweis-meilenstein-9) |
-| 10 | Eigene Telefonie | geplant (Entscheidung 0065 vom 15.12.2026): Schritt 1 Doku und Regeln; als Nächstes der Prototyp auf dem Server mit Go/No-Go gegen die Qualitätsgrenzen | – |
+| 10 | Eigene Telefonie | in Arbeit (Entscheidung 0065 vom 15.12.2026): Schritt 1 Doku und Regeln erledigt, PR #81 gemergt als `968f953`, CI auf `main` (Lauf 49915533338) grün; Schritt 2 Prototyp auf dem Server mit Go/No-Go gegen die Qualitätsgrenzen (Branch `m10-phone-prototype`) | – |
 
 ## Aktueller Stand
 
