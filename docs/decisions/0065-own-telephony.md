@@ -56,3 +56,8 @@ Datum: 15.12.2026 · Status: angenommen (Stufe A von M10, Schritt 1) · Meilenst
   - ob Silero VAD und Smart Turn auf arm64 schnell genug sind und Deutsch gut erkennen
   - ob ElevenLabs den Zero Retention Mode ohne Enterprise-Plan anbietet
   - ob es ein offizielles Asterisk-Image gibt
+
+**Nachtrag (16.12.2026, per Dialog, Schritt 2):**
+- **Anschluss für Prototyp und Tests:** easybell Call start statt sipgate trunking, auf deinen Wunsch ohne sipgate und ohne feste Kosten in der Entwicklung. Sechs Monate ohne Grundgebühr, eine Rufnummer, zwei Gespräche gleichzeitig, TLS und SRTP ([easybell](https://www.easybell.de/voice-over-ip/call-start/)). Geprüft und verworfen: fonial Free (seit 01.04.2026 nicht mehr buchbar), sipload free (nicht für Telefonanlagen vorgesehen), dus.net starter (14,90 € im ersten Jahr).
+- **Sprachausgabe im Prototyp:** eine dauerhafte Stimme aus der Voice Library von ElevenLabs auf Flash v2.5 (Plan Starter), weil die Standardstimmen am 31.12.2026 enden ([ElevenLabs](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices)). Deine eigene Stimme (Professional Voice Clone, ab Creator) folgt vor dem Hörtest.
+- **Prototyp:** Asterisk 22.12.0 LTS, gesteuert über ARI; zum Anbieter TLS und SRTP. Er läuft auf dem Branch `m10-phone-prototype`, auf dem Server gebaut, in einem eigenen Compose-Projekt neben dem Stack, und wird nach der Messung abgebaut. `api` bleibt unverändert: `voicegw` nutzt intern den vorhandenen Endpunkt des Telefons.
