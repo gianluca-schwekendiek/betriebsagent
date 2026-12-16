@@ -102,7 +102,7 @@ mypy_path = "backend:mocks:sandbox:mailbridge"
 explicit_package_bases = true
 files = [
     "backend/app", "backend/migrations", "backend/tests", "mocks", "sandbox", "mailbridge",
-    "ops/secretgen", "ops/bedrock", "ops/vertex",
+    "ops/secretgen", "ops/bedrock", "ops/vertex", "ops/elevenlabs", "ops/asterisk",
 ]
 
 # boto3 and botocore ship no types; only app.agent may import them.
