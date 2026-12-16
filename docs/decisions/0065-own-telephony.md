@@ -57,7 +57,13 @@ Datum: 15.12.2026 · Status: angenommen (Stufe A von M10, Schritt 1) · Meilenst
   - ob ElevenLabs den Zero Retention Mode ohne Enterprise-Plan anbietet
   - ob es ein offizielles Asterisk-Image gibt
 
-**Nachtrag (16.12.2026, per Dialog, Schritt 2):**
-- **Anschluss für Prototyp und Tests:** easybell Call start statt sipgate trunking, auf deinen Wunsch ohne sipgate und ohne feste Kosten in der Entwicklung. Sechs Monate ohne Grundgebühr, eine Rufnummer, zwei Gespräche gleichzeitig, TLS und SRTP ([easybell](https://www.easybell.de/voice-over-ip/call-start/)). Geprüft und verworfen: fonial Free (seit 01.04.2026 nicht mehr buchbar), sipload free (nicht für Telefonanlagen vorgesehen), dus.net starter (14,90 € im ersten Jahr).
+**Nachtrag (16. und 17.12.2026, per Dialog, Schritt 2):**
+- **Anschluss für den Prototyp:** ohne Telefonnetz, auf deinen Wunsch ohne sipgate und ohne feste Kosten in der Entwicklung. Du rufst mit einer SIP-App vom iPhone direkt den Asterisk auf dem Server an: TLS auf Port 5061, Anmeldung mit langem Zufallspasswort, Audio per SRTP, in der App A-law mit 8 kHz wie im Telefonnetz. Ohne Trunk gibt es keinen Weg ins Telefonnetz. Die Ports sind nur für die Messung offen.
+  - Die Übergabe geht im Test an eine interne Nebenstelle von Asterisk, die einen Ton spielt und auflegt.
+  - Der Weg durchs Telefonnetz wird später gemessen, sobald eine Rufnummer gewählt ist. Geprüft und vorerst nicht gewählt:
+    - dus.net DUStel starter (Rufnummer 14,90 € im ersten Jahr) und dus.net business flex (ab 10,02 € netto im Monat, ausdrücklich für KI-Telefonassistenten beworben, [dus.net](https://www.dus.net/de/ki-telefonassistent))
+    - easybell Call start (Privattarif, nicht für gewerbliche Nutzung vorgesehen)
+    - fonial Free (seit 01.04.2026 nicht mehr buchbar)
+    - sipload free (nicht für Telefonanlagen vorgesehen)
 - **Sprachausgabe im Prototyp:** eine dauerhafte Stimme aus der Voice Library von ElevenLabs auf Flash v2.5 (Plan Starter), weil die Standardstimmen am 31.12.2026 enden ([ElevenLabs](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices)). Deine eigene Stimme (Professional Voice Clone, ab Creator) folgt vor dem Hörtest.
-- **Prototyp:** Asterisk 22.12.0 LTS, gesteuert über ARI; zum Anbieter TLS und SRTP. Er läuft auf dem Branch `m10-phone-prototype`, auf dem Server gebaut, in einem eigenen Compose-Projekt neben dem Stack, und wird nach der Messung abgebaut. `api` bleibt unverändert: `voicegw` nutzt intern den vorhandenen Endpunkt des Telefons.
+- **Prototyp:** Asterisk 22.12.0 LTS, gesteuert über ARI. Er läuft auf dem Branch `m10-phone-prototype`, auf dem Server gebaut, in einem eigenen Compose-Projekt neben dem Stack, und wird nach der Messung abgebaut. `api` bleibt unverändert: `voicegw` nutzt intern den vorhandenen Endpunkt des Telefons.
