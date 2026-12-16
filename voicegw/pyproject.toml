@@ -25,6 +25,8 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined", "deprecated"]
 files = ["voicegw", "tests"]
+# Pipecat ships types, but some of its functions have no annotations.
+untyped_calls_exclude = ["pipecat"]
 
 [tool.pytest]
 minversion = "9.0"
