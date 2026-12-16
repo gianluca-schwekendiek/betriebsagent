@@ -75,12 +75,13 @@ class TurnLog:
             }
         )
 
-    def mark(self, name: TurnMark) -> None:
-        """The first time of a mark in the current turn counts."""
+    def mark(self, name: TurnMark, *, ago: float = 0.0) -> None:
+        """The first time of a mark in the current turn counts. `ago`: the event happened that
+        many seconds before now, as with the end of speech that the VAD reports late."""
         if name not in TURN_MARKS:
             msg = f"unknown mark {name}"
             raise ValueError(msg)
-        self._marks.setdefault(name, self._ms())
+        self._marks.setdefault(name, self._ms() - round(ago * 1000))
 
     def api_replied(self, *, answer: bool) -> None:
         """api's reply arrived. `answer`: its first speech may be interrupted, which api allows
