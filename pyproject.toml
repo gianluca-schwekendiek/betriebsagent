@@ -79,6 +79,7 @@ ignore = ["PLR0913"]
 # The only place that executes approved external writes.
 "backend/app/workflows/execution.py" = ["TID251"]
 "backend/tests/**" = ["S101", "S105", "S106", "S603", "PLR2004", "TID251"]
+"voicegw/tests/**" = ["S101", "S105", "S106", "PLR2004"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
@@ -89,7 +90,7 @@ ban-relative-imports = "all"
 "pydantic_ai_harness".msg = "Not a dependency; the sandbox is decided before milestone 6."
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "migrations", "mock_systems", "sandbox_runner", "mail_bridge"]
+known-first-party = ["app", "migrations", "mock_systems", "sandbox_runner", "mail_bridge", "voicegw"]
 
 [tool.mypy]
 python_version = "3.14"

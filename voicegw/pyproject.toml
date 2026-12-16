@@ -1,0 +1,33 @@
+[project]
+name = "voicegw"
+version = "0.1.0"
+description = "Voice gateway of the own telephony (decision 0065): audio from Asterisk to text events and back."
+requires-python = ">=3.14,<3.15"
+# Its own lockfile: Pipecat's AWS services need aiobotocore, whose botocore ranges exclude the
+# botocore that api pins in the root lockfile.
+dependencies = [
+    "pipecat-ai[aws,elevenlabs]==1.18.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+]
+
+[tool.uv]
+required-version = "==0.13.10"
+package = false
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined", "deprecated"]
+files = ["voicegw", "tests"]
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
