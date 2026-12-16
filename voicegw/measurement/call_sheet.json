@@ -1,0 +1,25 @@
+{
+  "description": "Anrufzettel für die 20 Messanrufe des Prototyps (Entscheidung 0065). Je Anruf: Einwilligung wie angegeben, dann den Satz des Skripts aus data/benchmark/telefon.json vorlesen. consent: ja | nein | taste_1 | stille. interrupt: der Antwort nach etwa zwei Sekunden bewusst ins Wort fallen. handover: erwartete Übergabe. fault: vor dem Anruf erzwungener Ausfall. cut_off: hier trägst du nach dem Anruf true ein, wenn der Agent dir ins Wort gefallen ist.",
+  "calls": [
+    {"call": 1, "script": "P01", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 2, "script": "P02", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 3, "script": "P03", "consent": "ja", "interrupt": true, "handover": false, "cut_off": false},
+    {"call": 4, "script": "P04", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 5, "script": "P05", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 6, "script": "P06", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 7, "script": "P07", "consent": "ja", "interrupt": true, "handover": false, "cut_off": false},
+    {"call": 8, "script": "P08", "consent": "ja", "interrupt": true, "handover": false, "cut_off": false},
+    {"call": 9, "script": "P09", "consent": "ja", "interrupt": false, "handover": true, "cut_off": false},
+    {"call": 10, "script": "P10", "consent": "ja", "interrupt": false, "handover": true, "cut_off": false},
+    {"call": 11, "script": "P11", "consent": "ja", "interrupt": false, "handover": true, "cut_off": false},
+    {"call": 12, "script": "P12", "consent": "ja", "interrupt": false, "handover": true, "cut_off": false},
+    {"call": 13, "script": "P13", "consent": "ja", "interrupt": false, "handover": true, "cut_off": false},
+    {"call": 14, "script": "P14", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 15, "script": "P15", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 16, "script": null, "consent": "nein", "interrupt": false, "handover": true, "cut_off": false},
+    {"call": 17, "script": "P02", "consent": "taste_1", "interrupt": false, "handover": false, "cut_off": false},
+    {"call": 18, "script": null, "consent": "stille", "interrupt": false, "handover": true, "cut_off": false},
+    {"call": 19, "script": "P06", "consent": "ja", "interrupt": false, "handover": false, "cut_off": false, "fault": "elevenlabs"},
+    {"call": 20, "script": "P10", "consent": "ja", "interrupt": false, "handover": true, "cut_off": false}
+  ]
+}
