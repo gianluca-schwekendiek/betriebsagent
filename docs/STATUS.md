@@ -21,6 +21,7 @@ Stand: 15.12.2026 · Phase 1 · Die Prüfungen mit Befehl und Ergebnis stehen in
 
 - **Auf dem Server:** `8dab4d2` (PR #71 bis #78) seit dem 13.12.2026, 08:46 Uhr; alle Dienste gesund, `ready` 200. Docker-Updates kommen seit dem 13.12.2026 automatisch mit den übrigen Updates.
 - **Seit den Meilensteinen dazugekommen:** Wissensartikel, Admin-Einstellungen, weitere Anbindungen (Zammad, HubSpot, ERPNext, Lexware Office, Gmail, IMAP/SMTP), Modellwahl im Chat, Vertex AI als zweiter Modellanbieter, überarbeitete Oberfläche, Kontakte mit Stufen für Antworten auf Mails, Tagesgrenzen.
+- **Images (17.12.2026):** Die Debian-Pakete des Python-Basis-Images bekommen beim Bau ihre Sicherheitsupdates, der AWS-Helfer 1.8.7 wird aus dem Quelltext gebaut (Nachträge 0045 und 0057, [Nachweis](NACHWEISE.md#nachweis-basis-images-und-aws-helfer-nachträge-0045-0057)). Push, PR und Deploy stehen aus.
 - **Nächste Schritte:** siehe „Offene Punkte“.
 
 ## Offene Punkte
