@@ -1650,3 +1650,18 @@ Stufe A am 13.12.2026 per Dialog: Variante V1.
 - Die Prüfung mit `compose.prod.yml`, dass Caddys Netz `postgres` und `mocks` nicht auflöst, läuft nur in der CI: lokal fehlt gVisor für den Server-Stack.
 
 **PR #78** gemergt als `8dab4d2` nach grünem Push-Lauf 49081590699 (`checks` 0:13, `stack` 17:32 Minuten). Der Lauf auf `main` (49083274011) war grün, mit übersprungenen Tests („tested-on-branch“); die Images bauten in 1:23. Deployt am 13.12.2026 um 08:46 Uhr. Auf dem Server: `caddy` nur in `default` und `phone_edge`, `postgres` und `mocks` nur in `backend`; `mocks` erreicht das Internet nicht, `api` schon; Caddy löst `postgres` und `mocks` nicht auf; alle Pipelines lesen danach mit `ok`.
+
+## Nachweis Basis-Images und AWS-Helfer (Nachträge 0045, 0057)
+
+Stufe A am 17.12.2026 per Dialog: Debian-Updates beim Bau (`apt-get upgrade`), `aws_signing_helper` 1.8.7 aus dem Quelltext, `ops/aws/fetch_signing_helper.py` mit seinem Test entfernt. Anlass: neue Einträge in der Datenbank von Grype ließen die Prüfung der Images scheitern.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Bau | `docker compose build api mocks sandbox mail-bridge caddy dev` | grün; die Build-Stufe des Helfers meldet `1.8.7` |
+| Prüfung der Images | die Grype-Aufrufe aus `ops/ci/scan-images.sh` (Grype 0.122.1, Datenbank vom 16.12.2026) | `api`, `mocks`, `sandbox` und `mail-bridge` ohne behebbaren Fund der Stufe hoch oder kritisch |
+| Helfer im Container | `docker compose exec -T api aws_signing_helper version` | `1.8.7`; `credential-process --help` läuft |
+| Sandbox | `docker compose exec -T sandbox python -m sandbox_runner.selfcheck` | alle Punkte `ok` (lokal ohne gVisor) |
+| Voller Check mit angehaltenem Stack | `docker compose run --rm dev check` | 1658 passed (6 weniger: der entfernte Test des Skripts), Web 188 passed, 14 Import-Verträge, mypy ohne Befund |
+
+- Lokal fehlt `jq`; die Grype-Aufrufe des Skripts wurden deshalb einzeln ausgeführt und ohne `jq` ausgewertet.
+- Ungeprüft: die Anmeldung über IAM Roles Anywhere mit dem neu gebauten Helfer. Sie folgt nach dem Deploy auf dem Server mit `bedrock-check`.

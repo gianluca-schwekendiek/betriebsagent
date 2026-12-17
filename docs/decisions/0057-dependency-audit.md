@@ -34,3 +34,9 @@ Datum: 09.12.2026 · Status: angenommen · nach Meilenstein 9 · ergänzt 0001 u
 - **Ausgabe:** nur Zahlen je Stufe. Die einzelnen Funde zeigt derselbe Aufruf lokal.
 - Für einen sauberen Stand wurden das Python-Basis-Image auf 3.14.11 gehoben und im Caddy-Image die Alpine-Pakete beim Bau aktualisiert (`apk upgrade`).
 - **Alternativen:** Trivy (im März 2026 waren Action-Tags und ein Release kompromittiert, [GitHub-Advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)); Docker Scout (braucht ein Konto und ein Token in der CI).
+
+**Nachtrag (17.12.2026, per Dialog): Updates beim Bau**
+- Die Debian-Pakete des Python-Basis-Images bekommen beim Bau ihre Sicherheitsupdates (`apt-get upgrade` in der gemeinsamen Stufe `python`), wie die Alpine-Pakete im Caddy-Image. Darauf bauen `api`, `mocks`, `mail-bridge`, `sandbox` und `dev` auf.
+- Die CI baut ohne Cache und holt neue Updates deshalb bei jedem Lauf. Lokal bleibt die Stufe im Cache; neue Updates kommen dort erst mit `docker compose build --no-cache`.
+- Der AWS-Helfer im Image von `api` wird aus dem Quelltext gebaut (Nachtrag in 0045).
+- **Alternativen:** auf einen neuen Digest des Basis-Images warten (der Zeitpunkt liegt bei Docker Hub); Paketversionen festschreiben (bricht, sobald Debian nachliefert).

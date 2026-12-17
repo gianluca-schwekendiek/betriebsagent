@@ -36,3 +36,10 @@ Datum: 04.12.2026 · Status: angenommen · Meilenstein 9 · ergänzt 0023
 - **Ungeprüft:** der Weg über AWS bis zum ersten echten Aufruf auf dem Server (Stopp 9). Lokal geprüft sind der Helfer im Image und die Kette `credential_process` mit einem Ersatz-Skript.
 
 **Nachtrag (10.12.2026, Entscheidung 0062):** Dasselbe Server-Zertifikat meldet die API auch bei Google an (Workload Identity Federation mit X.509). `aws-identity configure-google` schreibt die Konfiguration nach `vertex_secrets`. `renew` erneuert das Zertifikat für beide Anbieter.
+
+**Nachtrag (17.12.2026, per Dialog): Helfer aus dem Quelltext**
+- Der Bau von `api` übersetzt `aws_signing_helper` 1.8.7 aus dem Quelltext seines Releases, für die Architektur des Baus und mit den Flags aus dem Makefile von AWS. Werkzeug ist `golang:1.27.5-trixie` (BSD-3-Clause), per Digest fixiert und nur in der Build-Stufe.
+- Die Quellen prüft die Prüfsummendatenbank von Go statt der SHA-256 aus der Doku von AWS. `ops/aws/fetch_signing_helper.py` und sein Test entfallen; die Build-Stufe ruft `aws_signing_helper version` auf.
+- So halten wir Go und die Go-Module des Helfers selbst aktuell, ohne auf ein Release von AWS zu warten. `golang.org/x/net` steht deshalb über dem Stand des Releases, mit ihm `x/crypto`, `x/sys` und `x/term`.
+- **Alternative:** das fertige Programm von AWS wie bisher. Jede Aktualisierung wartet dann auf ein Release.
+- **Ungeprüft:** die Anmeldung auf dem Server mit dem neu gebauten Helfer; sie folgt nach dem Deploy mit `bedrock-check`.
