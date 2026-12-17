@@ -44,11 +44,15 @@ class FakeCall:
     def __init__(self, channel: dict[str, Any], **_kwargs: object) -> None:
         self.caller_id = str(channel["id"])
         self.handover_id = f"{self.caller_id}-handover"
+        self.media_id = f"{self.caller_id}-media"
         self.events: list[str] = []
         FakeCall.created.append(self)
 
     async def run(self) -> None:
         self.events.append("run")
+
+    def media_ready(self) -> None:
+        self.events.append("media ready")
 
     def dtmf(self, digit: str) -> None:
         self.events.append(f"dtmf {digit}")
@@ -98,7 +102,8 @@ def test_the_dispatcher_routes_events_and_keeps_the_limit(monkeypatch: pytest.Mo
         await dispatcher.handle(
             {"type": "StasisStart", "args": ["handover"], "channel": {"id": "c1-handover"}}
         )
-        await dispatcher.handle({"type": "StasisStart", "args": [], "channel": {"id": "media"}})
+        await dispatcher.handle({"type": "StasisStart", "args": [], "channel": {"id": "c1-media"}})
+        await dispatcher.handle({"type": "StasisStart", "args": [], "channel": {"id": "other"}})
         await dispatcher.handle({"type": "StasisEnd", "channel": {"id": "c1-handover"}})
         await dispatcher.handle({"type": "StasisEnd", "channel": {"id": "c1"}})
         await dispatcher.handle({"type": "ChannelDestroyed", "channel": {"id": "c1"}})
@@ -112,6 +117,7 @@ def test_the_dispatcher_routes_events_and_keeps_the_limit(monkeypatch: pytest.Mo
     assert [e for e in events if e != "run"] == [
         "dtmf 1",
         "handover started",
+        "media ready",
         "handover gone",
         "caller gone",
     ]

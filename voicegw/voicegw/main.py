@@ -34,6 +34,7 @@ class Dispatcher:
         self._voice = voice
         self._by_caller: dict[str, Call] = {}
         self._by_handover: dict[str, Call] = {}
+        self._by_media: dict[str, Call] = {}
         self._tasks: set[asyncio.Task[None]] = set()
 
     async def handle(self, event: dict[str, Any]) -> None:
@@ -47,6 +48,7 @@ class Dispatcher:
         elif kind in {"StasisEnd", "ChannelDestroyed"}:
             if (call := self._by_caller.pop(channel_id, None)) is not None:
                 self._by_handover.pop(call.handover_id, None)
+                self._by_media.pop(call.media_id, None)
                 call.caller_gone()
             elif (call := self._by_handover.pop(channel_id, None)) is not None:
                 call.handover_gone()
@@ -63,6 +65,7 @@ class Dispatcher:
             )
             self._by_caller[call.caller_id] = call
             self._by_handover[call.handover_id] = call
+            self._by_media[call.media_id] = call
             task = asyncio.create_task(call.run())
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
@@ -70,7 +73,9 @@ class Dispatcher:
             args[:1] == ["handover"] and (handover := self._by_handover.get(channel_id)) is not None
         ):
             handover.handover_started()
-        # Media channels enter the application too; they need nothing.
+        elif (media := self._by_media.pop(channel_id, None)) is not None:
+            # The media channel enters once voicegw has connected to it.
+            media.media_ready()
 
 
 def _logging() -> None:

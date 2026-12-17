@@ -25,6 +25,7 @@ log = logging.getLogger("voicegw.call")
 
 Work = Callable[[], Coroutine[Any, Any, None]]
 _CODECS: Final[dict[str, Codec]] = {"alaw": "alaw", "ulaw": "ulaw", "g722": "g722"}
+MEDIA_TIMEOUT_SECONDS: Final = 5.0
 
 
 class Call:
@@ -54,6 +55,7 @@ class Call:
         self._voice: CallVoice | None = None
         self._pipeline: asyncio.Task[None] | None = None
         self._handover_connected = False
+        self._media_joined = False
         self.turn_log = TurnLog(self.session_id)
         self.flow = CallFlow(
             self.session_id,
@@ -72,9 +74,10 @@ class Call:
     async def run(self) -> None:
         """Set the call up, then carry out its work until it ends."""
         log.info("call started session=%s", self.session_id)
+        watchdog: asyncio.Task[None] | None = None
         try:
             await self._set_up()
-            self.post(lambda: self.flow.start(caller=self._caller_number, callee=self._callee))
+            watchdog = asyncio.create_task(self._media_watchdog())
             while (work := await self._queue.get()) is not None:
                 try:
                     await work()
@@ -85,6 +88,8 @@ class Call:
             log.error("call setup failed session=%s error=%s", self.session_id, exc)
             await self.hang_up()
         finally:
+            if watchdog is not None:
+                watchdog.cancel()
             await self.flow.caller_gone()
             await self._tear_down()
             log.info("call ended session=%s", self.session_id)
@@ -94,7 +99,6 @@ class Call:
         await self._ari.create_bridge(self.bridge_id)
         connection = await self._ari.external_media(self.media_id, audio_format="slin")
         await self._ari.add_to_bridge(self.bridge_id, self.caller_id)
-        await self._ari.add_to_bridge(self.bridge_id, self.media_id)
         codec = await self._ari.variable(self.caller_id, "CHANNEL(audionativeformat)")
         self.turn_log.call_started(codec=_CODECS.get(codec or "", "other"), sample_rate=SAMPLE_RATE)
         events = Events()
@@ -110,6 +114,13 @@ class Call:
             post=self.post,
         )
         self._pipeline = asyncio.create_task(self._run_pipeline(self._voice))
+
+    async def _media_watchdog(self) -> None:
+        """Without a media connection there is nobody to speak to."""
+        await asyncio.sleep(MEDIA_TIMEOUT_SECONDS)
+        if not self._media_joined:
+            log.error("no media connection session=%s", self.session_id)
+            self.post(self.hang_up)
 
     async def _run_pipeline(self, voice: CallVoice) -> None:
         from pipecat.workers.runner import WorkerRunner  # noqa: PLC0415  # loads Pipecat late
@@ -155,6 +166,17 @@ class Call:
             self.post(lambda: self.flow.handover_failed("originate_failed"))
 
     # ----- events from Asterisk --------------------------------------------------------------
+
+    def media_ready(self) -> None:
+        """The media channel is connected and in the application: bridge it, then the call
+        begins. Before that, Asterisk refuses it in a bridge, and speech would be lost."""
+
+        async def join() -> None:
+            await self._ari.add_to_bridge(self.bridge_id, self.media_id)
+            self._media_joined = True
+            await self.flow.start(caller=self._caller_number, callee=self._callee)
+
+        self.post(join)
 
     def dtmf(self, digit: str) -> None:
         if digit in set("0123456789*#"):
