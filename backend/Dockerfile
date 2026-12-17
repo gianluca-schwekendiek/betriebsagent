@@ -35,12 +35,21 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --locked --no-dev
 
-# Credential helper of AWS IAM Roles Anywhere (decision 0045), for the build's architecture and
-# checked against the SHA-256 in ops/aws/fetch_signing_helper.py.
-FROM ${PYTHON_IMAGE} AS signing-helper
-ARG TARGETARCH
-RUN --mount=type=bind,source=ops/aws/fetch_signing_helper.py,target=/fetch.py \
-    python /fetch.py "$TARGETARCH" /aws_signing_helper
+# Credential helper of AWS IAM Roles Anywhere (decision 0045), built for the build's architecture
+# from the source of its release with the flags of its Makefile. The Go checksum database checks
+# every module; golang.org/x/net is raised above the release's own version (addendum 0045).
+FROM ${GO_IMAGE} AS signing-helper
+ARG SIGNING_HELPER_VERSION=1.8.7
+ENV GOTOOLCHAIN=local
+WORKDIR /src
+RUN go mod download "github.com/aws/rolesanywhere-credential-helper@v${SIGNING_HELPER_VERSION}" \
+ && cp -R "$(go env GOMODCACHE)/github.com/aws/rolesanywhere-credential-helper@v${SIGNING_HELPER_VERSION}/." . \
+ && chmod -R u+w . \
+ && go get golang.org/x/net@v0.64.0 \
+ && go build -buildmode=pie -trimpath -o /aws_signing_helper \
+    -ldflags "-X 'github.com/aws/rolesanywhere-credential-helper/cmd.Version=${SIGNING_HELPER_VERSION}' -linkmode=external -w -s" \
+    main.go \
+ && /aws_signing_helper version
 
 FROM base AS runtime
 COPY --from=signing-helper /aws_signing_helper /usr/local/bin/aws_signing_helper
