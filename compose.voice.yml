@@ -1,0 +1,134 @@
+# Prototype of the own telephony (decision 0065, milestone 10 step 2): its own Compose project next
+# to the stack, built from the branch on the server and removed after the measurement. It uses the
+# stack's network to reach api and reads three of its volumes; it changes nothing in the stack.
+#   docker compose -f compose.voice.yml up -d --wait --build
+# Settings in .env next to this file: see voicegw/README.md.
+name: voiceproto
+
+services:
+  # Asterisk 22.12.0: the test phone registers over TLS, calls go to voicegw over ARI.
+  pbx:
+    image: voiceproto/pbx:local
+    build:
+      context: .
+      dockerfile: ops/asterisk/Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    # Only for the entrypoint, which prepares the configuration as root; Asterisk then runs as pbx.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /etc/asterisk:size=1m,mode=0755
+      - /run/pbx-tls:size=1m,mode=0700
+      - /var/lib/asterisk-db:size=16m
+      - /var/spool/asterisk:size=1m
+      - /var/run/asterisk:size=1m
+      - /var/log/asterisk:size=16m
+      - /tmp:size=16m,mode=1777
+    environment:
+      VOICEGW_HANDOVER_EXTENSION: ${VOICEGW_HANDOVER_EXTENSION:-700200}
+      PBX_AGENT_EXTENSION: ${PBX_AGENT_EXTENSION:-100}
+      PBX_PUBLIC_ADDRESS: ${PBX_PUBLIC_ADDRESS:-}
+      PBX_TLS_CERT: ${PBX_TLS_CERT:-}
+      PBX_TLS_KEY: ${PBX_TLS_KEY:-}
+      PBX_RTP_START: "10000"
+      PBX_RTP_END: "10019"
+    volumes:
+      - voice_secrets:/run/voice-secrets
+      # The certificate of the server's domain, which Caddy keeps; the entrypoint copies only the
+      # certificate and its key into a tmpfs.
+      - caddy_data:/caddy-data:ro
+    ports:
+      - "5061:5061/tcp"
+      - "10000-10019:10000-10019/udp"
+    networks: [voice, pbx_edge]
+    healthcheck:
+      test: ["CMD", "asterisk", "-rx", "core show uptime"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 256
+
+  voicegw:
+    image: voiceproto/voicegw:local
+    build:
+      context: .
+      dockerfile: voicegw/Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      VOICEGW_HANDOVER_EXTENSION: ${VOICEGW_HANDOVER_EXTENSION:-700200}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-}
+      ELEVENLABS_MODEL: ${ELEVENLABS_MODEL:-eleven_flash_v2_5}
+      POLLY_VOICE: ${POLLY_VOICE:-Vicki}
+      VOICEGW_FORCE_ELEVENLABS_FAILURE: ${VOICEGW_FORCE_ELEVENLABS_FAILURE:-0}
+      # The server's identity for IAM Roles Anywhere, as api uses it (decision 0045).
+      AWS_CONFIG_FILE: /run/aws-secrets/config
+      AWS_PROFILE: bedrock
+    volumes:
+      - voice_secrets:/run/voice-secrets:ro
+      - aws_secrets:/run/aws-secrets:ro
+      # The webhook token of api's phone endpoint, which voicegw uses inside the network.
+      - sipgate_secrets:/run/sipgate-secrets:ro
+    networks: [voice, stack]
+    depends_on:
+      pbx:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 1g
+    pids_limit: 256
+
+  # Hidden input of the ElevenLabs API key, for people only:
+  #   docker compose -f compose.voice.yml run --rm elevenlabs-key
+  elevenlabs-key:
+    image: voiceproto/voicegw:local
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/srv/tools/elevenlabs_key.py"]
+    command: ["set"]
+    volumes:
+      - voice_secrets:/run/voice-secrets
+    restart: "no"
+
+  # New password of the test phone's SIP account, shown once, for people only:
+  #   docker compose -f compose.voice.yml run --rm sip-account
+  sip-account:
+    image: voiceproto/voicegw:local
+    profiles: ["tools"]
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["python", "/srv/tools/sip_account.py"]
+    command: ["set"]
+    volumes:
+      - voice_secrets:/run/voice-secrets
+    restart: "no"
+
+networks:
+  # pbx and voicegw only; no way out.
+  voice:
+    internal: true
+  # Only pbx, for its published SIP and RTP ports.
+  pbx_edge: {}
+  # The stack's network: api, and the internet for the speech services.
+  stack:
+    external: true
+    name: business-agent_default
+
+volumes:
+  voice_secrets: {}
+  aws_secrets:
+    external: true
+    name: business-agent_aws_secrets
+  sipgate_secrets:
+    external: true
+    name: business-agent_sipgate_secrets
+  caddy_data:
+    external: true
+    name: business-agent_caddy_data
