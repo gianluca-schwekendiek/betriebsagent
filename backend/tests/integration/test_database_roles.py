@@ -157,3 +157,64 @@ def test_each_role_still_reaches_its_own_databases(
     migrated: Settings, user: str, secret: str, database: str
 ) -> None:
     _connect(migrated, user, secret, database)
+
+
+def _reader(settings: Settings, database: str) -> psycopg.Connection[tuple[object, ...]]:
+    """The read-only role for DBeaver (decision 0066)."""
+    return psycopg.connect(
+        host=settings.db_host,
+        port=settings.db_port,
+        user="reader",
+        password=settings.read_secret("reader_db_password").get_secret_value(),
+        dbname=database,
+        connect_timeout=5,
+        autocommit=True,
+    )
+
+
+def test_the_reader_reads_the_application_but_not_auth(migrated: Settings) -> None:
+    with _reader(migrated, migrated.db_name) as connection:
+        for table in ("workflows.cases", "knowledge.articles", "audit.case_events"):
+            assert connection.execute(f"SELECT count(*) FROM {table}").fetchone() is not None  # noqa: S608
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            connection.execute("SELECT count(*) FROM auth.users")
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "DELETE FROM workflows.cases",
+        "UPDATE workflows.cases SET status = status",
+        "TRUNCATE workflows.cases",
+        "CREATE TABLE workflows.extra (id int)",
+        "CREATE SCHEMA extra",
+        "INSERT INTO audit.case_events (case_id) VALUES (gen_random_uuid())",
+    ],
+)
+def test_the_reader_changes_nothing(migrated: Settings, statement: str) -> None:
+    with (
+        _reader(migrated, migrated.db_name) as connection,
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+    ):
+        connection.execute(statement)
+
+
+async def test_tables_of_later_migrations_are_open_to_the_reader(
+    migrated: Settings, owner_database: Database
+) -> None:
+    async with owner_database.transaction() as session:
+        await session.execute(text("CREATE TABLE workflows.later_reader (id int PRIMARY KEY)"))
+    try:
+        with _reader(migrated, migrated.db_name) as connection:
+            assert connection.execute("SELECT count(*) FROM workflows.later_reader").fetchone()
+    finally:
+        async with owner_database.transaction() as session:
+            await session.execute(text("DROP TABLE workflows.later_reader"))
+
+
+def test_the_reader_reaches_only_the_databases_of_the_application(migrated: Settings) -> None:
+    with _reader(migrated, "business_agent_dbos_test"):
+        pass
+    for foreign in ("n8n", "mocks", "postgres"):
+        with pytest.raises(psycopg.OperationalError, match="permission denied for database"):
+            _reader(migrated, foreign).close()

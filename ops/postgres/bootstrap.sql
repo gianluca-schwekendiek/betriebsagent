@@ -51,10 +51,18 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mocks')\gexec
 SELECT 'CREATE DATABASE mocks_test OWNER mocks'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mocks_test')\gexec
 
+-- Read-only access for DBeaver on the server (decision 0066): SELECT only, never the schema auth.
+SELECT 'CREATE ROLE reader LOGIN'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'reader')\gexec
+
+ALTER ROLE reader WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'reader_password';
+
 -- Every role connects only to its own databases (milestone 9). Owners keep their rights.
 REVOKE ALL ON DATABASE postgres, business_agent, business_agent_test, business_agent_dbos,
   business_agent_dbos_test, n8n, mocks, mocks_test FROM PUBLIC;
 GRANT CONNECT ON DATABASE business_agent, business_agent_test, business_agent_dbos,
   business_agent_dbos_test TO app;
+GRANT CONNECT ON DATABASE business_agent, business_agent_test, business_agent_dbos,
+  business_agent_dbos_test TO reader;
 -- DBOS's migration checks there whether its database exists (dbos/_sys_db_postgres.py).
 GRANT CONNECT ON DATABASE postgres TO app_owner;
