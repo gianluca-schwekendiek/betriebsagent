@@ -302,3 +302,19 @@ Den Ablauf prüft die CI bei jedem Push mit einem lokalen Repository (Schritt �
 - **Telefon:**
   - Auf dem Server ist der Webhook `https://<domain>/api/phone/sipgate`, der Tunnel aus 0039 entfällt.
   - Es bleibt aus, bis du über sipgate entschieden hast (`docs/PHONE.md`).
+
+## 9. Datenbank mit DBeaver lesen (0066)
+
+Der Dienst `db-access` reicht `postgres` an `127.0.0.1:5432` des Servers weiter. DBeaver erreicht ihn nur über einen SSH-Tunnel und meldet sich mit der Rolle `reader` an, die nur lesen darf und das Schema `auth` nicht sieht.
+
+1. **Passwort der Rolle**, auf dem Server als `deploy` in bash:
+
+   ```bash
+   cd /opt/business-agent && docker compose exec -T postgres cat /run/secrets/reader_db_password
+   ```
+
+   Es erscheint in deinem Terminal. Trag es nur in DBeaver ein.
+2. **DBeaver:** eine neue Verbindung zu PostgreSQL ([DBeaver-Doku](https://dbeaver.com/docs/dbeaver/SSH-Configuration/)).
+   - Tab **Main:** Host `localhost`, Port `5432`, Database `business_agent`, Benutzer `reader`, das Passwort aus Schritt 1.
+   - Über den Plus-Knopf **SSH** hinzufügen. Im Tab **SSH:** **Host/IP** `<server>`, **Port** `22`, **User name** `deploy`, **Authentication method** `Public Key` mit deinem Schlüssel `id_ed25519`. Dann **Test tunnel configuration**.
+   - Für den Zustand der Workflows dieselbe Verbindung mit der Database `business_agent_dbos`.
