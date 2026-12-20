@@ -56,6 +56,9 @@ SECRETS: dict[str, tuple[Callable[[], str], int, int]] = {
     "n8n_connect_token": (_token, APP_UID, N8N_UID),
     # Key of the HMAC under which callers' numbers are stored (decision 0038); never the number.
     "phone_number_hmac_key": (_aes_key, APP_UID, APP_UID),
+    # Read-only role for DBeaver on the server (decision 0066); only db-bootstrap and the person
+    # who connects read it.
+    "reader_db_password": (_token, APP_UID, APP_UID),
 }
 
 # Owner of the application's schemas; the migrations run as this role.

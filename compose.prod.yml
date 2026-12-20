@@ -136,6 +136,28 @@ services:
       phone_edge: {}
     logging: *logging
 
+  # Reading the database with DBeaver (decision 0066): a TCP proxy from postgres in the internal
+  # network backend to 127.0.0.1 of the server, reached only through an SSH tunnel. PostgreSQL
+  # checks the read-only role reader; the proxy logs counts, never data.
+  db-access:
+    image: ${IMAGE_PREFIX:-business-agent}/api:${IMAGE_TAG:-local}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["python", "/ops/proxy.py"]
+    volumes:
+      - ./ops/dbaccess:/ops:ro
+    networks: [backend, db_edge]
+    ports:
+      - "127.0.0.1:5432:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 64m
+    pids_limit: 32
+    logging: *logging
+
   # Backups go only to the Storage Box (decision 0043), never to the local volume.
   backup-dump:
     logging: *logging
@@ -150,6 +172,8 @@ services:
       RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:?set BACKUP_REPOSITORY in .env}
 
 networks:
+  # Only db-access, for its port on 127.0.0.1 (decision 0066); backend itself stays internal.
+  db_edge: {}
   default:
     ipam:
       config:
